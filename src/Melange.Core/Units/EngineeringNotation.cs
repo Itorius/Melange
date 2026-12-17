@@ -1,5 +1,5 @@
 using System.Globalization;
-using System.Text;
+using System.Numerics;
 using Melange.Core.Diagnostics;
 
 namespace Melange.Core.Units;
@@ -41,7 +41,9 @@ public static class EngineeringNotation
         ("u", -6), ("µ", -6), ("μ", -6), ("n", -9), ("p", -12), ("f", -15),
     ];
 
-    private const double MilInMeters = 25.4e-6;
+    // 1 mil = 25.4e-6 m = 254 x 10^-7 m.
+    private const int MilDigits = 254;
+    private const int MilExponent = -7;
 
     /// <summary>
     /// Parses a value. On success <paramref name="diagnostic"/> is null or a warning (for example
@@ -199,7 +201,13 @@ public static class EngineeringNotation
             {
                 if (!int.TryParse(text.AsSpan(i + 1, j - i - 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out exponent))
                 {
-                    return OutOfRange(text, start, end, out diagnostic);
+                    if (text[i + 1] != '-')
+                    {
+                        return OutOfRange(text, start, end, out diagnostic);
+                    }
+
+                    // Far below the smallest double: it underflows to zero, as double.Parse would.
+                    exponent = int.MinValue / 2;
                 }
 
                 hasExponent = true;
@@ -244,6 +252,13 @@ public static class EngineeringNotation
             }
         }
 
+        if (i < end && i == tailStart + 1 && text[tailStart] is 'e' or 'E' && text[i] is '+' or '-')
+        {
+            diagnostic = Diagnostic.Error(MissingNumberCode, $"Expected exponent digits after '{text[tailStart]}{text[i]}' at column {i + 2}.")
+                .At(SourceLocation.InLine(tailStart, i - tailStart + 1));
+            return false;
+        }
+
         if (i < end)
         {
             var hint = text[i] is '*' or '/' or '+' or '-' or '(' ? " Enclose expressions in braces, for example {2*R}." : string.Empty;
@@ -252,17 +267,20 @@ public static class EngineeringNotation
             return false;
         }
 
-        var builder = new StringBuilder();
-        builder.Append(negative ? "-" : string.Empty)
-            .Append(integerDigits.Length == 0 ? "0" : integerDigits)
-            .Append('.').Append(fractionDigits.Length == 0 ? "0" : fractionDigits)
-            .Append('E').Append(((long)exponent + scaleExponent).ToString(CultureInfo.InvariantCulture));
-
-        var number = double.Parse(builder.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture);
+        // Write the value as one decimal number and convert it once, so it is rounded only once.
+        // A mil is 254e-7 m: multiply the digits by 254 rather than the double by 25.4e-6.
+        var digits = (integerDigits.Length == 0 ? "0" : integerDigits) + fractionDigits;
+        long decimalExponent = (long)exponent + scaleExponent - fractionDigits.Length;
         if (isMil)
         {
-            number *= MilInMeters;
+            digits = (BigInteger.Parse(digits, CultureInfo.InvariantCulture) * MilDigits).ToString(CultureInfo.InvariantCulture);
+            decimalExponent += MilExponent;
         }
+
+        var number = double.Parse(
+            (negative ? "-" : string.Empty) + digits + "E" + decimalExponent.ToString(CultureInfo.InvariantCulture),
+            NumberStyles.Float,
+            CultureInfo.InvariantCulture);
 
         if (!double.IsFinite(number))
         {

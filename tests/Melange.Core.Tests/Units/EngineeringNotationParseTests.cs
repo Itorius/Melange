@@ -17,6 +17,8 @@ public class EngineeringNotationParseTests
     [InlineData("2.2E-6", 2.2e-6)]
     [InlineData("1e3", 1e3)]
     [InlineData("1e+3", 1e3)]
+    [InlineData("1e-400", 0)] // underflows, as in double.Parse
+    [InlineData("1e-99999999999", 0)]
     // Every scale factor, in both cases
     [InlineData("1t", 1e12)]
     [InlineData("1T", 1e12)]
@@ -76,6 +78,9 @@ public class EngineeringNotationParseTests
     [InlineData("1.1u", "1.1e-6")]
     [InlineData("0.1", "0.1")]
     [InlineData("3m", "3e-3")]
+    [InlineData("3mil", "76.2e-6")]
+    [InlineData("1.5mil", "38.1e-6")]
+    [InlineData("7mil", "177.8e-6")]
     public void Scale_factors_are_read_exactly(string text, string plain)
     {
         // The parser converts the decimal text once, so it matches double.Parse exactly
@@ -117,6 +122,8 @@ public class EngineeringNotationParseTests
     [InlineData("{R}k", EngineeringNotation.InvalidCharacterCode, 4, 1)]
     [InlineData("{ }", EngineeringNotation.EmptyExpressionCode, 1, 3)]
     [InlineData("R*2}", EngineeringNotation.MissingNumberCode, 1, 1)]
+    [InlineData("1e-", EngineeringNotation.MissingNumberCode, 2, 2)]
+    [InlineData("1E+", EngineeringNotation.MissingNumberCode, 2, 2)]
     [InlineData("1e400", EngineeringNotation.OutOfRangeCode, 1, 5)]
     [InlineData("1e99999999999", EngineeringNotation.OutOfRangeCode, 1, 13)]
     public void Invalid_input_returns_a_located_error(string? text, string code, int column, int length)
