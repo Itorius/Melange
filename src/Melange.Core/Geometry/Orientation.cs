@@ -2,12 +2,13 @@ namespace Melange.Core.Geometry;
 
 /// <summary>
 /// One of the eight orientations of a symbol: a rotation by a multiple of 90 degrees,
-/// optionally preceded by a mirror. The names follow LTspice: <c>R0</c>, <c>R90</c>,
+/// optionally followed by a horizontal mirror. The names follow LTspice: <c>R0</c>, <c>R90</c>,
 /// <c>R180</c>, <c>R270</c>, and <c>M0</c> to <c>M270</c> for the mirrored ones.
 /// </summary>
 /// <remarks>
 /// With the y axis pointing down, <c>R90</c> maps (x, y) to (-y, x), a quarter turn clockwise
-/// on screen. A mirror maps (x, y) to (-x, y) and is applied before the rotation.
+/// on screen. A mirror maps (x, y) to (-x, y) and is applied after the rotation, as in LTspice:
+/// <c>M90</c> maps (x, y) to (y, x) and <c>M270</c> maps it to (-y, -x).
 /// <c>default(Orientation)</c> is <c>R0</c>. Orientations form a group: <see cref="Then"/> composes them and <see cref="Inverse"/> undoes one.
 /// </remarks>
 public readonly record struct Orientation
@@ -39,7 +40,7 @@ public readonly record struct Orientation
     /// <summary>Number of clockwise quarter turns, 0 to 3.</summary>
     public int QuarterTurns { get; }
 
-    /// <summary>Whether the point is mirrored (x negated) before rotating.</summary>
+    /// <summary>Whether x is negated after rotating.</summary>
     public bool Mirrored { get; }
 
     public int Degrees => QuarterTurns * 90;
@@ -48,27 +49,26 @@ public readonly record struct Orientation
 
     public GridPoint Apply(GridPoint p)
     {
-        var x = Mirrored ? -p.X : p.X;
-        var y = p.Y;
-        return QuarterTurns switch
+        var rotated = QuarterTurns switch
         {
-            0 => new GridPoint(x, y),
-            1 => new GridPoint(-y, x),
-            2 => new GridPoint(-x, -y),
-            _ => new GridPoint(y, -x),
+            0 => p,
+            1 => new GridPoint(-p.Y, p.X),
+            2 => new GridPoint(-p.X, -p.Y),
+            _ => new GridPoint(p.Y, -p.X),
         };
+        return Mirrored ? rotated with { X = -rotated.X } : rotated;
     }
 
     /// <summary>The orientation that applies this one first and then <paramref name="next"/>.</summary>
     public Orientation Then(Orientation next)
     {
-        // next(this(p)) = R(b) M(n) R(a) M(t) p, and M R(a) = R(-a) M, so the result is
-        // R(b ± a) followed by the combined mirror.
-        var turns = next.Mirrored ? next.QuarterTurns - QuarterTurns : next.QuarterTurns + QuarterTurns;
+        // next(this(p)) = M^n R(b) M^t R(a) p, and R(b) M = M R(-b), so the result is
+        // R(a ± b) followed by the combined mirror.
+        var turns = Mirrored ? QuarterTurns - next.QuarterTurns : QuarterTurns + next.QuarterTurns;
         return Create(turns, Mirrored != next.Mirrored);
     }
 
-    /// <summary>The orientation that undoes this one.</summary>
+    /// <summary>The orientation that undoes this one. Mirrored orientations are their own inverse.</summary>
     public Orientation Inverse() => Mirrored ? this : Create(-QuarterTurns, false);
 
     public override string ToString() => $"{(Mirrored ? 'M' : 'R')}{Degrees}";

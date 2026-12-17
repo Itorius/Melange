@@ -11,16 +11,17 @@ public class OrientationTests
 
     private static readonly GridPoint[] Probes = [new(0, 0), new(3, 1), new(-2, 5), new(7, -4), new(-1, -1)];
 
-    // Where (3, 1) ends up. The y axis points down, so R90 turns it clockwise on screen.
+    // Where (3, 1) ends up, per the transform table in LTspice's schematic reference: the
+    // y axis points down, R90 turns clockwise on screen, and M rotates first, then mirrors.
     [Theory]
     [InlineData("R0", 3, 1)]
     [InlineData("R90", -1, 3)]
     [InlineData("R180", -3, -1)]
     [InlineData("R270", 1, -3)]
     [InlineData("M0", -3, 1)]
-    [InlineData("M90", -1, -3)]
+    [InlineData("M90", 1, 3)]
     [InlineData("M180", 3, -1)]
-    [InlineData("M270", 1, 3)]
+    [InlineData("M270", -1, -3)]
     public void Apply_transforms_a_point(string name, int x, int y)
     {
         Assert.Equal(new GridPoint(x, y), Orientation.Parse(name).Apply(new GridPoint(3, 1)));
