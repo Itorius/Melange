@@ -20,8 +20,15 @@ public interface INetlistDialect
     /// <summary>The dialect id, also used to pick per-dialect component templates (<c>ltspice</c>).</summary>
     string Id { get; }
 
-    /// <summary>Problems that stop the document being written for this simulator.</summary>
+    /// <summary>
+    /// Problems with expressing the document in this dialect. Only dialect-specific ones: what
+    /// elaboration already reported is not repeated.
+    /// </summary>
     IEnumerable<Diagnostic> Validate(NetlistDocument document);
 
+    /// <summary>
+    /// Writes the netlist. The artifact's diagnostics include <see cref="Validate"/>'s, so there is
+    /// no need to call both. When it has errors, the text is for inspection only: do not simulate it.
+    /// </summary>
     NetlistArtifact Write(NetlistDocument document, NetlistWriteOptions? options = null);
 }

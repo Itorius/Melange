@@ -102,7 +102,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
             var check = definition.Render(component.Id, name, nodes, component.Properties);
             diagnostics.AddRange(check.Diagnostics.Where(d => d.Code != LibraryCodes.UnusedParameter));
 
-            elements.Add(new NetlistElement(name, definition, nodes.ToImmutable(), component.Properties, new Origin(component.Id, sheet.Id)));
+            elements.Add(new NetlistElement(name, component.Designator, definition, nodes.ToImmutable(), component.Properties, new Origin(component.Id, sheet.Id)));
             sourceMap = sourceMap.WithElement(name, component.Id);
         }
 

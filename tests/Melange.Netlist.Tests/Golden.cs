@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 namespace Melange.Netlist.Tests;
 
 /// <summary>
@@ -10,9 +8,10 @@ internal static class Golden
 {
     public const string UpdateVariable = "MELANGE_UPDATE_GOLDENS";
 
-    public static void Verify(string caseName, string fileName, string actual, [CallerFilePath] string callerFile = "")
+    public static void Verify(string caseName, string fileName, string actual)
     {
-        var path = Path.Combine(Path.GetDirectoryName(callerFile)!, "golden", caseName, fileName);
+        // Found from the repository root at run time: CI builds map source paths, so [CallerFilePath] cannot be used.
+        var path = Path.Combine(RepositoryRoot(), "tests", "Melange.Netlist.Tests", "golden", caseName, fileName);
         if (Environment.GetEnvironmentVariable(UpdateVariable) == "1")
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -24,5 +23,18 @@ internal static class Golden
         var expected = File.ReadAllText(path).ReplaceLineEndings("\n");
         Assert.True(expected == actual,
             $"Output differs from {path}. If the change is intended, run with {UpdateVariable}=1 and review the diff.\n--- expected\n{expected}\n--- actual\n{actual}");
+    }
+
+    private static string RepositoryRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "Melange.slnx")))
+            {
+                return dir.FullName;
+            }
+        }
+
+        throw new InvalidOperationException($"Melange.slnx not found above {AppContext.BaseDirectory}.");
     }
 }

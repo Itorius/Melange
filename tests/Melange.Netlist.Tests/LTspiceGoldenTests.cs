@@ -123,6 +123,92 @@ public class LTspiceGoldenTests
         Assert.StartsWith("* two lines\n", text, StringComparison.Ordinal);
     }
 
+    private static NetlistArtifact WriteAllowingProblems(SchematicDocument schematic, SimulationProfile profile) =>
+        Dialect.Write(Elaborator.Elaborate(schematic, profile, "t").Document);
+
+    [Fact]
+    public void Dc_sweep_source_is_resolved_by_designator()
+    {
+        var c = new Circuit();
+        c.Part("voltage", "in", 0, 0, ("value", "1"));
+        c.Part("resistor", "R1", 0, 0, ("value", "1k"));
+        c.Part("ground", "G", 0, 64);
+
+        var artifact = WriteAllowingProblems(c.Document(), new SimulationProfile("s", new DcSweep("in", 0, 1, 0.1)));
+
+        Assert.Contains("\n.dc Vin 0 1 100m\n", artifact.Text, StringComparison.Ordinal);
+        Assert.Empty(artifact.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("V9")]
+    [InlineData("R1")]
+    public void Dc_sweep_of_something_that_is_not_a_source_is_an_error(string source)
+    {
+        var (circuit, _, _, _) = Circuit.RcLowPass();
+
+        var artifact = WriteAllowingProblems(circuit.Document(), new SimulationProfile("s", new DcSweep(source, 0, 1, 0.1)));
+
+        Assert.Contains(artifact.Diagnostics, d => d.Code == LTspiceDialect.UnknownSweepSourceCode);
+    }
+
+    [Fact]
+    public void Saves_are_mapped_to_netlist_names_and_unknown_ones_warned()
+    {
+        var c = new Circuit();
+        c.Part("resistor", "R-load", 0, 0, ("value", "1k"));
+        c.Part("ground", "G", 0, 64);
+        c.Label("v+", 0, 0);
+        var profile = Circuit.Tran with { Saves = ["V(v+)", "I(R-load)", "V(nowhere)", "V(*)"] };
+
+        var artifact = WriteAllowingProblems(c.Document(), profile);
+
+        Assert.Contains("\n.save V(v_) I(R_load) V(nowhere) V(*)\n", artifact.Text, StringComparison.Ordinal);
+        Assert.Equal(LTspiceDialect.UnknownSaveCode, Assert.Single(artifact.Diagnostics, d => d.Code.StartsWith("ltspice", StringComparison.Ordinal)).Code);
+    }
+
+    [Fact]
+    public void Value_errors_are_not_repeated_and_failed_elements_are_marked()
+    {
+        var c = new Circuit();
+        c.Part("resistor", "R1", 0, 0, ("value", "abc"));
+        c.Part("ground", "G", 0, 64);
+        c.Part("ground", "G2", 0, 0);
+        var elaborated = Elaborator.Elaborate(c.Document(), Circuit.Tran, "t");
+
+        var artifact = Dialect.Write(elaborated.Document);
+
+        Assert.Contains(elaborated.Diagnostics, d => d.Code == LibraryCodes.InvalidParameter);
+        Assert.DoesNotContain(artifact.Diagnostics, d => d.Code == LibraryCodes.InvalidParameter);
+        Assert.True(artifact.HasErrors);
+        Assert.Contains("* R1 not written:", artifact.Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(".tran 1m")]
+    [InlineData(".END")]
+    [InlineData(".options plotwinsize=10")]
+    public void Directives_that_clash_with_the_profile_are_warned(string text)
+    {
+        var (circuit, _, _, _) = Circuit.RcLowPass();
+        var directive = circuit.Directive(text);
+
+        var artifact = WriteAllowingProblems(circuit.Document(), Circuit.Tran);
+
+        Assert.Contains(artifact.Diagnostics, d => d.Code == LTspiceDialect.DirectiveConflictCode && d.Objects.SequenceEqual([directive.Id]));
+    }
+
+    [Fact]
+    public void Plotwinsize_option_is_kept_when_compression_is_allowed()
+    {
+        var (circuit, _, _, _) = Circuit.RcLowPass();
+        var profile = Circuit.Tran.WithOption("plotwinsize", "1000") with { CompressWaveforms = true };
+
+        var text = WriteAllowingProblems(circuit.Document(), profile).Text;
+
+        Assert.Contains("\n.options plotwinsize=1000\n", text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Profile_plotwinsize_option_is_replaced_by_the_compression_setting()
     {
