@@ -1,0 +1,31 @@
+<!--
+  The Melange theme: Avalonia's Fluent theme as the control base, recoloured with the Melange
+  tokens (Tokens.axaml). Applications include it instead of FluentTheme:
+    <StyleInclude Source="avares://Melange.Controls/Theme/MelangeTheme.axaml" />
+  The palette colours below repeat the token values Fluent needs; a test keeps them equal.
+-->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <FluentTheme>
+    <FluentTheme.Palettes>
+      <ColorPaletteResources x:Key="Light" Accent="#C2410C" RegionColor="#FAF8F5" ErrorText="#B91C1C" />
+      <ColorPaletteResources x:Key="Dark" Accent="#F2681C" RegionColor="#151311" ErrorText="#F87171" />
+    </FluentTheme.Palettes>
+  </FluentTheme>
+
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://Melange.Controls/Theme/Tokens.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <x:Double x:Key="ControlContentThemeFontSize">13</x:Double>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{DynamicResource MelangeBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource MelangeTextBrush}" />
+    <Setter Property="FontFamily" Value="{DynamicResource MelangeUiFont}" />
+    <Setter Property="FontSize" Value="{DynamicResource MelangeFontSizeBody}" />
+  </Style>
+</Styles>

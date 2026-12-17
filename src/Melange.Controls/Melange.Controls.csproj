@@ -4,6 +4,8 @@
 
   <ItemGroup>
     <PackageReference Include="Avalonia" />
+    <!-- The Melange theme layers its tokens on Fluent (docs/architecture/11-design-system.md). -->
+    <PackageReference Include="Avalonia.Themes.Fluent" />
     <!-- The plot draws on Avalonia's Skia canvas (docs/architecture/06-results.md). -->
     <PackageReference Include="Avalonia.Skia" />
   </ItemGroup>
