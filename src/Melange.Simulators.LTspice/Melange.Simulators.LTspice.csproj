@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Melange.Simulation\Melange.Simulation.csproj" />
+    <ProjectReference Include="..\Melange.Library\Melange.Library.csproj" />
+    <ProjectReference Include="..\Melange.Formats.LTspice\Melange.Formats.LTspice.csproj" />
   </ItemGroup>
 
 </Project>
