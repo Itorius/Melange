@@ -117,4 +117,21 @@ public sealed class PlotViewModelTests
         Assert.Contains(vm.Rows, r => r.Name == "V(out)" && r.Value.EndsWith('V'));
         Assert.Equal(AnalysisKind.OperatingPoint, vm.Plot.Kind);
     }
+
+    [Fact]
+    public async Task A_vector_that_cannot_be_read_is_reported_and_the_others_still_plot()
+    {
+        var data = LTspiceRawReader.Open(Fixtures.LTspice("tran.raw"));
+        var vm = new PlotViewModel(data.Plots[0], new PyramidCache());
+        vm.PlotDefault();
+        await vm.Loaded;
+
+        // The file is closed (as when another result replaces it) before V(in) is read.
+        data.Dispose();
+        vm.Find("V(in)")!.IsPlotted = true;
+        await vm.Loaded;
+
+        Assert.Equal(["V(out)"], vm.Traces.Select(t => t.Name));
+        Assert.StartsWith("Could not read V(in)", vm.Message, StringComparison.Ordinal);
+    }
 }
