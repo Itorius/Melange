@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Reads the src/ project files directly; references none of them on purpose. -->
+
+</Project>
