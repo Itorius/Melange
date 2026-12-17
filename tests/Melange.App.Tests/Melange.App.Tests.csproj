@@ -6,6 +6,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Avalonia has one UI thread per process, owned by the headless session that starts first.
+         Test classes running in parallel raced to start it ("The calling thread cannot access this
+         object because a different thread owns it" from HeadlessUnitTestSession), so they run one
+         after another. -->
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Avalonia.Headless" />
     <PackageReference Include="Avalonia.Skia" />
   </ItemGroup>

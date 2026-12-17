@@ -37,6 +37,19 @@
     <Menu DockPanel.Dock="Top">
       <MenuItem Header="_File">
         <MenuItem Header="_Open results..." Command="{Binding OpenCommand}" InputGesture="Ctrl+O" HotKey="Ctrl+O" />
+        <MenuItem Header="Open _recent" x:Name="RecentMenu" ItemsSource="{Binding RecentFiles}" IsEnabled="{Binding HasRecentFiles}">
+          <MenuItem.Styles>
+            <Style Selector="MenuItem#RecentMenu > MenuItem" x:DataType="x:String">
+              <Setter Property="Command" Value="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenRecentCommand, FallbackValue={x:Null}}" />
+              <Setter Property="CommandParameter" Value="{Binding}" />
+            </Style>
+          </MenuItem.Styles>
+          <MenuItem.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <TextBlock Text="{Binding}" />
+            </DataTemplate>
+          </MenuItem.ItemTemplate>
+        </MenuItem>
         <Separator />
         <MenuItem Header="E_xit" Click="OnExit" />
       </MenuItem>

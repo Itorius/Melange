@@ -95,6 +95,16 @@ Every icon-only button needs a tooltip that names the action and its shortcut.
 `GalleryTests` renders all of these in light and dark and saves
 `TestResults/screenshots/gallery-light.png` and `gallery-dark.png` (uploaded by CI).
 
+## User settings
+
+`Melange.Application.Settings` holds `UserSettings` (theme, UI scale, window placement, recent
+files, key binding overrides, dock layout) and `SettingsStore`, which keeps them as JSON in
+`%APPDATA%\Melange\settings.json`, `~/Library/Application Support/Melange/settings.json` or
+`$XDG_CONFIG_HOME/melange/settings.json`. Writes are atomic; a missing file means the defaults;
+a damaged one means the defaults plus a warning, with the old file kept as `settings.json.bad`.
+Values read from disk are brought into range. The app's `SettingsService` loads them once and
+saves after every `Update`.
+
 ## Decisions
 
 - Fluent plus Melange tokens, not a third-party theme (owner, 2026-12-17).
