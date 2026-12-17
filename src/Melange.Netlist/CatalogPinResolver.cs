@@ -1,0 +1,17 @@
+using Melange.Library;
+using Melange.Schematic;
+using Melange.Schematic.Connectivity;
+
+namespace Melange.Netlist;
+
+/// <summary>Gives connectivity the pins of components from a <see cref="IComponentCatalog"/>.</summary>
+public sealed class CatalogPinResolver(IComponentCatalog catalog) : IPinResolver
+{
+    public ResolvedPins? Resolve(ComponentInstance component)
+    {
+        ArgumentNullException.ThrowIfNull(component);
+        return catalog.Find(component.Definition.ToString()) is { } definition
+            ? new ResolvedPins([.. definition.Pins.Select(p => new ResolvedPin(p.Name, p.Position))], definition.Kind == ComponentKind.Ground)
+            : null;
+    }
+}
