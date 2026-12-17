@@ -2,12 +2,14 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <AssemblyName>melange-cli</AssemblyName>
+    <AssemblyName>melange</AssemblyName>
     <RootNamespace>Melange.Cli</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Melange.Application\Melange.Application.csproj" />
+    <!-- Composition root: registers the simulator backends; every use case goes through Application. -->
+    <ProjectReference Include="..\Melange.Simulators.LTspice\Melange.Simulators.LTspice.csproj" />
   </ItemGroup>
 
 </Project>

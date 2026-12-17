@@ -1,0 +1,90 @@
+{
+  "format": "melange.schematic",
+  "version": 1,
+  "id": "01MA2959Z20000000000000001",
+  "name": "top",
+  "components": [
+    {
+      "id": "01MA2959Z20000000000000002",
+      "definition": "melange-basic:voltage",
+      "designator": "V1",
+      "position": [0, 0],
+      "orientation": "R0",
+      "properties": {
+        "ac": "1",
+        "value": "PULSE(0 1 0 1n 1n 20m 40m)"
+      }
+    },
+    {
+      "id": "01MA2959Z20000000000000003",
+      "definition": "melange-basic:resistor",
+      "designator": "R1",
+      "position": [128, 0],
+      "orientation": "R0",
+      "properties": {
+        "value": "1k"
+      }
+    },
+    {
+      "id": "01MA2959Z20000000000000004",
+      "definition": "melange-basic:capacitor",
+      "designator": "C1",
+      "position": [256, 64],
+      "orientation": "R0",
+      "properties": {
+        "value": "1u"
+      }
+    },
+    {
+      "id": "01MA2959Z20000000000000005",
+      "definition": "melange-basic:ground",
+      "designator": "G1",
+      "position": [0, 64],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01MA2959Z20000000000000006",
+      "definition": "melange-basic:ground",
+      "designator": "G2",
+      "position": [256, 128],
+      "orientation": "R0",
+      "properties": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "01MA2959Z20000000000000007",
+      "a": [0, 0],
+      "b": [128, 0]
+    },
+    {
+      "id": "01MA2959Z20000000000000008",
+      "a": [128, 64],
+      "b": [256, 64]
+    }
+  ],
+  "labels": [
+    {
+      "id": "01MA2959Z20000000000000009",
+      "anchor": [0, 0],
+      "name": "in",
+      "scope": "sheet"
+    },
+    {
+      "id": "01MA2959Z2000000000000000A",
+      "anchor": [256, 64],
+      "name": "out",
+      "scope": "sheet"
+    }
+  ],
+  "ports": [],
+  "texts": [
+    {
+      "id": "01MA2959Z2000000000000000B",
+      "anchor": [0, 200],
+      "text": "RC low-pass: R = 1k, C = 1u, tau = 1 ms, fc = 159 Hz"
+    }
+  ],
+  "directives": []
+}

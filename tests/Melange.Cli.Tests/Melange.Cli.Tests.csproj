@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Melange.Cli\Melange.Cli.csproj" />
+  </ItemGroup>
+
+</Project>

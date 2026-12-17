@@ -1,14 +1,24 @@
-using System.Reflection;
+using Melange.Cli;
 
-var version = typeof(Program).Assembly
-    .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
+using var cancel = new CancellationTokenSource();
 
-if (args is ["--version"])
+// First Ctrl+C stops the run cleanly; a second one ends the process the usual way.
+void OnCancel(object? sender, ConsoleCancelEventArgs e)
 {
-    Console.WriteLine(version);
-    return 0;
+    if (!cancel.IsCancellationRequested)
+    {
+        e.Cancel = true;
+        cancel.Cancel();
+        Console.Error.WriteLine("Stopping... (press Ctrl+C again to quit at once)");
+    }
 }
 
-Console.Error.WriteLine($"melange-cli {version}");
-Console.Error.WriteLine("No commands are available yet.");
-return 1;
+Console.CancelKeyPress += OnCancel;
+try
+{
+    return await CliApp.RunAsync(args, Console.Out, Console.Error, cancel.Token).ConfigureAwait(false);
+}
+finally
+{
+    Console.CancelKeyPress -= OnCancel;
+}

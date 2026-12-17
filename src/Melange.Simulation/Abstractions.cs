@@ -95,4 +95,7 @@ public interface ISimulatorBackend
 
     /// <summary>Opens the results of a finished run; throws <see cref="RawFormatException"/> when they cannot be read.</summary>
     Dataset OpenResults(ResultFiles files);
+
+    /// <summary>Whether <paramref name="path"/> looks like a result file this simulator writes.</summary>
+    bool CanReadResults(string path);
 }
