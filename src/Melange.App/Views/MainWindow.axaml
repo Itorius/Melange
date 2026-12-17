@@ -201,7 +201,7 @@
           </DockPanel>
 
           <!-- Operating point and transfer function: a list of values. -->
-          <ScrollViewer IsVisible="{Binding !SelectedPlot.HasScale, FallbackValue=False}" Padding="16">
+          <ScrollViewer x:Name="ValueView" IsVisible="{Binding !SelectedPlot.HasScale, FallbackValue=False}" Padding="16">
             <ItemsControl x:Name="ValueTable" ItemsSource="{Binding SelectedPlot.Rows, FallbackValue={x:Null}}" Grid.IsSharedSizeScope="True">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ValueRow">

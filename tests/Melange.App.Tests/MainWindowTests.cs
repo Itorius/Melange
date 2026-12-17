@@ -46,7 +46,7 @@ public sealed class MainWindowTests
         Assert.Equal("V(out)", Assert.Single(plot.Traces!).Name);
         Assert.Equal(0, plot.XRange.Min);
         Assert.Equal(500e-6, plot.XRange.Max, 9);
-        Assert.False(window.FindControl<ItemsControl>("ValueTable")!.IsEffectivelyVisible);
+        Assert.False(window.FindControl<ScrollViewer>("ValueView")!.IsVisible);
         window.Close();
     });
 
@@ -63,7 +63,7 @@ public sealed class MainWindowTests
         window.UpdateLayout();
 
         var table = window.FindControl<ItemsControl>("ValueTable")!;
-        Assert.True(table.IsEffectivelyVisible);
+        Assert.True(window.FindControl<ScrollViewer>("ValueView")!.IsVisible);
         Assert.Equal(vm.SelectedPlot!.Rows.Count, table.ItemCount);
         Assert.False(window.FindControl<WaveformPlot>("Plot")!.IsEffectivelyVisible);
         window.Close();
