@@ -1,69 +1,60 @@
 # 09 Open questions
 
-Decisions that change scope or direction and belong to the project owner. Each has
-a recommendation that the rest of the plan currently assumes.
+## Decided by the owner (2026-12-17)
 
-## Product scope
+| Question | Decision | Where it shows up |
+|---|---|---|
+| Target platforms | **Cross-platform** (Windows, macOS, Linux) | Avalonia confirmed ([01](01-ui-framework.md)); LTspice via Wine on Linux ([05](05-simulators.md)) |
+| First simulator | **LTspice**, then ngspice, then QSPICE | Roadmap ([08](08-roadmap.md)) |
+| Licence / bundling | **Open source; no simulators bundled**; they are downloadable from Settings | Provisioning ([05](05-simulators.md#provisioning-downloading-simulators-from-settings)) |
+| Component library | **LTspice library**, unless open libraries exist | Library sources ([03](03-schematic-model.md#component-library-sources)) |
 
-1. **Target platforms.** Windows only, or Windows + Linux + macOS?
-   *Recommendation:* cross-platform via Avalonia. It costs little up front, and
-   ngspice users on Linux/macOS are a natural audience. If Windows-only, WPF becomes
-   a reasonable alternative ([01](01-ui-framework.md)).
+## Still open
 
-2. **First simulator.** Which engine must work first?
-   *Recommendation:* ngspice (open source, scriptable, shared library, runs
-   everywhere, can be tested in CI), then LTspice, then QSPICE.
+Each has a recommendation that the plan currently assumes.
 
-3. **Interop depth with LTspice/QSPICE.** Import only, or also export back to
-   `.asc`? Is full round-trip ever a goal?
-   *Recommendation:* LTspice `.asc` import early, no export in v1, no round-trip.
+1. **Which open-source licence?**
+   *Recommendation:* MIT or Apache-2.0. With nothing bundled, a permissive licence
+   has no conflicts, and Apache-2.0 adds an explicit patent grant. Choose GPL-3.0 if
+   you want derivatives to stay open.
 
-4. **Netlist-only workflow.** Should users be able to open an existing `.cir` and
-   simulate/plot it without a schematic?
-   *Recommendation:* yes, it's cheap given the headless pipeline and useful on day one.
+2. **Open libraries to adopt.** Candidates: KiCad's simulation symbols
+   (CC-BY-SA 4.0 with a design exception, so attribution and share-alike apply to
+   the library files themselves), plus vendor SPICE models that allow redistribution.
+   *Recommendation:* ship only the small own `melange-basic` set in v1, evaluate
+   KiCad's symbols later, and rely on LTspice's library for breadth.
 
-## Licensing
+3. **Linux support level for LTspice.** Wine works for many users but is not
+   supported by ADI.
+   *Recommendation:* best effort: Melange manages a Wine prefix and launches LTspice
+   through it, and documents known issues. ngspice (M6) is the fully native option on Linux.
 
-5. **Melange's own licence** (open source? which licence?). This constrains
-   dependencies and whether ngspice can be bundled.
+4. **Interop depth.** LTspice `.asc` import is planned. Should Melange also export
+   `.asc` so designs can be handed to LTspice users?
+   *Recommendation:* import only in v1.
 
-6. **Bundling ngspice.** ngspice is mostly BSD-licensed, but some components have
-   other licences. Bundling the shared library needs a licence review. Otherwise,
-   users point Melange at their own install.
+5. **Netlist-only workflow.** Open an existing `.cir`/`.net` and simulate/plot it
+   without a schematic?
+   *Recommendation:* yes, it's cheap given the headless pipeline.
 
-7. **Component and model libraries.** LTspice's and QSPICE's symbol/model
-   libraries are vendor-copyrighted: Melange can *use* them from the user's install
-   at runtime, but should not redistribute them. Options for a shipped library:
-   draw our own basic set, or derive from KiCad's symbol library (CC-BY-SA with an
-   exception; check terms).
-   *Recommendation:* own minimal library for M3, read vendor libraries from the
-   user's installation where available.
-
-## Technical
-
-8. **Runtime version.** .NET 10 (LTS, until Nov 2028) vs .NET 11 (STS).
+6. **Runtime version.** .NET 10 (LTS, until Nov 2028) vs .NET 11 (STS).
    *Recommendation:* .NET 10.
 
-9. **Waveform plotting.** Custom control vs ScottPlot.
-   *Recommendation:* custom control on a UI-free decimation engine. ScottPlot is
-   the fallback if speed of delivery matters more.
+7. **Waveform plotting.** Custom control vs ScottPlot.
+   *Recommendation:* custom control on a UI-free decimation engine.
 
-10. **Project file shape.** Folder with one file per sheet vs a single-file project.
-    *Recommendation:* folder ([07](07-file-formats.md)).
+8. **Project file shape.** Folder with one file per sheet vs a single-file project.
+   *Recommendation:* folder ([07](07-file-formats.md)).
 
-11. **Parameter sweeps on ngspice.** Orchestrate N runs from Melange (simple,
-    parallelisable, uniform results) vs generate `.control` scripts (single run,
-    ngspice-specific).
+9. **LTspice waveform compression default.** Exact data (`plotwinsize=0`, bigger
+   files) vs LTspice's default lossy compression.
+   *Recommendation:* exact by default, toggle per profile.
+
+10. **Parameter sweeps on ngspice** (M6). Orchestrate N runs from Melange vs generate
+    `.control` scripts.
     *Recommendation:* orchestrate from Melange.
-
-12. **LTspice on Linux via Wine.** Support detection and launching through Wine?
-    *Recommendation:* later, as a user-configured command prefix.
-
-13. **Default for LTspice waveform compression.** Exact data (`plotwinsize=0`,
-    bigger files) vs LTspice's default lossy compression.
-    *Recommendation:* exact by default, toggle per profile.
 
 ## Process
 
-14. **GitHub repository.** The local repo has no remote yet. Once the plan is
+11. **GitHub repository.** The local repo has no remote yet. Once the plan is
     approved, create the GitHub repository, then split M0 and M1 into issues.

@@ -127,8 +127,8 @@ ComponentDefinition
 ```
 
 - **Symbols** are vector graphics (lines, arcs, rects, text) plus pins with
-  names, numbers and positions. Native format is JSON ([07](07-file-formats.md));
-  LTspice `.asy` can be imported.
+  names, numbers and positions. Melange's own format is JSON ([07](07-file-formats.md));
+  LTspice `.asy` symbols are read directly (see below).
 - **Model index**: the library scans configured `.lib`/`.mod`/`.sub` files and
   indexes `.model` and `.subckt` names with their pin lists, so the UI can offer a
   model picker and the netlister knows which `.include`/`.lib` lines to emit.
@@ -137,6 +137,49 @@ ComponentDefinition
   and display. Expressions in braces are passed through to the simulator.
 - **Per-dialect overrides** let one instance carry simulator-specific extras (e.g.
   LTspice `Rser=` on a capacitor) without polluting the neutral model.
+
+## Component library sources
+
+Owner decision: use the LTspice library, unless open libraries are available.
+The library is therefore an aggregation of **library sources** behind one interface:
+
+```csharp
+public interface ILibrarySource
+{
+    string Id { get; }                         // "ltspice", "melange-basic", "project"
+    LibraryLicence Licence { get; }            // shown in the UI; drives what may be copied into projects
+    IAsyncEnumerable<ComponentDefinition> EnumerateAsync(CancellationToken ct);
+    IModelIndex Models { get; }                // .model / .subckt names and pins
+}
+```
+
+| Source | Content | Shipped with Melange? |
+|---|---|---|
+| `melange-basic` | Small open library drawn by us: R, L, C, K, V/I sources (DC, pulse, sine, PWL, AC), E/F/G/H, B, diode, BJT, MOSFET, JFET, switch, ideal opamp subckt, ground, ports | Yes (same licence as Melange) |
+| `ltspice` | Read **in place** from the user's LTspice installation: symbols (`lib/sym/**/*.asy`), standard component databases (`lib/cmp/standard.*`), models and subcircuits (`lib/sub`, vendor `.lib` files) | No, never copied or redistributed |
+| Open libraries (candidates) | KiCad's simulation symbols (CC-BY-SA 4.0 with a design exception), vendor-published SPICE models that allow redistribution | To evaluate (see [09](09-open-questions.md)) |
+| `project` | Project-local symbols, components and models in the project folder | n/a |
+
+Notes:
+
+- LTspice `.asy` symbols carry the attributes Melange needs to build a
+  `ComponentDefinition` automatically: `Prefix`, `SpiceModel`, `Value`, `Value2`,
+  `SpiceLine`, `SpiceLine2`, `ModelFile`, and the `SpiceOrder` of each pin. So the
+  LTspice library maps onto the component model without hand-written definitions.
+- The LTspice library path differs between versions (recent versions keep it under
+  the user's local app data, older ones under Documents; the user can also add search
+  paths). The LTspice backend's detection reports it, and Settings can override it.
+- Parsing of LTspice files (`.asy`, `.asc`, `cmp` databases) lives in one place,
+  `Melange.Formats.LTspice`, shared by the library source and the `.asc` importer.
+- `melange-basic` guarantees that Melange works (and its tests run) without LTspice.
+  When both libraries offer a part, the UI shows both, with the source as a badge.
+- A schematic stores a reference (`ltspice:res`, `melange-basic:resistor`), never a copy
+  of vendor symbol graphics. Opening a project on a machine without LTspice shows
+  placeholder boxes with pins and a "library missing" diagnostic, but netlisting
+  still works for primitives because the instance keeps its prefix and parameters.
+- Models written in LTspice syntax may not work on other simulators. ngspice has an
+  LTspice compatibility mode (`ngbehavior=lt`) that its dialect turns on when an
+  LTspice model library is used; anything else is reported by dialect validation.
 
 ## ERC (electrical rules check)
 
@@ -152,3 +195,6 @@ names that collide with SPICE reserved names. Results are `Diagnostic`s pointing
 - *Proposed:* hierarchy emitted as `.subckt`, not flattened.
 - *Proposed:* component definition = symbol + SPICE template + parameter schema,
   with optional per-dialect templates.
+- *Decided (owner):* the LTspice library is used from the user's install. *Proposed:* a
+  small own open library (`melange-basic`) ships with Melange, and open libraries are
+  added as further sources.

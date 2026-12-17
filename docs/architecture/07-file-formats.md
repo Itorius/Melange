@@ -9,6 +9,7 @@
 | Symbol | `.msym` | Graphics + pins for one symbol |
 | Component library | `.mlib` | Component definitions (symbol ref, SPICE template, parameter schema) |
 | Per-user state | `.melange/` folder | Run folders, caches, window layout. Not versioned (gitignored) |
+| Simulator catalog | `simulators.json` | Download sources for simulators ([05](05-simulators.md#provisioning-downloading-simulators-from-settings)). Lives in the Melange repo, not in projects |
 
 A project is a folder:
 
@@ -81,7 +82,7 @@ and live in run folders ([05](05-simulators.md)). They are never the source of t
 
 | Direction | Format | Priority | Notes |
 |---|---|---|---|
-| Import | LTspice `.asc` + `.asy` | High | Large body of existing circuits and examples. Text format, well understood by the community. Symbols are resolved from the user's LTspice install at import time. Some features (e.g. some attribute visibility, unusual symbols) map imperfectly; import reports what it skipped |
+| Import | LTspice `.asc` | High | Large body of existing circuits and examples. Text format, well understood by the community. Symbols resolve to the `ltspice` library source, read from the user's install (`.asy` files are read in place, not converted, see [03](03-schematic-model.md#component-library-sources)). Some features (e.g. some attribute visibility, unusual symbols) map imperfectly; import reports what it skipped |
 | Import | SPICE netlist (`.cir`) | Medium | Imports as a "netlist-only" design (simulate/plot without a schematic) rather than auto-generated schematics |
 | Import | QSPICE `.qsch` | Low | Format to be investigated |
 | Import | KiCad symbols | Low | Possible source for a symbol library (licence permitting) |

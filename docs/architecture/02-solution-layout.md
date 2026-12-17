@@ -14,15 +14,16 @@ Melange.sln
 │  │                               noise, sweeps, measurements, saves)
 │  ├─ Melange.Netlist              Netlist IR, elaboration, source map, dialect writers
 │  ├─ Melange.Simulation           Backend abstraction, run orchestration, run folders,
-│  │                               installation detection
+│  │                               installation detection, provisioning (download/install)
+│  ├─ Melange.Formats.LTspice       Parsers for LTspice files: .asy, .asc, lib/cmp databases
 │  ├─ Melange.Simulators.Ngspice   ngspice backend (shared lib + CLI) and dialect
-│  ├─ Melange.Simulators.LTspice    LTspice backend and dialect
+│  ├─ Melange.Simulators.LTspice    LTspice backend, dialect, library source (first backend)
 │  ├─ Melange.Simulators.Qspice     QSPICE backend and dialect
 │  ├─ Melange.SimHost              Small worker exe hosting ngspice shared lib out of process
 │  ├─ Melange.Results              Dataset model, raw readers (spice3, LTspice, qraw),
 │  │                               storage, decimation, expression engine, measurements
 │  ├─ Melange.IO                   Project/schematic/symbol (de)serialization and migrations
-│  ├─ Melange.IO.Import            Importers: LTspice .asc/.asy, (later) QSPICE, KiCad symbols
+│  ├─ Melange.IO.Import            Importers: LTspice .asc, (later) QSPICE, KiCad symbols
 │  ├─ Melange.Controls             Avalonia custom controls: SchematicCanvas, WaveformPlot
 │  ├─ Melange.App                  Avalonia app: views, view models, docking, services
 │  └─ Melange.Cli                  Headless CLI: netlist, run, dump results (dev + CI tool)
@@ -52,7 +53,8 @@ flowchart BT
     Simulation --> Netlist & Results
     Ngspice[Simulators.*] --> Simulation
     IO --> Schematic & Library & Analysis
-    Import --> IO
+    FormatsLT[Formats.LTspice] --> Core
+    Import --> IO & FormatsLT
     Controls --> Schematic & Results
     App --> Controls & Simulation & IO & Import
     Cli --> Simulation & IO
@@ -77,9 +79,12 @@ flowchart BT
 
 - `Directory.Build.props` with nullable enabled, warnings as errors, analyzers.
 - Central package management (`Directory.Packages.props`).
-- GitHub Actions: build and unit tests on Windows/Linux/macOS; integration tests on
-  a Windows runner with ngspice installed (LTspice/QSPICE integration tests run
-  locally only, since their installers are not CI-friendly).
+- GitHub Actions: build and unit tests on Windows/Linux/macOS. Unit tests never need
+  a simulator: netlists are checked against golden files and readers against
+  committed raw-file fixtures.
+- Integration tests that run LTspice are local-only at first (the LTspice installer is
+  not CI-friendly). Later options: install ngspice from a package manager on a Linux
+  runner, and try LTspice under Wine on Linux CI.
 
 ## Decisions
 

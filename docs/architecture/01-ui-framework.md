@@ -21,21 +21,19 @@
 | Desktop control ecosystem (docking, grids) | Growing (Dock, DataGrid, TreeDataGrid, third party) | Largest | Small | Small |
 | Long-term risk | Healthy OSS project with commercial backing | Maintenance mode but stable | Uncertain direction | Not desktop-first |
 
-## Decision (proposed)
+## Decision (decided: cross-platform)
 
 **Avalonia 12 on .NET 10 LTS.**
 
-- Cross-platform at near-zero extra cost, which keeps the Linux/macOS + ngspice
-  audience open.
+- Meets the cross-platform requirement (Windows, macOS, Linux) with one codebase.
 - The two hard surfaces are custom-drawn anyway; Avalonia's Skia pipeline (custom
   draw operations with direct `SKCanvas` access) is a better fit for
   high-volume drawing than WPF's retained visual tree.
 - WPF knowledge transfers almost directly.
 
-Fallback: if the owner decides Windows-only and wants the largest third-party
-control ecosystem, WPF is a viable second choice. Because all logic sits in
-UI-free libraries ([02](02-solution-layout.md)), the switch would only affect the
-`Melange.App` and `Melange.Controls` projects.
+The owner confirmed cross-platform as a requirement, which rules out WPF and WinUI.
+Note that LTspice (the first backend) runs natively on Windows and macOS but only
+through Wine on Linux; see [05](05-simulators.md).
 
 .NET 10 is LTS (supported until November 2028); .NET 11 is a short-term release, so
 we target 10 and move to 12 (next LTS) when it ships.
@@ -69,6 +67,7 @@ engine; keep ScottPlot as a fallback if schedule pressure demands it. Listed in
 
 ## Decisions
 
-- *Proposed:* Avalonia 12, .NET 10 LTS, CommunityToolkit.Mvvm, MS DI.
+- *Decided (owner, 2026-12-17):* cross-platform, therefore Avalonia 12. WPF/WinUI are out.
+- *Proposed:* .NET 10 LTS, CommunityToolkit.Mvvm, MS DI.
 - *Proposed:* schematic and waveform surfaces are custom-drawn controls, not
   composed from standard controls.

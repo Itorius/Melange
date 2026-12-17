@@ -12,9 +12,19 @@ One modern, consistent desktop application covering the whole SPICE loop:
 The value proposition is the *frontend*: a better editor and viewer than the
 simulators ship with, and the ability to run the same circuit on several engines.
 
+## Owner decisions (2026-12-17)
+
+- **Cross-platform**: Windows, macOS and Linux.
+- **LTspice first**, then ngspice and QSPICE.
+- **Open source**, and **no simulator is bundled**. Simulators are downloaded and
+  installed from Melange's Settings ([05](05-simulators.md#provisioning-downloading-simulators-from-settings)).
+- **Component library**: use the LTspice library from the user's install; prefer
+  open libraries where they exist ([03](03-schematic-model.md#component-library-sources)).
+
 ## Non-goals (for now)
 
 - Writing a SPICE engine. Melange always delegates to an external simulator.
+- Redistributing simulators or vendor libraries.
 - PCB layout, footprints, BOM, manufacturing outputs.
 - Full lossless round-trip of LTspice `.asc` / QSPICE `.qsch` files (import is in scope, see [07](07-file-formats.md)).
 - Mixed-signal / digital HDL co-simulation (Verilog in QSPICE, XSPICE code models) beyond passing them through.
@@ -98,14 +108,16 @@ sequenceDiagram
 
 ## Technology summary
 
-| Concern | Choice (proposed) |
+| Concern | Choice |
 |---|---|
 | Language / runtime | C# on .NET 10 (LTS) |
-| UI | Avalonia 12, MVVM with CommunityToolkit.Mvvm |
+| UI | Avalonia 12 (cross-platform, decided), MVVM with CommunityToolkit.Mvvm |
 | Heavy canvases | Custom Avalonia controls drawing directly via Skia (schematic, plots) |
 | Serialization | System.Text.Json with source generators |
+| LTspice (first backend) | External process in batch mode; native on Windows/macOS, Wine on Linux |
 | ngspice integration | Shared library (P/Invoke) hosted in a worker process, CLI as fallback |
-| LTspice / QSPICE | External process in batch mode |
+| Simulator installs | Not bundled; downloaded from official sources via Settings |
+| QSPICE | External process in batch mode (Windows only) |
 | Tests | xUnit, golden files, Avalonia.Headless for view tests |
 
 Details and alternatives are in the following documents.
