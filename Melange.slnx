@@ -13,4 +13,8 @@
     <Project Path="src/Melange.Simulation/Melange.Simulation.csproj" />
     <Project Path="src/Melange.Simulators.LTspice/Melange.Simulators.LTspice.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Melange.Architecture.Tests/Melange.Architecture.Tests.csproj" />
+    <Project Path="tests/Melange.Core.Tests/Melange.Core.Tests.csproj" />
+  </Folder>
 </Solution>

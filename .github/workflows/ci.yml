@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj', '**/Directory.Build.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore Melange.slnx
+
+      - name: Build
+        run: dotnet build Melange.slnx --no-restore --configuration Release
+
+      # Integration tests that need a real simulator carry [Trait("Requires", "<simulator>")]
+      # and never run in CI (see docs/architecture/08-roadmap.md).
+      - name: Test
+        shell: bash
+        run: |
+          # dotnet test fails when a solution has no test projects yet.
+          if ! compgen -G "tests/*/*.csproj" > /dev/null; then
+            echo "No test projects yet."
+            exit 0
+          fi
+          dotnet test --solution Melange.slnx --no-build --configuration Release \
+            --results-directory TestResults \
+            --filter-not-trait "Requires=ltspice" \
+            --report-xunit-trx
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ matrix.os }}
+          path: TestResults
+          if-no-files-found: ignore
