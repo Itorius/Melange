@@ -12,11 +12,13 @@
       <ColorPaletteResources x:Key="Dark" Accent="#F2681C" RegionColor="#151311" ErrorText="#F87171" />
     </FluentTheme.Palettes>
   </FluentTheme>
+  <StyleInclude Source="avares://Melange.Controls/Theme/Controls.axaml" />
 
   <Styles.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="avares://Melange.Controls/Theme/Tokens.axaml" />
+        <ResourceInclude Source="avares://Melange.Controls/Theme/Icons.axaml" />
       </ResourceDictionary.MergedDictionaries>
       <x:Double x:Key="ControlContentThemeFontSize">13</x:Double>
     </ResourceDictionary>
