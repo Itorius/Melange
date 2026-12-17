@@ -3,6 +3,7 @@
         xmlns:vm="using:Melange.App.ViewModels"
         xmlns:plot="using:Melange.Controls.Plotting"
         xmlns:mc="using:Melange.Controls"
+        xmlns:cmd="using:Melange.App.Commands"
         x:Class="Melange.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding Title}"
@@ -36,7 +37,7 @@
   <DockPanel>
     <Menu DockPanel.Dock="Top">
       <MenuItem Header="_File">
-        <MenuItem Header="_Open results..." Command="{Binding OpenCommand}" InputGesture="Ctrl+O" HotKey="Ctrl+O" />
+        <MenuItem Header="_Open results..." cmd:Cmd.Id="file.open" />
         <MenuItem Header="Open _recent" x:Name="RecentMenu" ItemsSource="{Binding RecentFiles}" IsEnabled="{Binding HasRecentFiles}">
           <MenuItem.Styles>
             <Style Selector="MenuItem#RecentMenu > MenuItem" x:DataType="x:String">
@@ -51,11 +52,17 @@
           </MenuItem.ItemTemplate>
         </MenuItem>
         <Separator />
-        <MenuItem Header="E_xit" Click="OnExit" />
+        <MenuItem Header="E_xit" cmd:Cmd.Id="file.exit" />
       </MenuItem>
       <MenuItem Header="_View">
-        <MenuItem Header="Show _frame time" x:Name="FrameTimeItem" ToggleType="CheckBox"
-                  IsChecked="{Binding #Plot.ShowFrameTime}" InputGesture="F12" HotKey="F12" />
+        <MenuItem Header="_Zoom to fit" cmd:Cmd.Id="view.zoomToFit" />
+        <MenuItem Header="Measurement _cursors" x:Name="CursorsItem" cmd:Cmd.Id="plot.toggleCursors" ToggleType="CheckBox"
+                  IsChecked="{Binding SelectedPlot.ShowCursors, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.HasScale, FallbackValue=False}" />
+        <MenuItem Header="_Logarithmic x axis" x:Name="LogXItem" cmd:Cmd.Id="plot.toggleLogX" ToggleType="CheckBox"
+                  IsChecked="{Binding SelectedPlot.XLogarithmic, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanUseLogX, FallbackValue=False}" />
+        <Separator />
+        <MenuItem Header="Show _frame time" x:Name="FrameTimeItem" cmd:Cmd.Id="view.frameTime" ToggleType="CheckBox"
+                  IsChecked="{Binding #Plot.ShowFrameTime}" />
       </MenuItem>
     </Menu>
 
@@ -214,7 +221,7 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
             <Panel>
-              <plot:WaveformPlot x:Name="Plot" Traces="{Binding SelectedPlot.Traces, FallbackValue={x:Null}}"
+              <plot:WaveformPlot x:Name="Plot" HandlesShortcutKeys="False" Traces="{Binding SelectedPlot.Traces, FallbackValue={x:Null}}"
                                  ShowCursors="{Binding SelectedPlot.ShowCursors, FallbackValue=False}"
                                  XLogarithmic="{Binding SelectedPlot.XLogarithmic, FallbackValue=False}"
                                  Y2Unit="{Binding SelectedPlot.Y2Unit, FallbackValue=''}"
@@ -222,16 +229,16 @@
                                  Message="{Binding SelectedPlot.Message, FallbackValue={x:Null}}" />
               <Border Classes="floating" x:Name="PlotToolbar" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,26,0">
                 <StackPanel Orientation="Horizontal" Spacing="2">
-                  <Button Classes="icon" x:Name="ZoomToFitButton" Click="OnZoomToFit" ToolTip.Tip="Zoom to fit (Home)">
+                  <Button Classes="icon" x:Name="ZoomToFitButton" cmd:Cmd.Id="view.zoomToFit">
                     <mc:Icon Data="{StaticResource Icon.Scan}" />
                   </Button>
                   <ToggleButton Classes="icon" x:Name="LogXToggle"
                                 IsChecked="{Binding SelectedPlot.XLogarithmic, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanUseLogX, FallbackValue=False}"
-                                ToolTip.Tip="Logarithmic x axis">
+                                cmd:Cmd.Id="plot.toggleLogX">
                     <TextBlock Text="log" Classes="mono" FontSize="{DynamicResource MelangeFontSizeDense}" FontWeight="SemiBold" />
                   </ToggleButton>
                   <ToggleButton Classes="icon" x:Name="CursorsToggle"
-                                IsChecked="{Binding SelectedPlot.ShowCursors, FallbackValue=False}" ToolTip.Tip="Measurement cursors (C)">
+                                IsChecked="{Binding SelectedPlot.ShowCursors, FallbackValue=False}" cmd:Cmd.Id="plot.toggleCursors">
                     <mc:Icon Data="{StaticResource Icon.Crosshair}" />
                   </ToggleButton>
                 </StackPanel>

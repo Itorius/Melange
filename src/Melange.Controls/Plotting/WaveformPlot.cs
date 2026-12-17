@@ -67,6 +67,13 @@ public sealed class WaveformPlot : Control
         AvaloniaProperty.RegisterDirect<WaveformPlot, CursorReadout?>(nameof(Readout), p => p.Readout);
 
     /// <summary>Shows how long the last frame took to prepare and paint, and the frame rate (for checking performance).</summary>
+    /// <summary>
+    /// Whether the plot handles Home (autoscale) and C (cursors) itself. A host with its own
+    /// rebindable shortcuts turns this off and runs the same actions from its commands.
+    /// </summary>
+    public static readonly StyledProperty<bool> HandlesShortcutKeysProperty =
+        AvaloniaProperty.Register<WaveformPlot, bool>(nameof(HandlesShortcutKeys), true);
+
     public static readonly StyledProperty<bool> ShowFrameTimeProperty =
         AvaloniaProperty.Register<WaveformPlot, bool>(nameof(ShowFrameTime));
 
@@ -512,9 +519,20 @@ public sealed class WaveformPlot : Control
         e.Handled = true;
     }
 
+    public bool HandlesShortcutKeys
+    {
+        get => GetValue(HandlesShortcutKeysProperty);
+        set => SetValue(HandlesShortcutKeysProperty, value);
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (!HandlesShortcutKeys)
+        {
+            return;
+        }
+
         if (e.Key == Key.Home)
         {
             AutoScale();

@@ -1,6 +1,9 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using CommunityToolkit.Mvvm.Input;
+using Melange.App.Commands;
+using Melange.Application.Commands;
 using Avalonia.Platform.Storage;
 using Melange.App.ViewModels;
 
@@ -9,10 +12,42 @@ namespace Melange.App.Views;
 public sealed partial class MainWindow : Window
 {
     public MainWindow()
+        : this(AppCommands.CreateRegistry())
+    {
+    }
+
+    public MainWindow(CommandRegistry registry)
     {
         InitializeComponent();
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
+
+        Commands = new CommandRouter(registry);
+        Commands.Handle(AppCommands.Open, new RelayCommand(() => ViewModel?.OpenCommand.Execute(null)));
+        Commands.Handle(AppCommands.Exit, new RelayCommand(Close));
+        Commands.Handle(AppCommands.ZoomToFit, new RelayCommand(Plot.AutoScale, () => ViewModel?.SelectedPlot?.HasScale == true));
+        Commands.Handle(AppCommands.FrameTime, new RelayCommand(() => Plot.ShowFrameTime = !Plot.ShowFrameTime));
+        Commands.Handle(AppCommands.ToggleCursors, new RelayCommand(
+            () => ViewModel!.SelectedPlot!.ShowCursors = !ViewModel.SelectedPlot.ShowCursors,
+            () => ViewModel?.SelectedPlot?.HasScale == true));
+        Commands.Handle(AppCommands.ToggleLogX, new RelayCommand(
+            () => ViewModel!.SelectedPlot!.XLogarithmic = !ViewModel.SelectedPlot.XLogarithmic,
+            () => ViewModel?.SelectedPlot?.CanUseLogX == true));
+        Commands.Wire(this);
+        AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Bubble);
+    }
+
+    /// <summary>What this window's commands do, and its shortcuts.</summary>
+    public CommandRouter Commands { get; }
+
+    private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
+
+    private void OnKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (!e.Handled && Commands.TryHandle(e.Key, e.KeyModifiers, FocusManager?.GetFocusedElement()))
+        {
+            e.Handled = true;
+        }
     }
 
     private static string? DroppedFile(DragEventArgs e) =>
@@ -29,7 +64,5 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void OnExit(object? sender, RoutedEventArgs e) => Close();
 
-    private void OnZoomToFit(object? sender, RoutedEventArgs e) => Plot.AutoScale();
 }
