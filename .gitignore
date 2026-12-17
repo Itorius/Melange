@@ -1,0 +1,18 @@
+# Build output
+bin/
+obj/
+artifacts/
+
+# IDE
+.vs/
+.idea/
+*.user
+*.suo
+.vscode/
+
+# Melange per-user state (simulation runs, caches)
+.melange/
+
+# OS
+Thumbs.db
+.DS_Store
