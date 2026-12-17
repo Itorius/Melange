@@ -21,6 +21,7 @@ public class ConnectivityTests
         {
             "resistor" => new([new("1", GridPoint.Origin), new("2", new GridPoint(0, 64))]),
             "ground" => new([new("0", GridPoint.Origin)], IsGround: true),
+            "nc2" => new([new("NC", GridPoint.Origin), new("NC", new GridPoint(0, 64))]),
             _ => null,
         };
     }
@@ -62,10 +63,10 @@ public class ConnectivityTests
 
         var result = Extract(Document());
 
-        Assert.Same(result.NetOf(r1.Id, "2"), result.NetOf(r2.Id, "1"));
-        Assert.Same(result.NetOf(r2.Id, "2"), result.NetOf(r3.Id, "1"));
-        Assert.NotSame(result.NetOf(r1.Id, "1"), result.NetOf(r1.Id, "2"));
-        Assert.Contains(wire.Id, result.NetOf(r3.Id, "1")!.Objects);
+        Assert.Same(result.NetOf(r1.Id, 1), result.NetOf(r2.Id, 0));
+        Assert.Same(result.NetOf(r2.Id, 1), result.NetOf(r3.Id, 0));
+        Assert.NotSame(result.NetOf(r1.Id, 0), result.NetOf(r1.Id, 1));
+        Assert.Contains(wire.Id, result.NetOf(r3.Id, 0)!.Objects);
         Assert.Equal(4, result.Nets.Length);
         Assert.Empty(result.Diagnostics);
     }
@@ -80,7 +81,7 @@ public class ConnectivityTests
 
         var result = Extract(Document());
 
-        Assert.Same(result.NetOf(r1.Id, "2"), result.NetOf(r2.Id, "1"));
+        Assert.Same(result.NetOf(r1.Id, 1), result.NetOf(r2.Id, 0));
     }
 
     [Fact]
@@ -92,7 +93,7 @@ public class ConnectivityTests
 
         var result = Extract(Document());
 
-        Assert.Same(result.NetOf(r1.Id, "2"), result.NetOf(r2.Id, "1"));
+        Assert.Same(result.NetOf(r1.Id, 1), result.NetOf(r2.Id, 0));
     }
 
     [Fact]
@@ -105,7 +106,7 @@ public class ConnectivityTests
 
         var result = Extract(Document());
 
-        Assert.NotSame(result.NetOf(r1.Id, "2"), result.NetOf(r2.Id, "2"));
+        Assert.NotSame(result.NetOf(r1.Id, 1), result.NetOf(r2.Id, 1));
     }
 
     [Fact]
@@ -118,8 +119,8 @@ public class ConnectivityTests
 
         var result = Extract(Document());
 
-        var net = result.NetOf(r1.Id, "2");
-        Assert.Same(net, result.NetOf(r2.Id, "2"));
+        var net = result.NetOf(r1.Id, 1);
+        Assert.Same(net, result.NetOf(r2.Id, 1));
         Assert.Equal(NetNameSource.Label, net!.NameSource);
         Assert.Equal("OUT", net.Name, ignoreCase: true);
     }
@@ -143,7 +144,7 @@ public class ConnectivityTests
 
         var result = Extract(Document());
 
-        var net = result.NetOf(r1.Id, "2")!;
+        var net = result.NetOf(r1.Id, 1)!;
         Assert.True(net.IsGround);
         Assert.Equal("0", net.Name);
         Assert.Same(net, result.Nets[0]);
@@ -159,7 +160,7 @@ public class ConnectivityTests
 
         var result = Extract(Document());
 
-        Assert.Same(result.NetOf(r1.Id, "1"), result.NetOf(r1.Id, "2"));
+        Assert.Same(result.NetOf(r1.Id, 0), result.NetOf(r1.Id, 1));
         Assert.Single(result.Nets, n => n.IsGround);
     }
 
@@ -171,8 +172,8 @@ public class ConnectivityTests
 
         var result = Extract(Document());
 
-        var net = result.NetOf(r1.Id, "1")!;
-        Assert.Equal([new PinRef(r1.Id, "1")], net.Pins);
+        var net = result.NetOf(r1.Id, 0)!;
+        Assert.Equal([new PinRef(r1.Id, 0)], net.Pins);
         Assert.Empty(net.Objects);
         Assert.Equal(NetNameSource.Auto, net.NameSource);
     }
@@ -185,7 +186,7 @@ public class ConnectivityTests
 
         var result = Extract(Document());
 
-        Assert.Same(result.NetOf(r1.Id, "2"), result.NetOf(r2.Id, "1"));
+        Assert.Same(result.NetOf(r1.Id, 1), result.NetOf(r2.Id, 0));
     }
 
     [Fact]
@@ -200,7 +201,7 @@ public class ConnectivityTests
         var r3 = new ComponentInstance(ObjectId.NewId(), Resistor, "R3", new GridPoint(1000, 1000));
         var after = Extract(new AddObjects(_sheet.Id, [r3]).Apply(Document()));
 
-        foreach (var pin in new[] { new PinRef(r1.Id, "1"), new PinRef(r1.Id, "2"), new PinRef(r2.Id, "2") })
+        foreach (var pin in new[] { new PinRef(r1.Id, 0), new PinRef(r1.Id, 1), new PinRef(r2.Id, 1) })
         {
             Assert.Equal(before.NetOf(pin)!.Name, after.NetOf(pin)!.Name);
         }
@@ -217,9 +218,98 @@ public class ConnectivityTests
 
         var result = Extract(Document());
 
-        Assert.Equal("N001", result.NetOf(r1.Id, "1")!.Name);
+        Assert.Equal("N001", result.NetOf(r1.Id, 0)!.Name);
         Assert.Equal(result.Nets.Length, result.Nets.Select(n => n.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.DoesNotContain(result.Nets.Where(n => n.NameSource == NetNameSource.Auto), n => n.Name == "N001");
+    }
+
+    [Fact]
+    public void Repeated_pin_names_are_fine()
+    {
+        var part = new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("test:nc2"), "U1", GridPoint.Origin);
+        _objects.Add(part);
+
+        var result = Extract(Document());
+
+        Assert.NotSame(result.NetOf(part.Id, 0), result.NetOf(part.Id, 1));
+    }
+
+    [Theory]
+    [InlineData("label")]
+    [InlineData("port")]
+    public void Name_shorted_to_ground_is_a_warning(string kind)
+    {
+        Part("R1", 0, 0);
+        Part("G1", 0, 0, Ground);
+        _objects.Add(kind == "label"
+            ? new NetLabel(ObjectId.NewId(), GridPoint.Origin, "VCC")
+            : new Port(ObjectId.NewId(), GridPoint.Origin, "VCC"));
+
+        var result = Extract(Document());
+
+        Assert.Equal(NetExtractor.MultipleNamesCode, Assert.Single(result.Diagnostics).Code);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("GND")]
+    public void Port_named_ground_is_node_0(string name)
+    {
+        var r1 = Part("R1", 0, 0);
+        _objects.Add(new Port(ObjectId.NewId(), GridPoint.Origin, name));
+
+        var result = Extract(Document());
+
+        Assert.True(result.NetOf(r1.Id, 0)!.IsGround);
+        Assert.DoesNotContain(result.Nets, n => n.Name.StartsWith("0_", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Global_label_keeps_its_name_when_a_local_label_clashes()
+    {
+        var sheet2 = new Sheet(ObjectId.NewId(), "Second");
+        var local = new NetLabel(ObjectId.NewId(), GridPoint.Origin, "VCC"); // made first: lower id
+        var r1 = Part("R1", 0, 0);
+        Label("VCC", 0, 0, LabelScope.Global);
+        var r2 = new ComponentInstance(ObjectId.NewId(), Resistor, "R2", GridPoint.Origin);
+        var document = new AddObjects(sheet2.Id, [r2, local]).Apply(new AddSheet(sheet2).Apply(Document()));
+
+        var result = Extract(document);
+
+        Assert.Equal("VCC", result.NetOf(r1.Id, 0)!.Name);
+        Assert.Equal("VCC_2", result.NetOf(r2.Id, 0)!.Name);
+        Assert.Equal(NetExtractor.NameClashCode, Assert.Single(result.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void Net_keys_do_not_depend_on_which_wire_was_redrawn()
+    {
+        var r1 = Part("R1", 0, 0);
+        Wire(0, 0, -100, 0);
+        var w2 = Wire(0, 64, -100, 64);
+        var before = Extract(Document());
+
+        // Redraw the first wire: it gets a newer id than the second one.
+        _objects.RemoveAt(1);
+        Wire(0, 0, -100, 0);
+        var after = Extract(Document());
+
+        Assert.Equal(new NetKey(w2.Id), after.NetOf(r1.Id, 1)!.Key);
+        Assert.Equal(before.NetOf(r1.Id, 1)!.Key, after.NetOf(r1.Id, 1)!.Key);
+        Assert.Equal(after.Nets.Length, after.Nets.Select(n => n.Key).Distinct().Count());
+    }
+
+    [Fact]
+    public void ClearCache_recomputes()
+    {
+        Part("R1", 0, 0);
+        var document = Document();
+        var extractor = new NetExtractor(new Resolver());
+        var first = extractor.Extract(document);
+
+        extractor.ClearCache();
+
+        Assert.NotSame(first, extractor.Extract(document));
     }
 
     [Fact]
@@ -275,9 +365,9 @@ public class ConnectivityTests
 
         var result = Extract(document);
 
-        Assert.Same(result.NetOf(r1.Id, "1"), result.NetOf(r2.Id, "1"));
-        Assert.Equal(NetNameSource.GlobalLabel, result.NetOf(r1.Id, "1")!.NameSource);
-        Assert.NotSame(result.NetOf(r1.Id, "2"), result.NetOf(r2.Id, "2"));
-        Assert.NotEqual(result.NetOf(r1.Id, "2")!.Name, result.NetOf(r2.Id, "2")!.Name, StringComparer.OrdinalIgnoreCase);
+        Assert.Same(result.NetOf(r1.Id, 0), result.NetOf(r2.Id, 0));
+        Assert.Equal(NetNameSource.GlobalLabel, result.NetOf(r1.Id, 0)!.NameSource);
+        Assert.NotSame(result.NetOf(r1.Id, 1), result.NetOf(r2.Id, 1));
+        Assert.NotEqual(result.NetOf(r1.Id, 1)!.Name, result.NetOf(r2.Id, 1)!.Name, StringComparer.OrdinalIgnoreCase);
     }
 }

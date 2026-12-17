@@ -43,7 +43,9 @@ public sealed class ConnectivityResult
 
     public Net? NetOf(PinRef pin) => _pinToNet.GetValueOrDefault(pin);
 
-    public Net? NetOf(ObjectId component, string pin) => NetOf(new PinRef(component, pin));
+    public Net? NetOf(ObjectId component, int pinIndex) => NetOf(new PinRef(component, pinIndex));
+
+    public Net? FindNet(NetKey key) => Nets.FirstOrDefault(n => n.Key == key);
 
     /// <summary>The nets an object belongs to: one for a wire or label, one per pin for a component.</summary>
     public ImmutableArray<Net> NetsOf(ObjectId id) => _objectToNets.GetValueOrDefault(id, []);

@@ -11,15 +11,20 @@ namespace Melange.Schematic.Connectivity;
 /// Extracts nets from a document (docs/architecture/03-schematic-model.md, "Connectivity"):
 /// union-find over connection points, where wires join their ends, a wire end, pin or label
 /// on the inside of another wire joins it (a T-junction; plain crossings do not connect),
-/// labels with the same name join, and ground symbols and labels <c>0</c>/<c>GND</c> are node 0.
-/// Results are cached per snapshot.
+/// labels with the same name join, and ground symbols and labels or ports named <c>0</c>/<c>GND</c>
+/// are node 0. Results are cached per snapshot; call <see cref="ClearCache"/> when the
+/// resolver's definitions change.
 /// </summary>
 public sealed class NetExtractor(IPinResolver resolver)
 {
     public const string UnknownComponentCode = "connectivity.unknown-component";
     public const string MultipleNamesCode = "connectivity.multiple-names";
+    public const string NameClashCode = "connectivity.name-clash";
 
     private readonly ConditionalWeakTable<SchematicDocument, ConnectivityResult> _cache = new();
+
+    /// <summary>Forgets cached results, for example after a library was loaded or changed.</summary>
+    public void ClearCache() => _cache.Clear();
 
     public ConnectivityResult Extract(SchematicDocument document)
     {
@@ -59,10 +64,10 @@ public sealed class NetExtractor(IPinResolver resolver)
                     continue;
                 }
 
-                foreach (var pin in resolved.Pins)
+                for (var index = 0; index < resolved.Pins.Count; index++)
                 {
-                    var key = new PointKey(sheet.Id, component.Position + component.Orientation.Apply(pin.Offset));
-                    pinPoints.Add((new PinRef(component.Id, pin.Name), key));
+                    var key = new PointKey(sheet.Id, component.Position + component.Orientation.Apply(resolved.Pins[index].Offset));
+                    pinPoints.Add((new PinRef(component.Id, index), key));
                     connectionPoints.Add(key);
                     if (resolved.IsGround)
                     {
@@ -109,6 +114,9 @@ public sealed class NetExtractor(IPinResolver resolver)
             switch (item)
             {
                 case NetLabel label when IsGroundName(label.Name):
+                    points.Union(point, GroundKey);
+                    break;
+                case Port port when IsGroundName(port.Name):
                     points.Union(point, GroundKey);
                     break;
                 case NetLabel { Scope: LabelScope.Global } label:
@@ -158,34 +166,58 @@ public sealed class NetExtractor(IPinResolver resolver)
         var nets = new List<Net>();
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "0" };
         var unnamed = new List<Group>();
+        var named = new List<(Group Group, string Name, NetNameSource Source)>();
 
         foreach (var group in groups.Values.Where(g => g.Pins.Count > 0 || g.Objects.Count > 0 || g.Anchors.Count > 0))
         {
             if (ReferenceEquals(group, ground))
             {
+                var shorted = group.Anchors
+                    .Where(a => a is NetLabel l && !IsGroundName(l.Name) || a is Port p && !IsGroundName(p.Name))
+                    .ToList();
+                if (shorted.Count > 0)
+                {
+                    var names = shorted.Select(a => a is NetLabel l ? l.Name : ((Port)a).Name).Distinct(StringComparer.OrdinalIgnoreCase);
+                    diagnostics.Add(Diagnostic.Warning(MultipleNamesCode, $"{string.Join(", ", names)} is connected to ground (node 0).")
+                        .For([.. shorted.Select(a => a.Id)]));
+                }
+
                 nets.Add(group.ToNet("0", NetNameSource.Ground));
                 continue;
             }
 
-            var named = NameOf(group, diagnostics);
-            if (named is null)
+            if (NameOf(group, diagnostics) is { } name)
+            {
+                named.Add((group, name.Name, name.Source));
+            }
+            else
             {
                 unnamed.Add(group);
-                continue;
             }
+        }
 
-            var name = named.Value.Name;
+        // Separate nets with the same name (local labels on two sheets, a local and a global label):
+        // global labels keep the name first, then local labels, then ports, each in key order.
+        foreach (var (group, baseName, source) in named.OrderBy(n => n.Source == NetNameSource.GlobalLabel ? 0 : (int)n.Source).ThenBy(n => n.Group.Key))
+        {
+            var name = baseName;
             for (var n = 2; !usedNames.Add(name); n++)
             {
-                name = $"{named.Value.Name}_{n}";
+                name = $"{baseName}_{n}";
             }
 
-            nets.Add(group.ToNet(name, named.Value.Source));
+            if (name != baseName)
+            {
+                diagnostics.Add(Diagnostic.Warning(NameClashCode, $"Another net is already named {baseName}; this one is netlisted as {name}.")
+                    .For([.. group.Anchors.Select(a => a.Id)]));
+            }
+
+            nets.Add(group.ToNet(name, source));
         }
 
         // Auto names in order of each net's oldest object, so adding something elsewhere keeps them.
         var counter = 0;
-        foreach (var group in unnamed.OrderBy(g => g.Anchor))
+        foreach (var group in unnamed.OrderBy(g => g.Key))
         {
             string name;
             do
@@ -250,14 +282,18 @@ public sealed class NetExtractor(IPinResolver resolver)
 
         public List<SheetObject> Anchors { get; } = [];
 
-        public ObjectId Anchor =>
-            Objects.Concat(Anchors.Select(a => a.Id)).Concat(Pins.Select(p => p.Component)).DefaultIfEmpty(ObjectId.Empty).Min();
+        // Wires, labels and ports belong to one net each, so the oldest of them identifies it;
+        // a net of pins only is identified by its first pin (a pin is on exactly one net).
+        public NetKey Key =>
+            Objects.Count > 0 || Anchors.Count > 0
+                ? new NetKey(Objects.Concat(Anchors.Select(a => a.Id)).Min())
+                : Pins.Select(p => new NetKey(p.Component, p.Index)).Min();
 
         public Net ToNet(string name, NetNameSource source) =>
             new(name, source,
-                [.. Pins.Distinct().OrderBy(p => p.Component).ThenBy(p => p.Pin, StringComparer.Ordinal)],
+                [.. Pins.Distinct().OrderBy(p => p.Component).ThenBy(p => p.Index)],
                 [.. Objects.Concat(Anchors.Select(a => a.Id)).Distinct().Order()])
-            { Anchor = Anchor };
+            { Key = Key };
     }
 
     private sealed class UnionFind
