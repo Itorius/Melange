@@ -84,12 +84,17 @@ public sealed class TraceSource
         }
     }
 
-    public static double Derive(Complex value, TraceQuantity quantity) => quantity switch
+    /// <summary>The plotted quantity of a value; NaN (a gap) where it is not finite, such as 0 in dB.</summary>
+    public static double Derive(Complex value, TraceQuantity quantity)
     {
-        TraceQuantity.Real => value.Real,
-        TraceQuantity.Magnitude => value.Magnitude,
-        TraceQuantity.MagnitudeDb => 20 * Math.Log10(value.Magnitude),
-        TraceQuantity.PhaseDegrees => value.Phase * (180 / Math.PI),
-        _ => throw new ArgumentOutOfRangeException(nameof(quantity), quantity, null),
-    };
+        var derived = quantity switch
+        {
+            TraceQuantity.Real => value.Real,
+            TraceQuantity.Magnitude => value.Magnitude,
+            TraceQuantity.MagnitudeDb => 20 * Math.Log10(value.Magnitude),
+            TraceQuantity.PhaseDegrees => value.Phase * (180 / Math.PI),
+            _ => throw new ArgumentOutOfRangeException(nameof(quantity), quantity, null),
+        };
+        return double.IsFinite(derived) ? derived : double.NaN;
+    }
 }
