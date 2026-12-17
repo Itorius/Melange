@@ -1,0 +1,17 @@
+{
+  "format": "melange.symbol",
+  "version": 1,
+  "name": "resistor",
+  "description": "Resistor",
+  "pins": [
+    {"name":"1","position":[0,0]},
+    {"name":"2","position":[0,64]}
+  ],
+  "graphics": [
+    {"type":"line","a":[0,0],"b":[0,12]},
+    {"type":"polygon","points":[[0,12],[8,16],[-8,24],[8,32],[-8,40],[8,48],[0,52]]},
+    {"type":"line","a":[0,52],"b":[0,64]},
+    {"type":"field","anchor":[16,24],"field":"designator"},
+    {"type":"field","anchor":[16,40],"field":"value"}
+  ]
+}
