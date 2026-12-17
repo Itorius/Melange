@@ -18,6 +18,8 @@ simulators ship with, and the ability to run the same circuit on several engines
 - **LTspice first**, then ngspice and QSPICE.
 - **Open source under MIT**, and **no simulator is bundled**. Simulators are downloaded and
   installed from Melange's Settings ([05](05-simulators.md#provisioning-downloading-simulators-from-settings)).
+- **MCP support in the future**: AI agents can drive Melange through an MCP
+  server, so the UI, CLI and MCP share one application layer ([10](10-automation-mcp.md)).
 - **Component library**: use the LTspice library from the user's install; prefer
   open libraries where they exist ([03](03-schematic-model.md#component-library-sources)).
 

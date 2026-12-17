@@ -9,7 +9,7 @@ Both are useful on their own and de-risk the formats before any editor UI exists
 | # | Milestone | Content | Done when |
 |---|---|---|---|
 | M0 | Skeleton | Solution layout, CI on Win/Linux/macOS, `Melange.Core` (units parser, geometry), architecture test | CI green; units parser covered by tests |
-| M1 | Headless LTspice pipeline | Schematic model + JSON IO, connectivity, netlist IR + LTspice writer, LTspice process backend + detection (Windows, macOS), LTspice raw + log reader, `melange-cli run project.mproj` | A hand-written RC project simulates in LTspice from the CLI and prints vectors |
+| M1 | Headless LTspice pipeline | `Melange.Application` layer (used by the CLI from the start), schematic model + JSON IO, connectivity, netlist IR + LTspice writer, LTspice process backend + detection (Windows, macOS), LTspice raw + log reader, `melange-cli run project.mproj` | A hand-written RC project simulates in LTspice from the CLI and prints vectors |
 | M2 | Waveform viewer | Avalonia shell, `WaveformPlot` with decimation, cursors, stepped results, opening any LTspice raw file | 10M-point transient pans/zooms smoothly |
 | M3 | Schematic editor + libraries | `SchematicCanvas`, place/wire/move/delete, undo, property inspector; `melange-basic` library; `ltspice` library source reading `.asy` and `cmp` from the user's install | An RC filter can be drawn from LTspice symbols, saved, reopened; works with `melange-basic` when LTspice is absent |
 | M4 | Analyses and runs from the UI | Profile editor (OP, DC, AC, TRAN, `.step`, `.meas`), run with progress/log, errors mapped to parts, cross-probing | Draw, run, probe in one window |
@@ -17,6 +17,7 @@ Both are useful on their own and de-risk the formats before any editor UI exists
 | M6 | ngspice | ngspice dialect (incl. LTspice compatibility mode), CLI backend, Spice3 raw reader, orchestrated sweeps, provisioning entries | The same circuit runs on LTspice and ngspice |
 | M7 | Depth | Hierarchy, expressions, AC Bode view, LTspice `.asc` import, QSPICE backend | |
 | M8 | ngspice live | SimHost with shared library, live plotting, parallel runs | |
+| M9 | MCP server | `Melange.Mcp`: headless (stdio) and attached (localhost HTTP) modes, tools for schematic, profiles, runs and results, headless sheet/plot rendering ([10](10-automation-mcp.md)) | An agent builds an RC filter, runs it on LTspice and reports the -3 dB point; the user sees the edits live and can undo them |
 
 Per the working agreement, each milestone gets a short spec and is then split into
 GitHub issues.
@@ -34,5 +35,6 @@ GitHub issues.
 | Provisioning | Catalog schema validation, URL allowlist, verification logic with fake downloads; no real downloads in CI |
 | Simulator integration | Run real simulators; `[Trait("Requires", "ltspice")]` etc., skipped when not installed. Local only at first |
 | UI | View-model tests; Avalonia.Headless for canvas hit-testing and tool state machines |
-| Architecture | Dependency rules from [02](02-solution-layout.md) |
+| Architecture | Dependency rules from [02](02-solution-layout.md), including "UI/CLI/MCP only reference `Melange.Application`" |
+| MCP (M9) | Tool contract tests through the SDK's in-memory client; snapshot tests of tool schemas |
 | Performance | BenchmarkDotNet for raw parsing and decimation (run manually, not in CI) |

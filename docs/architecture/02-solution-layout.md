@@ -24,6 +24,9 @@ Melange.sln
 │  │                               storage, decimation, expression engine, measurements
 │  ├─ Melange.IO                   Project/schematic/symbol (de)serialization and migrations
 │  ├─ Melange.IO.Import            Importers: LTspice .asc, (later) QSPICE, KiCad symbols
+│  ├─ Melange.Application          Use cases shared by UI, CLI and MCP: document sessions,
+│  │                               edits, profiles, runs, results queries, headless rendering
+│  ├─ Melange.Mcp                  MCP server (later milestone), stdio and localhost HTTP
 │  ├─ Melange.Controls             Avalonia custom controls: SchematicCanvas, WaveformPlot
 │  ├─ Melange.App                  Avalonia app: views, view models, docking, services
 │  └─ Melange.Cli                  Headless CLI: netlist, run, dump results (dev + CI tool)
@@ -56,13 +59,17 @@ flowchart BT
     FormatsLT[Formats.LTspice] --> Core
     Import --> IO & FormatsLT
     Controls --> Schematic & Results
-    App --> Controls & Simulation & IO & Import
-    Cli --> Simulation & IO
+    Application --> Simulation & IO & Import
+    App --> Controls & Application
+    Cli --> Application
+    Mcp --> Application
 ```
 
 - Nothing below `Melange.Controls` references Avalonia.
 - `Melange.Results` does not depend on the schematic; it can open any raw file
   (useful as a standalone viewer and for testing).
+- UI, CLI and MCP server only talk to `Melange.Application`; view models hold no
+  domain logic ([10](10-automation-mcp.md)).
 - Simulator projects depend only on abstractions; the app discovers them through DI.
 - Enforced by an architecture test (e.g. NetArchTest or a simple reflection test).
 

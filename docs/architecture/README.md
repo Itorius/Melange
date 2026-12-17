@@ -12,6 +12,7 @@
 | 07 | [File formats](07-file-formats.md) | Project, schematic, symbol and run files; import/export |
 | 08 | [Roadmap and testing](08-roadmap.md) | Milestones and test strategy |
 | 09 | [Open questions](09-open-questions.md) | Decisions that need the project owner |
+| 10 | [Automation and MCP](10-automation-mcp.md) | Shared application layer; future MCP server for AI agents |
 
 Each document ends with a **Decisions** list. Anything marked *proposed* is a
 recommendation that still needs sign-off; see [09](09-open-questions.md).

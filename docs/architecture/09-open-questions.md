@@ -10,6 +10,7 @@
 | Bundling | **No simulators bundled**; they are downloadable from Settings | Provisioning ([05](05-simulators.md#provisioning-downloading-simulators-from-settings)) |
 | Open libraries | **KiCad simulation symbols skipped for now**; revisit after the LTspice milestones. v1 ships only `melange-basic` and reads the LTspice library | Library sources ([03](03-schematic-model.md#component-library-sources)) |
 | LTspice on Linux | **Best-effort Wine support accepted**: Melange manages a Wine prefix and launches LTspice through it | [05](05-simulators.md) |
+| MCP | **Support MCP in the future**: planned as an MCP server (M9), with a shared application layer from M1 | [10](10-automation-mcp.md) |
 | Component library | **LTspice library**, unless open libraries exist | Library sources ([03](03-schematic-model.md#component-library-sources)) |
 
 ## Still open (technical defaults)
@@ -42,7 +43,12 @@ unless the owner says otherwise.
     `.control` scripts.
     *Recommendation:* orchestrate from Melange.
 
+8. **MCP direction.** The plan assumes Melange is an MCP *server* (agents drive
+   Melange). Should Melange also be an MCP *client*, e.g. a built-in assistant
+   panel that calls a model and other MCP servers (datasheets, part search)?
+   *Recommendation:* server first (M9); decide on a built-in assistant after that.
+
 ## Process
 
-8. **GitHub repository.** The local repo has no remote yet. Once the plan is
+9. **GitHub repository.** The local repo has no remote yet. Once the plan is
     approved, create the GitHub repository, then split M0 and M1 into issues.
