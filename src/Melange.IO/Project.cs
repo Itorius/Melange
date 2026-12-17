@@ -1,0 +1,29 @@
+using System.Collections.Immutable;
+using Melange.Analysis;
+using Melange.Core;
+using Melange.Schematic;
+
+namespace Melange.IO;
+
+/// <summary>
+/// A whole project as stored on disk: its schematic, simulation profiles and preferences,
+/// plus where each sheet lives in the project folder.
+/// </summary>
+public sealed record Project(string Name)
+{
+    public SchematicDocument Schematic { get; init; } = SchematicDocument.Empty;
+
+    public ImmutableList<SimulationProfile> Profiles { get; init; } = [];
+
+    /// <summary>The simulator to use when the user does not pick one, such as <c>ltspice</c>.</summary>
+    public string? PreferredSimulator { get; init; }
+
+    /// <summary>Each sheet's file, relative to the project folder with <c>/</c> separators. Sheets without one get a path on save.</summary>
+    public ImmutableDictionary<ObjectId, string> SheetPaths { get; init; } = ImmutableDictionary<ObjectId, string>.Empty;
+
+    /// <summary>Properties the files had that this version does not understand.</summary>
+    public PreservedJson Preserved { get; init; } = PreservedJson.Empty;
+
+    public SimulationProfile? FindProfile(string name) =>
+        Profiles.Find(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+}

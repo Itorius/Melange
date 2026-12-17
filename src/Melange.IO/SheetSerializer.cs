@@ -1,0 +1,208 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Melange.Core.Geometry;
+using Melange.IO.Json;
+using Melange.Schematic;
+
+namespace Melange.IO;
+
+/// <summary>The result of reading a sheet file.</summary>
+/// <param name="Sheet">The sheet.</param>
+/// <param name="Preserved">Properties that were not understood, to write back on save.</param>
+/// <param name="IsNewerVersion">The file is newer than this version of Melange knows; open it read-only.</param>
+public sealed record SheetReadResult(Sheet Sheet, PreservedJson Preserved, bool IsNewerVersion);
+
+/// <summary>
+/// Reads and writes <c>.msch</c> files (docs/architecture/07-file-formats.md). Output is
+/// deterministic: objects sorted by id, properties in a fixed order, LF line ends, so saving an
+/// unchanged sheet gives the same bytes.
+/// </summary>
+public static class SheetSerializer
+{
+    public const string Format = "melange.schematic";
+    public const int Version = 1;
+
+    private static readonly HashSet<string> RootKeys = ["format", "version", "id", "name", "components", "wires", "labels", "ports", "texts", "directives"];
+    private static readonly HashSet<string> ComponentKeys = ["id", "definition", "designator", "position", "orientation", "properties"];
+    private static readonly HashSet<string> WireKeys = ["id", "a", "b"];
+    private static readonly HashSet<string> LabelKeys = ["id", "anchor", "name", "scope"];
+    private static readonly HashSet<string> PortKeys = ["id", "anchor", "name", "direction"];
+    private static readonly HashSet<string> TextKeys = ["id", "anchor", "text"];
+
+    private static readonly Dictionary<string, LabelScope> Scopes = new() { ["sheet"] = LabelScope.Local, ["global"] = LabelScope.Global };
+    private static readonly Dictionary<string, PortDirection> Directions = new()
+    {
+        ["input"] = PortDirection.Input,
+        ["output"] = PortDirection.Output,
+        ["bidirectional"] = PortDirection.Bidirectional,
+    };
+
+    public static string Write(Sheet sheet, PreservedJson? preserved = null)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        preserved ??= PreservedJson.Empty;
+
+        return JsonFile.Write(writer =>
+        {
+            writer.WriteStartObject();
+            writer.WriteString("format", Format);
+            writer.WriteNumber("version", Version);
+            writer.WriteString("id", sheet.Id.ToString());
+            writer.WriteString("name", sheet.Name);
+
+            WriteArray(writer, "components", sheet.Components, preserved, (w, c) =>
+            {
+                w.WriteString("definition", c.Definition.ToString());
+                w.WriteString("designator", c.Designator);
+                JsonFile.WritePoint(w, "position", c.Position);
+                w.WriteString("orientation", c.Orientation.ToString());
+                w.WriteStartObject("properties");
+                foreach (var (name, value) in c.Properties)
+                {
+                    w.WriteString(name, value);
+                }
+
+                w.WriteEndObject();
+            });
+            WriteArray(writer, "wires", sheet.Wires, preserved, (w, wire) =>
+            {
+                JsonFile.WritePoint(w, "a", wire.A);
+                JsonFile.WritePoint(w, "b", wire.B);
+            });
+            WriteArray(writer, "labels", sheet.Labels, preserved, (w, l) =>
+            {
+                JsonFile.WritePoint(w, "anchor", l.Anchor);
+                w.WriteString("name", l.Name);
+                w.WriteString("scope", Scopes.Single(s => s.Value == l.Scope).Key);
+            });
+            WriteArray(writer, "ports", sheet.Ports, preserved, (w, p) =>
+            {
+                JsonFile.WritePoint(w, "anchor", p.Anchor);
+                w.WriteString("name", p.Name);
+                w.WriteString("direction", Directions.Single(d => d.Value == p.Direction).Key);
+            });
+            WriteArray(writer, "texts", sheet.Texts, preserved, (w, t) =>
+            {
+                JsonFile.WritePoint(w, "anchor", t.Anchor);
+                w.WriteString("text", t.Text);
+            });
+            WriteArray(writer, "directives", sheet.Directives, preserved, (w, d) =>
+            {
+                JsonFile.WritePoint(w, "anchor", d.Anchor);
+                w.WriteString("text", d.Text);
+            });
+
+            JsonFile.WritePreserved(writer, preserved.Get(RootKey(sheet.Id)));
+            writer.WriteEndObject();
+        });
+    }
+
+    /// <summary>The <see cref="PreservedJson"/> key of a sheet file's own top-level properties.</summary>
+    public static string RootKey(Melange.Core.ObjectId sheetId) => "sheet:" + sheetId;
+
+    /// <summary>Reads a sheet; throws <see cref="InvalidFileException"/> when the file is malformed.</summary>
+    public static SheetReadResult Read(string text, MigrationChain? migrations = null)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var root = JsonFile.ParseObject(text);
+        var newer = FileHeader.CheckAndUpgrade(root, Format, Version, migrations ?? MigrationChain.None);
+
+        var sheetId = JsonFile.RequireId(root, "$");
+        var preserved = PreservedJson.Empty.With(RootKey(sheetId), JsonFile.Unknown(root, RootKeys));
+        var objects = new List<SheetObject>();
+
+        void Add(SheetObject item, JsonObject json, IReadOnlySet<string> known, string path)
+        {
+            if (objects.Exists(o => o.Id == item.Id))
+            {
+                throw new InvalidFileException($"The id {item.Id} is used twice.", $"{path}.id");
+            }
+
+            objects.Add(item);
+            preserved = preserved.With(item.Id.ToString(), JsonFile.Unknown(json, known));
+        }
+
+        foreach (var (json, path) in JsonFile.Objects(root, "components", "$"))
+        {
+            var definitionText = JsonFile.RequireString(json, "definition", path);
+            if (!ComponentRef.TryParse(definitionText, out var definition))
+            {
+                throw new InvalidFileException($"'{definitionText}' is not a component reference ('source:name').", $"{path}.definition");
+            }
+
+            var orientationText = JsonFile.OptionalString(json, "orientation", path) ?? "R0";
+            if (!Orientation.TryParse(orientationText, out var orientation))
+            {
+                throw new InvalidFileException($"'{orientationText}' is not an orientation.", $"{path}.orientation");
+            }
+
+            var properties = PropertyBag.Empty;
+            switch (json["properties"])
+            {
+                case null:
+                    break;
+                case JsonObject bag:
+                    foreach (var (name, value) in bag)
+                    {
+                        properties = value is JsonValue v && v.TryGetValue<string>(out var s)
+                            ? properties.Set(name, s)
+                            : throw new InvalidFileException($"Property '{name}' must be a string.", $"{path}.properties.{name}");
+                    }
+
+                    break;
+                default:
+                    throw new InvalidFileException("'properties' must be an object.", $"{path}.properties");
+            }
+
+            Add(new ComponentInstance(JsonFile.RequireId(json, path), definition, JsonFile.RequireString(json, "designator", path),
+                    JsonFile.RequirePoint(json, "position", path), orientation, properties),
+                json, ComponentKeys, path);
+        }
+
+        foreach (var (json, path) in JsonFile.Objects(root, "wires", "$"))
+        {
+            Add(new Wire(JsonFile.RequireId(json, path), JsonFile.RequirePoint(json, "a", path), JsonFile.RequirePoint(json, "b", path)), json, WireKeys, path);
+        }
+
+        foreach (var (json, path) in JsonFile.Objects(root, "labels", "$"))
+        {
+            var scope = JsonFile.ParseEnum(JsonFile.OptionalString(json, "scope", path) ?? "sheet", Scopes, $"{path}.scope");
+            Add(new NetLabel(JsonFile.RequireId(json, path), JsonFile.RequirePoint(json, "anchor", path), JsonFile.RequireString(json, "name", path), scope), json, LabelKeys, path);
+        }
+
+        foreach (var (json, path) in JsonFile.Objects(root, "ports", "$"))
+        {
+            var direction = JsonFile.ParseEnum(JsonFile.OptionalString(json, "direction", path) ?? "bidirectional", Directions, $"{path}.direction");
+            Add(new Port(JsonFile.RequireId(json, path), JsonFile.RequirePoint(json, "anchor", path), JsonFile.RequireString(json, "name", path), direction), json, PortKeys, path);
+        }
+
+        foreach (var (json, path) in JsonFile.Objects(root, "texts", "$"))
+        {
+            Add(new TextItem(JsonFile.RequireId(json, path), JsonFile.RequirePoint(json, "anchor", path), JsonFile.RequireString(json, "text", path)), json, TextKeys, path);
+        }
+
+        foreach (var (json, path) in JsonFile.Objects(root, "directives", "$"))
+        {
+            Add(new Directive(JsonFile.RequireId(json, path), JsonFile.RequirePoint(json, "anchor", path), JsonFile.RequireString(json, "text", path)), json, TextKeys, path);
+        }
+
+        var sheet = new Sheet(sheetId, JsonFile.RequireString(root, "name", "$")).With(objects);
+        return new SheetReadResult(sheet, preserved, newer);
+    }
+
+    private static void WriteArray<T>(Utf8JsonWriter writer, string name, IEnumerable<T> items, PreservedJson preserved, Action<Utf8JsonWriter, T> body)
+        where T : SheetObject
+    {
+        writer.WriteStartArray(name);
+        foreach (var item in items.OrderBy(i => i.Id))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("id", item.Id.ToString());
+            body(writer, item);
+            JsonFile.WritePreserved(writer, preserved.Get(item.Id.ToString()));
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+    }
+}
