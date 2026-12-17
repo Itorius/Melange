@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Melange.Netlist\Melange.Netlist.csproj" />
+    <ProjectReference Include="..\Melange.Results\Melange.Results.csproj" />
+  </ItemGroup>
+
+</Project>

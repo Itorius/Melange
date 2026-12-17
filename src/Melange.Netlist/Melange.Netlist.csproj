@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Melange.Schematic\Melange.Schematic.csproj" />
+    <ProjectReference Include="..\Melange.Library\Melange.Library.csproj" />
+    <ProjectReference Include="..\Melange.Analysis\Melange.Analysis.csproj" />
+  </ItemGroup>
+
+</Project>
