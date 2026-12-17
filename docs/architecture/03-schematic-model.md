@@ -157,7 +157,7 @@ public interface ILibrarySource
 |---|---|---|
 | `melange-basic` | Small open library drawn by us: R, L, C, K, V/I sources (DC, pulse, sine, PWL, AC), E/F/G/H, B, diode, BJT, MOSFET, JFET, switch, ideal opamp subckt, ground, ports | Yes (same licence as Melange) |
 | `ltspice` | Read **in place** from the user's LTspice installation: symbols (`lib/sym/**/*.asy`), standard component databases (`lib/cmp/standard.*`), models and subcircuits (`lib/sub`, vendor `.lib` files) | No, never copied or redistributed |
-| Open libraries (candidates) | KiCad's simulation symbols (CC-BY-SA 4.0 with a design exception), vendor-published SPICE models that allow redistribution | To evaluate (see [09](09-open-questions.md)) |
+| Open libraries (candidates) | KiCad's simulation symbols (CC-BY-SA 4.0 with a design exception), vendor-published SPICE models that allow redistribution | Not in v1 (owner decision); revisit after the LTspice milestones |
 | `project` | Project-local symbols, components and models in the project folder | n/a |
 
 Notes:

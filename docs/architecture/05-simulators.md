@@ -114,6 +114,8 @@ Order of implementation (owner decision): **LTspice first**, then ngspice, then 
   LTspice backend from the start: a configurable launcher (`wine`, a custom
   `WINEPREFIX`, or a user-supplied command prefix), with path translation between
   Linux paths and Wine `Z:\` paths for netlist and output files.
+  Linux support through Wine is **best effort** (owner decision): ADI does not support
+  Wine, so known issues are documented rather than worked around at any cost.
 - Transport: process. Batch mode `LTspice.exe -b <netlist>` writes `<netlist>.raw`
   and `<netlist>.log` next to the netlist. (Exact flags differ between LTspice XVII
   and LTspice 24; to be confirmed against the installed version and pinned in
