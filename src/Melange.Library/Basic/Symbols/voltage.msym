@@ -1,0 +1,20 @@
+{
+  "format": "melange.symbol",
+  "version": 1,
+  "name": "voltage",
+  "description": "Independent voltage source",
+  "pins": [
+    {"name":"+","position":[0,0]},
+    {"name":"-","position":[0,64]}
+  ],
+  "graphics": [
+    {"type":"line","a":[0,0],"b":[0,16]},
+    {"type":"ellipse","a":[-16,16],"b":[16,48]},
+    {"type":"line","a":[0,48],"b":[0,64]},
+    {"type":"line","a":[0,21],"b":[0,29]},
+    {"type":"line","a":[-4,25],"b":[4,25]},
+    {"type":"line","a":[-4,39],"b":[4,39]},
+    {"type":"field","anchor":[24,16],"field":"designator"},
+    {"type":"field","anchor":[24,48],"field":"value"}
+  ]
+}

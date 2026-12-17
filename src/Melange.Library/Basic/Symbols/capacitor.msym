@@ -1,0 +1,18 @@
+{
+  "format": "melange.symbol",
+  "version": 1,
+  "name": "capacitor",
+  "description": "Capacitor",
+  "pins": [
+    {"name":"1","position":[0,0]},
+    {"name":"2","position":[0,64]}
+  ],
+  "graphics": [
+    {"type":"line","a":[0,0],"b":[0,28]},
+    {"type":"line","a":[-16,28],"b":[16,28]},
+    {"type":"line","a":[-16,36],"b":[16,36]},
+    {"type":"line","a":[0,36],"b":[0,64]},
+    {"type":"field","anchor":[24,16],"field":"designator"},
+    {"type":"field","anchor":[24,48],"field":"value"}
+  ]
+}
