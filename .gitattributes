@@ -3,3 +3,5 @@
 *.sln text eol=crlf
 *.raw binary
 *.qraw binary
+# Simulator output fixtures must stay byte-for-byte as the simulator wrote them.
+tests/fixtures/** -text

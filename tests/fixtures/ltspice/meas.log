@@ -1,6 +1,6 @@
 LTspice 26.2.1 for Windows
 Circuit: D:\Projects\Melange\tests\fixtures\ltspice\meas.net
-Start Time: Thu Dec 17 15:59:21 2026
+Start Time: Thu Dec 17 16:02:37 2026
 Options:plotwinsize=0
 solver = Normal
 Maximum thread count: 16
