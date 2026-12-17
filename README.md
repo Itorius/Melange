@@ -7,6 +7,10 @@ the results in one consistent UI.
 
 Status: **architecture planning**. No code yet.
 
+## License
+
+[MIT](LICENSE).
+
 ## Documentation
 
 The architecture plan lives in [`docs/architecture`](docs/architecture/README.md).
