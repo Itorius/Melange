@@ -85,6 +85,80 @@ public class ElaboratorTests
         Assert.False(result.HasErrors);
     }
 
+    [Theory]
+    [InlineData("stub wire")]
+    [InlineData("lone label")]
+    public void Pin_with_only_a_stub_is_unconnected(string what)
+    {
+        var c = new Circuit();
+        var r1 = c.Part("resistor", "R1", 0, 0, ("value", "1k"));
+        c.Part("ground", "G1", 0, 64);
+        if (what == "stub wire")
+        {
+            c.Wire(0, 0, -100, 0);
+        }
+        else
+        {
+            c.Label("x", 0, 0);
+        }
+
+        var result = Elaborator.Elaborate(c.Document(), Circuit.Tran, "t");
+
+        Assert.Contains(result.Diagnostics, d => d.Code == NetlistCodes.UnconnectedPin && d.Objects.SequenceEqual([r1.Id]));
+    }
+
+    [Fact]
+    public void Legal_net_names_keep_their_name()
+    {
+        var c = new Circuit();
+        c.Part("resistor", "R1", 0, 0, ("value", "1k"));
+        c.Part("resistor", "R2", 100, 0, ("value", "1k"));
+        c.Part("ground", "G1", 0, 64);
+        c.Part("ground", "G2", 100, 64);
+        c.Label("a-b", 0, 0);
+        c.Label("a_b", 100, 0);
+
+        var map = Elaborator.Elaborate(c.Document(), Circuit.Tran, "t").Document.SourceMap;
+
+        Assert.Equal("a_b", map.NodeOf("a_b")!.DisplayName);
+        Assert.Equal("a-b", map.NodeOf("a_b_2")!.DisplayName);
+    }
+
+    [Fact]
+    public void Renamed_elements_are_reported()
+    {
+        var c = new Circuit();
+        var r = c.Part("resistor", "R-load", 0, 0, ("value", "1k"));
+        c.Part("ground", "G1", 0, 64);
+        c.Part("ground", "G2", 0, 0);
+
+        var result = Elaborator.Elaborate(c.Document(), Circuit.Tran, "t");
+
+        Assert.Equal("R_load", Assert.Single(result.Document.Elements).Name);
+        Assert.Contains(result.Diagnostics, d => d.Code == NetlistCodes.RenamedElement && d.Objects.SequenceEqual([r.Id]));
+    }
+
+    [Fact]
+    public void Directive_using_a_renamed_net_is_a_warning()
+    {
+        var c = new Circuit();
+        c.Part("resistor", "R1", 0, 0, ("value", "1k"));
+        c.Part("ground", "G1", 0, 64);
+        c.Label("v out", 0, 0);
+        var directive = c.Directive(".ic V(v out)=1");
+
+        var result = Elaborator.Elaborate(c.Document(), Circuit.Tran, "t");
+
+        Assert.Contains(result.Diagnostics, d => d.Code == NetlistCodes.DirectiveUsesRenamedName && d.Objects.SequenceEqual([directive.Id]));
+    }
+
+    [Fact]
+    public void Catalog_with_duplicate_references_explains_itself()
+    {
+        var e = Assert.Throws<ArgumentException>(() => new ComponentCatalog([.. Melange.Library.Basic.BasicLibrary.All, Melange.Library.Basic.BasicLibrary.Resistor]));
+        Assert.Contains("melange-basic:resistor", e.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Duplicate_designators_are_an_error_and_names_stay_unique()
     {

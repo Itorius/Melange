@@ -17,21 +17,20 @@ public sealed record ElaborationResult(NetlistDocument Document, IReadOnlyList<D
 /// Turns a schematic snapshot and a simulation profile into the netlist IR
 /// (docs/architecture/04-netlisting.md, "Pipeline"): checks basic electrical rules, resolves each
 /// component to its definition, assigns legal unique node and element names, and records them in
-/// the source map. A pure function of its inputs.
+/// the source map. A pure function of its inputs (the catalog included: nothing is cached).
 /// </summary>
 public sealed class Elaborator(IComponentCatalog catalog)
 {
-    private readonly NetExtractor _nets = new(new CatalogPinResolver(catalog));
-
     public ElaborationResult Elaborate(SchematicDocument schematic, SimulationProfile profile, string title)
     {
         ArgumentNullException.ThrowIfNull(schematic);
         ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(title);
 
         var diagnostics = new DiagnosticCollector();
         diagnostics.AddRange(profile.Validate());
 
-        var connectivity = _nets.Extract(schematic);
+        var connectivity = new NetExtractor(new CatalogPinResolver(catalog)).Extract(schematic);
         diagnostics.AddRange(connectivity.Diagnostics.Where(d => d.Code != NetExtractor.UnknownComponentCode));
 
         var sourceMap = SourceMap.Empty;
@@ -63,31 +62,40 @@ public sealed class Elaborator(IComponentCatalog catalog)
             }
 
             var nodes = ImmutableArray.CreateBuilder<string>(definition.Pins.Length);
+            var unresolved = false;
             for (var pin = 0; pin < definition.Pins.Length; pin++)
             {
                 var net = connectivity.NetOf(component.Id, pin);
-                nodes.Add(net is null ? "?" : nodeNames[net.Key]);
                 if (net is null)
                 {
+                    diagnostics.Add(Diagnostic.Error(NetlistCodes.UnresolvedPin,
+                        $"Pin {definition.Pins[pin].Name} of {component.Designator} is on no net.").For(component.Id));
+                    unresolved = true;
                     continue;
                 }
 
+                nodes.Add(nodeNames[net.Key]);
                 hasGround |= net.IsGround && definition.Kind == ComponentKind.Element;
-                if (definition.Kind == ComponentKind.Element && net.Pins.Length == 1 && net.Objects.IsEmpty)
+
+                // A pin alone on its net is floating, whatever wires or labels hang off it.
+                if (definition.Kind == ComponentKind.Element && !net.IsGround && net.Pins.Length == 1)
                 {
                     diagnostics.Add(Diagnostic.Warning(NetlistCodes.UnconnectedPin,
                         $"Pin {definition.Pins[pin].Name} of {component.Designator} is not connected.").For(component.Id));
                 }
             }
 
-            if (definition.Kind == ComponentKind.Ground)
+            if (definition.Kind == ComponentKind.Ground || unresolved)
             {
                 continue;
             }
 
-            var name = SpiceNames.MakeUnique(
-                definition.SpicePrefix + SpiceNames.Sanitize(definition.ElementName(component.Designator)[definition.SpicePrefix.Length..]),
-                elementNames);
+            var wanted = definition.ElementName(component.Designator);
+            var name = SpiceNames.MakeUnique(definition.SpicePrefix + SpiceNames.Sanitize(wanted[definition.SpicePrefix.Length..]), elementNames);
+            if (!string.Equals(name, wanted, StringComparison.Ordinal))
+            {
+                diagnostics.Add(Diagnostic.Info(NetlistCodes.RenamedElement, $"{component.Designator} is called {name} in the netlist.").For(component.Id));
+            }
 
             // Check the values now, so problems surface before any dialect is chosen.
             var check = definition.Render(component.Id, name, nodes, component.Properties);
@@ -110,6 +118,19 @@ public sealed class Elaborator(IComponentCatalog catalog)
             .SelectMany(sheet => sheet.Directives.Select(d => new RawDirective(d.Text, new Origin(d.Id, sheet.Id))))
             .ToImmutableArray();
 
+        // Directives are copied as written, so a net name that had to change in the netlist will not match.
+        var renamed = sourceMap.Nodes.Values
+            .Where(n => n.Node != "0" && !string.Equals(n.Node, n.DisplayName, StringComparison.Ordinal))
+            .ToList();
+        foreach (var directive in raw)
+        {
+            foreach (var node in renamed.Where(n => directive.Text.Contains(n.DisplayName, StringComparison.OrdinalIgnoreCase)))
+            {
+                diagnostics.Add(Diagnostic.Warning(NetlistCodes.DirectiveUsesRenamedName,
+                    $"A directive mentions {node.DisplayName}, which is called {node.Node} in the netlist; use {node.Node} there.").For(directive.Origin.Object));
+            }
+        }
+
         var document = new NetlistDocument(title, profile)
         {
             Elements = elements.ToImmutable(),
@@ -123,7 +144,9 @@ public sealed class Elaborator(IComponentCatalog catalog)
     {
         var names = new Dictionary<NetKey, string>();
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "0" };
-        foreach (var net in connectivity.Nets)
+
+        // Names that are already legal go first, so they never lose their name to a sanitized one.
+        foreach (var net in connectivity.Nets.OrderBy(n => SpiceNames.Sanitize(n.Name) == n.Name ? 0 : 1))
         {
             string node;
             if (net.IsGround)
