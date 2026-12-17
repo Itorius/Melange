@@ -32,6 +32,10 @@ public class CliTests
     [InlineData("netlist")]
     [InlineData("netlist|x.mproj|--profile")]
     [InlineData("vectors|a.raw|b.raw")]
+    [InlineData("vectors|a.raw|--max-point|4")]
+    [InlineData("netlist|x.mproj|--simulator|ngspice")]
+    [InlineData("run|x.mproj|--timeout|1e20")]
+    [InlineData("run|x.mproj|--timeout|Infinity")]
     public async Task Usage_errors_exit_with_2(string args)
     {
         Assert.Equal(CliApp.Usage, (await Run(args.Split('|', StringSplitOptions.RemoveEmptyEntries))).Exit);
@@ -91,6 +95,41 @@ public class CliTests
 
         var (_, ac, _) = await Run("vectors", Repo.Path("tests", "fixtures", "ltspice", "ac.raw"), "--names", "V(out)", "--max-points", "2");
         Assert.Equal("frequency\tmag(V(out))\tphase(V(out))", ac.Split('\n')[0]);
+    }
+
+    [Fact]
+    public async Task Scale_named_in_names_is_not_printed_twice()
+    {
+        var (_, text, _) = await Run("vectors", Repo.Path("tests", "fixtures", "ltspice", "tran.raw"), "--names", "time,V(out)", "--max-points", "2");
+
+        Assert.Equal("time\tV(out)", text.Split('\n')[0]);
+    }
+
+    [Fact]
+    public async Task Raw_file_with_dots_in_its_name_uses_its_own_log()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "melange-cli-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        File.Copy(Repo.Path("tests", "fixtures", "ltspice", "stepped.raw"), Path.Combine(folder, "rc.v2.raw"));
+        File.Copy(Repo.Path("tests", "fixtures", "ltspice", "stepped.log"), Path.Combine(folder, "rc.v2.log"));
+
+        var (exit, text, _) = await Run("vectors", Path.Combine(folder, "rc.v2.raw"), "--names", "V(out)", "--max-points", "1");
+
+        Assert.Equal(CliApp.Success, exit);
+        Assert.Contains("r=2000", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Project_preferring_an_unknown_simulator_is_a_failure_not_a_usage_error()
+    {
+        var folder = Repo.CopySample("rc-lowpass");
+        var project = Path.Combine(folder, "rc-lowpass.mproj");
+        await File.WriteAllTextAsync(project, (await File.ReadAllTextAsync(project, TestContext.Current.CancellationToken)).Replace("\"simulator\": \"ltspice\"", "\"simulator\": \"ngspice\"", StringComparison.Ordinal), TestContext.Current.CancellationToken);
+
+        var (exit, _, err) = await Run("netlist", folder, "--profile", "Transient");
+
+        Assert.Equal(CliApp.Failure, exit);
+        Assert.Contains("ngspice", err, StringComparison.Ordinal);
     }
 
     [Fact]

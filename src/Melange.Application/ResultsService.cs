@@ -24,7 +24,11 @@ public static class ResultsService
             return null;
         }
 
-        var stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(rawFile))!, Path.GetFileName(rawFile).Split('.')[0]);
+        // "x.v2.raw" and "x.v2.op.raw" both belong to "x.v2.log".
+        var full = Path.GetFullPath(rawFile);
+        var stem = full.EndsWith(".op.raw", StringComparison.OrdinalIgnoreCase) ? full[..^".op.raw".Length]
+            : full.EndsWith(".raw", StringComparison.OrdinalIgnoreCase) ? full[..^".raw".Length]
+            : Path.ChangeExtension(full, null);
         var log = stem + ".log";
         return backend.OpenResults(new ResultFiles(stem, File.Exists(log) ? log : null, [rawFile]));
     }

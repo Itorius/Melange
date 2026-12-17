@@ -28,7 +28,7 @@ public static class CliApp
           melange run <project.mproj> [--profile <name>] [--simulator ltspice] [--simulator-path <exe>] [--timeout <seconds>]
               Run a profile and print a summary of the results.
           melange vectors <file.raw> [--names <a,b,...>] [--max-points <n>]
-              Print vectors from a result file, sampled to at most n points (default 50).
+              Print vectors from a result file, sampled to at most n points per step (default 50).
           melange --version
 
         A profile is optional when the project has only one.
@@ -58,6 +58,11 @@ public static class CliApp
             return Usage;
         }
 
+        if (KnownOptions.TryGetValue(args[0], out var known) && arguments.Names.FirstOrDefault(n => !known.Contains(n)) is { } unknown)
+        {
+            return UsageError(error, $"'{args[0]}' has no option --{unknown}.");
+        }
+
         try
         {
             return args[0] switch
@@ -72,6 +77,35 @@ public static class CliApp
         {
             return UsageError(error, e.Message);
         }
+        catch (FailureException e)
+        {
+            error.WriteLine(e.Message);
+            return Failure;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            error.WriteLine(e.Message);
+            return Failure;
+        }
+    }
+
+    private static readonly Dictionary<string, HashSet<string>> KnownOptions = new()
+    {
+        ["netlist"] = new(StringComparer.OrdinalIgnoreCase) { "profile", "dialect" },
+        ["run"] = new(StringComparer.OrdinalIgnoreCase) { "profile", "simulator", "simulator-path", "timeout" },
+        ["vectors"] = new(StringComparer.OrdinalIgnoreCase) { "names", "max-points" },
+    };
+
+    /// <summary>The backend for an id from the command line (a usage error) or from the project (a failure).</summary>
+    private static Melange.Simulation.ISimulatorBackend Backend(SimulatorRegistry simulators, string? fromCommandLine, string? fromProject, string what)
+    {
+        if (fromCommandLine is not null)
+        {
+            return simulators.Find(fromCommandLine) ?? throw new UsageException($"Unknown {what} '{fromCommandLine}'.");
+        }
+
+        var id = fromProject ?? LTspiceBackend.SimulatorId;
+        return simulators.Find(id) ?? throw new FailureException($"The project prefers the simulator '{id}', which this version of Melange does not support. Choose one with --{(what == "dialect" ? "dialect" : "simulator")}.");
     }
 
     private static int UsageError(TextWriter error, string message)
@@ -94,8 +128,7 @@ public static class CliApp
         }
 
         var profile = PickProfile(session, arguments.Option("profile"));
-        var dialectId = arguments.Option("dialect") ?? session.Project.PreferredSimulator ?? LTspiceBackend.SimulatorId;
-        var backend = Simulators(null).Find(dialectId) ?? throw new UsageException($"Unknown dialect '{dialectId}'.");
+        var backend = Backend(Simulators(null), arguments.Option("dialect"), session.Project.PreferredSimulator, "dialect");
 
         var result = Netlists().Netlist(session.Schematic, profile, backend.Dialect, $"{session.Project.Name} - {profile.Name}");
         WriteDiagnostics(result.Diagnostics, session.Schematic, error);
@@ -105,6 +138,15 @@ public static class CliApp
 
     private static async Task<int> RunProfileAsync(Arguments arguments, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
+        // Check the arguments before touching any file.
+        TimeSpan? timeout = null;
+        if (arguments.Option("timeout") is { } seconds)
+        {
+            timeout = double.TryParse(seconds, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && double.IsFinite(s) && s > 0 && s <= TimeSpan.MaxValue.TotalSeconds
+                ? TimeSpan.FromSeconds(s)
+                : throw new UsageException($"'{seconds}' is not a number of seconds.");
+        }
+
         var session = OpenProject(arguments, error);
         if (session is null)
         {
@@ -112,22 +154,13 @@ public static class CliApp
         }
 
         var profile = PickProfile(session, arguments.Option("profile"));
-        var simulatorId = arguments.Option("simulator") ?? session.Project.PreferredSimulator ?? LTspiceBackend.SimulatorId;
-        var backend = Simulators(arguments.Option("simulator-path")).Find(simulatorId) ?? throw new UsageException($"Unknown simulator '{simulatorId}'.");
+        var backend = Backend(Simulators(arguments.Option("simulator-path")), arguments.Option("simulator"), session.Project.PreferredSimulator, "simulator");
 
         var installation = (await backend.DetectAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault();
         if (installation is null)
         {
             error.WriteLine($"{backend.DisplayName} was not found. Install it, or give its location with --simulator-path.");
             return Failure;
-        }
-
-        TimeSpan? timeout = null;
-        if (arguments.Option("timeout") is { } seconds)
-        {
-            timeout = double.TryParse(seconds, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && s > 0
-                ? TimeSpan.FromSeconds(s)
-                : throw new UsageException($"'{seconds}' is not a number of seconds.");
         }
 
         error.WriteLine($"Running {profile.Name} on {backend.DisplayName} {installation.Version} ({installation.Executable})");
@@ -180,7 +213,7 @@ public static class CliApp
         {
             dataset = ResultsService.Open(path, Simulators(null));
         }
-        catch (RawFormatException e)
+        catch (Exception e) when (e is RawFormatException or IOException or UnauthorizedAccessException)
         {
             error.WriteLine($"{path} could not be read: {e.Message}");
             return Failure;
@@ -194,11 +227,24 @@ public static class CliApp
 
         using (dataset)
         {
+            if (dataset.Plots.Count == 0)
+            {
+                error.WriteLine($"{path} holds no results.");
+                return Failure;
+            }
+
+            if (dataset.Plots.Count > 1)
+            {
+                error.WriteLine($"{path} holds {dataset.Plots.Count} plots; showing the first, {dataset.Plots[0].Name}.");
+            }
+
             var plot = dataset.Plots[0];
             var names = arguments.Option("names")?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var vectors = names is null
                 ? plot.Vectors.ToList()
-                : names.Select(n => plot.Find(n) ?? throw new UsageException($"{path} has no vector '{n}'. It has: {string.Join(", ", ResultsService.ListVectors(plot).Select(v => v.Name))}.")).ToList();
+                : names.Select(n => plot.Find(n) ?? throw new UsageException($"{path} has no vector '{n}'. It has: {string.Join(", ", ResultsService.ListVectors(plot).Select(v => v.Name))}."))
+                    .Where(v => !ReferenceEquals(v, plot.Scale)) // the scale is always the first column
+                    .ToList();
 
             var columns = new List<string>();
             if (plot.IsStepped)
@@ -276,9 +322,12 @@ public static class CliApp
             return session.FindProfile(name) ?? throw new UsageException($"The project has no profile '{name}'. It has: {string.Join(", ", session.Profiles.Select(p => p.Name))}.");
         }
 
-        return session.Profiles.Count == 1
-            ? session.Profiles[0]
-            : throw new UsageException($"Choose a profile with --profile: {string.Join(", ", session.Profiles.Select(p => p.Name))}.");
+        return session.Profiles.Count switch
+        {
+            0 => throw new FailureException("The project has no simulation profiles."),
+            1 => session.Profiles[0],
+            _ => throw new UsageException($"Choose a profile with --profile: {string.Join(", ", session.Profiles.Select(p => p.Name))}."),
+        };
     }
 
     /// <summary>Prints diagnostics with the objects they point at named as the user knows them (R1, label out).</summary>
@@ -307,6 +356,8 @@ public static class CliApp
         private readonly Dictionary<string, string> _options = new(StringComparer.OrdinalIgnoreCase);
 
         public string? Positional { get; private set; }
+
+        public IEnumerable<string> Names => _options.Keys;
 
         public string? Option(string name) => _options.GetValueOrDefault(name);
 
@@ -342,4 +393,7 @@ public static class CliApp
     }
 
     private sealed class UsageException(string message) : Exception(message);
+
+    /// <summary>Not the user's typing but the input's content: exit code 1 without the usage text.</summary>
+    private sealed class FailureException(string message) : Exception(message);
 }
