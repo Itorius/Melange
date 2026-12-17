@@ -1,0 +1,94 @@
+using Melange.Core.Diagnostics;
+using Melange.Netlist;
+
+namespace Melange.Simulation;
+
+/// <summary>A simulator found on this machine.</summary>
+/// <param name="SimulatorId">The backend id, such as <c>ltspice</c>.</param>
+/// <param name="Executable">Full path of the program to run.</param>
+/// <param name="Version">The version, when it could be read.</param>
+/// <param name="Source">How it was found: a known location or a user setting.</param>
+/// <param name="LibraryFolder">The simulator's own component library folder, when it has one.</param>
+public sealed record SimulatorInstallation(string SimulatorId, string Executable, string? Version, string Source, string? LibraryFolder = null);
+
+/// <summary>Limits for one run.</summary>
+/// <param name="Timeout">Kill the simulator after this long; null for no limit.</param>
+/// <param name="SnapshotHash">Identifies the schematic snapshot, recorded in run.json.</param>
+public sealed record SimulationRunOptions(TimeSpan? Timeout = null, string? SnapshotHash = null);
+
+/// <summary>Everything needed to run one simulation.</summary>
+public sealed record SimulationRequest(
+    SimulatorInstallation Installation,
+    NetlistArtifact Netlist,
+    RunFolder Folder,
+    string ProfileName,
+    SimulationRunOptions Options);
+
+public enum RunStatus
+{
+    Succeeded,
+    Failed,
+    Cancelled,
+    TimedOut,
+}
+
+/// <summary>How a run ended.</summary>
+public sealed record RunOutcome(RunStatus Status, int? ExitCode, TimeSpan Duration, string? Message = null)
+{
+    public bool Succeeded => Status == RunStatus.Succeeded;
+}
+
+/// <summary>The files a run produced.</summary>
+/// <param name="Netlist">The netlist that was simulated.</param>
+/// <param name="Log">The simulator's log, if written.</param>
+/// <param name="Raw">Result files (main results first), if any.</param>
+public sealed record ResultFiles(string Netlist, string? Log, IReadOnlyList<string> Raw);
+
+public enum LogLevel
+{
+    Info,
+    Warning,
+    Error,
+}
+
+/// <summary>Something that happened during a run, in order. The last event is always <see cref="Completed"/>.</summary>
+public abstract record SimulationEvent
+{
+    private SimulationEvent()
+    {
+    }
+
+    public sealed record Started(DateTimeOffset At, int ProcessId) : SimulationEvent;
+
+    public sealed record Progress(double? Fraction, string? Stage) : SimulationEvent;
+
+    public sealed record LogLine(string Text, LogLevel Level) : SimulationEvent;
+
+    public sealed record DiagnosticRaised(Diagnostic Diagnostic) : SimulationEvent;
+
+    public sealed record Completed(RunOutcome Outcome, ResultFiles Files) : SimulationEvent;
+}
+
+/// <summary>One simulation. Enumerate <see cref="RunAsync"/> once to run it.</summary>
+public interface ISimulationRun : IAsyncDisposable
+{
+    RunFolder Folder { get; }
+
+    /// <summary>Runs the simulation and reports what happens; cancelling stops the simulator.</summary>
+    IAsyncEnumerable<SimulationEvent> RunAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>A simulator Melange can drive (docs/architecture/05-simulators.md).</summary>
+public interface ISimulatorBackend
+{
+    string Id { get; }
+
+    string DisplayName { get; }
+
+    INetlistDialect Dialect { get; }
+
+    /// <summary>Finds installations on this machine, the user's configured one first.</summary>
+    Task<IReadOnlyList<SimulatorInstallation>> DetectAsync(CancellationToken cancellationToken = default);
+
+    ISimulationRun CreateRun(SimulationRequest request);
+}

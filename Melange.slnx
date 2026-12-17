@@ -21,5 +21,8 @@
     <Project Path="tests/Melange.Library.Tests/Melange.Library.Tests.csproj" />
     <Project Path="tests/Melange.Netlist.Tests/Melange.Netlist.Tests.csproj" />
     <Project Path="tests/Melange.Schematic.Tests/Melange.Schematic.Tests.csproj" />
+    <Project Path="tests/Melange.Simulation.IntegrationTests/Melange.Simulation.IntegrationTests.csproj" />
+    <Project Path="tests/Melange.Simulation.Tests/Melange.Simulation.Tests.csproj" />
+    <Project Path="tests/Melange.Simulators.LTspice.Tests/Melange.Simulators.LTspice.Tests.csproj" />
   </Folder>
 </Solution>
