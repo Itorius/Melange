@@ -1,0 +1,200 @@
+# 03 Schematic data model
+
+## Overview
+
+```mermaid
+classDiagram
+    class Project {
+        ProjectId Id
+        ImmutableList~SheetRef~ Sheets
+        ImmutableList~LibraryRef~ Libraries
+        ImmutableList~SimulationProfile~ Profiles
+        SimulatorPreferences Simulators
+    }
+    class Sheet {
+        SheetId Id
+        string Name
+        ImmutableDictionary~ObjectId,ComponentInstance~ Components
+        ImmutableDictionary~ObjectId,Wire~ Wires
+        ImmutableDictionary~ObjectId,NetLabel~ Labels
+        ImmutableDictionary~ObjectId,Port~ Ports
+        ImmutableDictionary~ObjectId,TextItem~ Texts
+        ImmutableDictionary~ObjectId,Directive~ Directives
+    }
+    class ComponentInstance {
+        ObjectId Id
+        ComponentRef Definition
+        string Designator
+        GridPoint Position
+        Orientation Orientation
+        PropertyBag Properties
+        DialectOverrides Overrides
+    }
+    class Wire {
+        ObjectId Id
+        GridPoint A
+        GridPoint B
+    }
+    class NetLabel {
+        ObjectId Id
+        GridPoint Anchor
+        string Name
+        LabelScope Scope
+    }
+    Project "1" --> "*" Sheet
+    Sheet "1" --> "*" ComponentInstance
+    Sheet "1" --> "*" Wire
+    Sheet "1" --> "*" NetLabel
+```
+
+## Key choices
+
+### Immutable snapshots
+
+The document is a tree of C# `record`s over `System.Collections.Immutable`
+collections. An edit is a function `Snapshot -> Snapshot`.
+
+- **Undo/redo** is a stack of snapshots (structural sharing keeps it cheap); each
+  entry stores the snapshot and a human-readable label ("Move 3 items").
+- **Background work** (netlisting, ERC, autosave) gets a snapshot and cannot race.
+- **Change notification**: the editor service diffs old and new snapshots by
+  `ObjectId` to update the spatial index and the view models incrementally.
+- Edits are expressed as small operations (`AddComponent`, `MoveObjects`,
+  `SetProperty`, `ConnectWire`, ...) so they can be logged, merged
+  (consecutive drags become one undo step) and tested in isolation.
+
+Trade-off: more allocation than a mutable model, irrelevant at schematic sizes
+(thousands, not millions, of objects).
+
+### Integer grid coordinates
+
+`GridPoint` is a pair of `int`s in fine "base units" (proposed: 1 unit = 1/16 of
+the default snap grid). Integer coordinates make connectivity exact: two pins connect
+when their coordinates are equal, not "within epsilon". Orientation is one of eight
+values (4 rotations x mirror), applied as an integer transform.
+
+### Stable ids
+
+Every object has an `ObjectId` (ULID string, sortable, generated once). Ids make
+diffs, source maps, cross-probing, and copy/paste between sheets reliable.
+Designators (`R1`) are user-visible names, kept unique by an annotator, but are
+not identities.
+
+## Connectivity (net extraction)
+
+Computed on demand from a snapshot, cached per snapshot:
+
+1. Collect connection points: wire endpoints, pin positions (after the
+   instance transform), label anchors, port anchors.
+2. Union-find over points: each wire unites its endpoints; an endpoint lying on
+   the interior of another wire segment creates a T-junction and unites too
+   (crossing wires without an endpoint do **not** connect, as in LTspice).
+3. Labels with the same name unite their groups (scope: sheet-local or global).
+4. Ground symbol and global nets (`0`, `GND`) map to SPICE node `0`.
+5. Assign net names by priority: explicit label > port > global > auto (`N001`...).
+   Auto names are stable across edits where possible (derived from the lowest
+   ObjectId in the net) so plots don't lose their traces after a small edit.
+
+Output: `Connectivity { Nets, PinToNet, NetToObjects }`, used by the netlister, ERC,
+highlighting and cross-probing. Junction dots are drawn from this data; they are
+not stored.
+
+## Hierarchy
+
+- A *hierarchical block* is a component whose definition points at another sheet;
+  the child sheet's `Port`s become the block's pins.
+- Netlisting emits each child sheet once as a `.subckt` and instantiates it with
+  `X` lines, rather than flattening. This keeps netlists small and makes parameter
+  passing (`params:`) natural.
+- Result vectors for internal nodes appear with hierarchical names (`x1.out`); the
+  source map translates them back to the child sheet for cross-probing.
+
+## Components and the library
+
+A placed `ComponentInstance` references a **component definition** from the
+library (`Melange.Library`):
+
+```text
+ComponentDefinition
+  Id              "melange.passive.resistor"
+  Symbol          SymbolRef (graphics + pins)
+  SpicePrefix     'R'
+  PinOrder        [ "1", "2" ]                 -> SPICE node order
+  Parameters      [ value: Resistance (required), tc1, tc2, m ... ] with types/units
+  Template        "{prefix}{ref} {nodes} {value} {?tc1:tc1={tc1}}"
+  DialectTemplates  { ltspice: "...", qspice: "..." }    optional overrides
+  ModelBinding    none | .model name | .subckt name (+ library file)
+```
+
+- **Symbols** are vector graphics (lines, arcs, rects, text) plus pins with
+  names, numbers and positions. Melange's own format is JSON ([07](07-file-formats.md));
+  LTspice `.asy` symbols are read directly (see below).
+- **Model index**: the library scans configured `.lib`/`.mod`/`.sub` files and
+  indexes `.model` and `.subckt` names with their pin lists, so the UI can offer a
+  model picker and the netlister knows which `.include`/`.lib` lines to emit.
+- **Parameter values** are stored as entered (strings), parsed by `Melange.Core`'s
+  engineering-notation parser (`4k7`, `1meg`, `10u`, `{Rload*2}`) for validation
+  and display. Expressions in braces are passed through to the simulator.
+- **Per-dialect overrides** let one instance carry simulator-specific extras (e.g.
+  LTspice `Rser=` on a capacitor) without polluting the neutral model.
+
+## Component library sources
+
+Owner decision: use the LTspice library, unless open libraries are available.
+The library is therefore an aggregation of **library sources** behind one interface:
+
+```csharp
+public interface ILibrarySource
+{
+    string Id { get; }                         // "ltspice", "melange-basic", "project"
+    LibraryLicence Licence { get; }            // shown in the UI; drives what may be copied into projects
+    IAsyncEnumerable<ComponentDefinition> EnumerateAsync(CancellationToken ct);
+    IModelIndex Models { get; }                // .model / .subckt names and pins
+}
+```
+
+| Source | Content | Shipped with Melange? |
+|---|---|---|
+| `melange-basic` | Small open library drawn by us: R, L, C, K, V/I sources (DC, pulse, sine, PWL, AC), E/F/G/H, B, diode, BJT, MOSFET, JFET, switch, ideal opamp subckt, ground, ports | Yes (same licence as Melange) |
+| `ltspice` | Read **in place** from the user's LTspice installation: symbols (`lib/sym/**/*.asy`), standard component databases (`lib/cmp/standard.*`), models and subcircuits (`lib/sub`, vendor `.lib` files) | No, never copied or redistributed |
+| Open libraries (candidates) | KiCad's simulation symbols (CC-BY-SA 4.0 with a design exception), vendor-published SPICE models that allow redistribution | Not in v1 (owner decision); revisit after the LTspice milestones |
+| `project` | Project-local symbols, components and models in the project folder | n/a |
+
+Notes:
+
+- LTspice `.asy` symbols carry the attributes Melange needs to build a
+  `ComponentDefinition` automatically: `Prefix`, `SpiceModel`, `Value`, `Value2`,
+  `SpiceLine`, `SpiceLine2`, `ModelFile`, and the `SpiceOrder` of each pin. So the
+  LTspice library maps onto the component model without hand-written definitions.
+- The LTspice library path differs between versions (recent versions keep it under
+  the user's local app data, older ones under Documents; the user can also add search
+  paths). The LTspice backend's detection reports it, and Settings can override it.
+- Parsing of LTspice files (`.asy`, `.asc`, `cmp` databases) lives in one place,
+  `Melange.Formats.LTspice`, shared by the library source and the `.asc` importer.
+- `melange-basic` guarantees that Melange works (and its tests run) without LTspice.
+  When both libraries offer a part, the UI shows both, with the source as a badge.
+- A schematic stores a reference (`ltspice:res`, `melange-basic:resistor`), never a copy
+  of vendor symbol graphics. Opening a project on a machine without LTspice shows
+  placeholder boxes with pins and a "library missing" diagnostic, but netlisting
+  still works for primitives because the instance keeps its prefix and parameters.
+- Models written in LTspice syntax may not work on other simulators. ngspice has an
+  LTspice compatibility mode (`ngbehavior=lt`) that its dialect turns on when an
+  LTspice model library is used; anything else is reported by dialect validation.
+
+## ERC (electrical rules check)
+
+Run before netlisting and live in the editor: no ground, floating nets, unconnected
+pins, duplicate designators, missing required parameters, missing models, label
+names that collide with SPICE reserved names. Results are `Diagnostic`s pointing at
+`ObjectId`s, so the editor can highlight them.
+
+## Decisions
+
+- *Proposed:* immutable record-based model with snapshot undo.
+- *Proposed:* integer grid coordinates; connectivity by exact coordinates and union-find.
+- *Proposed:* hierarchy emitted as `.subckt`, not flattened.
+- *Proposed:* component definition = symbol + SPICE template + parameter schema,
+  with optional per-dialect templates.
+- *Decided (owner):* the LTspice library is used from the user's install. *Proposed:* a
+  small own open library (`melange-basic`) ships with Melange, and open libraries are
+  added as further sources.
