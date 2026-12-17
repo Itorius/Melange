@@ -1,0 +1,96 @@
+# 07 File formats
+
+## Native files
+
+| File | Extension (proposed) | Content |
+|---|---|---|
+| Project | `.mproj` | Sheet list, library references, simulation profiles, simulator preferences, plot layouts |
+| Schematic sheet | `.msch` | One sheet: components, wires, labels, ports, texts, directives |
+| Symbol | `.msym` | Graphics + pins for one symbol |
+| Component library | `.mlib` | Component definitions (symbol ref, SPICE template, parameter schema) |
+| Per-user state | `.melange/` folder | Run folders, caches, window layout. Not versioned (gitignored) |
+
+A project is a folder:
+
+```
+MyFilter/
+  MyFilter.mproj
+  sheets/
+    top.msch
+    opamp_stage.msch
+  lib/                     project-local symbols, components, SPICE models
+    my_opamp.msym
+    my_parts.mlib
+    models/tl072.lib
+  .melange/                per-user, gitignored
+    runs/...
+    cache/...
+```
+
+Proposed rationale: one file per sheet keeps diffs and merges local, and a folder
+holds project-local models naturally. The alternative, a single-file project, is
+easier to email but worse in git; see [09](09-open-questions.md).
+
+## Encoding rules
+
+- **JSON**, UTF-8, LF, pretty-printed, via `System.Text.Json` source generation.
+- **Stable output**: collections sorted by `ObjectId`, properties in a fixed order,
+  no floating-point coordinates (integers only), no timestamps in content files.
+  Saving an unchanged document produces byte-identical output.
+- **Versioned**: every file has `"format": "melange.schematic"`, `"version": N`.
+  Loading runs a chain of migrations `vN -> vN+1` on the JSON DOM before
+  deserializing. Older versions stay readable forever; a newer version than the
+  app knows is opened read-only with a warning.
+- Paths inside files are relative to the project folder.
+- Unknown properties are preserved on round trip (extension data), so a file
+  edited by a newer version is not silently stripped by an older one.
+
+Example (abridged):
+
+```json
+{
+  "format": "melange.schematic",
+  "version": 1,
+  "id": "01JFX5T2M8Q7Z3K1R4V6N9B2C0",
+  "name": "top",
+  "components": [
+    {
+      "id": "01JFX5V0A1B2C3D4E5F6G7H8J9",
+      "definition": "melange.passive.resistor",
+      "designator": "R1",
+      "position": [320, 160],
+      "orientation": "R90",
+      "properties": { "value": "4k7" }
+    }
+  ],
+  "wires": [
+    { "id": "01JFX5W...", "a": [320, 128], "b": [480, 128] }
+  ],
+  "labels": [
+    { "id": "01JFX5X...", "anchor": [480, 128], "name": "out", "scope": "sheet" }
+  ]
+}
+```
+
+## Netlists and results
+
+Netlists (`.cir`/`.net`) and raw files (`.raw`/`.qraw`) are artifacts of a run
+and live in run folders ([05](05-simulators.md)). They are never the source of truth.
+
+## Import and export
+
+| Direction | Format | Priority | Notes |
+|---|---|---|---|
+| Import | LTspice `.asc` + `.asy` | High | Large body of existing circuits and examples. Text format, well understood by the community. Symbols are resolved from the user's LTspice install at import time. Some features (e.g. some attribute visibility, unusual symbols) map imperfectly; import reports what it skipped |
+| Import | SPICE netlist (`.cir`) | Medium | Imports as a "netlist-only" design (simulate/plot without a schematic) rather than auto-generated schematics |
+| Import | QSPICE `.qsch` | Low | Format to be investigated |
+| Import | KiCad symbols | Low | Possible source for a symbol library (licence permitting) |
+| Export | Netlist per dialect | High | Already produced by the netlister |
+| Export | LTspice `.asc` | Open question | Lets users hand a design to LTspice users |
+| Export | Plots | Medium | CSV, PNG, SVG |
+
+## Decisions
+
+- *Proposed:* folder-based project with one JSON file per sheet.
+- *Proposed:* deterministic serialization with explicit format versions and migrations.
+- *Proposed:* LTspice `.asc` import is the first interop feature.
