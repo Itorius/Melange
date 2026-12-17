@@ -5,16 +5,21 @@ using Melange.Core.Diagnostics;
 namespace Melange.Core.Units;
 
 /// <summary>
-/// Parses and formats numbers the way LTspice reads them: <c>1k</c>, <c>4k7</c>, <c>4.7u</c>,
-/// <c>1meg</c>, <c>2.2e-6</c>, <c>10uF</c>.
+/// Parses and formats SPICE-style numbers: <c>1k</c>, <c>4k7</c>, <c>4.7u</c>, <c>1meg</c>,
+/// <c>1M</c>, <c>2.2e-6</c>, <c>10uF</c>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Scale factors are case-insensitive: T, G, Meg, K, mil, m, u (also µ), n, p, f. <c>m</c> is
-/// milli and <c>meg</c> is mega, so <c>1M</c> is 0.001. A scale factor may stand in for the decimal
-/// point (<c>4k7</c> is 4.7k, <c>1meg5</c> is 1.5meg). Letters after the number and scale factor
-/// are ignored, so <c>10V</c> is 10 and <c>4Farads</c> is 4 femto. These are LTspice's rules;
-/// ngspice additionally reads <c>a</c> as atto, which this parser does not.
+/// Scale factors: T, G, Meg, M, K, mil, m, u (also µ), n, p, f. In Melange's own notation
+/// (<see cref="ScaleRules.Melange"/>, the default) <c>M</c> and <c>Meg</c> are mega and <c>m</c> is
+/// milli, as people expect; all other scale factors ignore case. SPICE simulators ignore case
+/// entirely, so <c>1M</c> is 0.001 there: values read from simulator files use
+/// <see cref="ScaleRules.Spice"/>, and <see cref="FormatSpice"/> always writes <c>meg</c>.
+/// </para>
+/// <para>
+/// A scale factor may stand in for the decimal point (<c>4k7</c> is 4.7k, <c>1meg5</c> is
+/// 1.5meg). Letters after the number and scale factor are ignored, so <c>10V</c> is 10 and
+/// <c>4Farads</c> is 4 femto. ngspice additionally reads <c>a</c> as atto, which this parser does not.
 /// </para>
 /// <para>
 /// Parsing never throws. It converts the decimal text in one step, so a value is read exactly
@@ -49,7 +54,15 @@ public static class EngineeringNotation
     /// Parses a value. On success <paramref name="diagnostic"/> is null or a warning (for example
     /// about a mis-encoded micro sign); on failure it is an error whose location points at the problem.
     /// </summary>
-    public static bool TryParse(string? text, out SpiceValue value, out Diagnostic? diagnostic)
+    public static bool TryParse(string? text, out SpiceValue value, out Diagnostic? diagnostic) =>
+        TryParse(text, ScaleRules.Melange, out value, out diagnostic);
+
+    /// <inheritdoc cref="TryParse(string?, out SpiceValue, out Diagnostic?)"/>
+    /// <param name="text">The value text.</param>
+    /// <param name="rules">How to read <c>M</c>: mega in Melange's notation, milli in SPICE files.</param>
+    /// <param name="value">The parsed value.</param>
+    /// <param name="diagnostic">An error on failure, or null or a warning on success.</param>
+    public static bool TryParse(string? text, ScaleRules rules, out SpiceValue value, out Diagnostic? diagnostic)
     {
         value = default;
         diagnostic = null;
@@ -74,14 +87,22 @@ public static class EngineeringNotation
 
         return text[start] == '{'
             ? TryParseExpression(text, start, end, out value, out diagnostic)
-            : TryParseNumber(text, start, end, out value, out diagnostic);
+            : TryParseNumber(text, start, end, rules, out value, out diagnostic);
     }
 
     /// <summary>Parses a number; brace expressions are rejected because they cannot be evaluated here.</summary>
-    public static bool TryParseNumber(string? text, out double number, out Diagnostic? diagnostic)
+    public static bool TryParseNumber(string? text, out double number, out Diagnostic? diagnostic) =>
+        TryParseNumber(text, ScaleRules.Melange, out number, out diagnostic);
+
+    /// <inheritdoc cref="TryParseNumber(string?, out double, out Diagnostic?)"/>
+    /// <param name="text">The value text.</param>
+    /// <param name="rules">How to read <c>M</c>: mega in Melange's notation, milli in SPICE files.</param>
+    /// <param name="number">The parsed number.</param>
+    /// <param name="diagnostic">An error on failure, or null or a warning on success.</param>
+    public static bool TryParseNumber(string? text, ScaleRules rules, out double number, out Diagnostic? diagnostic)
     {
         number = double.NaN;
-        if (!TryParse(text, out var value, out diagnostic))
+        if (!TryParse(text, rules, out var value, out diagnostic))
         {
             return false;
         }
@@ -140,7 +161,7 @@ public static class EngineeringNotation
         return true;
     }
 
-    private static bool TryParseNumber(string text, int start, int end, out SpiceValue value, out Diagnostic? diagnostic)
+    private static bool TryParseNumber(string text, int start, int end, ScaleRules rules, out SpiceValue value, out Diagnostic? diagnostic)
     {
         value = default;
         diagnostic = null;
@@ -222,7 +243,8 @@ public static class EngineeringNotation
             if (i + scaleText.Length <= end &&
                 string.Compare(text, i, scaleText, 0, scaleText.Length, StringComparison.OrdinalIgnoreCase) == 0)
             {
-                scaleExponent = scaleExp;
+                // "meg" and "mil" are matched first, so a lone M here is mega in Melange's notation.
+                scaleExponent = scaleText == "m" && text[i] == 'M' && rules == ScaleRules.Melange ? 6 : scaleExp;
                 isMil = scaleText == "mil";
                 i += scaleText.Length;
 
@@ -310,7 +332,8 @@ public static class EngineeringNotation
 
     /// <summary>
     /// Formats a number for a netlist, using a scale factor where one fits: <c>4.7k</c>,
-    /// <c>1meg</c>, <c>100n</c>, otherwise exponent notation (<c>1.5e-18</c>). The result is the
+    /// <c>1meg</c>, <c>100n</c>, otherwise exponent notation (<c>1.5e-18</c>). Mega is always
+    /// <c>meg</c>, which reads the same under both <see cref="ScaleRules"/>. The result is the
     /// shortest text that reads back as exactly the same <see cref="double"/>.
     /// </summary>
     public static string FormatSpice(double value)
@@ -337,9 +360,8 @@ public static class EngineeringNotation
     }
 
     /// <summary>
-    /// Formats a number for people: <c>4.7 kΩ</c>, <c>10 µs</c>, <c>1 MΩ</c>. This uses SI
-    /// prefixes (M is mega here), so it is not meant to be parsed back; use
-    /// <see cref="FormatSpice"/> for that.
+    /// Formats a number for people with SI prefixes: <c>4.7 kΩ</c>, <c>10 µs</c>, <c>1 MΩ</c>.
+    /// The space before the unit means it does not parse back; use <see cref="FormatSpice"/> for that.
     /// </summary>
     /// <param name="value">The value in the unit's base unit.</param>
     /// <param name="unit">The unit to append, or null for a bare number.</param>

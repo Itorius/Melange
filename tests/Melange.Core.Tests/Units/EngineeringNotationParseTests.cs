@@ -32,7 +32,15 @@ public class EngineeringNotationParseTests
     [InlineData("1mil", 25.4e-6)]
     [InlineData("1MIL", 25.4e-6)]
     [InlineData("100m", 0.1)]
-    [InlineData("100M", 0.1)] // milli, not mega
+    [InlineData("1M", 1e6)] // mega in Melange's notation
+    [InlineData("2.2M", 2.2e6)]
+    [InlineData("1MOhm", 1e6)]
+    [InlineData("1MΩ", 1e6)]
+    [InlineData("4M7", 4.7e6)]
+    [InlineData("1mOhm", 1e-3)]
+    [InlineData("1m5", 1.5e-3)]
+    [InlineData("1MeG", 1e6)]
+    [InlineData("1mIL", 25.4e-6)]
     [InlineData("4.7u", 4.7e-6)]
     [InlineData("4.7U", 4.7e-6)]
     [InlineData("4.7µ", 4.7e-6)] // U+00B5 micro sign
@@ -71,6 +79,24 @@ public class EngineeringNotationParseTests
         Assert.Null(diagnostic);
         Assert.False(value.IsExpression);
         Assert.Equal(expected, value.Number);
+    }
+
+    [Theory]
+    [InlineData("1M", 1e-3)] // SPICE ignores case: M is milli
+    [InlineData("100M", 0.1)]
+    [InlineData("4M7", 4.7e-3)]
+    [InlineData("1m", 1e-3)]
+    [InlineData("1Meg", 1e6)]
+    [InlineData("1MEG", 1e6)]
+    [InlineData("1MIL", 25.4e-6)]
+    [InlineData("4.7K", 4.7e3)]
+    public void Spice_rules_read_M_as_milli(string text, double expected)
+    {
+        Assert.True(EngineeringNotation.TryParse(text, ScaleRules.Spice, out var value, out var diagnostic), diagnostic?.ToString());
+        Assert.Equal(expected, value.Number);
+
+        Assert.True(EngineeringNotation.TryParseNumber(text, ScaleRules.Spice, out var number, out _));
+        Assert.Equal(expected, number);
     }
 
     [Theory]

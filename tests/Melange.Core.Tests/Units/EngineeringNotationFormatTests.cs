@@ -48,15 +48,18 @@ public class EngineeringNotationFormatTests
         Assert.Throws<ArgumentOutOfRangeException>(() => EngineeringNotation.FormatSpice(value));
     }
 
-    [Fact]
-    public void Format_then_parse_returns_the_same_value()
+    [Theory]
+    [InlineData(ScaleRules.Melange)]
+    [InlineData(ScaleRules.Spice)]
+    public void Format_then_parse_returns_the_same_value(ScaleRules rules)
     {
+        // Netlists are read by simulators with SPICE rules, so the output must mean the same under both.
         var finite = ArbMap.Default.GeneratorFor<double>().Where(double.IsFinite).ToArbitrary();
 
         Prop.ForAll(finite, value =>
         {
             var text = EngineeringNotation.FormatSpice(value);
-            return EngineeringNotation.TryParse(text, out var parsed, out _) && parsed.Number.Equals(value);
+            return EngineeringNotation.TryParse(text, rules, out var parsed, out _) && parsed.Number.Equals(value);
         }).QuickCheckThrowOnFailure();
     }
 
