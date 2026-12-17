@@ -1,14 +1,36 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Styling;
 
 namespace Melange.Controls.Plotting;
 
-/// <summary>Colours of the plot, for the light or dark theme.</summary>
-public sealed record PlotTheme(Color Background, Color Foreground, Color Grid, Color Axis, Color Selection)
+/// <summary>
+/// Colours of the plot, from the Melange plot tokens (Theme/Tokens.axaml). The built-in
+/// <see cref="Light"/> and <see cref="Dark"/> values repeat the tokens for hosts without the
+/// Melange theme; a test keeps them equal.
+/// </summary>
+public sealed record PlotTheme(Color Background, Color Foreground, Color Grid, Color Axis, Color Selection, Color Cursor)
 {
-    public static PlotTheme Light { get; } = new(Colors.White, Color.FromRgb(0x22, 0x22, 0x22), Color.FromRgb(0xE4, 0xE4, 0xE4), Color.FromRgb(0x88, 0x88, 0x88), Color.FromArgb(0x40, 0x33, 0x77, 0xDD));
+    public static PlotTheme Light { get; } = new(
+        Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0x6B, 0x62, 0x5A), Color.FromRgb(0xEC, 0xE6, 0xDF),
+        Color.FromRgb(0x6B, 0x62, 0x5A), Color.FromArgb(0x33, 0xC2, 0x41, 0x0C), Color.FromRgb(0x1C, 0x19, 0x17));
 
-    public static PlotTheme Dark { get; } = new(Color.FromRgb(0x1C, 0x1C, 0x1E), Color.FromRgb(0xDD, 0xDD, 0xDD), Color.FromRgb(0x36, 0x36, 0x3A), Color.FromRgb(0x80, 0x80, 0x80), Color.FromArgb(0x50, 0x66, 0x99, 0xFF));
+    public static PlotTheme Dark { get; } = new(
+        Color.FromRgb(0x1E, 0x1B, 0x18), Color.FromRgb(0xA3, 0x9A, 0x92), Color.FromRgb(0x30, 0x2B, 0x27),
+        Color.FromRgb(0xA3, 0x9A, 0x92), Color.FromArgb(0x40, 0xF2, 0x68, 0x1C), Color.FromRgb(0xED, 0xE8, 0xE3));
+
+    /// <summary>The plot colours for <paramref name="variant"/> from the tokens around <paramref name="host"/>.</summary>
+    public static PlotTheme Resolve(IResourceHost host, ThemeVariant variant)
+    {
+        var fallback = variant == ThemeVariant.Dark ? Dark : Light;
+        Color Token(string name, Color otherwise) =>
+            host.TryFindResource($"MelangePlot{name}Color", variant, out var value) && value is Color c ? c : otherwise;
+
+        return new PlotTheme(
+            Token("Background", fallback.Background), Token("Text", fallback.Foreground), Token("Grid", fallback.Grid),
+            Token("Axis", fallback.Axis), Token("Selection", fallback.Selection), Token("Cursor", fallback.Cursor));
+    }
 }
 
 /// <summary>
