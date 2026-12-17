@@ -1,0 +1,31 @@
+using Melange.Core.Units;
+
+namespace Melange.Library;
+
+/// <summary>What a parameter value may look like.</summary>
+public enum ParameterKind
+{
+    /// <summary>A number in engineering notation (<c>4k7</c>) or a brace expression (<c>{R*2}</c>).</summary>
+    Number,
+
+    /// <summary>A number or expression, or a source waveform such as <c>PULSE(0 1 0 1n 1n 5u 10u)</c>.</summary>
+    SourceValue,
+
+    /// <summary>Free text on one line, such as a model name.</summary>
+    Text,
+}
+
+/// <summary>One parameter of a component: its name, kind, unit and whether it must be given.</summary>
+/// <param name="Name">The name used in templates and stored in the instance's properties.</param>
+/// <param name="Kind">What values are valid.</param>
+/// <param name="Unit">The unit for display, or null.</param>
+/// <param name="Required">Whether a value must be present (the default counts).</param>
+/// <param name="Default">The value used when the instance has none, or null.</param>
+/// <param name="Description">A short help text.</param>
+public sealed record ParameterDefinition(
+    string Name,
+    ParameterKind Kind = ParameterKind.Number,
+    Unit? Unit = null,
+    bool Required = false,
+    string? Default = null,
+    string Description = "");
