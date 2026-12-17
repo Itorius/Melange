@@ -55,6 +55,6 @@ public sealed record HostEnvironment(
         }
 
         var info = FileVersionInfo.GetVersionInfo(path);
-        return info.ProductVersion ?? info.FileVersion;
+        return new[] { info.ProductVersion, info.FileVersion }.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
     }
 }

@@ -30,8 +30,17 @@ public static class LTspiceLocator
 
         if (!string.IsNullOrWhiteSpace(configuredPath))
         {
-            // A configured folder means the program inside it.
-            Add(host.DirectoryExists(configuredPath) ? Candidates(host).Select(c => Path.Combine(configuredPath, Path.GetFileName(c))).FirstOrDefault(host.FileExists) : configuredPath, ConfiguredSource);
+            // A configured folder (or macOS app bundle) means the program inside it.
+            var executable = configuredPath;
+            if (host.DirectoryExists(configuredPath))
+            {
+                var inside = configuredPath.TrimEnd('/', '\\').EndsWith(".app", StringComparison.OrdinalIgnoreCase)
+                    ? [Path.Combine(configuredPath, "Contents", "MacOS", "LTspice")]
+                    : Candidates(host).Select(c => Path.Combine(configuredPath, Path.GetFileName(c)));
+                executable = inside.FirstOrDefault(host.FileExists);
+            }
+
+            Add(executable, ConfiguredSource);
         }
 
         foreach (var candidate in Candidates(host))

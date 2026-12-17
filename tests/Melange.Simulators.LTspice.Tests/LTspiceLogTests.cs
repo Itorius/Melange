@@ -45,6 +45,9 @@ public class LTspiceLogTests
     [InlineData("Error: node out has no DC path to ground", LogLevel.Error)]
     [InlineData("WARNING: Less than two connections to node N001.", LogLevel.Warning)]
     [InlineData("Total elapsed time: 0.044 seconds.", LogLevel.Info)]
+    [InlineData(".meas tran err_max MAX V(error)", LogLevel.Info)]
+    [InlineData("relative error tolerance: 0.001", LogLevel.Info)]
+    [InlineData("vout(peak): 1.2 at 3m", LogLevel.Info)]
     public void Classifies_log_lines(string line, LogLevel level)
     {
         Assert.Equal(level, LTspiceLog.LevelOf(line));

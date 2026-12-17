@@ -80,6 +80,53 @@ public sealed class LTspiceRunTests : IDisposable
     }
 
     [Fact]
+    public async Task Missing_executable_still_completes_as_failed()
+    {
+        var folder = RunFolder.Create(_project, "test", "ltspice", DateTimeOffset.UtcNow);
+        var installation = new SimulatorInstallation("ltspice", Path.Combine(_project, "nope", "LTspice.exe"), null, "user setting");
+        var request = new SimulationRequest(installation, new NetlistArtifact(RcNetlist, ".net", SourceMap.Empty, []), folder, "test", new SimulationRunOptions());
+
+        var events = new List<SimulationEvent>();
+        await using (var run = _backend.CreateRun(request))
+        {
+            await foreach (var item in run.RunAsync(TestContext.Current.CancellationToken))
+            {
+                events.Add(item);
+            }
+        }
+
+        var completed = Assert.IsType<SimulationEvent.Completed>(Assert.Single(events));
+        Assert.Equal(RunStatus.Failed, completed.Outcome.Status);
+        Assert.True(File.Exists(folder.File(RunFolder.RunInfoFile)));
+    }
+
+    [Fact]
+    public async Task Leaving_the_loop_early_stops_LTspice()
+    {
+        var installation = (await _backend.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
+        Assert.SkipWhen(installation is null, "LTspice is not installed.");
+        var slow = RcNetlist.Replace(".tran 5m", ".tran 0 100 0 1n", StringComparison.Ordinal);
+        var folder = RunFolder.Create(_project, "test", "ltspice", DateTimeOffset.UtcNow);
+        var request = new SimulationRequest(installation!, new NetlistArtifact(slow, ".net", SourceMap.Empty, []), folder, "test", new SimulationRunOptions());
+
+        var pid = 0;
+        await using (var run = _backend.CreateRun(request))
+        {
+            await foreach (var item in run.RunAsync(TestContext.Current.CancellationToken))
+            {
+                if (item is SimulationEvent.Started started)
+                {
+                    pid = started.ProcessId;
+                    break;
+                }
+            }
+        }
+
+        Assert.NotEqual(0, pid);
+        Assert.Throws<ArgumentException>(() => System.Diagnostics.Process.GetProcessById(pid));
+    }
+
+    [Fact]
     public async Task Timeout_stops_a_long_run()
     {
         var slow = RcNetlist.Replace(".tran 5m", ".tran 0 100 0 1n", StringComparison.Ordinal);

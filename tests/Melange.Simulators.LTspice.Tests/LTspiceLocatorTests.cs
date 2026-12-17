@@ -82,6 +82,17 @@ public class LTspiceLocatorTests
     }
 
     [Fact]
+    public void Configured_macOS_app_bundle_means_the_program_in_it()
+    {
+        const string bundle = "/Users/u/Tools/LTspice.app";
+        var exe = Path.Combine(bundle, "Contents", "MacOS", "LTspice");
+
+        var found = LTspiceLocator.Find(Fake(HostOs.MacOS, [exe], [bundle]), bundle);
+
+        Assert.Equal(exe, Assert.Single(found).Executable);
+    }
+
+    [Fact]
     public void Nothing_installed_finds_nothing()
     {
         Assert.Empty(LTspiceLocator.Find(Fake(HostOs.Windows, [])));

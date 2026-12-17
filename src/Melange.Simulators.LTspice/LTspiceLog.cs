@@ -40,9 +40,12 @@ public static partial class LTspiceLog
     public static LogLevel LevelOf(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        return LocatedMessage().IsMatch(line) || line.Contains("error", StringComparison.OrdinalIgnoreCase) || line.StartsWith("Fatal", StringComparison.OrdinalIgnoreCase)
+        var trimmed = line.TrimStart();
+        return LocatedMessage().IsMatch(trimmed) ||
+               trimmed.StartsWith("Error", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("Fatal", StringComparison.OrdinalIgnoreCase)
             ? LogLevel.Error
-            : line.StartsWith("Warning", StringComparison.OrdinalIgnoreCase) ? LogLevel.Warning : LogLevel.Info;
+            : trimmed.StartsWith("Warning", StringComparison.OrdinalIgnoreCase) ? LogLevel.Warning : LogLevel.Info;
     }
 
     /// <summary>
@@ -69,6 +72,7 @@ public static partial class LTspiceLog
         }
     }
 
-    [GeneratedRegex(@"^(?<file>.+?)\((?<line>\d+)\):\s*(?<message>.+)$")]
+    // "<file>.net(12): message": a netlist, library or include file and a line number.
+    [GeneratedRegex(@"^(?<file>[^()]+\.\w+)\((?<line>\d+)\):\s*(?<message>.+)$")]
     private static partial Regex LocatedMessage();
 }

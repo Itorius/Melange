@@ -13,6 +13,9 @@ public sealed class RunFolder
 {
     public const string RunInfoFile = "run.json";
 
+    // Created with CreateNew, so two runs started in the same second cannot share a folder.
+    private const string ClaimFile = ".run";
+
     private RunFolder(string path) => Path = path;
 
     public string Path { get; }
@@ -29,14 +32,23 @@ public sealed class RunFolder
 
         var runs = System.IO.Path.Combine(projectFolder, ".melange", "runs");
         var name = $"{now.UtcDateTime.ToString("yyyy-MM-dd'T'HH-mm-ss", CultureInfo.InvariantCulture)}_{Slug(profileName)}_{Slug(simulatorId)}";
-        var path = System.IO.Path.Combine(runs, name);
-        for (var n = 2; Directory.Exists(path); n++)
+        for (var n = 1; ; n++)
         {
-            path = System.IO.Path.Combine(runs, $"{name}_{n}");
-        }
+            var path = System.IO.Path.Combine(runs, n == 1 ? name : $"{name}_{n}");
+            Directory.CreateDirectory(path);
+            try
+            {
+                using (new FileStream(System.IO.Path.Combine(path, ClaimFile), FileMode.CreateNew))
+                {
+                }
 
-        Directory.CreateDirectory(path);
-        return new RunFolder(path);
+                return new RunFolder(path);
+            }
+            catch (IOException) when (System.IO.File.Exists(System.IO.Path.Combine(path, ClaimFile)))
+            {
+                // Taken by another run; try the next name.
+            }
+        }
     }
 
     /// <summary>An existing folder, for example one created by a test.</summary>

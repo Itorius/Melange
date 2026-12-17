@@ -29,6 +29,16 @@ public sealed class RunFolderTests : IDisposable
     }
 
     [Fact]
+    public void Concurrent_runs_get_separate_folders()
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        var paths = Enumerable.Range(0, 16).AsParallel().Select(_ => RunFolder.Create(_project, "tran", "ltspice", now).Path).ToList();
+
+        Assert.Equal(16, paths.Distinct().Count());
+    }
+
+    [Fact]
     public void Run_info_records_simulator_profile_timings_and_outcome()
     {
         var folder = RunFolder.Create(_project, "Bias", "ltspice", DateTimeOffset.UtcNow);

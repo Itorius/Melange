@@ -12,7 +12,9 @@ public sealed record ProcessResult(int? ExitCode, bool TimedOut, bool Cancelled,
 /// <summary>
 /// Runs one simulator process (docs/architecture/05-simulators.md, "Process transport"): working
 /// directory, captured output, timeout, and cancellation that kills the whole process tree. On
-/// Windows the process is put in a Job Object with kill-on-close, so it cannot outlive Melange.
+/// Windows the process is put in a Job Object with kill-on-close right after it starts, so it and
+/// anything it starts afterwards cannot outlive Melange. (A child started in the moment before the
+/// process joins the job would escape; closing that gap needs a suspended start, which is not done.)
 /// </summary>
 public static class ProcessRunner
 {
@@ -80,17 +82,25 @@ public static class ProcessRunner
         var stopped = false;
         try
         {
+            // Also waits for the output streams to close.
             await process.WaitForExitAsync(linked.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
             stopped = true;
             Kill(process);
-            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+
+            // Bounded: a leftover child holding the output pipes must not hang the run.
+            using var grace = new CancellationTokenSource(KillGracePeriod);
+            try
+            {
+                await process.WaitForExitAsync(grace.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
         }
 
-        // WaitForExit without a timeout also waits for the output streams to end.
-        process.WaitForExit();
         output.Writer.TryComplete();
         await pump.ConfigureAwait(false);
 
@@ -98,15 +108,17 @@ public static class ProcessRunner
         return new ProcessResult(stopped ? null : process.ExitCode, timedOut, stopped && !timedOut, stopwatch.Elapsed, process.Id);
     }
 
+    private static readonly TimeSpan KillGracePeriod = TimeSpan.FromSeconds(5);
+
     private static void Kill(System.Diagnostics.Process process)
     {
         try
         {
             process.Kill(entireProcessTree: true);
         }
-        catch (InvalidOperationException)
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException or NotSupportedException)
         {
-            // Already exited.
+            // Already exited, exiting, or a child could not be killed: the result still reports the stop.
         }
     }
 }

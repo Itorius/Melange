@@ -40,11 +40,23 @@ public sealed class LTspiceBackend(HostEnvironment host, string? configuredPath 
 
     private sealed class Run(SimulationRequest request) : ISimulationRun
     {
+        private readonly CancellationTokenSource _stop = new();
+        private Task? _process;
         private int _started;
 
         public RunFolder Folder => request.Folder;
 
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        /// <summary>Stops the simulator if it is still running and waits for it.</summary>
+        public async ValueTask DisposeAsync()
+        {
+            await _stop.CancelAsync().ConfigureAwait(false);
+            if (_process is not null)
+            {
+                await _process.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+
+            _stop.Dispose();
+        }
 
         public async IAsyncEnumerable<SimulationEvent> RunAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
@@ -55,16 +67,25 @@ public sealed class LTspiceBackend(HostEnvironment host, string? configuredPath 
 
             var netlist = Folder.File(NetlistFileName);
             var log = Path.ChangeExtension(netlist, ".log");
+            var rawFiles = new[] { ".raw", ".op.raw" }.Select(extension => Path.ChangeExtension(netlist, null) + extension).ToList();
             var startedAt = DateTimeOffset.Now;
 
+            // The caller's token and disposal (or leaving the loop early) both stop the simulator.
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stop.Token);
+
+            // Outputs of an earlier run in a reused folder must not count as this run's.
+            foreach (var stale in rawFiles.Append(log).Where(File.Exists))
+            {
+                File.Delete(stale);
+            }
+
+            File.WriteAllText(netlist, request.Netlist.Text, new UTF8Encoding(false));
             if (request.Netlist.HasErrors)
             {
                 var refused = new RunOutcome(RunStatus.Failed, null, TimeSpan.Zero, "The netlist has errors; it was not simulated.");
                 yield return Complete(refused, new ResultFiles(netlist, null, []), startedAt);
                 yield break;
             }
-
-            await File.WriteAllTextAsync(netlist, request.Netlist.Text, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
 
             // Output and the start event arrive on the runner's threads; a channel puts them in order.
             var events = Channel.CreateUnbounded<SimulationEvent>(new UnboundedChannelOptions { SingleReader = true });
@@ -79,20 +100,43 @@ public sealed class LTspiceBackend(HostEnvironment host, string? configuredPath 
                         line => events.Writer.WriteAsync(new SimulationEvent.LogLine(line.Text, line.IsError ? LogLevel.Error : LTspiceLog.LevelOf(line.Text)), CancellationToken.None),
                         request.Options.Timeout,
                         pid => events.Writer.TryWrite(new SimulationEvent.Started(DateTimeOffset.Now, pid)),
-                        cancellationToken).ConfigureAwait(false);
+                        linked.Token).ConfigureAwait(false);
                 }
                 finally
                 {
                     events.Writer.TryComplete();
                 }
             }, CancellationToken.None);
+            _process = process;
 
-            await foreach (var item in events.Reader.ReadAllAsync(CancellationToken.None).ConfigureAwait(false))
+            ProcessResult? result = null;
+            Exception? failure = null;
+            try
             {
-                yield return item;
-            }
+                await foreach (var item in events.Reader.ReadAllAsync(CancellationToken.None).ConfigureAwait(false))
+                {
+                    yield return item;
+                }
 
-            var result = await process.ConfigureAwait(false);
+                try
+                {
+                    result = await process.ConfigureAwait(false);
+                }
+                catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException)
+                {
+                    // For example the program was removed since it was detected.
+                    failure = e;
+                }
+            }
+            finally
+            {
+                // Leaving early (break, exception, disposal) must not leave LTspice running.
+                if (result is null && failure is null)
+                {
+                    await linked.CancelAsync().ConfigureAwait(false);
+                    await ((Task)process).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                }
+            }
 
             var logText = File.Exists(log) ? LTspiceLog.ReadText(log) : null;
             if (logText is not null)
@@ -108,14 +152,12 @@ public sealed class LTspiceBackend(HostEnvironment host, string? configuredPath 
                 }
             }
 
-            var raw = new[] { ".raw", ".op.raw" }
-                .Select(extension => Path.ChangeExtension(netlist, null) + extension)
-                .Where(File.Exists)
-                .ToList();
+            var raw = rawFiles.Where(File.Exists).ToList();
             var files = new ResultFiles(netlist, logText is null ? null : log, raw);
 
             var outcome = result switch
             {
+                null => new RunOutcome(RunStatus.Failed, null, DateTimeOffset.Now - startedAt, $"LTspice could not be started: {failure?.Message}"),
                 { TimedOut: true } => new RunOutcome(RunStatus.TimedOut, null, result.Duration, $"LTspice did not finish within {request.Options.Timeout}."),
                 { Cancelled: true } => new RunOutcome(RunStatus.Cancelled, null, result.Duration, "The run was cancelled."),
                 { ExitCode: 0 } when raw.Count > 0 => new RunOutcome(RunStatus.Succeeded, 0, result.Duration),
