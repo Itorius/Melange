@@ -59,24 +59,7 @@ public static class SchematicDiff
                 sheetChanges.Add(new SheetChange(sheet.Id, ChangeKind.Changed));
             }
 
-            if (ReferenceEquals(old.Objects, sheet.Objects))
-            {
-                continue;
-            }
-
-            foreach (var (id, item) in sheet.Objects)
-            {
-                if (!old.Objects.TryGetValue(id, out var oldItem))
-                {
-                    changes.Add(new ObjectChange(sheet.Id, id, ChangeKind.Added));
-                }
-                else if (!ReferenceEquals(oldItem, item) && !oldItem.Equals(item))
-                {
-                    changes.Add(new ObjectChange(sheet.Id, id, ChangeKind.Changed));
-                }
-            }
-
-            changes.AddRange(old.Objects.Keys.Where(id => !sheet.Objects.ContainsKey(id)).Select(id => new ObjectChange(sheet.Id, id, ChangeKind.Removed)));
+            changes.AddRange(Compute(old, sheet));
         }
 
         foreach (var removed in oldSheets.Values)
@@ -90,5 +73,36 @@ public static class SchematicDiff
             .SequenceEqual(after.Sheets.Select(s => s.Id).Where(kept.Contains));
 
         return new SchematicChanges(sheetChanges, changes, orderChanged);
+    }
+
+    /// <summary>
+    /// The objects that differ between two versions of a sheet, reported against the id of
+    /// <paramref name="after"/>. The sheets are compared by their objects only.
+    /// </summary>
+    public static IReadOnlyList<ObjectChange> Compute(Sheet before, Sheet after)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+
+        if (ReferenceEquals(before.Objects, after.Objects))
+        {
+            return [];
+        }
+
+        var changes = new List<ObjectChange>();
+        foreach (var (id, item) in after.Objects)
+        {
+            if (!before.Objects.TryGetValue(id, out var oldItem))
+            {
+                changes.Add(new ObjectChange(after.Id, id, ChangeKind.Added));
+            }
+            else if (!ReferenceEquals(oldItem, item) && !oldItem.Equals(item))
+            {
+                changes.Add(new ObjectChange(after.Id, id, ChangeKind.Changed));
+            }
+        }
+
+        changes.AddRange(before.Objects.Keys.Where(id => !after.Objects.ContainsKey(id)).Select(id => new ObjectChange(after.Id, id, ChangeKind.Removed)));
+        return changes;
     }
 }
