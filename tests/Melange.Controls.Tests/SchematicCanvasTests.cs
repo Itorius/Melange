@@ -239,7 +239,7 @@ public class SchematicCanvasTests
     }
 
     /// <summary>A resistor at the origin with a wire from its lower pin, a T-branch and a label.</summary>
-    private static Sheet RcSheet(out ComponentInstance r1, out Wire wire)
+    internal static Sheet RcSheet(out ComponentInstance r1, out Wire wire)
     {
         r1 = new ComponentInstance(ObjectId.NewId(), Resistor, "R1", new GridPoint(0, 0)) { Properties = PropertyBag.Create(("value", "1k")) };
         wire = new Wire(ObjectId.NewId(), new GridPoint(0, 64), new GridPoint(128, 64));
@@ -248,7 +248,7 @@ public class SchematicCanvasTests
         return new Sheet(ObjectId.NewId(), "Main").With([r1, wire, branch, label]);
     }
 
-    private static (Window Window, SchematicCanvas Canvas) Show(Sheet sheet, ThemeVariant variant)
+    internal static (Window Window, SchematicCanvas Canvas) Show(Sheet sheet, ThemeVariant variant)
     {
         var canvas = new SchematicCanvas { Library = Library, Sheet = sheet };
         var window = new Window { Width = Width, Height = Height, Content = canvas, RequestedThemeVariant = variant };

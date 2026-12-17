@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Rendering.SceneGraph;
@@ -12,6 +13,8 @@ using Melange.Library.Symbols;
 using TextAlignment = Melange.Library.Symbols.TextAlignment;
 using Melange.Schematic;
 using Melange.Schematic.Connectivity;
+using Melange.Schematic.Editing;
+using Melange.Controls.Schematic.Tools;
 using Melange.Schematic.Spatial;
 
 namespace Melange.Controls.Schematic;
@@ -34,7 +37,13 @@ public sealed class SchematicCanvas : Control
         AvaloniaProperty.Register<SchematicCanvas, ISymbolCatalog?>(nameof(Library));
 
     public static readonly StyledProperty<IReadOnlySet<ObjectId>> SelectionProperty =
-        AvaloniaProperty.Register<SchematicCanvas, IReadOnlySet<ObjectId>>(nameof(Selection), new HashSet<ObjectId>());
+        AvaloniaProperty.Register<SchematicCanvas, IReadOnlySet<ObjectId>>(nameof(Selection), new HashSet<ObjectId>(), defaultBindingMode: BindingMode.TwoWay);
+
+    public static readonly StyledProperty<SchematicTool?> ToolProperty =
+        AvaloniaProperty.Register<SchematicCanvas, SchematicTool?>(nameof(Tool), defaultBindingMode: BindingMode.TwoWay);
+
+    public static readonly DirectProperty<SchematicCanvas, string> ToolHintProperty =
+        AvaloniaProperty.RegisterDirect<SchematicCanvas, string>(nameof(ToolHint), c => c.ToolHint);
 
     public static readonly DirectProperty<SchematicCanvas, SheetView> ViewProperty =
         AvaloniaProperty.RegisterDirect<SchematicCanvas, SheetView>(nameof(View), c => c.View, (c, v) => c.View = v);
@@ -50,6 +59,11 @@ public sealed class SchematicCanvas : Control
     private GridPoint? _pointerPosition;
     private Point? _panFrom;
     private bool _spaceHeld;
+    private Sheet? _preview;
+    private SelectionBox? _selectionBox;
+    private SchematicTool _activeTool;
+    private string _toolHint = string.Empty;
+    private readonly ToolHost _host;
 
     static SchematicCanvas()
     {
@@ -57,6 +71,21 @@ public sealed class SchematicCanvas : Control
         ClipToBoundsProperty.OverrideDefaultValue<SchematicCanvas>(true);
         AffectsRender<SchematicCanvas>(SheetProperty, LibraryProperty, SelectionProperty, ViewProperty);
     }
+
+    public SchematicCanvas()
+    {
+        _host = new ToolHost(this);
+        _activeTool = SelectTool;
+        SelectTool.HintChanged += OnToolHintChanged;
+        SelectTool.Activate(_host);
+        _toolHint = SelectTool.Hint;
+    }
+
+    /// <summary>
+    /// Raised when a tool makes an edit. The owner applies it to the document and passes the new sheet back
+    /// through <see cref="Sheet"/>; the canvas never changes the document itself.
+    /// </summary>
+    public event EventHandler<SchematicEditEventArgs>? EditRequested;
 
     /// <summary>The sheet shown; a new snapshot updates only what changed.</summary>
     public Sheet? Sheet
@@ -72,12 +101,38 @@ public sealed class SchematicCanvas : Control
         set => SetValue(LibraryProperty, value);
     }
 
-    /// <summary>Objects drawn in the selection colour.</summary>
+    /// <summary>The selected objects, drawn in the selection colour; the select tool changes it.</summary>
     public IReadOnlySet<ObjectId> Selection
     {
         get => GetValue(SelectionProperty);
         set => SetValue(SelectionProperty, value);
     }
+
+    /// <summary>The active tool; null means <see cref="SelectTool"/>. Esc in an idle tool sets it back to null.</summary>
+    public SchematicTool? Tool
+    {
+        get => GetValue(ToolProperty);
+        set => SetValue(ToolProperty, value);
+    }
+
+    /// <summary>The tool used when <see cref="Tool"/> is null.</summary>
+    public SelectTool SelectTool { get; } = new();
+
+    /// <summary>The tool handling input now.</summary>
+    public SchematicTool ActiveTool => _activeTool;
+
+    /// <summary>What the mouse and keys do in the active tool, for the status bar.</summary>
+    public string ToolHint
+    {
+        get => _toolHint;
+        private set => SetAndRaise(ToolHintProperty, ref _toolHint, value);
+    }
+
+    /// <summary>The sheet as drawn: a tool's preview while it has one, otherwise <see cref="Sheet"/>.</summary>
+    public Sheet? DisplayedSheet => _preview ?? Sheet;
+
+    /// <summary>The selection rectangle being dragged out, if any.</summary>
+    public SelectionBox? SelectionBox => _selectionBox;
 
     public SheetView View
     {
@@ -141,7 +196,7 @@ public sealed class SchematicCanvas : Control
         var texts = new List<FrameText>();
         if (_index is null)
         {
-            return new SchematicFrame(size, view, theme, SchematicFrame.GridStepFor(view.Zoom, SnapStep), wires, symbols, placeholders, texts, [], []);
+            return new SchematicFrame(size, view, theme, SchematicFrame.GridStepFor(view.Zoom, SnapStep), wires, symbols, placeholders, texts, [], []) { SelectionBox = _selectionBox };
         }
 
         var selection = Selection;
@@ -177,7 +232,10 @@ public sealed class SchematicCanvas : Control
 
         var junctions = _markers.Junctions.Where(visible.Contains).ToList();
         var markers = _markers.DanglingEnds.Concat(_markers.UnconnectedPins).Where(visible.Contains).ToList();
-        return new SchematicFrame(size, view, theme, SchematicFrame.GridStepFor(view.Zoom, SnapStep), wires, symbols, placeholders, texts, junctions, markers);
+        return new SchematicFrame(size, view, theme, SchematicFrame.GridStepFor(view.Zoom, SnapStep), wires, symbols, placeholders, texts, junctions, markers)
+        {
+            SelectionBox = _selectionBox,
+        };
     }
 
     private void AddComponent(ComponentInstance component, bool selected, SchematicTheme theme, List<FrameSymbol> symbols, List<FramePlaceholder> placeholders, List<FrameText> texts)
@@ -236,11 +294,44 @@ public sealed class SchematicCanvas : Control
         {
             UpdateIndex(rebuild: true);
         }
+        else if (change.Property == ToolProperty)
+        {
+            ActivateTool(change.GetNewValue<SchematicTool?>() ?? SelectTool);
+        }
+    }
+
+    private void ActivateTool(SchematicTool tool)
+    {
+        if (ReferenceEquals(tool, _activeTool))
+        {
+            return;
+        }
+
+        _activeTool.HintChanged -= OnToolHintChanged;
+        _activeTool.Deactivate();
+        _activeTool = tool;
+        tool.HintChanged += OnToolHintChanged;
+        tool.Activate(_host);
+        ToolHint = tool.Hint;
+    }
+
+    private void OnToolHintChanged(object? sender, EventArgs e) => ToolHint = _activeTool.Hint;
+
+    private void SetPreview(Sheet? preview)
+    {
+        if (ReferenceEquals(preview, _preview))
+        {
+            return;
+        }
+
+        _preview = preview;
+        UpdateIndex(rebuild: false);
+        InvalidateVisual();
     }
 
     private void UpdateIndex(bool rebuild)
     {
-        var sheet = Sheet;
+        var sheet = DisplayedSheet;
         if (sheet is null)
         {
             _index = null;
@@ -283,7 +374,28 @@ public sealed class SchematicCanvas : Control
             e.Pointer.Capture(this);
             e.Handled = true;
         }
+        else if (point.Properties.IsLeftButtonPressed)
+        {
+            e.Pointer.Capture(this);
+            _activeTool.PointerPressed(ToolPointerAt(point.Position, e.KeyModifiers));
+            e.Handled = true;
+        }
     }
+
+    /// <summary>A screen point as the tools see it: in sheet units, with a hit tolerance of a few pixels.</summary>
+    internal ToolPointer ToolPointerAt(Point screen, KeyModifiers modifiers)
+    {
+        var view = View;
+        var sheet = view.ToSheet(screen);
+        return new ToolPointer(
+            new GridPoint((int)Math.Round(sheet.X), (int)Math.Round(sheet.Y)),
+            view.Snap(screen, SnapStep),
+            modifiers,
+            Math.Max(1, (int)Math.Ceiling(HitTolerancePixels / view.Zoom)));
+    }
+
+    /// <summary>How close, in pixels, the pointer must be to an object to hit it.</summary>
+    public const double HitTolerancePixels = 4;
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
@@ -296,6 +408,10 @@ public sealed class SchematicCanvas : Control
             _panFrom = position;
             e.Handled = true;
         }
+        else
+        {
+            _activeTool.PointerMoved(ToolPointerAt(position, e.KeyModifiers));
+        }
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -307,6 +423,18 @@ public sealed class SchematicCanvas : Control
             e.Pointer.Capture(null);
             e.Handled = true;
         }
+        else if (e.InitialPressMouseButton == MouseButton.Left)
+        {
+            e.Pointer.Capture(null);
+            _activeTool.PointerReleased(ToolPointerAt(e.GetPosition(this), e.KeyModifiers));
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        _panFrom = null;
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
@@ -323,6 +451,15 @@ public sealed class SchematicCanvas : Control
             // Space+drag pans; Space alone is left for tools (rotate while placing).
             _spaceHeld = true;
         }
+        else if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
+        {
+            _activeTool.Escape();
+            e.Handled = true;
+        }
+        else if (!e.Handled && _activeTool.KeyDown(e.Key, e.KeyModifiers))
+        {
+            e.Handled = true;
+        }
     }
 
     protected override void OnKeyUp(KeyEventArgs e)
@@ -332,6 +469,47 @@ public sealed class SchematicCanvas : Control
         {
             _spaceHeld = false;
         }
+    }
+
+    /// <summary>What tools see of the canvas.</summary>
+    private sealed class ToolHost(SchematicCanvas canvas) : ISchematicToolHost
+    {
+        private readonly SymbolPins _pins = new(canvas);
+
+        public Sheet? Sheet => canvas.Sheet;
+
+        public SpatialIndex? Index => canvas._index;
+
+        public IPinResolver Pins => _pins;
+
+        public IReadOnlySet<ObjectId> Selection
+        {
+            get => canvas.Selection;
+            set => canvas.SetCurrentValue(SelectionProperty, value);
+        }
+
+        public Sheet? Preview
+        {
+            get => canvas._preview;
+            set => canvas.SetPreview(value);
+        }
+
+        public SelectionBox? SelectionBox
+        {
+            get => canvas._selectionBox;
+            set
+            {
+                if (canvas._selectionBox != value)
+                {
+                    canvas._selectionBox = value;
+                    canvas.InvalidateVisual();
+                }
+            }
+        }
+
+        public void Execute(SchematicEdit edit) => canvas.EditRequested?.Invoke(canvas, new SchematicEditEventArgs(edit));
+
+        public void EndTool() => canvas.SetCurrentValue(ToolProperty, null);
     }
 
     /// <summary>Pins from the symbols, for junction dots and unconnected-pin markers.</summary>
@@ -369,4 +547,10 @@ public sealed class SchematicCanvas : Control
         {
         }
     }
+}
+
+/// <summary>An edit a tool asks the document owner to make.</summary>
+public sealed class SchematicEditEventArgs(SchematicEdit edit) : EventArgs
+{
+    public SchematicEdit Edit { get; } = edit;
 }
