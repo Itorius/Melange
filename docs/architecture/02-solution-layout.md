@@ -69,7 +69,8 @@ flowchart BT
 - `Melange.Results` does not depend on the schematic; it can open any raw file
   (useful as a standalone viewer and for testing).
 - UI, CLI and MCP server only talk to `Melange.Application`; view models hold no
-  domain logic ([10](10-automation-mcp.md)).
+  domain logic ([10](10-automation-mcp.md)). As composition roots they also reference
+  the simulator backends (`Melange.Simulators.*`), only to register them.
 - Simulator projects depend only on abstractions; the app discovers them through DI.
 - Enforced by an architecture test (e.g. NetArchTest or a simple reflection test).
 

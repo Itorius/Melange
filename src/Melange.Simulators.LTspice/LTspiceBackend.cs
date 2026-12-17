@@ -2,6 +2,8 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Channels;
 using Melange.Netlist;
+using Melange.Results;
+using Melange.Results.LTspice;
 using Melange.Simulation;
 using Melange.Simulation.Process;
 
@@ -36,6 +38,24 @@ public sealed class LTspiceBackend(HostEnvironment host, string? configuredPath 
     {
         ArgumentNullException.ThrowIfNull(request);
         return new Run(request);
+    }
+
+    /// <summary>The main <c>.raw</c> file, with step values from the log when the run was stepped.</summary>
+    public Dataset OpenResults(ResultFiles files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        var raw = files.Raw.FirstOrDefault(f => !f.EndsWith(".op.raw", StringComparison.OrdinalIgnoreCase)) ?? files.Raw.FirstOrDefault()
+            ?? throw new RawFormatException("The run wrote no results.");
+        var dataset = LTspiceRawReader.Open(raw);
+        try
+        {
+            return files.Log is { } log && File.Exists(log) ? LTspiceLogReader.WithStepParameters(dataset, LTspiceLogReader.Read(log)) : dataset;
+        }
+        catch
+        {
+            dataset.Dispose();
+            throw;
+        }
     }
 
     private sealed class Run(SimulationRequest request) : ISimulationRun
@@ -155,12 +175,16 @@ public sealed class LTspiceBackend(HostEnvironment host, string? configuredPath 
             var raw = rawFiles.Where(File.Exists).ToList();
             var files = new ResultFiles(netlist, logText is null ? null : log, raw);
 
+            // LTspice can give up on a run ("time step too small") and still exit 0 with partial data.
+            var parsedLog = logText is null ? null : LTspiceLogReader.Parse(logText);
+            var aborted = parsedLog is not null && (parsedLog.Errors.Any() || !parsedLog.Finished);
+
             var outcome = result switch
             {
                 null => new RunOutcome(RunStatus.Failed, null, DateTimeOffset.Now - startedAt, $"LTspice could not be started: {failure?.Message}"),
                 { TimedOut: true } => new RunOutcome(RunStatus.TimedOut, null, result.Duration, $"LTspice did not finish within {request.Options.Timeout}."),
                 { Cancelled: true } => new RunOutcome(RunStatus.Cancelled, null, result.Duration, "The run was cancelled."),
-                { ExitCode: 0 } when raw.Count > 0 => new RunOutcome(RunStatus.Succeeded, 0, result.Duration),
+                { ExitCode: 0 } when raw.Count > 0 && !aborted => new RunOutcome(RunStatus.Succeeded, 0, result.Duration),
                 _ => new RunOutcome(RunStatus.Failed, result.ExitCode, result.Duration, FirstError(logText) ?? $"LTspice exited with code {result.ExitCode} and wrote no results."),
             };
 

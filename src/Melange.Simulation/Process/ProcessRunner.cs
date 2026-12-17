@@ -29,6 +29,13 @@ public static class ProcessRunner
     {
         ArgumentNullException.ThrowIfNull(executable);
         ArgumentNullException.ThrowIfNull(arguments);
+        if (timeout is { } requested && requested < TimeSpan.Zero && requested != Timeout.InfiniteTimeSpan)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout), timeout, "A timeout must not be negative.");
+        }
+
+        // Timeouts beyond what a timer can hold (about 24.8 days) mean no limit.
+        var limit = timeout is { } t && t != Timeout.InfiniteTimeSpan && t.TotalMilliseconds < int.MaxValue ? t : (TimeSpan?)null;
 
         var info = new ProcessStartInfo(executable)
         {
@@ -65,7 +72,7 @@ public static class ProcessRunner
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
-        using var timeoutSource = timeout is { } t ? new CancellationTokenSource(t) : new CancellationTokenSource();
+        using var timeoutSource = limit is { } l ? new CancellationTokenSource(l) : new CancellationTokenSource();
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
 
         var pump = Task.Run(async () =>
@@ -85,7 +92,7 @@ public static class ProcessRunner
             // Also waits for the output streams to close.
             await process.WaitForExitAsync(linked.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (!process.HasExited)
         {
             stopped = true;
             Kill(process);
@@ -99,6 +106,11 @@ public static class ProcessRunner
             catch (OperationCanceledException)
             {
             }
+        }
+        catch (OperationCanceledException)
+        {
+            // It exited just as the token fired: keep its real exit code.
+            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
         }
 
         output.Writer.TryComplete();

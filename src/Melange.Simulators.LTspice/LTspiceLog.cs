@@ -1,7 +1,7 @@
-using System.Text;
 using System.Text.RegularExpressions;
 using Melange.Core.Diagnostics;
 using Melange.Netlist;
+using Melange.Results.LTspice;
 using Melange.Simulation;
 
 namespace Melange.Simulators.LTspice;
@@ -13,39 +13,19 @@ public static partial class LTspiceLog
 
     public static string ReadText(string path) => Decode(File.ReadAllBytes(path));
 
-    /// <summary>Decodes log bytes: by BOM, else UTF-16LE when most odd bytes are zero, else UTF-8.</summary>
-    public static string Decode(byte[] bytes)
-    {
-        ArgumentNullException.ThrowIfNull(bytes);
-        if (bytes is [0xFF, 0xFE, ..])
-        {
-            return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
-        }
+    /// <summary>Decodes log bytes; see <see cref="LTspiceLogReader.Decode"/>.</summary>
+    public static string Decode(byte[] bytes) => LTspiceLogReader.Decode(bytes);
 
-        if (bytes is [0xEF, 0xBB, 0xBF, ..])
-        {
-            return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
-        }
-
-        var pairs = bytes.Length / 2;
-        var zeroOdd = 0;
-        for (var i = 1; i < bytes.Length; i += 2)
-        {
-            zeroOdd += bytes[i] == 0 ? 1 : 0;
-        }
-
-        return pairs > 0 && zeroOdd * 2 > pairs ? Encoding.Unicode.GetString(bytes) : Encoding.UTF8.GetString(bytes);
-    }
-
+    /// <summary>The level of one log line, by the rules of <see cref="LTspiceLogReader"/> (abort messages are errors).</summary>
     public static LogLevel LevelOf(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        var trimmed = line.TrimStart();
-        return LocatedMessage().IsMatch(trimmed) ||
-               trimmed.StartsWith("Error", StringComparison.OrdinalIgnoreCase) ||
-               trimmed.StartsWith("Fatal", StringComparison.OrdinalIgnoreCase)
-            ? LogLevel.Error
-            : trimmed.StartsWith("Warning", StringComparison.OrdinalIgnoreCase) ? LogLevel.Warning : LogLevel.Info;
+        return LTspiceLogReader.Classify(line) switch
+        {
+            true => LogLevel.Error,
+            false => LogLevel.Warning,
+            null => LogLevel.Info,
+        };
     }
 
     /// <summary>
@@ -62,7 +42,7 @@ public static partial class LTspiceLog
             var match = LocatedMessage().Match(line.Trim());
             var file = match.Groups["file"].Value.Trim();
 
-            // Split on both separators: the log may hold a Windows path on any OS (LTspice under Wine).
+            // Split on both separators: LTspice under Wine or on macOS may still write Windows paths.
             var fileName = file[(file.LastIndexOfAny(['\\', '/']) + 1)..];
             if (!match.Success || !fileName.Equals(netlistFileName, StringComparison.OrdinalIgnoreCase))
             {
@@ -70,13 +50,17 @@ public static partial class LTspiceLog
             }
 
             var lineNumber = int.Parse(match.Groups["line"].Value, System.Globalization.CultureInfo.InvariantCulture);
-            var diagnostic = Diagnostic.Error(SimulatorErrorCode, $"LTspice: {match.Groups["message"].Value.Trim()}")
+            var message = match.Groups["message"].Value.Trim();
+            var text = $"LTspice: {message}";
+            var diagnostic = (message.StartsWith("Warning", StringComparison.OrdinalIgnoreCase)
+                    ? Diagnostic.Warning(SimulatorErrorCode, text)
+                    : Diagnostic.Error(SimulatorErrorCode, text))
                 .At(new SourceLocation(netlistFileName, lineNumber, 1));
             yield return sourceMap.OriginOfLine(lineNumber) is { } origin ? diagnostic.For(origin.Object) : diagnostic;
         }
     }
 
-    // "<file>.net(12): message": a netlist, library or include file and a line number.
-    [GeneratedRegex(@"^(?<file>[^()]+\.\w+)\((?<line>\d+)\):\s*(?<message>.+)$")]
+    // "<file>.net(12): message", matching the last "(digits):" so paths with parentheses work.
+    [GeneratedRegex(@"^(?<file>.+\.\w+)\((?<line>\d+)\):\s*(?<message>.+)$")]
     private static partial Regex LocatedMessage();
 }

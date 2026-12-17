@@ -20,6 +20,16 @@ public class LTspiceLogTests
     }
 
     [Fact]
+    public void Windows_paths_match_on_every_system_and_located_warnings_stay_warnings()
+    {
+        var map = SourceMap.Empty.WithLines([null, null, new Origin(ObjectId.NewId(), ObjectId.NewId())]);
+
+        var diagnostic = Assert.Single(LTspiceLog.Diagnostics(@"C:\runs\netlist.net(3): WARNING: Less than two connections", "netlist.net", map));
+
+        Assert.False(diagnostic.IsError);
+    }
+
+    [Fact]
     public void Located_errors_map_to_the_component_through_the_source_map()
     {
         var r1 = ObjectId.NewId();
@@ -48,6 +58,8 @@ public class LTspiceLogTests
     [InlineData(".meas tran err_max MAX V(error)", LogLevel.Info)]
     [InlineData("relative error tolerance: 0.001", LogLevel.Info)]
     [InlineData("vout(peak): 1.2 at 3m", LogLevel.Info)]
+    [InlineData("Analysis: Time step too small; initial timepoint: 1e-9", LogLevel.Error)]
+    [InlineData("C:\\x\\netlist.net(5): WARNING: something odd", LogLevel.Warning)]
     public void Classifies_log_lines(string line, LogLevel level)
     {
         Assert.Equal(level, LTspiceLog.LevelOf(line));

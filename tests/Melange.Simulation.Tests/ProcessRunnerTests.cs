@@ -51,6 +51,15 @@ public class ProcessRunnerTests
     }
 
     [Fact]
+    public async Task Huge_timeout_means_no_limit_and_negative_is_rejected()
+    {
+        var result = await ProcessRunner.RunAsync(Dotnet, ["--version"], Path.GetTempPath(), timeout: TimeSpan.FromDays(30), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(0, result.ExitCode);
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => ProcessRunner.RunAsync(Dotnet, ["--version"], Path.GetTempPath(), timeout: TimeSpan.FromSeconds(-5), cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Cancellation_kills_the_process()
     {
         var (exe, args) = LongRunning();

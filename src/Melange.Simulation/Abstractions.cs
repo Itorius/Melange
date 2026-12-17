@@ -1,5 +1,6 @@
 using Melange.Core.Diagnostics;
 using Melange.Netlist;
+using Melange.Results;
 
 namespace Melange.Simulation;
 
@@ -91,4 +92,7 @@ public interface ISimulatorBackend
     Task<IReadOnlyList<SimulatorInstallation>> DetectAsync(CancellationToken cancellationToken = default);
 
     ISimulationRun CreateRun(SimulationRequest request);
+
+    /// <summary>Opens the results of a finished run; throws <see cref="RawFormatException"/> when they cannot be read.</summary>
+    Dataset OpenResults(ResultFiles files);
 }
