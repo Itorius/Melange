@@ -17,8 +17,9 @@ public static class ResultsService
     }
 
     /// <summary>
-    /// Indices of at most <paramref name="maxPoints"/> evenly spread points, always including the
-    /// first and last (all points when there are few enough).
+    /// Indices of at most <paramref name="maxPoints"/> evenly spread points: all of them when there
+    /// are few enough, otherwise the first, the last and points between (just the last when
+    /// <paramref name="maxPoints"/> is 1).
     /// </summary>
     public static IReadOnlyList<int> SampleIndices(int points, int maxPoints)
     {
@@ -34,20 +35,28 @@ public static class ResultsService
             return [points - 1];
         }
 
-        return [.. Enumerable.Range(0, maxPoints).Select(i => (int)Math.Round(i * (points - 1) / (double)(maxPoints - 1))).Distinct()];
+        return [.. Enumerable.Range(0, maxPoints).Select(i => (int)Math.Round(i * (double)(points - 1) / (maxPoints - 1))).Distinct()];
     }
 
-    /// <summary>Linear interpolation of <paramref name="vector"/> at scale value <paramref name="x"/> within one step.</summary>
+    /// <summary>
+    /// Linear interpolation of a real vector at scale value <paramref name="x"/> within one step;
+    /// null outside the step's range and for complex vectors (interpolate their magnitude or
+    /// phase instead).
+    /// </summary>
     public static double? ValueAt(Plot plot, ResultVector vector, double x, int step = 0)
     {
         ArgumentNullException.ThrowIfNull(plot);
         ArgumentNullException.ThrowIfNull(vector);
-        if (plot.Scale is null || step < 0 || step >= plot.Steps.Count)
+        if (plot.Scale is null || vector.IsComplex || step < 0 || step >= plot.Steps.Count)
         {
             return null;
         }
 
         var range = plot.Steps[step];
+        if (range.Count == 1)
+        {
+            return plot.Scale[range.Start] == x ? vector[range.Start] : null;
+        }
         for (var i = range.Start + 1; i < range.Start + range.Count; i++)
         {
             double x0 = plot.Scale[i - 1], x1 = plot.Scale[i];

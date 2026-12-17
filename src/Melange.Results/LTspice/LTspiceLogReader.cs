@@ -75,7 +75,8 @@ public static partial class LTspiceLogReader
             Match match;
             if ((match = Located().Match(line)).Success)
             {
-                messages.Add(new LogMessage(match.Groups["message"].Value.Trim(), true, match.Groups["file"].Value, int.Parse(match.Groups["line"].Value, CultureInfo.InvariantCulture)));
+                var message = match.Groups["message"].Value.Trim();
+                messages.Add(new LogMessage(message, !message.StartsWith("Warning", StringComparison.OrdinalIgnoreCase), match.Groups["file"].Value, int.Parse(match.Groups["line"].Value, CultureInfo.InvariantCulture)));
             }
             else if (line.StartsWith("Error", StringComparison.OrdinalIgnoreCase) || line.StartsWith("Fatal", StringComparison.OrdinalIgnoreCase) ||
                      AbortMarkers.Any(m => line.Contains(m, StringComparison.OrdinalIgnoreCase)))
@@ -110,6 +111,14 @@ public static partial class LTspiceLogReader
         }
 
         return new LTspiceLog(messages, steps, measurements, elapsed);
+    }
+
+    /// <summary>Whether one log line is an error, a warning, or neither (null), by the same rules as <see cref="Parse"/>.</summary>
+    public static bool? Classify(string line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        var messages = Parse(line).Messages;
+        return messages.Count == 0 ? null : messages[0].IsError;
     }
 
     /// <summary>The dataset with each plot's steps labelled with the log's <c>.step</c> values, when the counts match.</summary>

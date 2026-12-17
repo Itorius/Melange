@@ -16,15 +16,16 @@ public static partial class LTspiceLog
     /// <summary>Decodes log bytes; see <see cref="LTspiceLogReader.Decode"/>.</summary>
     public static string Decode(byte[] bytes) => LTspiceLogReader.Decode(bytes);
 
+    /// <summary>The level of one log line, by the rules of <see cref="LTspiceLogReader"/> (abort messages are errors).</summary>
     public static LogLevel LevelOf(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        var trimmed = line.TrimStart();
-        return LocatedMessage().IsMatch(trimmed) ||
-               trimmed.StartsWith("Error", StringComparison.OrdinalIgnoreCase) ||
-               trimmed.StartsWith("Fatal", StringComparison.OrdinalIgnoreCase)
-            ? LogLevel.Error
-            : trimmed.StartsWith("Warning", StringComparison.OrdinalIgnoreCase) ? LogLevel.Warning : LogLevel.Info;
+        return LTspiceLogReader.Classify(line) switch
+        {
+            true => LogLevel.Error,
+            false => LogLevel.Warning,
+            null => LogLevel.Info,
+        };
     }
 
     /// <summary>
@@ -38,14 +39,22 @@ public static partial class LTspiceLog
 
         foreach (var line in logText.ReplaceLineEndings("\n").Split('\n'))
         {
-            var match = LocatedMessage().Match(line);
-            if (!match.Success || !Path.GetFileName(match.Groups["file"].Value.Trim()).Equals(netlistFileName, StringComparison.OrdinalIgnoreCase))
+            var match = LocatedMessage().Match(line.Trim());
+            var file = match.Groups["file"].Value.Trim();
+
+            // Split on both separators: LTspice under Wine or on macOS may still write Windows paths.
+            var fileName = file[(file.LastIndexOfAny(['\\', '/']) + 1)..];
+            if (!match.Success || !fileName.Equals(netlistFileName, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
             var lineNumber = int.Parse(match.Groups["line"].Value, System.Globalization.CultureInfo.InvariantCulture);
-            var diagnostic = Diagnostic.Error(SimulatorErrorCode, $"LTspice: {match.Groups["message"].Value.Trim()}")
+            var message = match.Groups["message"].Value.Trim();
+            var text = $"LTspice: {message}";
+            var diagnostic = (message.StartsWith("Warning", StringComparison.OrdinalIgnoreCase)
+                    ? Diagnostic.Warning(SimulatorErrorCode, text)
+                    : Diagnostic.Error(SimulatorErrorCode, text))
                 .At(new SourceLocation(netlistFileName, lineNumber, 1));
             yield return sourceMap.OriginOfLine(lineNumber) is { } origin ? diagnostic.For(origin.Object) : diagnostic;
         }

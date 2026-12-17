@@ -60,6 +60,44 @@ public sealed class DocumentSessionTests : IDisposable
     }
 
     [Fact]
+    public void Save_raises_changed_and_clears_dirty()
+    {
+        var (session, r1) = RcProject.Create(_folder);
+        session.Execute(new SetProperty(session.Schematic.Sheets[0].Id, r1.Id, "value", "3k"));
+        var events = new List<ProjectChangedEventArgs>();
+        session.Changed += (_, e) => events.Add(e);
+
+        session.Save();
+
+        Assert.False(session.IsDirty);
+        Assert.Single(events);
+    }
+
+    [Fact]
+    public void Concurrent_changes_are_reported_in_order()
+    {
+        var (session, r1) = RcProject.Create(_folder);
+        var sheet = session.Schematic.Sheets[0].Id;
+        var seen = new List<ProjectChangedEventArgs>();
+        session.Changed += (_, e) =>
+        {
+            lock (seen)
+            {
+                seen.Add(e);
+            }
+        };
+
+        Parallel.For(0, 50, i => session.Execute(new SetProperty(sheet, r1.Id, $"p{i}", "1")));
+
+        // Each event starts where the previous one ended.
+        Assert.Equal(50, seen.Count);
+        for (var i = 1; i < seen.Count; i++)
+        {
+            Assert.Same(seen[i - 1].After, seen[i].Before);
+        }
+    }
+
+    [Fact]
     public void Open_reports_a_missing_project()
     {
         var (session, diagnostics) = DocumentSession.Open(Path.Combine(_folder, "missing.mproj"));

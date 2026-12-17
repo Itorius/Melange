@@ -58,7 +58,7 @@ public sealed class SimulationService(NetlistService netlists, TimeProvider? tim
         ArgumentNullException.ThrowIfNull(backend);
         ArgumentNullException.ThrowIfNull(installation);
 
-        var project = session.Project;
+        var (project, projectFolderOrNull) = session.Snapshot();
         var profile = project.FindProfile(profileName) ?? throw new ArgumentException($"The project has no profile named '{profileName}'.", nameof(profileName));
         var netlist = netlists.Netlist(project.Schematic, profile, backend.Dialect, $"{project.Name} - {profile.Name}");
         var diagnostics = new List<Diagnostic>(netlist.Diagnostics);
@@ -68,7 +68,7 @@ public sealed class SimulationService(NetlistService netlists, TimeProvider? tim
             return new RunResult(new RunOutcome(RunStatus.Failed, null, TimeSpan.Zero, "The netlist has errors; nothing was simulated."), netlist, null, null, null, diagnostics);
         }
 
-        if (session.Folder is not { } projectFolder)
+        if (projectFolderOrNull is not { } projectFolder)
         {
             diagnostics.Add(Diagnostic.Error(NoProjectFolderCode, "Save the project before running it: runs are kept in the project folder."));
             return new RunResult(new RunOutcome(RunStatus.Failed, null, TimeSpan.Zero, "The project has no folder."), netlist, null, null, null, diagnostics);

@@ -14,6 +14,10 @@ namespace Melange.Application;
 public sealed class DocumentSession
 {
     private readonly Lock _lock = new();
+
+    // Taken before _lock is released and held while Changed is raised, so listeners see changes
+    // in the order they were made, one at a time.
+    private readonly Lock _notify = new();
     private readonly EditHistory<SchematicDocument> _history;
     private Project _project;
 
@@ -69,17 +73,23 @@ public sealed class DocumentSession
         return (result.Project is null ? null : new DocumentSession(result.Project, System.IO.Path.GetFullPath(projectFile)), result.Diagnostics);
     }
 
-    /// <summary>Saves to <paramref name="projectFile"/>, or to <see cref="Path"/>.</summary>
-    public void Save(string? projectFile = null)
+    /// <summary>The project and its folder, read together.</summary>
+    public (Project Project, string? Folder) Snapshot()
     {
-        var target = projectFile ?? Path ?? throw new InvalidOperationException("The project has never been saved; give a file name.");
         lock (_lock)
         {
-            _project = ProjectStore.Save(_project, target);
-            Path = System.IO.Path.GetFullPath(target);
-            IsDirty = false;
+            return (_project, Folder);
         }
     }
+
+    /// <summary>Saves to <paramref name="projectFile"/>, or to <see cref="Path"/>; raises <see cref="Changed"/> (sheet paths and dirty state change).</summary>
+    public void Save(string? projectFile = null) => ChangeProject(project =>
+    {
+        var target = projectFile ?? Path ?? throw new InvalidOperationException("The project has never been saved; give a file name.");
+        var saved = ProjectStore.Save(project, target);
+        Path = System.IO.Path.GetFullPath(target);
+        return saved;
+    }, clean: true);
 
     /// <summary>Applies a schematic edit; throws <see cref="EditException"/> and changes nothing when it does not apply.</summary>
     public void Execute(SchematicEdit edit, bool mergeWithPrevious = false)
@@ -111,7 +121,8 @@ public sealed class DocumentSession
     {
         Project before, after;
         T result;
-        lock (_lock)
+        _lock.Enter();
+        try
         {
             before = _project;
             result = action();
@@ -122,14 +133,30 @@ public sealed class DocumentSession
             }
 
             after = _project;
+            _notify.Enter();
         }
-
-        if (!ReferenceEquals(before, after))
+        finally
         {
-            Changed?.Invoke(this, new ProjectChangedEventArgs(before, after));
+            _lock.Exit();
         }
 
+        Notify(before, after, wasClean: false);
         return result;
+    }
+
+    private void Notify(Project before, Project after, bool wasClean)
+    {
+        try
+        {
+            if (!ReferenceEquals(before, after) || wasClean)
+            {
+                Changed?.Invoke(this, new ProjectChangedEventArgs(before, after));
+            }
+        }
+        finally
+        {
+            _notify.Exit();
+        }
     }
 
     private void Change(Action action) => Change(() =>
@@ -138,21 +165,26 @@ public sealed class DocumentSession
         return true;
     });
 
-    private void ChangeProject(Func<Project, Project> update)
+    private void ChangeProject(Func<Project, Project> update, bool clean = false)
     {
         Project before, after;
-        lock (_lock)
+        bool cleaned;
+        _lock.Enter();
+        try
         {
             before = _project;
             _project = update(_project);
-            IsDirty |= !ReferenceEquals(before, _project);
+            cleaned = clean && IsDirty;
+            IsDirty = !clean && (IsDirty || !ReferenceEquals(before, _project));
             after = _project;
+            _notify.Enter();
+        }
+        finally
+        {
+            _lock.Exit();
         }
 
-        if (!ReferenceEquals(before, after))
-        {
-            Changed?.Invoke(this, new ProjectChangedEventArgs(before, after));
-        }
+        Notify(before, after, cleaned);
     }
 }
 
