@@ -20,6 +20,9 @@ public sealed record LTspiceLog(
     IReadOnlyList<Measurement> Measurements,
     TimeSpan? Elapsed)
 {
+    /// <summary>The log ends with the run time, which LTspice writes only when the run finished.</summary>
+    public bool Finished => Elapsed is not null;
+
     public IEnumerable<LogMessage> Errors => Messages.Where(m => m.IsError);
 
     public IEnumerable<LogMessage> Warnings => Messages.Where(m => !m.IsError);
@@ -74,7 +77,8 @@ public static partial class LTspiceLogReader
             {
                 messages.Add(new LogMessage(match.Groups["message"].Value.Trim(), true, match.Groups["file"].Value, int.Parse(match.Groups["line"].Value, CultureInfo.InvariantCulture)));
             }
-            else if (line.StartsWith("Error", StringComparison.OrdinalIgnoreCase) || line.StartsWith("Fatal", StringComparison.OrdinalIgnoreCase))
+            else if (line.StartsWith("Error", StringComparison.OrdinalIgnoreCase) || line.StartsWith("Fatal", StringComparison.OrdinalIgnoreCase) ||
+                     AbortMarkers.Any(m => line.Contains(m, StringComparison.OrdinalIgnoreCase)))
             {
                 messages.Add(new LogMessage(line, true));
             }
@@ -119,6 +123,13 @@ public static partial class LTspiceLogReader
         return new Dataset(dataset.Path, dataset.Title, plots, () => dataset.DataReads, dataset);
     }
 
+    // Messages with which LTspice gives up on a run without an "Error" prefix.
+    private static readonly string[] AbortMarkers =
+    [
+        "time step too small", "singular matrix", "simulation aborted", "iteration limit reached",
+        "failed to converge", "convergence failed", "analysis failed",
+    ];
+
     private static Dictionary<string, double> ParseStep(string text)
     {
         var values = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
@@ -153,7 +164,8 @@ public static partial class LTspiceLogReader
     private static double? Number(string text) =>
         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : null;
 
-    [GeneratedRegex(@"^(?<file>[^()]+\.\w+)\((?<line>\d+)\):\s*(?<message>.+)$")]
+    // The last "(digits):" in the line, so paths with parentheses ("Draft1 (2).net") still match.
+    [GeneratedRegex(@"^(?<file>.+\.\w+)\((?<line>\d+)\):\s*(?<message>.+)$")]
     private static partial Regex Located();
 
     [GeneratedRegex("^Measurement \"(?<name>[^\"]+)\" FAIL'ed", RegexOptions.IgnoreCase)]

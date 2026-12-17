@@ -11,8 +11,11 @@ namespace Melange.Results.LTspice;
 /// <c>Values:</c> text. Binary rows hold the first variable as float64 and the rest as float32
 /// (all float64 with the <c>double</c> flag); AC data is complex float64 throughout. The
 /// <c>fastaccess</c> flag means column-major data. Time values may carry the sign bit as a
-/// marker, so the scale's absolute value is used. Steps are found where the scale restarts.
-/// Binary data is memory-mapped and read on demand; text data is parsed on open.
+/// marker, so the scale's absolute value is used. Steps are found where the scale restarts; a
+/// stepped operating point has the swept parameter as its first column, one point per step.
+/// Binary data is memory-mapped and read on demand (stepped files read their scale on open to
+/// find the steps); text data is parsed on open. The file stays open, shared, until the dataset
+/// is disposed; dispose it before the simulator rewrites the file.
 /// </summary>
 public static class LTspiceRawReader
 {
@@ -30,13 +33,16 @@ public static class LTspiceRawReader
     {
         try
         {
-            using var stream = File.OpenRead(path);
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var buffer = new byte[64];
             var read = stream.Read(buffer);
-            var text = buffer.Length > 1 && buffer[1] == 0 ? Encoding.Unicode.GetString(buffer, 0, read & ~1) : Encoding.ASCII.GetString(buffer, 0, read);
+            var skip = read >= 2 && buffer[0] == 0xFF && buffer[1] == 0xFE ? 2 : 0;
+            var text = read - skip > 1 && buffer[skip + 1] == 0
+                ? Encoding.Unicode.GetString(buffer, skip, (read - skip) & ~1)
+                : Encoding.ASCII.GetString(buffer, 0, read);
             return text.StartsWith("Title:", StringComparison.Ordinal);
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return false;
         }
@@ -54,21 +60,24 @@ public static class LTspiceRawReader
 
     private static Header ReadHeader(string path)
     {
-        using var stream = File.OpenRead(path);
-        var probe = new byte[2];
-        if (stream.Read(probe) < 2)
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var probe = new byte[4];
+        var probed = stream.Read(probe);
+        if (probed < 2)
         {
             throw new RawFormatException($"{path} is empty.");
         }
 
-        var wide = probe[1] == 0;
+        var bom = probe[0] == 0xFF && probe[1] == 0xFE ? 2 : 0;
+        var wide = probed >= bom + 2 && probe[bom + 1] == 0;
         var encoding = wide ? Encoding.Unicode : Encoding.Latin1;
         var unit = wide ? 2 : 1;
-        stream.Position = 0;
+        stream.Position = bom;
 
-        // Read line by line until the data marker, never more than MaxHeaderBytes.
+        // Collect each line's bytes and decode the whole line, so surrogate pairs survive;
+        // stop at the data marker, and never read more than MaxHeaderBytes.
         var lines = new List<string>();
-        var line = new StringBuilder();
+        var line = new List<byte>();
         var bytes = new byte[unit];
         while (true)
         {
@@ -77,14 +86,14 @@ public static class LTspiceRawReader
                 throw new RawFormatException($"{path}: no 'Binary:' or 'Values:' line found.");
             }
 
-            var c = encoding.GetString(bytes)[0];
-            if (c != '\n')
+            var isNewline = bytes[0] == (byte)'\n' && (unit == 1 || bytes[1] == 0);
+            if (!isNewline)
             {
-                line.Append(c);
+                line.AddRange(bytes);
                 continue;
             }
 
-            var text = line.ToString().TrimEnd('\r');
+            var text = encoding.GetString([.. line]).TrimEnd('\r');
             line.Clear();
             if (text is "Binary:" or "Values:")
             {
@@ -163,27 +172,47 @@ public static class LTspiceRawReader
         }
 
         var fastAccess = header.Flags.Contains("fastaccess");
-        var map = header.Points == 0 ? null : MemoryMappedFile.CreateFromFile(path, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
-        var accessor = map?.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
         var reads = new long[1];
-
-        var storages = new List<IVectorStorage>();
-        long columnStart = 0;
-        for (var c = 0; c < columns; c++)
+        FileStream? file = null;
+        MemoryMappedFile? map = null;
+        MemoryMappedViewAccessor? accessor = null;
+        try
         {
-            // Row-major: offset within a row; column-major: offset of the whole column.
-            var offsetInRow = widths.Take(c).Sum();
-            var element = complex ? ElementType.Complex : widths[c] == 8 ? ElementType.Double : ElementType.Single;
-            long Address(int i) => fastAccess
-                ? header.DataOffset + columnStart + ((long)i * widths[c])
-                : header.DataOffset + ((long)i * rowSize) + offsetInRow;
+            if (header.Points > 0)
+            {
+                // Shared, so the simulator can still replace the file (it is unmapped on Dispose).
+                file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                map = MemoryMappedFile.CreateFromFile(file, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: false);
+                accessor = map.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
+            }
 
-            storages.Add(new MappedStorage(accessor, header.Points, element, Address, reads, absolute: c == 0 && KindOf(header.PlotName) == AnalysisKind.Transient));
-            columnStart += (long)widths[c] * header.Points;
+            var storages = new List<IVectorStorage>();
+            long columnStart = 0;
+            for (var c = 0; c < columns; c++)
+            {
+                // Row-major: offset within a row; column-major: offset of the whole column.
+                // Copies, because the local function below outlives this iteration.
+                var width = widths[c];
+                var offsetInRow = widths.Take(c).Sum();
+                var columnOffset = columnStart;
+                var element = complex ? ElementType.Complex : width == 8 ? ElementType.Double : ElementType.Single;
+                long Address(int i) => fastAccess
+                    ? header.DataOffset + columnOffset + ((long)i * width)
+                    : header.DataOffset + ((long)i * rowSize) + offsetInRow;
+
+                storages.Add(new MappedStorage(accessor, header.Points, element, Address, reads, absolute: c == 0 && KindOf(header.PlotName) == AnalysisKind.Transient));
+                columnStart += (long)width * header.Points;
+            }
+
+            return Build(path, header, storages, () => Interlocked.Read(ref reads[0]), new Disposables(accessor, map, file));
         }
-
-        var resource = new Disposables(accessor, map);
-        return Build(path, header, storages, () => Interlocked.Read(ref reads[0]), resource);
+        catch
+        {
+            accessor?.Dispose();
+            map?.Dispose();
+            file?.Dispose();
+            throw;
+        }
     }
 
     private static Dataset OpenText(string path, Header header)
@@ -251,10 +280,16 @@ public static class LTspiceRawReader
         var kind = KindOf(header.PlotName);
         var vectors = header.Variables.Select((v, i) => new Vector(v.Name, KindOf(v), storages[i])).ToList();
 
-        // An operating point has no x axis: every variable is a result.
-        var scale = kind == AnalysisKind.OperatingPoint || vectors.Count == 0 ? null : vectors[0];
+        // An operating point or transfer function has no x axis: every variable is a result. A
+        // stepped one has the swept parameter as its first column ("param"), one point per step.
+        var stepped = header.Flags.Contains("stepped");
+        var noAxis = kind is AnalysisKind.OperatingPoint or AnalysisKind.TransferFunction;
+        var parameterAxis = noAxis && stepped && vectors.Count > 0 && header.Variables[0].Type.Equals("param", StringComparison.OrdinalIgnoreCase);
+        var scale = vectors.Count == 0 || (noAxis && !parameterAxis) ? null : vectors[0];
         var results = scale is null ? vectors : vectors.Skip(1).ToList();
-        var steps = header.Flags.Contains("stepped") && scale is not null ? FindSteps(scale, header.Points) : [new StepRange(0, 0, header.Points, new Dictionary<string, double>())];
+        List<StepRange> steps = parameterAxis
+            ? [.. Enumerable.Range(0, header.Points).Select(i => new StepRange(i, i, 1, new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase) { [scale!.Name] = scale[i] }))]
+            : stepped && scale is not null ? FindSteps(scale, header.Points) : [new StepRange(0, 0, header.Points, new Dictionary<string, double>())];
         var plot = new Plot(header.PlotName, kind, scale, results, steps, header.Flags.Contains("complex"));
         return new Dataset(path, header.Title, [plot], reads, resource);
     }

@@ -67,9 +67,11 @@ public sealed class Vector(string name, VectorKind kind, IVectorStorage storage)
     /// <summary>Copies the real values of <paramref name="count"/> points from <paramref name="start"/>.</summary>
     public double[] ToArray(int start = 0, int? count = null)
     {
-        var n = count ?? Length - start;
         ArgumentOutOfRangeException.ThrowIfNegative(start);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(start + n, Length);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(start, Length);
+        var n = count ?? Length - start;
+        ArgumentOutOfRangeException.ThrowIfNegative(n, nameof(count));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(n, Length - start, nameof(count));
         var values = new double[n];
         for (var i = 0; i < n; i++)
         {

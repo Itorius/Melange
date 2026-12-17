@@ -52,9 +52,27 @@ public class LTspiceLogReaderTests
         Assert.Equal(3, withBom.Measurements.Count);
     }
 
+    [Fact]
+    public void Located_error_in_a_path_with_parentheses()
+    {
+        var error = Assert.Single(LTspiceLogReader.Parse(@"C:\Program Files (x86)\LT\Draft1 (2).net(3): Expected resistor parameter(s) here.").Errors);
+
+        Assert.Equal(3, error.Line);
+        Assert.Equal(@"C:\Program Files (x86)\LT\Draft1 (2).net", error.File);
+    }
+
+    [Fact]
+    public void Finished_follows_the_run_time_line()
+    {
+        Assert.True(LTspiceLogReader.Read(Fixtures.LTspice("tran.log")).Finished);
+        Assert.False(LTspiceLogReader.Parse("LTspice 26.2.1 for Windows\nAnalysis: Time step too small; initial timepoint: 1e-9").Finished);
+    }
+
     [Theory]
     [InlineData("WARNING: Less than two connections to node N001.", false)]
     [InlineData("Error: node out has no DC path to ground", true)]
+    [InlineData("Analysis: Time step too small; initial timepoint: 1.2e-6", true)]
+    [InlineData("Singular matrix: check node out", true)]
     public void Warnings_and_errors(string line, bool isError)
     {
         var message = Assert.Single(LTspiceLogReader.Parse(line).Messages);

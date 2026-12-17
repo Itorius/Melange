@@ -128,6 +128,109 @@ public class LTspiceRawReaderTests
     }
 
     [Fact]
+    public void Fastaccess_columns_match_the_row_layout()
+    {
+        // tran-fast.raw is tran.raw converted with LTspice -FastAccess.
+        using var fast = LTspiceRawReader.Open(Fixtures.LTspice("tran-fast.raw"));
+        using var rows = LTspiceRawReader.Open(Fixtures.LTspice("tran.raw"));
+
+        Assert.Equal(rows.Plots[0].Scale!.ToArray(), fast.Plots[0].Scale!.ToArray());
+        foreach (var vector in rows.Plots[0].Vectors)
+        {
+            Assert.Equal(vector.ToArray(), fast.Plots[0].Find(vector.Name)!.ToArray());
+        }
+    }
+
+    [Fact]
+    public void Transfer_function_has_no_scale()
+    {
+        using var data = LTspiceRawReader.Open(Fixtures.LTspice("tf.raw"));
+
+        var plot = Assert.Single(data.Plots);
+        Assert.Equal(AnalysisKind.TransferFunction, plot.Kind);
+        Assert.Null(plot.Scale);
+        Assert.Equal(2.0 / 3, plot.Find("transfer_function")![0], 9); // 2k / (1k + 2k)
+        Assert.Equal(3000, plot.Find("V1#input_impedance")![0], 3);
+    }
+
+    [Fact]
+    public void Stepped_operating_point_has_one_step_per_point()
+    {
+        using var data = LTspiceRawReader.Open(Fixtures.LTspice("stepped-op.raw"));
+
+        var plot = Assert.Single(data.Plots);
+        Assert.True(plot.IsStepped);
+        Assert.Equal("r", plot.Scale!.Name);
+        Assert.Equal([1000.0, 2000, 4000], plot.Steps.Select(s => s.Parameters["R"]));
+        var vout = plot.Find("V(out)")!;
+        Assert.Equal([10 * 2 / 3.0, 10 * 2 / 4.0, 10 * 2 / 6.0], vout.ToArray(), (a, b) => Math.Abs(a - b) < 1e-5);
+    }
+
+    [Fact]
+    public void Open_dataset_does_not_lock_the_file_against_rewriting()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"melange-share-{Guid.NewGuid():N}.raw");
+        File.Copy(Fixtures.LTspice("tran.raw"), path);
+        try
+        {
+            using var data = LTspiceRawReader.Open(path);
+            _ = data.Plots[0].Find("V(out)")![0];
+
+            using var writer = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+            Assert.True(writer.CanWrite);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Utf16_header_with_BOM_and_non_BMP_title_is_read()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"melange-bom-{Guid.NewGuid():N}.raw");
+        try
+        {
+            var header = "Title: rc \U0001F39B\nPlotname: Operating Point\nFlags: real\nNo. Variables: 1\nNo. Points: 1\nVariables:\n\t0\tV(a)\tvoltage\nBinary:\n";
+            using (var file = File.Create(path))
+            using (var writer = new BinaryWriter(file))
+            {
+                writer.Write(System.Text.Encoding.Unicode.GetPreamble());
+                writer.Write(System.Text.Encoding.Unicode.GetBytes(header));
+                writer.Write(1.5);
+            }
+
+            using var data = LTspiceRawReader.Open(path);
+
+            Assert.Equal("rc \U0001F39B", data.Title);
+            Assert.Equal(1.5, data.Plots[0].Find("V(a)")![0]);
+            Assert.True(LTspiceRawReader.CanRead(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ToArray_checks_its_range()
+    {
+        using var data = LTspiceRawReader.Open(Fixtures.LTspice("tran.raw"));
+        var vector = data.Plots[0].Vectors[0];
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => vector.ToArray(0, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => vector.ToArray(30, 10));
+        Assert.Throws<ArgumentOutOfRangeException>(() => vector.ToArray(int.MaxValue, 1));
+    }
+
+    [Fact]
+    public void CanRead_is_false_for_unreadable_paths()
+    {
+        Assert.False(LTspiceRawReader.CanRead("no|such?file.raw"));
+        Assert.False(LTspiceRawReader.CanRead(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
+    }
+
+    [Fact]
     public void Opening_reads_only_the_header()
     {
         using var data = LTspiceRawReader.Open(Fixtures.LTspice("tran.raw"));
