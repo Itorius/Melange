@@ -1,5 +1,6 @@
 using System.Globalization;
 using Melange.Results;
+using Melange.Simulation;
 
 namespace Melange.Application;
 
@@ -9,6 +10,25 @@ public sealed record VectorInfo(string Name, VectorKind Kind, string Unit, int P
 /// <summary>Reading results for front ends: listing vectors and sampling them.</summary>
 public static class ResultsService
 {
+    /// <summary>
+    /// Opens any result file a registered simulator can read, with the log next to it if there is
+    /// one; null when no simulator recognises it.
+    /// </summary>
+    public static Dataset? Open(string rawFile, SimulatorRegistry simulators)
+    {
+        ArgumentNullException.ThrowIfNull(rawFile);
+        ArgumentNullException.ThrowIfNull(simulators);
+        var backend = simulators.All.FirstOrDefault(b => b.CanReadResults(rawFile));
+        if (backend is null)
+        {
+            return null;
+        }
+
+        var stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(rawFile))!, Path.GetFileName(rawFile).Split('.')[0]);
+        var log = stem + ".log";
+        return backend.OpenResults(new ResultFiles(stem, File.Exists(log) ? log : null, [rawFile]));
+    }
+
     public static IReadOnlyList<VectorInfo> ListVectors(Plot plot)
     {
         ArgumentNullException.ThrowIfNull(plot);

@@ -1,0 +1,7 @@
+* rc-lowpass - Transient
+C1 out 0 1u
+R1 in out 1k
+V1 in 0 PULSE(0 1 0 1n 1n 20m 40m) AC 1
+.tran 0 10m 0 10u
+.options plotwinsize=0
+.end

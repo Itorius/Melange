@@ -1,0 +1,345 @@
+using System.Globalization;
+using System.Reflection;
+using Melange.Application;
+using Melange.Core;
+using Melange.Core.Diagnostics;
+using Melange.Library;
+using Melange.Results;
+using Melange.Schematic;
+using Melange.Simulation;
+using Melange.Simulators.LTspice;
+
+namespace Melange.Cli;
+
+/// <summary>
+/// The headless command line (docs/architecture/02-solution-layout.md): netlist a project, run it,
+/// print result vectors. Exit codes: 0 success, 1 failure (diagnostics say why), 2 usage error.
+/// </summary>
+public static class CliApp
+{
+    public const int Success = 0;
+    public const int Failure = 1;
+    public const int Usage = 2;
+
+    private const string Help = """
+        Usage:
+          melange netlist <project.mproj> [--profile <name>] [--dialect ltspice]
+              Print the netlist for a simulation profile.
+          melange run <project.mproj> [--profile <name>] [--simulator ltspice] [--simulator-path <exe>] [--timeout <seconds>]
+              Run a profile and print a summary of the results.
+          melange vectors <file.raw> [--names <a,b,...>] [--max-points <n>]
+              Print vectors from a result file, sampled to at most n points (default 50).
+          melange --version
+
+        A profile is optional when the project has only one.
+        """;
+
+    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(error);
+
+        if (args is ["--version"])
+        {
+            output.WriteLine(typeof(CliApp).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown");
+            return Success;
+        }
+
+        if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
+        {
+            (args.Length == 0 ? error : output).Write(Help);
+            return args.Length == 0 ? Usage : Success;
+        }
+
+        if (!Arguments.TryParse(args[1..], out var arguments, out var problem))
+        {
+            error.WriteLine(problem);
+            return Usage;
+        }
+
+        try
+        {
+            return args[0] switch
+            {
+                "netlist" => Netlist(arguments, output, error),
+                "run" => await RunProfileAsync(arguments, output, error, cancellationToken).ConfigureAwait(false),
+                "vectors" => Vectors(arguments, output, error),
+                _ => UsageError(error, $"Unknown command '{args[0]}'."),
+            };
+        }
+        catch (UsageException e)
+        {
+            return UsageError(error, e.Message);
+        }
+    }
+
+    private static int UsageError(TextWriter error, string message)
+    {
+        error.WriteLine(message);
+        error.Write(Help);
+        return Usage;
+    }
+
+    private static SimulatorRegistry Simulators(string? simulatorPath) => new([new LTspiceBackend(HostEnvironment.Current, simulatorPath)]);
+
+    private static NetlistService Netlists() => new(ComponentCatalog.Basic);
+
+    private static int Netlist(Arguments arguments, TextWriter output, TextWriter error)
+    {
+        var session = OpenProject(arguments, error);
+        if (session is null)
+        {
+            return Failure;
+        }
+
+        var profile = PickProfile(session, arguments.Option("profile"));
+        var dialectId = arguments.Option("dialect") ?? session.Project.PreferredSimulator ?? LTspiceBackend.SimulatorId;
+        var backend = Simulators(null).Find(dialectId) ?? throw new UsageException($"Unknown dialect '{dialectId}'.");
+
+        var result = Netlists().Netlist(session.Schematic, profile, backend.Dialect, $"{session.Project.Name} - {profile.Name}");
+        WriteDiagnostics(result.Diagnostics, session.Schematic, error);
+        output.Write(result.Artifact.Text);
+        return result.HasErrors ? Failure : Success;
+    }
+
+    private static async Task<int> RunProfileAsync(Arguments arguments, TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    {
+        var session = OpenProject(arguments, error);
+        if (session is null)
+        {
+            return Failure;
+        }
+
+        var profile = PickProfile(session, arguments.Option("profile"));
+        var simulatorId = arguments.Option("simulator") ?? session.Project.PreferredSimulator ?? LTspiceBackend.SimulatorId;
+        var backend = Simulators(arguments.Option("simulator-path")).Find(simulatorId) ?? throw new UsageException($"Unknown simulator '{simulatorId}'.");
+
+        var installation = (await backend.DetectAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+        if (installation is null)
+        {
+            error.WriteLine($"{backend.DisplayName} was not found. Install it, or give its location with --simulator-path.");
+            return Failure;
+        }
+
+        TimeSpan? timeout = null;
+        if (arguments.Option("timeout") is { } seconds)
+        {
+            timeout = double.TryParse(seconds, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && s > 0
+                ? TimeSpan.FromSeconds(s)
+                : throw new UsageException($"'{seconds}' is not a number of seconds.");
+        }
+
+        error.WriteLine($"Running {profile.Name} on {backend.DisplayName} {installation.Version} ({installation.Executable})");
+        var service = new SimulationService(Netlists());
+        var result = await service.RunAsync(session, profile.Name, backend, installation, new SimulationRunOptions(timeout), cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        WriteDiagnostics(result.Diagnostics, session.Schematic, error);
+        output.WriteLine($"Outcome: {result.Outcome.Status.ToString().ToLowerInvariant()}{(result.Outcome.Message is { } m ? $" ({m})" : "")}");
+        output.WriteLine($"Time: {result.Outcome.Duration.TotalSeconds.ToString("0.000", CultureInfo.InvariantCulture)} s");
+        if (result.Folder is { } folder)
+        {
+            output.WriteLine($"Run folder: {folder.Path}");
+        }
+
+        using (var dataset = result.Dataset)
+        {
+            if (dataset is not null)
+            {
+                foreach (var plot in dataset.Plots)
+                {
+                    output.WriteLine($"{plot.Name}: {plot.PointCount} points{(plot.IsStepped ? $" in {plot.Steps.Count} steps" : "")}");
+                    foreach (var vector in ResultsService.ListVectors(plot))
+                    {
+                        output.WriteLine($"  {vector.Name,-24} {vector.Kind.ToString().ToLowerInvariant(),-9} {vector.Unit,-2} {(vector.IsComplex ? "complex" : "")}".TrimEnd());
+                    }
+                }
+            }
+        }
+
+        return result.Outcome.Succeeded && result.Dataset is not null ? Success : Failure;
+    }
+
+    private static int Vectors(Arguments arguments, TextWriter output, TextWriter error)
+    {
+        var path = arguments.Positional ?? throw new UsageException("Give a result file.");
+        if (!File.Exists(path))
+        {
+            error.WriteLine($"{path} does not exist.");
+            return Failure;
+        }
+
+        var maxPoints = 50;
+        if (arguments.Option("max-points") is { } text && (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out maxPoints) || maxPoints < 1))
+        {
+            throw new UsageException($"'{text}' is not a positive number of points.");
+        }
+
+        Dataset? dataset;
+        try
+        {
+            dataset = ResultsService.Open(path, Simulators(null));
+        }
+        catch (RawFormatException e)
+        {
+            error.WriteLine($"{path} could not be read: {e.Message}");
+            return Failure;
+        }
+
+        if (dataset is null)
+        {
+            error.WriteLine($"{path} is not a result file any supported simulator writes.");
+            return Failure;
+        }
+
+        using (dataset)
+        {
+            var plot = dataset.Plots[0];
+            var names = arguments.Option("names")?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var vectors = names is null
+                ? plot.Vectors.ToList()
+                : names.Select(n => plot.Find(n) ?? throw new UsageException($"{path} has no vector '{n}'. It has: {string.Join(", ", ResultsService.ListVectors(plot).Select(v => v.Name))}.")).ToList();
+
+            var columns = new List<string>();
+            if (plot.IsStepped)
+            {
+                columns.Add("step");
+            }
+
+            if (plot.Scale is { } scale)
+            {
+                columns.Add(scale.Name);
+            }
+
+            foreach (var vector in vectors)
+            {
+                columns.AddRange(vector.IsComplex ? [$"mag({vector.Name})", $"phase({vector.Name})"] : [vector.Name]);
+            }
+
+            output.WriteLine(string.Join('\t', columns));
+            foreach (var step in plot.Steps)
+            {
+                foreach (var offset in ResultsService.SampleIndices(step.Count, maxPoints))
+                {
+                    var i = step.Start + offset;
+                    var row = new List<string>();
+                    if (plot.IsStepped)
+                    {
+                        row.Add(step.Parameters.Count > 0 ? string.Join(' ', step.Parameters.Select(p => $"{p.Key}={ResultsService.Format(p.Value)}")) : (step.Index + 1).ToString(CultureInfo.InvariantCulture));
+                    }
+
+                    if (plot.Scale is { } s)
+                    {
+                        row.Add(ResultsService.Format(s[i]));
+                    }
+
+                    foreach (var vector in vectors)
+                    {
+                        if (vector.IsComplex)
+                        {
+                            var value = vector.GetComplex(i);
+                            row.Add(ResultsService.Format(value.Magnitude));
+                            row.Add(ResultsService.Format(value.Phase * 180 / Math.PI));
+                        }
+                        else
+                        {
+                            row.Add(ResultsService.Format(vector[i]));
+                        }
+                    }
+
+                    output.WriteLine(string.Join('\t', row));
+                }
+            }
+        }
+
+        return Success;
+    }
+
+    private static DocumentSession? OpenProject(Arguments arguments, TextWriter error)
+    {
+        var path = arguments.Positional ?? throw new UsageException("Give a project file (.mproj) or folder.");
+        if (Directory.Exists(path))
+        {
+            var projects = Directory.GetFiles(path, "*.mproj");
+            path = projects.Length == 1 ? projects[0] : throw new UsageException($"{path} holds {projects.Length} project files; name one.");
+        }
+
+        var (session, diagnostics) = DocumentSession.Open(path);
+        WriteDiagnostics(diagnostics, session?.Schematic, error);
+        return session;
+    }
+
+    private static Melange.Analysis.SimulationProfile PickProfile(DocumentSession session, string? name)
+    {
+        if (name is not null)
+        {
+            return session.FindProfile(name) ?? throw new UsageException($"The project has no profile '{name}'. It has: {string.Join(", ", session.Profiles.Select(p => p.Name))}.");
+        }
+
+        return session.Profiles.Count == 1
+            ? session.Profiles[0]
+            : throw new UsageException($"Choose a profile with --profile: {string.Join(", ", session.Profiles.Select(p => p.Name))}.");
+    }
+
+    /// <summary>Prints diagnostics with the objects they point at named as the user knows them (R1, label out).</summary>
+    public static void WriteDiagnostics(IEnumerable<Diagnostic> diagnostics, SchematicDocument? schematic, TextWriter error)
+    {
+        ArgumentNullException.ThrowIfNull(diagnostics);
+        ArgumentNullException.ThrowIfNull(error);
+        foreach (var diagnostic in diagnostics)
+        {
+            var objects = diagnostic.Objects.Count == 0 ? "" : $" [{string.Join(", ", diagnostic.Objects.Select(id => NameOf(id, schematic)))}]";
+            error.WriteLine(diagnostic + objects);
+        }
+    }
+
+    private static string NameOf(ObjectId id, SchematicDocument? schematic) =>
+        schematic?.FindSheetOf(id)?.Find(id) switch
+        {
+            ComponentInstance c => c.Designator,
+            { } item => item.Describe(),
+            null => id.ToString(),
+        };
+
+    /// <summary>One positional argument and <c>--name value</c> options.</summary>
+    private sealed class Arguments
+    {
+        private readonly Dictionary<string, string> _options = new(StringComparer.OrdinalIgnoreCase);
+
+        public string? Positional { get; private set; }
+
+        public string? Option(string name) => _options.GetValueOrDefault(name);
+
+        public static bool TryParse(string[] args, out Arguments arguments, out string? problem)
+        {
+            arguments = new Arguments();
+            problem = null;
+            for (var i = 0; i < args.Length; i++)
+            {
+                if (args[i].StartsWith("--", StringComparison.Ordinal))
+                {
+                    if (i + 1 >= args.Length)
+                    {
+                        problem = $"{args[i]} needs a value.";
+                        return false;
+                    }
+
+                    arguments._options[args[i][2..]] = args[++i];
+                }
+                else if (arguments.Positional is null)
+                {
+                    arguments.Positional = args[i];
+                }
+                else
+                {
+                    problem = $"Unexpected argument '{args[i]}'.";
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    private sealed class UsageException(string message) : Exception(message);
+}

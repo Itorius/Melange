@@ -40,6 +40,8 @@ public sealed class LTspiceBackend(HostEnvironment host, string? configuredPath 
         return new Run(request);
     }
 
+    public bool CanReadResults(string path) => LTspiceRawReader.CanRead(path);
+
     /// <summary>The main <c>.raw</c> file, with step values from the log when the run was stepped.</summary>
     public Dataset OpenResults(ResultFiles files)
     {

@@ -36,6 +36,8 @@ internal sealed class FakeBackend : ISimulatorBackend
         return new Run(this, request);
     }
 
+    public bool CanReadResults(string path) => false;
+
     public Dataset OpenResults(ResultFiles files)
     {
         var time = new ResultVector("time", VectorKind.Time, new Storage([0, 1e-3, 2e-3]));

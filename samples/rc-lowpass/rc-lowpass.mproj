@@ -1,0 +1,35 @@
+{
+  "format": "melange.project",
+  "version": 1,
+  "name": "rc-lowpass",
+  "sheets": [
+    "sheets/top.msch"
+  ],
+  "profiles": [
+    {
+      "name": "Transient",
+      "analysis": {
+        "type": "tran",
+        "stop": "10m",
+        "maxStep": "10u"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Bode",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 20,
+        "start": "1",
+        "stop": "100k"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    }
+  ],
+  "simulator": "ltspice"
+}

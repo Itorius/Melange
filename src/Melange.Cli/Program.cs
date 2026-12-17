@@ -1,14 +1,10 @@
-using System.Reflection;
+using Melange.Cli;
 
-var version = typeof(Program).Assembly
-    .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
-
-if (args is ["--version"])
+using var cancel = new CancellationTokenSource();
+Console.CancelKeyPress += (_, e) =>
 {
-    Console.WriteLine(version);
-    return 0;
-}
+    e.Cancel = true;
+    cancel.Cancel();
+};
 
-Console.Error.WriteLine($"melange-cli {version}");
-Console.Error.WriteLine("No commands are available yet.");
-return 1;
+return await CliApp.RunAsync(args, Console.Out, Console.Error, cancel.Token).ConfigureAwait(false);

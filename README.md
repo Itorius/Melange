@@ -5,7 +5,8 @@ Melange is a modern desktop frontend for existing SPICE simulators
 draw a schematic, configure analyses, run the simulator of your choice and explore
 the results in one consistent UI.
 
-Status: **early implementation** (milestone M0, skeleton).
+Status: **early implementation**. The headless pipeline works: a project can be netlisted,
+simulated in LTspice and its results printed from the command line (milestone M1).
 
 ## Building
 
@@ -16,7 +17,20 @@ dotnet build Melange.slnx
 dotnet test --solution Melange.slnx
 ```
 
-Tests run on Microsoft.Testing.Platform (opted in via `global.json`).
+Tests run on Microsoft.Testing.Platform (opted in via `global.json`). Tests that need a real
+simulator are marked `[Trait("Requires", "ltspice")]`, skip themselves when it is not installed,
+and are excluded in CI (`--filter-not-trait "Requires=ltspice"`).
+
+## Command line
+
+```sh
+dotnet run --project src/Melange.Cli -- netlist samples/rc-lowpass --profile Transient
+dotnet run --project src/Melange.Cli -- run samples/rc-lowpass --profile Transient
+dotnet run --project src/Melange.Cli -- vectors <run folder>/netlist.raw --names "V(in),V(out)" --max-points 20
+```
+
+`run` needs LTspice (found in its default install locations, or pass `--simulator-path`). Runs
+are kept in the project's `.melange/runs/` folder.
 
 ## License
 
