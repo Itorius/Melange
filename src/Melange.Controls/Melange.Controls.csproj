@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Avalonia custom controls: SchematicCanvas and WaveformPlot (docs/architecture/01-ui-framework.md). -->
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Melange.Core\Melange.Core.csproj" />
+    <ProjectReference Include="..\Melange.Results\Melange.Results.csproj" />
+  </ItemGroup>
+
+</Project>

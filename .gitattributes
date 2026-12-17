@@ -5,3 +5,5 @@
 *.qraw binary
 # Simulator output fixtures must stay byte-for-byte as the simulator wrote them.
 tests/fixtures/** -text
+*.png binary
+*.ico binary

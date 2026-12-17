@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Melange.Analysis/Melange.Analysis.csproj" />
+    <Project Path="src/Melange.App/Melange.App.csproj" />
     <Project Path="src/Melange.Application/Melange.Application.csproj" />
     <Project Path="src/Melange.Cli/Melange.Cli.csproj" />
+    <Project Path="src/Melange.Controls/Melange.Controls.csproj" />
     <Project Path="src/Melange.Core/Melange.Core.csproj" />
     <Project Path="src/Melange.Formats.LTspice/Melange.Formats.LTspice.csproj" />
     <Project Path="src/Melange.IO/Melange.IO.csproj" />
@@ -15,6 +17,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Melange.Analysis.Tests/Melange.Analysis.Tests.csproj" />
+    <Project Path="tests/Melange.App.Tests/Melange.App.Tests.csproj" />
     <Project Path="tests/Melange.Application.Tests/Melange.Application.Tests.csproj" />
     <Project Path="tests/Melange.Architecture.Tests/Melange.Architecture.Tests.csproj" />
     <Project Path="tests/Melange.Cli.Tests/Melange.Cli.Tests.csproj" />

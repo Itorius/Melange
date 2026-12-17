@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/branding/icon-small.svg" width="96" alt="Melange icon"></p>
+
 # Melange
 
 Melange is a modern desktop frontend for existing SPICE simulators
@@ -20,6 +22,15 @@ dotnet test --solution Melange.slnx
 Tests run on Microsoft.Testing.Platform (opted in via `global.json`). Tests that need a real
 simulator are marked `[Trait("Requires", "ltspice")]`, skip themselves when it is not installed,
 and are excluded in CI (`--filter-not-trait "Requires=ltspice"`).
+
+## Desktop app
+
+```sh
+dotnet run --project src/Melange.App -- [results.raw]
+```
+
+The app currently opens LTspice result files (File > Open, drag and drop, or a path on the
+command line); the waveform viewer is being built in milestone M2.
 
 ## Command line
 
