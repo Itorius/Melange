@@ -52,7 +52,17 @@ public sealed class EditHistory<TDocument>
 
         if (mergeWithPrevious && CanUndo && _undo[^1].Edit.TryMerge(edit, out var merged))
         {
-            _undo[^1] = _undo[^1] with { Edit = merged, After = after };
+            var previous = _undo[^1];
+            if (ReferenceEquals(after, previous.Before) || Equals(after, previous.Before))
+            {
+                // The merged step undoes itself (dragged back to the start): drop it.
+                _undo.RemoveAt(_undo.Count - 1);
+                _redo.Clear();
+                SetCurrent(previous.Before);
+                return Current;
+            }
+
+            _undo[^1] = previous with { Edit = merged, After = after };
         }
         else
         {

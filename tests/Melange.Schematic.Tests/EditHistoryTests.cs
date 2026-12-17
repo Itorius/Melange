@@ -25,6 +25,17 @@ public class EditHistoryTests
     }
 
     [Fact]
+    public void Drag_back_to_the_start_leaves_no_undo_step()
+    {
+        _t.History.Execute(new SetDesignator(_t.Sheet.Id, _t.R1.Id, "R5"));
+        _t.History.Execute(new MoveObjects(_t.Sheet.Id, [_t.R1.Id], new GridPoint(16, 0)));
+        _t.History.Execute(new MoveObjects(_t.Sheet.Id, [_t.R1.Id], new GridPoint(-16, 0)), mergeWithPrevious: true);
+
+        Assert.Equal("Rename to R5", _t.History.UndoLabel);
+        Assert.Equal(GridPoint.Origin, _t.CurrentSheet.Get<ComponentInstance>(_t.R1.Id).Position);
+    }
+
+    [Fact]
     public void Moves_of_different_objects_do_not_merge()
     {
         _t.History.Execute(new MoveObjects(_t.Sheet.Id, [_t.R1.Id], new GridPoint(16, 0)));

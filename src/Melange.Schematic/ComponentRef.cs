@@ -11,15 +11,21 @@ public readonly record struct ComponentRef
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (source.Contains(':', StringComparison.Ordinal))
+        if (source.Contains(':', StringComparison.Ordinal) || source.Trim() != source)
         {
-            throw new ArgumentException("A library source id cannot contain ':'.", nameof(source));
+            throw new ArgumentException("A library source id cannot contain ':' or start or end with spaces.", nameof(source));
+        }
+
+        if (name.Trim() != name)
+        {
+            throw new ArgumentException("A component name cannot start or end with spaces.", nameof(name));
         }
 
         Source = source;
         Name = name;
     }
 
+    /// <summary>The library source id; null only for <c>default(ComponentRef)</c>, which is not a valid reference.</summary>
     public string Source { get; }
 
     public string Name { get; }
@@ -31,7 +37,13 @@ public readonly record struct ComponentRef
     {
         reference = default;
         var colon = text?.IndexOf(':', StringComparison.Ordinal) ?? -1;
-        if (colon <= 0 || colon == text!.Length - 1 || string.IsNullOrWhiteSpace(text[..colon]) || string.IsNullOrWhiteSpace(text[(colon + 1)..]))
+        if (colon <= 0 || colon == text!.Length - 1)
+        {
+            return false;
+        }
+
+        string source = text[..colon], name = text[(colon + 1)..];
+        if (string.IsNullOrWhiteSpace(source) || string.IsNullOrWhiteSpace(name) || source.Trim() != source || name.Trim() != name)
         {
             return false;
         }

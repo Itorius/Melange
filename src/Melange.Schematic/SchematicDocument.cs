@@ -6,13 +6,19 @@ namespace Melange.Schematic;
 /// <summary>
 /// An immutable snapshot of a project's schematic: its sheets in order. Edits produce new
 /// snapshots that share everything they did not change, so keeping old ones for undo and
-/// handing them to background work is cheap and safe.
+/// handing them to background work is cheap and safe. Two documents are equal when their
+/// sheets are equal and in the same order.
 /// </summary>
 public sealed record SchematicDocument
 {
     public static SchematicDocument Empty { get; } = new();
 
     public ImmutableList<Sheet> Sheets { get; init; } = [];
+
+    public bool Equals(SchematicDocument? other) =>
+        other is not null && (ReferenceEquals(this, other) || ReferenceEquals(Sheets, other.Sheets) || Sheets.SequenceEqual(other.Sheets));
+
+    public override int GetHashCode() => Sheets.Count;
 
     public Sheet? FindSheet(ObjectId id) => Sheets.Find(s => s.Id == id);
 

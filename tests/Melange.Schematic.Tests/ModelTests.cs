@@ -22,6 +22,9 @@ public class ModelTests
     [InlineData(":resistor")]
     [InlineData("ltspice:")]
     [InlineData(" :x")]
+    [InlineData(" ltspice:res")]
+    [InlineData("ltspice: res")]
+    [InlineData("ltspice:res ")]
     public void Invalid_component_refs_do_not_parse(string? text)
     {
         Assert.False(ComponentRef.TryParse(text, out _));

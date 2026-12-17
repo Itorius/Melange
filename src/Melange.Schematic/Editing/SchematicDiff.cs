@@ -13,29 +13,50 @@ public enum ChangeKind
 public readonly record struct ObjectChange(ObjectId SheetId, ObjectId ObjectId, ChangeKind Kind);
 
 /// <summary>
+/// A sheet that was added, removed, or changed in itself (renamed). Changes of the objects on
+/// a sheet are reported as <see cref="ObjectChange"/>s, not here.
+/// </summary>
+public readonly record struct SheetChange(ObjectId SheetId, ChangeKind Kind);
+
+/// <summary>What differs between two snapshots.</summary>
+public sealed record SchematicChanges(IReadOnlyList<SheetChange> Sheets, IReadOnlyList<ObjectChange> Objects, bool SheetOrderChanged)
+{
+    public static SchematicChanges None { get; } = new([], [], false);
+
+    public bool IsEmpty => Sheets.Count == 0 && Objects.Count == 0 && !SheetOrderChanged;
+}
+
+/// <summary>
 /// Compares two snapshots by <see cref="ObjectId"/>, so views and indexes can update only
 /// what changed. Unchanged sheets and objects are shared between snapshots, so this is fast.
 /// </summary>
 public static class SchematicDiff
 {
-    public static IReadOnlyList<ObjectChange> Compute(SchematicDocument before, SchematicDocument after)
+    public static SchematicChanges Compute(SchematicDocument before, SchematicDocument after)
     {
         ArgumentNullException.ThrowIfNull(before);
         ArgumentNullException.ThrowIfNull(after);
 
-        var changes = new List<ObjectChange>();
         if (ReferenceEquals(before, after))
         {
-            return changes;
+            return SchematicChanges.None;
         }
 
+        var changes = new List<ObjectChange>();
+        var sheetChanges = new List<SheetChange>();
         var oldSheets = before.Sheets.ToDictionary(s => s.Id);
         foreach (var sheet in after.Sheets)
         {
             if (!oldSheets.Remove(sheet.Id, out var old))
             {
+                sheetChanges.Add(new SheetChange(sheet.Id, ChangeKind.Added));
                 changes.AddRange(sheet.Objects.Keys.Select(id => new ObjectChange(sheet.Id, id, ChangeKind.Added)));
                 continue;
+            }
+
+            if (old.Name != sheet.Name)
+            {
+                sheetChanges.Add(new SheetChange(sheet.Id, ChangeKind.Changed));
             }
 
             if (ReferenceEquals(old.Objects, sheet.Objects))
@@ -60,9 +81,14 @@ public static class SchematicDiff
 
         foreach (var removed in oldSheets.Values)
         {
+            sheetChanges.Add(new SheetChange(removed.Id, ChangeKind.Removed));
             changes.AddRange(removed.Objects.Keys.Select(id => new ObjectChange(removed.Id, id, ChangeKind.Removed)));
         }
 
-        return changes;
+        var kept = before.Sheets.Select(s => s.Id).Intersect(after.Sheets.Select(s => s.Id)).ToHashSet();
+        var orderChanged = !before.Sheets.Select(s => s.Id).Where(kept.Contains)
+            .SequenceEqual(after.Sheets.Select(s => s.Id).Where(kept.Contains));
+
+        return new SchematicChanges(sheetChanges, changes, orderChanged);
     }
 }

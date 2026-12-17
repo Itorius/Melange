@@ -3,7 +3,10 @@ using Melange.Core;
 
 namespace Melange.Schematic;
 
-/// <summary>One schematic sheet: its objects, sorted by id so files and diffs stay stable.</summary>
+/// <summary>
+/// One schematic sheet: its objects, sorted by id so files and diffs stay stable. Two sheets
+/// are equal when they have the same id, name and objects.
+/// </summary>
 public sealed record Sheet(ObjectId Id, string Name)
 {
     public ImmutableSortedDictionary<ObjectId, SheetObject> Objects { get; init; } = ImmutableSortedDictionary<ObjectId, SheetObject>.Empty;
@@ -28,14 +31,28 @@ public sealed record Sheet(ObjectId Id, string Name)
             ? typed
             : throw new EditException($"Sheet '{Name}' has no {typeof(T).Name} with id {id}.");
 
+    /// <summary>The sheet with <paramref name="item"/> added or replaced; the same sheet when nothing changes.</summary>
     public Sheet With(SheetObject item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return this with { Objects = Objects.SetItem(item.Id, item) };
+        return WithObjects(Objects.SetItem(item.Id, item));
     }
 
-    public Sheet With(IEnumerable<SheetObject> items) =>
-        this with { Objects = Objects.SetItems(items.Select(i => KeyValuePair.Create(i.Id, i))) };
+    public Sheet With(IEnumerable<SheetObject> items) => WithObjects(Objects.SetItems(items.Select(i => KeyValuePair.Create(i.Id, i))));
 
-    public Sheet Without(IEnumerable<ObjectId> ids) => this with { Objects = Objects.RemoveRange(ids) };
+    public Sheet Without(IEnumerable<ObjectId> ids) => WithObjects(Objects.RemoveRange(ids));
+
+    public bool Equals(Sheet? other) =>
+        other is not null &&
+        (ReferenceEquals(this, other) ||
+         (Id == other.Id && Name == other.Name &&
+          (ReferenceEquals(Objects, other.Objects) ||
+           (Objects.Count == other.Objects.Count &&
+            Objects.All(o => other.Objects.TryGetValue(o.Key, out var item) && o.Value.Equals(item))))));
+
+    public override int GetHashCode() => HashCode.Combine(Id, Name, Objects.Count);
+
+    // Returning the same instance when nothing changed lets edits that change nothing be detected.
+    private Sheet WithObjects(ImmutableSortedDictionary<ObjectId, SheetObject> objects) =>
+        ReferenceEquals(objects, Objects) ? this : this with { Objects = objects };
 }

@@ -121,7 +121,9 @@ public class SchematicEditTests
         AssertUndoable(edit, sheet => Assert.Equal("10k", sheet.Get<ComponentInstance>(r2.Id).Properties["value"]));
     }
 
-    public static TheoryData<string> InvalidEdits => new(["unknown sheet", "unknown object", "duplicate id", "wrong kind", "empty id", "nothing"]);
+    public static TheoryData<string> InvalidEdits => new([
+        "unknown sheet", "unknown object", "duplicate id", "wrong kind", "empty id", "nothing",
+        "duplicate designator", "duplicate designator on add", "empty designator", "empty property name", "null object"]);
 
     [Theory]
     [MemberData(nameof(InvalidEdits))]
@@ -134,6 +136,13 @@ public class SchematicEditTests
             "duplicate id" => new AddObjects(_t.Sheet.Id, [_t.R1 with { Designator = "R9" }]),
             "wrong kind" => new SetProperty(_t.Sheet.Id, _t.Wire.Id, "value", "1"),
             "empty id" => new AddObjects(_t.Sheet.Id, [new Wire(ObjectId.Empty, default, new GridPoint(1, 0))]),
+            "duplicate designator" => new CompositeEdit("Rename", [
+                new AddObjects(_t.Sheet.Id, [new ComponentInstance(ObjectId.NewId(), TestDocument.Resistor, "R2", default)]),
+                new SetDesignator(_t.Sheet.Id, _t.R1.Id, "r2")]),
+            "duplicate designator on add" => new AddObjects(_t.Sheet.Id, [new ComponentInstance(ObjectId.NewId(), TestDocument.Resistor, "R1", default)]),
+            "empty designator" => new SetDesignator(_t.Sheet.Id, _t.R1.Id, " "),
+            "empty property name" => new SetProperty(_t.Sheet.Id, _t.R1.Id, "", "1"),
+            "null object" => new AddObjects(_t.Sheet.Id, [null!]),
             _ => new RemoveObjects(_t.Sheet.Id, ImmutableArray<ObjectId>.Empty),
         };
         var before = _t.History.Current;
@@ -148,7 +157,16 @@ public class SchematicEditTests
     {
         _t.History.Execute(new SetProperty(_t.Sheet.Id, _t.R1.Id, "value", "1k"));
         _t.History.Execute(new MoveObjects(_t.Sheet.Id, [_t.R1.Id], GridPoint.Origin));
+        _t.History.Execute(new SetDesignator(_t.Sheet.Id, _t.R1.Id, "R1"));
+        _t.History.Execute(new ReorientComponents(_t.Sheet.Id, [_t.R1.Id], Orientation.R0));
 
         Assert.False(_t.History.CanUndo);
+    }
+
+    [Fact]
+    public void Labels_of_default_arrays_do_not_throw()
+    {
+        Assert.Equal("Delete 0 items", new RemoveObjects(_t.Sheet.Id, default).Label);
+        Assert.Equal("Add 0 items", new AddObjects(_t.Sheet.Id, default).Label);
     }
 }
