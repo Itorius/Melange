@@ -1,0 +1,20 @@
+{
+  "format": "melange.symbol",
+  "version": 1,
+  "name": "inductor",
+  "description": "Inductor",
+  "pins": [
+    {"name":"1","position":[0,0]},
+    {"name":"2","position":[0,64]}
+  ],
+  "graphics": [
+    {"type":"line","a":[0,0],"b":[0,12]},
+    {"type":"arc","a":[-5,12],"b":[5,22],"start":[0,22],"end":[0,12]},
+    {"type":"arc","a":[-5,22],"b":[5,32],"start":[0,32],"end":[0,22]},
+    {"type":"arc","a":[-5,32],"b":[5,42],"start":[0,42],"end":[0,32]},
+    {"type":"arc","a":[-5,42],"b":[5,52],"start":[0,52],"end":[0,42]},
+    {"type":"line","a":[0,52],"b":[0,64]},
+    {"type":"field","anchor":[16,24],"field":"designator"},
+    {"type":"field","anchor":[16,40],"field":"value"}
+  ]
+}

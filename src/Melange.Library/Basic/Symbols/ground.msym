@@ -1,0 +1,12 @@
+{
+  "format": "melange.symbol",
+  "version": 1,
+  "name": "ground",
+  "description": "Ground (node 0)",
+  "pins": [
+    {"name":"0","position":[0,0]}
+  ],
+  "graphics": [
+    {"type":"polygon","points":[[-16,0],[16,0],[0,16]],"closed":true}
+  ]
+}
