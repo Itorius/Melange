@@ -17,6 +17,7 @@
     <Project Path="tests/Melange.Analysis.Tests/Melange.Analysis.Tests.csproj" />
     <Project Path="tests/Melange.Architecture.Tests/Melange.Architecture.Tests.csproj" />
     <Project Path="tests/Melange.Core.Tests/Melange.Core.Tests.csproj" />
+    <Project Path="tests/Melange.Library.Tests/Melange.Library.Tests.csproj" />
     <Project Path="tests/Melange.Schematic.Tests/Melange.Schematic.Tests.csproj" />
   </Folder>
 </Solution>
