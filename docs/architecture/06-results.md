@@ -83,9 +83,10 @@ Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backen
   platform), so the plot is GPU-accelerated without custom shader code.
 - Speed comes from doing little work per frame. After min/max decimation a trace
   is at most about two line segments per pixel column, a few thousand per trace
-  whatever the sample count. Each trace is built into one `SKPath` and cached, and
-  the path is rebuilt only when the visible range, the plot size or the data
-  changes. Panning within the cached range only changes the transform.
+  whatever the sample count. Each trace is drawn as one `SKPath`, rebuilt per frame
+  from the decimated points (decimating 10M points takes about 1-2 ms per trace).
+  Dense, decimated traces are drawn without antialiasing: they are mostly vertical
+  min/max spans, and antialiasing made them several times slower to rasterise.
 - **No custom OpenGL/shader backend is planned.** Drawing goes through a small
   internal `ITraceRenderer` interface, which also serves the headless PNG/SVG
   rendering ([10](10-automation-mcp.md)). A different backend could be added later

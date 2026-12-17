@@ -4,4 +4,8 @@
     <ProjectReference Include="..\..\src\Melange.Results\Melange.Results.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\SyntheticRaw.cs" Link="Shared\SyntheticRaw.cs" />
+  </ItemGroup>
+
 </Project>

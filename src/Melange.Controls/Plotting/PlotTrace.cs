@@ -44,7 +44,7 @@ public sealed class PlotTrace
 
     public MinMaxPyramid Pyramid { get; }
 
-    public TraceSource Source => Pyramid.Source;
+    public TraceSamples Source => Pyramid.Source;
 
     public int Start { get; }
 

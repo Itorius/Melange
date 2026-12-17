@@ -10,7 +10,7 @@ public sealed class SkiaTraceRenderer : ITraceRenderer, IDisposable
     private static readonly SKPathEffect Dash = SKPathEffect.CreateDash([5, 4], 0);
 
     private readonly SKCanvas _canvas;
-    private readonly SKPaint _stroke = new() { Style = SKPaintStyle.Stroke, IsAntialias = true, StrokeJoin = SKStrokeJoin.Round };
+    private readonly SKPaint _stroke = new() { Style = SKPaintStyle.Stroke, IsAntialias = true, StrokeJoin = SKStrokeJoin.Bevel };
     private readonly SKPaint _fill = new() { Style = SKPaintStyle.Fill, IsAntialias = true };
     private readonly SKFont _font = new() { Subpixel = true, Edging = SKFontEdging.SubpixelAntialias };
     private readonly SKFont _boldFont = new(SKTypeface.FromFamilyName(null, SKFontStyle.Bold)) { Subpixel = true, Edging = SKFontEdging.SubpixelAntialias };
@@ -36,7 +36,7 @@ public sealed class SkiaTraceRenderer : ITraceRenderer, IDisposable
     public void DrawLine(Point from, Point to, Color color, double thickness, bool dashed = false) =>
         _canvas.DrawLine((float)from.X, (float)from.Y, (float)to.X, (float)to.Y, Stroke(color, thickness, dashed));
 
-    public void DrawPolyline(ReadOnlySpan<float> points, Color color, double thickness, bool dashed = false)
+    public void DrawPolyline(ReadOnlySpan<float> points, Color color, double thickness, bool dashed = false, bool antialias = true)
     {
         _path.Rewind();
         var penDown = false;
@@ -60,7 +60,10 @@ public sealed class SkiaTraceRenderer : ITraceRenderer, IDisposable
             }
         }
 
-        _canvas.DrawPath(_path, Stroke(color, thickness, dashed));
+        var stroke = Stroke(color, thickness, dashed);
+        stroke.IsAntialias = antialias;
+        _canvas.DrawPath(_path, stroke);
+        stroke.IsAntialias = true;
     }
 
     public void DrawText(string text, Point at, TextAnchor anchor, Color color, double size, bool bold = false)

@@ -114,7 +114,7 @@ public class DecimationTests
         const int Count = 1_000_000;
         var scale = TestVectors.Real("time", Enumerable.Range(0, Count).Select(i => (double)i));
         var vector = TestVectors.Real("V(out)", Enumerable.Range(0, Count).Select(i => Math.Sin(i * 1e-3)));
-        var pyramid = MinMaxPyramid.Build(new TraceSource(scale, vector), TestContext.Current.CancellationToken);
+        var pyramid = MinMaxPyramid.Build(new TraceSamples(scale, vector), TestContext.Current.CancellationToken);
         var before = TestVectors.Reads(scale) + TestVectors.Reads(vector);
 
         Decimator.Decimate(pyramid, 0, Count, Edges(0, Count, 2000), new TracePoints());
@@ -179,8 +179,8 @@ public class DecimationTests
         var frequency = TestVectors.Complex("frequency", [1, 10, 100]);
         var gain = TestVectors.Complex("V(out)", [new Complex(1, 0), new Complex(0, 0.1), new Complex(-0.01, 0)]);
 
-        var db = new TraceSource(frequency, gain, TraceQuantity.MagnitudeDb);
-        var phase = new TraceSource(frequency, gain, TraceQuantity.PhaseDegrees);
+        var db = new TraceSamples(frequency, gain, TraceQuantity.MagnitudeDb);
+        var phase = new TraceSamples(frequency, gain, TraceQuantity.PhaseDegrees);
         var y = new double[3];
 
         db.ReadY(0, y);
@@ -196,7 +196,7 @@ public class DecimationTests
     {
         var frequency = TestVectors.Complex("frequency", [1, 10, 100]);
         var gain = TestVectors.Complex("V(out)", [new Complex(1, 0), Complex.Zero, new Complex(0.1, 0)]);
-        var db = new TraceSource(frequency, gain, TraceQuantity.MagnitudeDb);
+        var db = new TraceSamples(frequency, gain, TraceQuantity.MagnitudeDb);
 
         Assert.True(double.IsNaN(db.Y(1)));
         Assert.Equal(new MinMax(-20, 0), MinMaxPyramid.Build(db, TestContext.Current.CancellationToken).Query(0, 3));
@@ -207,7 +207,7 @@ public class DecimationTests
     {
         var scale = TestVectors.Real("x", [0, 1, 2]);
         var flaky = new FlakyStorage();
-        var source = new TraceSource(scale, new ResultVector("y", VectorKind.Other, flaky));
+        var source = new TraceSamples(scale, new ResultVector("y", VectorKind.Other, flaky));
         var cache = new PyramidCache();
 
         await Assert.ThrowsAsync<IOException>(() => cache.GetAsync(source));
@@ -286,7 +286,7 @@ public class DecimationTests
         return lo;
     }
 
-    private static TraceSource Source(double[] x, double[] y) => new(TestVectors.Real("x", x), TestVectors.Real("y", y));
+    private static TraceSamples Source(double[] x, double[] y) => new(TestVectors.Real("x", x), TestVectors.Real("y", y));
 
     private static double[] Edges(double from, double to, int columns) =>
         [.. Enumerable.Range(0, columns + 1).Select(k => from + ((to - from) * k / columns))];

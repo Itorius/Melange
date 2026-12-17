@@ -28,7 +28,7 @@ internal static class Traces
 {
     public static PlotTrace Make(double[] x, double[] y, Color? color = null)
     {
-        var source = new TraceSource(
+        var source = new TraceSamples(
             new ResultVector("time", VectorKind.Time, new CountingStorage(x)),
             new ResultVector("V(out)", VectorKind.Voltage, new CountingStorage(y)));
         return new PlotTrace("V(out)", color ?? Colors.Red, MinMaxPyramid.Build(source, TestContext.Current.CancellationToken));

@@ -29,8 +29,24 @@ and are excluded in CI (`--filter-not-trait "Requires=ltspice"`).
 dotnet run --project src/Melange.App -- [results.raw]
 ```
 
-The app currently opens LTspice result files (File > Open, drag and drop, or a path on the
-command line); the waveform viewer is being built in milestone M2.
+The app is a waveform viewer for LTspice result files (File > Open, drag and drop, or a path
+on the command line): pick vectors to plot, zoom with the wheel (Ctrl: x only, Shift: y only),
+pan by dragging, right-drag to zoom to a box, double-click or Home to fit, C for cursors.
+Stepped runs get a colour per step; AC results show magnitude and phase on a log axis.
+
+## Benchmarks
+
+Run by hand, in Release, never in CI:
+
+```sh
+dotnet run -c Release --project benchmarks/Melange.Benchmarks -- frames 10000000
+dotnet run -c Release --project benchmarks/Melange.Benchmarks -- --filter *
+dotnet run -c Release --project benchmarks/Melange.Benchmarks -- write big.raw 10000000
+```
+
+`frames` times the work behind a plot frame on a synthetic 10M-point file, `--filter *` runs
+the BenchmarkDotNet suite, and `write` makes a synthetic LTspice raw file to open in the app
+(View > Show frame time shows the app's own frame timings).
 
 ## Command line
 

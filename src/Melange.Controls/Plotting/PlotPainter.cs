@@ -55,7 +55,7 @@ internal static class PlotPainter
         r.PushClip(area);
         foreach (var trace in frame.Traces)
         {
-            r.DrawPolyline(trace.Points.AsSpan(0, trace.Length), trace.Color, trace.Thickness, trace.Dashed);
+            r.DrawPolyline(trace.Points.AsSpan(0, trace.Length), trace.Color, trace.Thickness, trace.Dashed, trace.Antialias);
         }
 
         foreach (var cursor in frame.Cursors)
@@ -82,6 +82,11 @@ internal static class PlotPainter
 
         r.PopClip();
         r.DrawRectangle(area, theme.Axis, 1);
+
+        if (frame.Stats is { } stats)
+        {
+            r.DrawText(stats, new Point(area.Left + 6, area.Top + 4), TextAnchor.TopLeft, theme.Axis, FontSize);
+        }
 
         if (frame.Message is { } message)
         {

@@ -175,8 +175,8 @@ public sealed partial class PlotViewModel : ObservableObject
                 MinMaxPyramid? phase;
                 try
                 {
-                    pyramid = await _pyramids.GetAsync(new TraceSource(Plot.Scale!, item.Vector, complex ? TraceQuantity.MagnitudeDb : TraceQuantity.Real)).ConfigureAwait(true);
-                    phase = complex ? await _pyramids.GetAsync(new TraceSource(Plot.Scale!, item.Vector, TraceQuantity.PhaseDegrees)).ConfigureAwait(true) : null;
+                    pyramid = await _pyramids.GetAsync(new TraceSamples(Plot.Scale!, item.Vector, complex ? TraceQuantity.MagnitudeDb : TraceQuantity.Real)).ConfigureAwait(true);
+                    phase = complex ? await _pyramids.GetAsync(new TraceSamples(Plot.Scale!, item.Vector, TraceQuantity.PhaseDegrees)).ConfigureAwait(true) : null;
                 }
                 catch (Exception e) when (e is IOException or RawFormatException or ObjectDisposedException or UnauthorizedAccessException)
                 {
