@@ -110,6 +110,13 @@ KiCad and Altium where they have one.
 | `view.frameTime` Show frame time | F12 |
 | `plot.toggleCursors` Measurement cursors | C |
 | `plot.toggleLogX` Logarithmic x axis | L |
+| `view.commandPalette` Command palette | Ctrl+Shift+P, Ctrl+K |
+| `help.shortcuts` Keyboard shortcuts | ? (Shift+/), Ctrl+F1 |
+
+The command palette fuzzy-searches every command (title and category) and the recent files
+(`FuzzyMatch`: characters in order, word starts and runs rank higher), shows each command's
+shortcut, dims what cannot run now, and works from the keyboard alone (Up, Down, Enter, Esc).
+The shortcut sheet lists every command with its current shortcuts by category.
 
 Shortcuts are stored as text (`Ctrl+Shift+P`, modifiers in the order Ctrl, Shift, Alt, Meta).
 "Ctrl" is the primary modifier: it is shown and matched as Cmd on macOS, so saved bindings work

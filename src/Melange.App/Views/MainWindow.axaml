@@ -4,6 +4,7 @@
         xmlns:plot="using:Melange.Controls.Plotting"
         xmlns:mc="using:Melange.Controls"
         xmlns:cmd="using:Melange.App.Commands"
+        xmlns:views="using:Melange.App.Views"
         x:Class="Melange.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding Title}"
@@ -34,6 +35,7 @@
     </Style>
   </Window.Styles>
 
+  <Panel>
   <DockPanel>
     <Menu DockPanel.Dock="Top">
       <MenuItem Header="_File">
@@ -61,8 +63,13 @@
         <MenuItem Header="_Logarithmic x axis" x:Name="LogXItem" cmd:Cmd.Id="plot.toggleLogX" ToggleType="CheckBox"
                   IsChecked="{Binding SelectedPlot.XLogarithmic, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanUseLogX, FallbackValue=False}" />
         <Separator />
+        <MenuItem Header="Command _palette..." cmd:Cmd.Id="view.commandPalette" />
+        <Separator />
         <MenuItem Header="Show _frame time" x:Name="FrameTimeItem" cmd:Cmd.Id="view.frameTime" ToggleType="CheckBox"
                   IsChecked="{Binding #Plot.ShowFrameTime}" />
+      </MenuItem>
+      <MenuItem Header="_Help">
+        <MenuItem Header="_Keyboard shortcuts" cmd:Cmd.Id="help.shortcuts" />
       </MenuItem>
     </Menu>
 
@@ -267,4 +274,9 @@
       </Grid>
     </Panel>
   </DockPanel>
+
+  <!-- Overlays: the command palette and the shortcut sheet. -->
+  <views:CommandPalette x:Name="Palette" />
+  <views:ShortcutSheet x:Name="Sheet" />
+  </Panel>
 </Window>

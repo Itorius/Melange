@@ -14,6 +14,8 @@ public static class AppCommands
     public const string FrameTime = "view.frameTime";
     public const string ToggleCursors = "plot.toggleCursors";
     public const string ToggleLogX = "plot.toggleLogX";
+    public const string CommandPalette = "view.commandPalette";
+    public const string ShortcutSheet = "help.shortcuts";
 
     public static IReadOnlyList<CommandInfo> All { get; } =
     [
@@ -23,6 +25,8 @@ public static class AppCommands
         new(FrameTime, "Show frame time", "View", "F12"),
         new(ToggleCursors, "Measurement cursors", "Plot", "C", "Crosshair"),
         new(ToggleLogX, "Logarithmic x axis", "Plot", "L"),
+        new(CommandPalette, "Command palette", "View", ["Ctrl+Shift+P", "Ctrl+K"], "Search"),
+        new(ShortcutSheet, "Keyboard shortcuts", "Help", ["Shift+OemQuestion", "Ctrl+F1"], "Keyboard"),
     ];
 
     /// <summary>A registry with every app command.</summary>
