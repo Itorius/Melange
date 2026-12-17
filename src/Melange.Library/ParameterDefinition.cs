@@ -11,6 +11,9 @@ public enum ParameterKind
     /// <summary>A number or expression, or a source waveform such as <c>PULSE(0 1 0 1n 1n 5u 10u)</c>.</summary>
     SourceValue,
 
+    /// <summary>One or more numbers separated by spaces, such as an AC magnitude and phase (<c>1 90</c>).</summary>
+    NumberList,
+
     /// <summary>Free text on one line, such as a model name.</summary>
     Text,
 }

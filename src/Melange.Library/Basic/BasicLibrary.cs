@@ -53,7 +53,7 @@ public static class BasicLibrary
         SourceId, "voltage", "V", SourcePins,
         [
             new("value", ParameterKind.SourceValue, Unit.Volt, Required: true, Default: "0", Description: "DC value, or a waveform such as PULSE(...) or SINE(...)"),
-            new("ac", ParameterKind.Text, Unit.Volt, Description: "AC magnitude (and optional phase) for AC analysis"),
+            new("ac", ParameterKind.NumberList, Unit.Volt, Description: "AC magnitude and optional phase in degrees, for AC analysis"),
         ],
         "{name} {nodes} {value}{?ac: AC {ac}}")
     { Description = "Independent voltage source" };

@@ -17,9 +17,10 @@ public enum ComponentKind
 /// <summary>
 /// How a component becomes a netlist line: its SPICE prefix, pins in SPICE node order,
 /// parameters, and a template, optionally overridden per simulator dialect
-/// (docs/architecture/03-schematic-model.md, "Components and the library").
+/// (docs/architecture/03-schematic-model.md, "Components and the library"). Definitions are
+/// identified by <see cref="Reference"/>; they do not compare by value.
 /// </summary>
-public sealed record ComponentDefinition
+public sealed class ComponentDefinition
 {
     public const string NamePlaceholder = "name";
     public const string NodesPlaceholder = "nodes";
@@ -69,10 +70,25 @@ public sealed record ComponentDefinition
     public SpiceTemplate Template { get; }
 
     /// <summary>Templates for dialects whose syntax differs, by dialect id (<c>ltspice</c>, <c>ngspice</c>).</summary>
+    /// <remarks>Dialect ids ignore case, so two entries that differ only in case are an error.</remarks>
     public ImmutableDictionary<string, SpiceTemplate> DialectTemplates
     {
         get;
-        init => field = value.ToImmutableDictionary(t => t.Key, t => CheckTemplate(t.Value), StringComparer.OrdinalIgnoreCase);
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            var builder = ImmutableDictionary.CreateBuilder<string, SpiceTemplate>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (dialect, template) in value)
+            {
+                ArgumentNullException.ThrowIfNull(template);
+                if (!builder.TryAdd(dialect, CheckTemplate(template)))
+                {
+                    throw new ArgumentException($"{Reference} has two templates for dialect '{dialect}'.", nameof(value));
+                }
+            }
+
+            field = builder.ToImmutable();
+        }
     } = ImmutableDictionary<string, SpiceTemplate>.Empty.WithComparers(StringComparer.OrdinalIgnoreCase);
 
     public string Description { get; init; } = "";
@@ -95,8 +111,9 @@ public sealed record ComponentDefinition
 
     /// <summary>
     /// Renders the netlist line of one instance. Values come from <paramref name="properties"/>,
-    /// falling back to parameter defaults. Problems are reported against <paramref name="instanceId"/>;
-    /// when there is an error, <see cref="ElementLine.Text"/> is null.
+    /// falling back to parameter defaults. Numbers are written in SPICE form (<c>1M</c> as typed,
+    /// meaning mega, becomes <c>1meg</c>); expressions are passed through. Problems are reported
+    /// against <paramref name="instanceId"/>; when there is an error, <see cref="ElementLine.Text"/> is null.
     /// </summary>
     public ElementLine Render(ObjectId instanceId, string designator, IReadOnlyList<string> nodes, IReadOnlyDictionary<string, string> properties, string? dialect = null)
     {
@@ -109,11 +126,22 @@ public sealed record ComponentDefinition
             return new ElementLine(null, []);
         }
 
+        if (!IsSpiceName(designator))
+        {
+            diagnostics.Add(Diagnostic.Error(LibraryCodes.InvalidName, $"'{designator}' is not a valid designator: it must not be empty or contain spaces.").For(instanceId));
+        }
+
         if (nodes.Count != Pins.Length)
         {
             diagnostics.Add(Diagnostic.Error(LibraryCodes.PinCount, $"{designator} has {Pins.Length} pins but {nodes.Count} nodes were given.").For(instanceId));
         }
 
+        foreach (var node in nodes.Where(n => !IsSpiceName(n)))
+        {
+            diagnostics.Add(Diagnostic.Error(LibraryCodes.InvalidName, $"{designator}: '{node}' is not a valid node name.").For(instanceId));
+        }
+
+        var template = TemplateFor(dialect);
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var parameter in Parameters)
         {
@@ -128,13 +156,24 @@ public sealed record ComponentDefinition
                 continue;
             }
 
-            if (Validate(parameter, value) is { } problem)
+            if (!TryNormalize(parameter, value, out var spice, out var problem))
             {
                 diagnostics.Add(Diagnostic.Error(LibraryCodes.InvalidParameter, $"{designator}: '{value}' is not a valid {parameter.Name}: {problem}").For(instanceId));
                 continue;
             }
 
-            values[parameter.Name] = value;
+            if (problem is not null)
+            {
+                diagnostics.Add(Diagnostic.Warning(LibraryCodes.SuspiciousParameter, $"{designator}: {parameter.Name} '{value}': {problem}").For(instanceId));
+            }
+
+            if (!template.Names.Contains(parameter.Name) && properties.ContainsKey(parameter.Name))
+            {
+                var where = dialect is null ? "the default netlist" : $"{dialect} netlists";
+                diagnostics.Add(Diagnostic.Warning(LibraryCodes.UnusedParameter, $"{designator}: {parameter.Name} is not supported in {where} and is ignored.").For(instanceId));
+            }
+
+            values[parameter.Name] = spice;
         }
 
         if (diagnostics.HasErrors)
@@ -144,57 +183,142 @@ public sealed record ComponentDefinition
 
         var name = ElementName(designator);
         var nodeText = string.Join(' ', nodes);
-        var line = TemplateFor(dialect).Render(key =>
+        var line = template.Render(key =>
             key.Equals(NamePlaceholder, StringComparison.OrdinalIgnoreCase) ? name
             : key.Equals(NodesPlaceholder, StringComparison.OrdinalIgnoreCase) ? nodeText
             : values.GetValueOrDefault(key));
         return new ElementLine(line, diagnostics.ToList());
     }
 
-    private static string? Validate(ParameterDefinition parameter, string value)
+    private static bool IsSpiceName(string? name) =>
+        !string.IsNullOrEmpty(name) && !name.Any(c => char.IsWhiteSpace(c) || char.IsControl(c));
+
+    /// <summary>
+    /// Checks a value and converts it to SPICE text. Returns false with an error message, or
+    /// true with an optional warning in <paramref name="problem"/>.
+    /// </summary>
+    private static bool TryNormalize(ParameterDefinition parameter, string value, out string spice, out string? problem)
     {
-        if (value.Contains('\n', StringComparison.Ordinal) || value.Contains('\r', StringComparison.Ordinal))
+        spice = value;
+        problem = null;
+        if (value.Any(char.IsControl))
         {
-            return "it must be on one line.";
+            problem = "it must be on one line.";
+            return false;
         }
 
         switch (parameter.Kind)
         {
             case ParameterKind.Number:
-                return EngineeringNotation.TryParse(value, out _, out var diagnostic) ? null : diagnostic!.Message;
+                return TryNumber(value, out spice, out problem);
+            case ParameterKind.NumberList:
+                return TryNumberList(value, out spice, out problem);
             case ParameterKind.SourceValue:
                 if (EngineeringNotation.TryParse(value, out _, out _))
                 {
-                    return null;
+                    return TryNumber(value, out spice, out problem);
                 }
 
-                return IsSourceFunction(value) ? null : "expected a number, an {expression} or a waveform such as PULSE(...).";
+                if (TrySourceFunction(value, out spice, out problem))
+                {
+                    return true;
+                }
+
+                problem ??= "expected a number, an {expression} or a waveform such as PULSE(...).";
+                return false;
             default:
-                return null;
+                return true;
         }
+    }
+
+    private static bool TryNumber(string value, out string spice, out string? problem)
+    {
+        spice = value;
+        if (!EngineeringNotation.TryParse(value, out var parsed, out var diagnostic))
+        {
+            problem = diagnostic!.Message;
+            return false;
+        }
+
+        problem = diagnostic?.Message;
+        spice = parsed.ToSpiceString();
+        return true;
+    }
+
+    private static bool TryNumberList(string value, out string spice, out string? problem)
+    {
+        spice = value;
+        problem = null;
+        var parts = new List<string>();
+        foreach (var token in value.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!TryNumber(token, out var part, out var tokenProblem))
+            {
+                problem = tokenProblem;
+                return false;
+            }
+
+            problem ??= tokenProblem;
+            parts.Add(part);
+        }
+
+        if (parts.Count == 0)
+        {
+            problem = "expected at least one number.";
+            return false;
+        }
+
+        spice = string.Join(' ', parts);
+        return true;
     }
 
     private static readonly string[] SourceFunctions = ["PULSE", "SINE", "SIN", "EXP", "SFFM", "PWL"];
 
-    private static bool IsSourceFunction(string value)
+    /// <summary>A waveform such as <c>PULSE(0 1 0 1n 1n 5u 10u)</c>; its numeric arguments are converted to SPICE form.</summary>
+    private static bool TrySourceFunction(string value, out string spice, out string? problem)
     {
+        spice = value;
+        problem = null;
         var open = value.IndexOf('(', StringComparison.Ordinal);
         if (open <= 0 || !value.EndsWith(')') || !SourceFunctions.Contains(value[..open].Trim(), StringComparer.OrdinalIgnoreCase))
         {
             return false;
         }
 
+        // The parentheses must balance, and the first one must close only at the very end.
         var depth = 0;
-        foreach (var c in value[open..])
+        for (var i = open; i < value.Length; i++)
         {
-            depth += c switch { '(' => 1, ')' => -1, _ => 0 };
-            if (depth < 0)
+            depth += value[i] switch { '(' => 1, ')' => -1, _ => 0 };
+            if (depth < 0 || (depth == 0 && i != value.Length - 1))
             {
                 return false;
             }
         }
 
-        return depth == 0;
+        // Arguments are separated by spaces or commas; brace expressions and anything nested stay as written.
+        var inner = value[(open + 1)..^1];
+        var arguments = new List<string>();
+        foreach (var token in inner.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (token.Contains('{', StringComparison.Ordinal) || token.Contains('(', StringComparison.Ordinal))
+            {
+                arguments.Add(token);
+                continue;
+            }
+
+            if (!TryNumber(token, out var argument, out var argumentProblem))
+            {
+                problem = $"'{token}' in {value[..open].Trim()}(...) is not a number: {argumentProblem}";
+                return false;
+            }
+
+            problem ??= argumentProblem;
+            arguments.Add(argument);
+        }
+
+        spice = $"{value[..open].Trim().ToUpperInvariant()}({string.Join(' ', arguments)})";
+        return true;
     }
 
     private SpiceTemplate CheckTemplate(SpiceTemplate template)
@@ -222,4 +346,7 @@ public static class LibraryCodes
     public const string MissingParameter = "component.missing-parameter";
     public const string InvalidParameter = "component.invalid-parameter";
     public const string PinCount = "component.pin-count";
+    public const string InvalidName = "component.invalid-name";
+    public const string SuspiciousParameter = "component.suspicious-parameter";
+    public const string UnusedParameter = "component.unused-parameter";
 }
