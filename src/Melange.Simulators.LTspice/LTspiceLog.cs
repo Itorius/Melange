@@ -59,8 +59,12 @@ public static partial class LTspiceLog
 
         foreach (var line in logText.ReplaceLineEndings("\n").Split('\n'))
         {
-            var match = LocatedMessage().Match(line);
-            if (!match.Success || !Path.GetFileName(match.Groups["file"].Value.Trim()).Equals(netlistFileName, StringComparison.OrdinalIgnoreCase))
+            var match = LocatedMessage().Match(line.Trim());
+            var file = match.Groups["file"].Value.Trim();
+
+            // Split on both separators: the log may hold a Windows path on any OS (LTspice under Wine).
+            var fileName = file[(file.LastIndexOfAny(['\\', '/']) + 1)..];
+            if (!match.Success || !fileName.Equals(netlistFileName, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
