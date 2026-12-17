@@ -6,7 +6,6 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
-using Avalonia.Styling;
 using Melange.Results.Decimation;
 
 namespace Melange.Controls.Plotting;
@@ -277,7 +276,7 @@ public sealed class WaveformPlot : Control
     internal PlotFrame BuildFrame(Size size, double renderScaling)
     {
         var area = AreaFor(size);
-        var theme = ActualThemeVariant == ThemeVariant.Dark ? PlotTheme.Dark : PlotTheme.Light;
+        var theme = PlotColours;
         var xRange = XRange;
         var yRange = YRange;
         var x = XMap(area);
@@ -356,9 +355,19 @@ public sealed class WaveformPlot : Control
         return marks;
     }
 
+    /// <summary>The plot colours for the current theme variant; looked up once per variant.</summary>
+    internal PlotTheme PlotColours => _theme ??= PlotTheme.Resolve(this, ActualThemeVariant);
+
+    private PlotTheme? _theme;
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == ThemeVariantScope.ActualThemeVariantProperty)
+        {
+            _theme = null;
+            InvalidateVisual();
+        }
         if (change.Property == ShowCursorsProperty && ShowCursors && (Cursor1 is null || Cursor2 is null || !XRange.Contains(Cursor1.Value) || !XRange.Contains(Cursor2.Value)))
         {
             // Start at a third and two thirds of the view.

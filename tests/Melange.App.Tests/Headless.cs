@@ -6,7 +6,7 @@ namespace Melange.App.Tests;
 /// <summary>
 /// One headless Avalonia session for the whole test run. Avalonia allows a single application per
 /// process, and its objects may only be touched on the session's UI thread: run test bodies
-/// through <c>RunAsync</c>.
+/// through <c>RunAsync</c>. Frames are really rendered (Skia), so screenshots can be taken.
 /// </summary>
 internal static class Headless
 {
@@ -25,5 +25,7 @@ internal static class Headless
 
     // Found by HeadlessUnitTestSession through the type passed to StartNew.
     public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = true });
+        AppBuilder.Configure<App>()
+            .UseSkia()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
 }

@@ -56,6 +56,17 @@ platform's monospace); sizes `MelangeFontSizeCaption` 11, `Dense` 12, `Body` 13,
 Shape: `MelangeSpacing1`–`4` (4, 8, 12, 16 px), `MelangeListRowHeight` 28,
 `MelangeToolbarButtonSize` 32, `MelangeControlCornerRadius` 6, `MelangePanelCornerRadius` 8.
 
+## Plot colours
+
+The plot reads `MelangePlotBackground`, `PlotText`, `PlotGrid`, `PlotAxis`, `PlotCursor` and
+`PlotSelection` for its own theme variant (`PlotTheme.Resolve`) and redraws when the variant
+changes. `PlotTheme.Light` and `PlotTheme.Dark` repeat the token values for hosts without the
+Melange theme; a test keeps them equal.
+
+Trace colours come from `Melange.Controls.Theme.TracePalette`, one palette for both themes and in
+a fixed order. Every colour has at least 3:1 contrast (WCAG 1.4.11, graphics) on both plot
+backgrounds, which a test checks.
+
 ## Control styles and icons
 
 `src/Melange.Controls/Theme/Controls.axaml` points Fluent's own resources (button, menu, tooltip,

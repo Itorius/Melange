@@ -1,0 +1,92 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Styling;
+using Melange.App.Services;
+using Melange.App.ViewModels;
+using Melange.App.Views;
+using Melange.Application;
+using Melange.Controls.Plotting;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Melange.App.Tests;
+
+/// <summary>
+/// The main window in light and dark, saved to TestResults/screenshots (uploaded by CI) and
+/// checked for the theme's colours.
+/// </summary>
+public sealed class ScreenshotTests
+{
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public Task Waveform_view(string variantName) => Headless.RunAsync(async () =>
+    {
+        var variant = variantName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
+        using var services = App.ConfigureServices();
+        var window = new MainWindow { Width = 1200, Height = 760, RequestedThemeVariant = variant };
+        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        window.DataContext = vm;
+        window.Show();
+        await vm.OpenAsync(Fixtures.LTspice("tran.raw"));
+        await vm.SelectedPlot!.Loaded;
+        foreach (var vector in vm.SelectedPlot.Vectors.Take(2))
+        {
+            vector.IsPlotted = true;
+        }
+
+        vm.SelectedPlot.ShowCursors = true;
+        window.UpdateLayout();
+
+        using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
+        Screenshots.Save(frame, $"waveform-{variantName.ToLowerInvariant()}");
+
+        var plot = window.FindControl<WaveformPlot>("Plot")!;
+        var inside = plot.TranslatePoint(new Point(plot.PlotArea.Left + 3, plot.PlotArea.Bottom - 3), window)!.Value;
+        Assert.Equal(Token("MelangePlotBackgroundColor", variant), PixelAt(frame, inside.X, inside.Y));
+        Assert.Equal(Token("MelangeSurfaceColor", variant), PixelAt(frame, 2, window.Bounds.Height - 2));
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public Task Empty_window(string variantName) => Headless.RunAsync(() =>
+    {
+        var variant = variantName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
+        var window = new MainWindow { Width = 1200, Height = 760, RequestedThemeVariant = variant };
+        using var services = App.ConfigureServices();
+        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        window.DataContext = vm;
+        window.Show();
+        window.UpdateLayout();
+
+        using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
+        Screenshots.Save(frame, $"empty-{variantName.ToLowerInvariant()}");
+
+        Assert.Equal(Token("MelangeBackgroundColor", variant), PixelAt(frame, 2, window.Bounds.Height - 2));
+        window.Close();
+    });
+
+    private static Color Token(string key, ThemeVariant variant)
+    {
+        Assert.True(Avalonia.Application.Current!.TryGetResource(key, variant, out var value));
+        return Assert.IsType<Color>(value);
+    }
+
+    private static unsafe Color PixelAt(WriteableBitmap bitmap, double x, double y)
+    {
+        using var buffer = bitmap.Lock();
+        var pixel = ((uint*)buffer.Address)[((int)y * buffer.RowBytes / 4) + (int)x];
+        byte r = (byte)(pixel >> 16), g = (byte)(pixel >> 8), b = (byte)pixel;
+        if (buffer.Format == PixelFormat.Rgba8888)
+        {
+            (r, b) = (b, r);
+        }
+
+        return Color.FromRgb(r, g, b);
+    }
+}
