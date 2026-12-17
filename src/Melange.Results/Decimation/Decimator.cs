@@ -94,7 +94,7 @@ public static class Decimator
     /// The samples <c>[lo, hi)</c> of the step <c>[start, start + count)</c> whose x lies in
     /// <c>[xMin, xMax]</c>. The scale must be monotonic within the step (rising or falling).
     /// </summary>
-    public static (int Lo, int Hi) VisibleRange(TraceSource source, int start, int count, double xMin, double xMax)
+    public static (int Lo, int Hi) VisibleRange(TraceSamples source, int start, int count, double xMin, double xMax)
     {
         ArgumentNullException.ThrowIfNull(source);
         CheckRange(source, start, count);
@@ -146,7 +146,7 @@ public static class Decimator
         output.Add(x1, source.Y(b - 1));
     }
 
-    private static void AddRaw(TraceSource source, int a, int b, TracePoints output)
+    private static void AddRaw(TraceSamples source, int a, int b, TracePoints output)
     {
         var n = b - a;
         if (n <= 0)
@@ -161,16 +161,16 @@ public static class Decimator
     }
 
     // Binary searches over [lo, hi) of a rising or falling scale.
-    internal static int LowerBound(TraceSource s, int lo, int hi, double x) => Search(s, lo, hi, v => v >= x);
+    internal static int LowerBound(TraceSamples s, int lo, int hi, double x) => Search(s, lo, hi, v => v >= x);
 
-    internal static int UpperBound(TraceSource s, int lo, int hi, double x) => Search(s, lo, hi, v => v > x);
+    internal static int UpperBound(TraceSamples s, int lo, int hi, double x) => Search(s, lo, hi, v => v > x);
 
-    internal static int FirstBelow(TraceSource s, int lo, int hi, double x) => Search(s, lo, hi, v => v < x);
+    internal static int FirstBelow(TraceSamples s, int lo, int hi, double x) => Search(s, lo, hi, v => v < x);
 
-    internal static int FirstAtOrBelow(TraceSource s, int lo, int hi, double x) => Search(s, lo, hi, v => v <= x);
+    internal static int FirstAtOrBelow(TraceSamples s, int lo, int hi, double x) => Search(s, lo, hi, v => v <= x);
 
     /// <summary>The first index in [lo, hi) whose x satisfies <paramref name="past"/> (which must be monotonic), or hi.</summary>
-    private static int Search(TraceSource source, int lo, int hi, Func<double, bool> past)
+    private static int Search(TraceSamples source, int lo, int hi, Func<double, bool> past)
     {
         while (lo < hi)
         {
@@ -188,7 +188,7 @@ public static class Decimator
         return lo;
     }
 
-    private static void CheckRange(TraceSource source, int start, int count)
+    private static void CheckRange(TraceSamples source, int start, int count)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(start);
         ArgumentOutOfRangeException.ThrowIfNegative(count);

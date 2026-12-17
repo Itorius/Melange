@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Run by hand in Release, never in CI: see README.md. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <!-- BenchmarkDotNet needs public, unsealed benchmark classes and generates code around them. -->
+    <NoWarn>$(NoWarn);CA1001;CA1515;CA1822</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Melange.Results\Melange.Results.csproj" />
+    <ProjectReference Include="..\..\src\Melange.Controls\Melange.Controls.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\tests\Shared\SyntheticRaw.cs" Link="Shared\SyntheticRaw.cs" />
+  </ItemGroup>
+
+</Project>

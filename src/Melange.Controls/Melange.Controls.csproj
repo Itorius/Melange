@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Melange.Controls.Tests" />
+    <InternalsVisibleTo Include="Melange.Benchmarks" />
   </ItemGroup>
 
 </Project>

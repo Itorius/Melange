@@ -7,7 +7,7 @@ namespace Melange.Results.Decimation;
 public static class TraceLookup
 {
     /// <summary>The index of the sample whose x is nearest <paramref name="x"/>; -1 when the step is empty.</summary>
-    public static int NearestSample(TraceSource source, int start, int count, double x)
+    public static int NearestSample(TraceSamples source, int start, int count, double x)
     {
         ArgumentNullException.ThrowIfNull(source);
         if (count <= 0 || double.IsNaN(x))
@@ -36,7 +36,7 @@ public static class TraceLookup
     /// The plotted value at <paramref name="x"/>, linearly interpolated between the samples around
     /// it; null outside the step's x range.
     /// </summary>
-    public static double? ValueAt(TraceSource source, int start, int count, double x)
+    public static double? ValueAt(TraceSamples source, int start, int count, double x)
     {
         ArgumentNullException.ThrowIfNull(source);
         if (count <= 0 || double.IsNaN(x))

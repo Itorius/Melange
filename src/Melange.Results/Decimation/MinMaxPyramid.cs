@@ -27,22 +27,22 @@ public sealed class MinMaxPyramid
 
     private const int ChunkSize = 1 << 16;
 
-    private readonly TraceSource _source;
+    private readonly TraceSamples _source;
     private readonly MinMax[][] _levels;
 
-    private MinMaxPyramid(TraceSource source, MinMax[][] levels)
+    private MinMaxPyramid(TraceSamples source, MinMax[][] levels)
     {
         _source = source;
         _levels = levels;
     }
 
-    public TraceSource Source => _source;
+    public TraceSamples Source => _source;
 
     /// <summary>Memory used by the pyramid, in bytes.</summary>
     public long SizeInBytes => _levels.Sum(l => (long)l.Length) * 16;
 
     /// <summary>Reads the whole trace once. Large traces take a while: build them off the UI thread.</summary>
-    public static MinMaxPyramid Build(TraceSource source, CancellationToken cancellationToken = default)
+    public static MinMaxPyramid Build(TraceSamples source, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
         var blocks = new MinMax[(source.Length + BlockSize - 1) / BlockSize];

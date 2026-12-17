@@ -29,7 +29,7 @@ public interface ITraceRenderer
     void DrawLine(Point from, Point to, Color color, double thickness, bool dashed = false);
 
     /// <summary>A polyline through (x0, y0, x1, y1, ...); a NaN coordinate breaks the line.</summary>
-    void DrawPolyline(ReadOnlySpan<float> points, Color color, double thickness, bool dashed = false);
+    void DrawPolyline(ReadOnlySpan<float> points, Color color, double thickness, bool dashed = false, bool antialias = true);
 
     void DrawText(string text, Point at, TextAnchor anchor, Color color, double size, bool bold = false);
 

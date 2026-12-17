@@ -34,6 +34,10 @@
         <Separator />
         <MenuItem Header="E_xit" Click="OnExit" />
       </MenuItem>
+      <MenuItem Header="_View">
+        <MenuItem Header="Show _frame time" x:Name="FrameTimeItem" ToggleType="CheckBox"
+                  IsChecked="{Binding #Plot.ShowFrameTime}" InputGesture="F12" HotKey="F12" />
+      </MenuItem>
     </Menu>
 
     <Border x:Name="ErrorBanner" DockPanel.Dock="Top" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}"

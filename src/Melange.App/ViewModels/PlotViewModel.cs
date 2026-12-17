@@ -170,8 +170,8 @@ public sealed partial class PlotViewModel : ObservableObject
             foreach (var item in shown)
             {
                 var complex = item.Vector.IsComplex;
-                var pyramid = await _pyramids.GetAsync(new TraceSource(Plot.Scale!, item.Vector, complex ? TraceQuantity.MagnitudeDb : TraceQuantity.Real)).ConfigureAwait(true);
-                var phase = complex ? await _pyramids.GetAsync(new TraceSource(Plot.Scale!, item.Vector, TraceQuantity.PhaseDegrees)).ConfigureAwait(true) : null;
+                var pyramid = await _pyramids.GetAsync(new TraceSamples(Plot.Scale!, item.Vector, complex ? TraceQuantity.MagnitudeDb : TraceQuantity.Real)).ConfigureAwait(true);
+                var phase = complex ? await _pyramids.GetAsync(new TraceSamples(Plot.Scale!, item.Vector, TraceQuantity.PhaseDegrees)).ConfigureAwait(true) : null;
 
                 // Steps are drawn separately so the end of one run is not joined to the start of the next.
                 var runs = steps?.Select(s => (s.Step, Color: bySteps ? s.Color : item.Color, Label: $"{item.Name} {s.Label}"))

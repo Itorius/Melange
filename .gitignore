@@ -17,3 +17,6 @@ artifacts/
 Thumbs.db
 .DS_Store
 TestResults/
+
+# Benchmark results
+BenchmarkDotNet.Artifacts/

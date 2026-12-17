@@ -4,8 +4,8 @@ namespace Melange.Results.Tests;
 
 public class TraceLookupTests
 {
-    private static readonly TraceSource Rising = new(TestVectors.Real("x", [0, 1, 2, 4, 8]), TestVectors.Real("y", [0, 10, 20, 40, 80]));
-    private static readonly TraceSource Falling = new(TestVectors.Real("x", [8, 4, 2, 1, 0]), TestVectors.Real("y", [80, 40, 20, 10, 0]));
+    private static readonly TraceSamples Rising = new(TestVectors.Real("x", [0, 1, 2, 4, 8]), TestVectors.Real("y", [0, 10, 20, 40, 80]));
+    private static readonly TraceSamples Falling = new(TestVectors.Real("x", [8, 4, 2, 1, 0]), TestVectors.Real("y", [80, 40, 20, 10, 0]));
 
     [Theory]
     [InlineData(-5, 0)]
@@ -41,7 +41,7 @@ public class TraceLookupTests
     public void Lookups_stay_within_the_step()
     {
         // Steps [0, 3) and [3, 6) of the same sweep with different values.
-        var source = new TraceSource(TestVectors.Real("x", [0, 1, 2, 0, 1, 2]), TestVectors.Real("y", [1, 1, 1, 5, 5, 5]));
+        var source = new TraceSamples(TestVectors.Real("x", [0, 1, 2, 0, 1, 2]), TestVectors.Real("y", [1, 1, 1, 5, 5, 5]));
 
         Assert.Equal(5, TraceLookup.ValueAt(source, 3, 3, 1.5));
         Assert.Equal(1, TraceLookup.ValueAt(source, 0, 3, 1.5));

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -65,6 +67,10 @@ public sealed class WaveformPlot : Control
     public static readonly DirectProperty<WaveformPlot, CursorReadout?> ReadoutProperty =
         AvaloniaProperty.RegisterDirect<WaveformPlot, CursorReadout?>(nameof(Readout), p => p.Readout);
 
+    /// <summary>Shows how long the last frame took to prepare and paint, and the frame rate (for checking performance).</summary>
+    public static readonly StyledProperty<bool> ShowFrameTimeProperty =
+        AvaloniaProperty.Register<WaveformPlot, bool>(nameof(ShowFrameTime));
+
     // Room for tick labels around the plot area; fixed, so the plot does not jump while zooming.
     private static readonly Thickness Margins = new(72, 10, 18, 26);
     private static readonly Thickness MarginsWithRightAxis = new(72, 10, 64, 26);
@@ -79,13 +85,14 @@ public sealed class WaveformPlot : Control
     private AxisRange _dragX, _dragY, _dragY2;
     private Rect? _zoomBox;
     private CursorReadout? _readout;
+    private readonly FrameStats _stats = new();
 
     /// <summary>True once the user zoomed or panned; new traces then keep the view.</summary>
     private bool _viewIsUsers;
 
     static WaveformPlot()
     {
-        AffectsRender<WaveformPlot>(TracesProperty, XRangeProperty, YRangeProperty, Y2RangeProperty, XLogarithmicProperty, XUnitProperty, YUnitProperty, Y2UnitProperty, MessageProperty,
+        AffectsRender<WaveformPlot>(ShowFrameTimeProperty, TracesProperty, XRangeProperty, YRangeProperty, Y2RangeProperty, XLogarithmicProperty, XUnitProperty, YUnitProperty, Y2UnitProperty, MessageProperty,
             ShowCursorsProperty, Cursor1Property, Cursor2Property, CursorTraceProperty);
         FocusableProperty.OverrideDefaultValue<WaveformPlot>(true);
         ClipToBoundsProperty.OverrideDefaultValue<WaveformPlot>(true);
@@ -129,6 +136,12 @@ public sealed class WaveformPlot : Control
     {
         get => GetValue(XLogarithmicProperty);
         set => SetValue(XLogarithmicProperty, value);
+    }
+
+    public bool ShowFrameTime
+    {
+        get => GetValue(ShowFrameTimeProperty);
+        set => SetValue(ShowFrameTimeProperty, value);
     }
 
     public string Y2Unit
@@ -249,8 +262,15 @@ public sealed class WaveformPlot : Control
 
     public override void Render(DrawingContext context)
     {
+        var started = Stopwatch.GetTimestamp();
         var frame = BuildFrame(Bounds.Size, TopLevel.GetTopLevel(this)?.RenderScaling ?? 1);
-        context.Custom(new DrawOperation(new Rect(Bounds.Size), frame));
+        _stats.Prepared(Stopwatch.GetElapsedTime(started));
+        if (ShowFrameTime)
+        {
+            frame = frame with { Stats = _stats.Text() };
+        }
+
+        context.Custom(new DrawOperation(new Rect(Bounds.Size), frame, _stats));
     }
 
     /// <summary>Decimates the traces for the current view and size: the frame the render thread paints.</summary>
@@ -282,7 +302,7 @@ public sealed class WaveformPlot : Control
                 }
 
                 Decimator.Decimate(trace.Pyramid, trace.Start, trace.Count, edges, points);
-                lines.Add(new TraceLine(ToPixels(points, x, YMap(area, trace.Axis)), points.Count * 2, trace.Color, trace.Thickness, trace.Dashed));
+                lines.Add(new TraceLine(ToPixels(points, x, YMap(area, trace.Axis)), points.Count * 2, trace.Color, trace.Thickness, trace.Dashed, points.IsRaw));
             }
 
             foreach (var stale in _points.Keys.Where(t => !used.Contains(t)).ToList())
@@ -571,7 +591,51 @@ public sealed class WaveformPlot : Control
         static float Clamp(double v) => double.IsNaN(v) ? float.NaN : (float)Math.Clamp(v, -1e6, 1e6);
     }
 
-    private sealed class DrawOperation(Rect bounds, PlotFrame frame) : ICustomDrawOperation
+    /// <summary>Timings of recent frames, written by the UI and render threads.</summary>
+    private sealed class FrameStats
+    {
+        private readonly Lock _lock = new();
+        private double _prepareMs, _paintMs, _fps;
+        private long _lastFrame;
+
+        public void Prepared(TimeSpan time)
+        {
+            lock (_lock)
+            {
+                var now = Stopwatch.GetTimestamp();
+                if (_lastFrame != 0)
+                {
+                    var interval = Stopwatch.GetElapsedTime(_lastFrame, now).TotalSeconds;
+                    // Smoothed; pauses between interactions are not frames.
+                    if (interval < 0.5)
+                    {
+                        _fps = _fps == 0 ? 1 / interval : (_fps * 0.9) + (0.1 / interval);
+                    }
+                }
+
+                _lastFrame = now;
+                _prepareMs = time.TotalMilliseconds;
+            }
+        }
+
+        public void Painted(TimeSpan time)
+        {
+            lock (_lock)
+            {
+                _paintMs = time.TotalMilliseconds;
+            }
+        }
+
+        public string Text()
+        {
+            lock (_lock)
+            {
+                return string.Create(CultureInfo.InvariantCulture, $"prepare {_prepareMs:F1} ms, paint {_paintMs:F1} ms, {_fps:F0} fps");
+            }
+        }
+    }
+
+    private sealed class DrawOperation(Rect bounds, PlotFrame frame, FrameStats stats) : ICustomDrawOperation
     {
         public Rect Bounds => bounds;
 
@@ -587,9 +651,11 @@ public sealed class WaveformPlot : Control
                 return;
             }
 
+            var started = Stopwatch.GetTimestamp();
             using var lease = feature.Lease();
             using var renderer = new SkiaTraceRenderer(lease.SkCanvas);
             PlotPainter.Paint(renderer, frame);
+            stats.Painted(Stopwatch.GetElapsedTime(started));
         }
 
         public void Dispose()

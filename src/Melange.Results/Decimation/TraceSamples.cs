@@ -23,9 +23,9 @@ public enum TraceQuantity
 /// One plottable quantity of a vector against the plot's scale: the x and y values the decimator
 /// reads, in bulk.
 /// </summary>
-public sealed class TraceSource
+public sealed class TraceSamples
 {
-    public TraceSource(ResultVector scale, ResultVector vector, TraceQuantity quantity = TraceQuantity.Real)
+    public TraceSamples(ResultVector scale, ResultVector vector, TraceQuantity quantity = TraceQuantity.Real)
     {
         ArgumentNullException.ThrowIfNull(scale);
         ArgumentNullException.ThrowIfNull(vector);

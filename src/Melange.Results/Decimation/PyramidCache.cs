@@ -11,7 +11,7 @@ public sealed class PyramidCache
     private readonly ConcurrentDictionary<(ResultVector Vector, TraceQuantity Quantity), Lazy<Task<MinMaxPyramid>>> _pyramids = new();
 
     /// <summary>The pyramid for <paramref name="source"/>, building it on the thread pool the first time.</summary>
-    public Task<MinMaxPyramid> GetAsync(TraceSource source)
+    public Task<MinMaxPyramid> GetAsync(TraceSamples source)
     {
         ArgumentNullException.ThrowIfNull(source);
         var lazy = _pyramids.GetOrAdd((source.Vector, source.Quantity), _ => new Lazy<Task<MinMaxPyramid>>(() => Task.Run(() => MinMaxPyramid.Build(source))));

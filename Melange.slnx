@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Melange.Benchmarks/Melange.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Melange.Analysis/Melange.Analysis.csproj" />
     <Project Path="src/Melange.App/Melange.App.csproj" />
