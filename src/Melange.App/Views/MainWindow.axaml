@@ -1,0 +1,53 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Melange.App.ViewModels"
+        x:Class="Melange.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding Title}"
+        Icon="/Assets/melange.ico"
+        Width="1200" Height="800"
+        MinWidth="480" MinHeight="320"
+        WindowStartupLocation="CenterScreen"
+        DragDrop.AllowDrop="True">
+  <DockPanel>
+    <Menu DockPanel.Dock="Top">
+      <MenuItem Header="_File">
+        <MenuItem Header="_Open results..." Command="{Binding OpenCommand}" InputGesture="Ctrl+O" HotKey="Ctrl+O" />
+        <Separator />
+        <MenuItem Header="E_xit" Click="OnExit" />
+      </MenuItem>
+    </Menu>
+
+    <Border x:Name="ErrorBanner" DockPanel.Dock="Top" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}"
+            Background="#33D13438" Padding="12,8">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Dismiss" Command="{Binding DismissErrorCommand}" />
+        <TextBlock x:Name="ErrorText" Text="{Binding ErrorMessage}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
+
+    <Panel>
+      <!-- Nothing open yet. -->
+      <StackPanel IsVisible="{Binding !HasDataset}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
+        <Image Source="/Assets/icon-256.png" Width="128" Height="128" />
+        <TextBlock HorizontalAlignment="Center" FontSize="16"
+                   Text="Open a simulation result (.raw) with File > Open, or drop it here." />
+      </StackPanel>
+
+      <!-- A result is open; the plot arrives with the waveform viewer. -->
+      <DockPanel IsVisible="{Binding HasDataset}" Margin="16">
+        <TextBlock DockPanel.Dock="Top" FontSize="18" Margin="0,0,0,8" Text="{Binding Dataset.Title, FallbackValue=''}" />
+        <ItemsControl x:Name="PlotList" ItemsSource="{Binding Plots}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:PlotSummary">
+              <StackPanel Margin="0,4">
+                <TextBlock FontWeight="SemiBold" Text="{Binding Name}" />
+                <TextBlock Opacity="0.7" Text="{Binding Description}" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </DockPanel>
+    </Panel>
+  </DockPanel>
+</Window>

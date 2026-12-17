@@ -1,0 +1,9 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Melange.App.App"
+             RequestedThemeVariant="Default"
+             Name="Melange">
+  <Application.Styles>
+    <FluentTheme />
+  </Application.Styles>
+</Application>
