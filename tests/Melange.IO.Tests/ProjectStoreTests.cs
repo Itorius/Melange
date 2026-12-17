@@ -1,0 +1,236 @@
+using System.Text.Json.Nodes;
+using Melange.Core;
+using Melange.Schematic;
+
+namespace Melange.IO.Tests;
+
+public sealed class ProjectStoreTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "melange-tests", Guid.NewGuid().ToString("N"));
+
+    private string ProjectFile => Path.Combine(_folder, "rc.mproj");
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_folder))
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+    }
+
+    private static Project Sample()
+    {
+        var second = new Sheet(ObjectId.NewId(), "Power Stage/2");
+        return new Project("rc")
+        {
+            Schematic = SchematicDocument.Empty.AddSheet(Samples.Sheet()).AddSheet(second),
+            Profiles = [.. Samples.Profiles()],
+            PreferredSimulator = "ltspice",
+        };
+    }
+
+    [Fact]
+    public void Project_round_trips_through_a_folder()
+    {
+        var saved = ProjectStore.Save(Sample(), ProjectFile);
+
+        var result = ProjectStore.Load(ProjectFile);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.False(result.IsReadOnly);
+        var project = result.Project!;
+        Assert.Equal("rc", project.Name);
+        Assert.Equal(saved.Schematic, project.Schematic);
+        Assert.Equal(saved.Profiles, project.Profiles);
+        Assert.Equal("ltspice", project.PreferredSimulator);
+        Assert.Equal(["sheets/top.msch", "sheets/power_stage_2.msch"], project.Schematic.Sheets.Select(s => project.SheetPaths[s.Id]));
+    }
+
+    [Fact]
+    public void Load_then_save_is_byte_identical()
+    {
+        ProjectStore.Save(Sample(), ProjectFile);
+        var before = Snapshot();
+
+        ProjectStore.Save(ProjectStore.Load(ProjectFile).Project!, ProjectFile);
+
+        Assert.Equal(before, Snapshot());
+    }
+
+    [Fact]
+    public void Every_profile_type_round_trips()
+    {
+        var content = new ProjectFileContent("p", ["sheets/a.msch"], [.. Samples.Profiles()], null, PreservedJson.Empty, false);
+
+        var read = ProjectSerializer.Read(ProjectSerializer.Write(content));
+
+        Assert.Equal(content.Profiles, read.Profiles);
+        Assert.Equal(content.SheetPaths, read.SheetPaths);
+        Assert.Contains("\"stop\": \"1m\"", ProjectSerializer.Write(content), StringComparison.Ordinal);
+        Assert.Contains("\"stop\": \"10meg\"", ProjectSerializer.Write(content), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Unknown_project_properties_survive_load_and_save()
+    {
+        ProjectStore.Save(Sample(), ProjectFile);
+        var json = JsonNode.Parse(File.ReadAllText(ProjectFile))!.AsObject();
+        json["plots"] = new JsonArray("V(out)");
+        json["profiles"]![0]!.AsObject()["color"] = "red";
+        File.WriteAllText(ProjectFile, json.ToJsonString());
+
+        ProjectStore.Save(ProjectStore.Load(ProjectFile).Project!, ProjectFile);
+
+        var saved = JsonNode.Parse(File.ReadAllText(ProjectFile))!;
+        Assert.Equal("V(out)", (string)saved["plots"]![0]!);
+        Assert.Equal("red", (string)saved["profiles"]![0]!["color"]!);
+    }
+
+    [Fact]
+    public void Newer_project_opens_read_only_with_a_warning()
+    {
+        ProjectStore.Save(Sample(), ProjectFile);
+        var json = JsonNode.Parse(File.ReadAllText(ProjectFile))!.AsObject();
+        json["version"] = 2;
+        File.WriteAllText(ProjectFile, json.ToJsonString());
+
+        var result = ProjectStore.Load(ProjectFile);
+
+        Assert.NotNull(result.Project);
+        Assert.True(result.IsReadOnly);
+        Assert.True(result.Project!.IsReadOnly);
+        Assert.Equal(ProjectStore.NewerVersionCode, Assert.Single(result.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void Missing_or_broken_sheet_is_an_error()
+    {
+        ProjectStore.Save(Sample(), ProjectFile);
+        File.Delete(Path.Combine(_folder, "sheets", "top.msch"));
+        File.WriteAllText(Path.Combine(_folder, "sheets", "power_stage_2.msch"), "{ broken");
+
+        var result = ProjectStore.Load(ProjectFile);
+
+        Assert.Null(result.Project);
+        Assert.Equal([ProjectStore.MissingFileCode, ProjectStore.InvalidFileCode], result.Diagnostics.Select(d => d.Code));
+        Assert.All(result.Diagnostics, d => Assert.NotNull(d.Location?.File));
+    }
+
+    [Theory]
+    [InlineData("../outside.msch")]
+    [InlineData("sheets/../../outside.msch")]
+    [InlineData("/etc/passwd")]
+    [InlineData("C:/Windows/win.ini")]
+    [InlineData("C:outside.msch")]
+    public void Sheet_paths_outside_the_project_are_rejected(string path)
+    {
+        ProjectStore.Save(Sample(), ProjectFile);
+        var json = JsonNode.Parse(File.ReadAllText(ProjectFile))!.AsObject();
+        json["sheets"] = new JsonArray(path);
+        File.WriteAllText(ProjectFile, json.ToJsonString());
+
+        var result = ProjectStore.Load(ProjectFile);
+
+        Assert.Null(result.Project);
+        Assert.Contains("inside the project folder", Assert.Single(result.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Save_refuses_a_sheet_path_outside_the_project()
+    {
+        var project = Sample();
+        project = project with { SheetPaths = project.SheetPaths.Add(project.Schematic.Sheets[0].Id, "../escape.msch") };
+
+        Assert.Throws<InvalidOperationException>(() => ProjectStore.Save(project, ProjectFile));
+        Assert.False(File.Exists(Path.Combine(_folder, "..", "escape.msch")));
+    }
+
+    [Fact]
+    public void Save_refuses_a_read_only_project()
+    {
+        Assert.Throws<InvalidOperationException>(() => ProjectStore.Save(Sample() with { IsReadOnly = true }, ProjectFile));
+        Assert.False(File.Exists(ProjectFile));
+    }
+
+    [Fact]
+    public void Ids_shared_between_sheets_are_an_error()
+    {
+        ProjectStore.Save(Sample(), ProjectFile);
+        var sheetFile = Path.Combine(_folder, "sheets", "top.msch");
+        var copy = JsonNode.Parse(File.ReadAllText(sheetFile))!.AsObject();
+        copy["id"] = ObjectId.NewId().ToString();
+        File.WriteAllText(Path.Combine(_folder, "sheets", "copy.msch"), copy.ToJsonString());
+        var json = JsonNode.Parse(File.ReadAllText(ProjectFile))!.AsObject();
+        json["sheets"]!.AsArray().Add("sheets/copy.msch");
+        File.WriteAllText(ProjectFile, json.ToJsonString());
+
+        var result = ProjectStore.Load(ProjectFile);
+
+        Assert.Null(result.Project);
+        Assert.Contains(result.Diagnostics, d => d.Message.Contains("another sheet already uses", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("""{"" : "1k"}""")]
+    [InlineData("""{"R" : "1k", "r": "2k"}""")]
+    public void Bad_property_names_are_a_diagnostic_not_a_crash(string properties)
+    {
+        ProjectStore.Save(Sample(), ProjectFile);
+        var sheetFile = Path.Combine(_folder, "sheets", "top.msch");
+        var json = JsonNode.Parse(File.ReadAllText(sheetFile))!.AsObject();
+        json["components"]![0]!.AsObject()["properties"] = JsonNode.Parse(properties);
+        File.WriteAllText(sheetFile, json.ToJsonString());
+
+        var result = ProjectStore.Load(ProjectFile);
+
+        Assert.Null(result.Project);
+        Assert.Equal(ProjectStore.InvalidFileCode, Assert.Single(result.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void Duplicate_json_keys_are_a_diagnostic_not_a_crash()
+    {
+        ProjectStore.Save(Sample(), ProjectFile);
+        File.WriteAllText(ProjectFile, File.ReadAllText(ProjectFile).Replace("\"name\": \"rc\"", "\"name\": \"rc\", \"name\": \"rc2\"", StringComparison.Ordinal));
+
+        var result = ProjectStore.Load(ProjectFile);
+
+        Assert.Equal(ProjectStore.InvalidFileCode, Assert.Single(result.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void Reserved_device_names_are_avoided()
+    {
+        var project = new Project("p") { Schematic = SchematicDocument.Empty.AddSheet(new Sheet(ObjectId.NewId(), "CON")) };
+
+        var saved = ProjectStore.Save(project, ProjectFile);
+
+        Assert.Equal("sheets/con_.msch", saved.SheetPaths.Values.Single());
+        Assert.Empty(Directory.EnumerateFiles(_folder, "*.tmp", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void Missing_project_file_is_an_error()
+    {
+        var result = ProjectStore.Load(ProjectFile);
+
+        Assert.Null(result.Project);
+        Assert.Equal(ProjectStore.MissingFileCode, Assert.Single(result.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void Sheets_with_the_same_name_get_distinct_files()
+    {
+        var project = new Project("p")
+        {
+            Schematic = SchematicDocument.Empty.AddSheet(new Sheet(ObjectId.NewId(), "A")).AddSheet(new Sheet(ObjectId.NewId(), "a")),
+        };
+
+        var saved = ProjectStore.Save(project, ProjectFile);
+
+        Assert.Equal(["sheets/a.msch", "sheets/a_2.msch"], saved.Schematic.Sheets.Select(s => saved.SheetPaths[s.Id]));
+    }
+
+    private Dictionary<string, byte[]> Snapshot() =>
+        Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories).ToDictionary(f => f, File.ReadAllBytes);
+}

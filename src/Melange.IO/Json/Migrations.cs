@@ -1,0 +1,35 @@
+using System.Text.Json.Nodes;
+
+namespace Melange.IO.Json;
+
+/// <summary>Upgrades the JSON of one file format from version <see cref="FromVersion"/> to the next.</summary>
+public interface IMigration
+{
+    string Format { get; }
+
+    int FromVersion { get; }
+
+    /// <summary>Changes <paramref name="document"/> in place; the version number is updated by the caller.</summary>
+    void Apply(JsonObject document);
+}
+
+/// <summary>Runs migrations on the JSON DOM before a file is read (docs/architecture/07-file-formats.md).</summary>
+public sealed class MigrationChain(IEnumerable<IMigration> migrations)
+{
+    private readonly IReadOnlyList<IMigration> _migrations = [.. migrations];
+
+    public static MigrationChain None { get; } = new([]);
+
+    /// <summary>Upgrades <paramref name="document"/> from <paramref name="version"/> to <paramref name="target"/>.</summary>
+    public void Upgrade(JsonObject document, string format, int version, int target)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        for (var v = version; v < target; v++)
+        {
+            var step = _migrations.SingleOrDefault(m => m.Format == format && m.FromVersion == v)
+                ?? throw new InvalidFileException($"There is no upgrade from {format} version {v}.", "$.version");
+            step.Apply(document);
+            document["version"] = v + 1;
+        }
+    }
+}
