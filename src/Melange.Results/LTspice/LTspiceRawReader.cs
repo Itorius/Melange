@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.MemoryMappedFiles;
+using System.Runtime.CompilerServices;
 using System.Numerics;
 using System.Text;
 
@@ -190,18 +191,12 @@ public static class LTspiceRawReader
             long columnStart = 0;
             for (var c = 0; c < columns; c++)
             {
-                // Row-major: offset within a row; column-major: offset of the whole column.
-                // Copies, because the local function below outlives this iteration.
-                var width = widths[c];
-                var offsetInRow = widths.Take(c).Sum();
-                var columnOffset = columnStart;
-                var element = complex ? ElementType.Complex : width == 8 ? ElementType.Double : ElementType.Single;
-                long Address(int i) => fastAccess
-                    ? header.DataOffset + columnOffset + ((long)i * width)
-                    : header.DataOffset + ((long)i * rowSize) + offsetInRow;
-
-                storages.Add(new MappedStorage(accessor, header.Points, element, Address, reads, absolute: c == 0 && KindOf(header.PlotName) == AnalysisKind.Transient));
-                columnStart += (long)width * header.Points;
+                // Row-major: values are a row apart; column-major (fastaccess): the whole column is contiguous.
+                var element = complex ? ElementType.Complex : widths[c] == 8 ? ElementType.Double : ElementType.Single;
+                var first = header.DataOffset + (fastAccess ? columnStart : widths.Take(c).Sum());
+                var stride = fastAccess ? widths[c] : rowSize;
+                storages.Add(new MappedStorage(accessor, header.Points, element, first, stride, reads, absolute: c == 0 && KindOf(header.PlotName) == AnalysisKind.Transient));
+                columnStart += (long)widths[c] * header.Points;
             }
 
             return Build(path, header, storages, () => Interlocked.Read(ref reads[0]), new Disposables(accessor, map, file));
@@ -320,7 +315,11 @@ public static class LTspiceRawReader
         Complex,
     }
 
-    private sealed class MappedStorage(MemoryMappedViewAccessor? accessor, int length, ElementType element, Func<int, long> address, long[] reads, bool absolute) : IVectorStorage
+    /// <summary>
+    /// One column of a memory-mapped binary file: value i is at <c>first + i * stride</c>. Bulk reads
+    /// go through the mapped pointer, which is much faster than the accessor's per-value reads.
+    /// </summary>
+    private sealed class MappedStorage(MemoryMappedViewAccessor? accessor, int length, ElementType element, long first, long stride, long[] reads, bool absolute) : IVectorStorage
     {
         public int Length => length;
 
@@ -333,7 +332,7 @@ public static class LTspiceRawReader
             ArgumentOutOfRangeException.ThrowIfNegative(index);
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, length);
             Interlocked.Increment(ref reads[0]);
-            var at = address(index);
+            var at = first + (index * stride);
             var value = element switch
             {
                 ElementType.Single => new Complex(accessor!.ReadSingle(at), 0),
@@ -341,6 +340,71 @@ public static class LTspiceRawReader
                 _ => new Complex(accessor!.ReadDouble(at), accessor.ReadDouble(at + 8)),
             };
             return absolute ? new Complex(Math.Abs(value.Real), 0) : value;
+        }
+
+        public unsafe void ReadReal(int start, Span<double> destination)
+        {
+            CheckRange(start, destination.Length);
+            if (destination.IsEmpty)
+            {
+                return;
+            }
+
+            Interlocked.Add(ref reads[0], destination.Length);
+            var handle = accessor!.SafeMemoryMappedViewHandle;
+            byte* pointer = null;
+            handle.AcquirePointer(ref pointer);
+            try
+            {
+                var at = pointer + accessor.PointerOffset + first + (start * stride);
+                for (var i = 0; i < destination.Length; i++, at += stride)
+                {
+                    var value = element == ElementType.Single ? Unsafe.ReadUnaligned<float>(at) : Unsafe.ReadUnaligned<double>(at);
+                    destination[i] = absolute ? Math.Abs(value) : value;
+                }
+            }
+            finally
+            {
+                handle.ReleasePointer();
+            }
+        }
+
+        public unsafe void ReadComplex(int start, Span<Complex> destination)
+        {
+            if (element != ElementType.Complex)
+            {
+                IVectorStorage.ReadComplexByValue(this, start, destination);
+                return;
+            }
+
+            CheckRange(start, destination.Length);
+            if (destination.IsEmpty)
+            {
+                return;
+            }
+
+            Interlocked.Add(ref reads[0], destination.Length);
+            var handle = accessor!.SafeMemoryMappedViewHandle;
+            byte* pointer = null;
+            handle.AcquirePointer(ref pointer);
+            try
+            {
+                var at = pointer + accessor.PointerOffset + first + (start * stride);
+                for (var i = 0; i < destination.Length; i++, at += stride)
+                {
+                    destination[i] = new Complex(Unsafe.ReadUnaligned<double>(at), Unsafe.ReadUnaligned<double>(at + 8));
+                }
+            }
+            finally
+            {
+                handle.ReleasePointer();
+            }
+        }
+
+        private void CheckRange(int start, int count)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(start);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(start, length - count);
         }
     }
 
@@ -353,6 +417,17 @@ public static class LTspiceRawReader
         public double GetReal(int index) => values[index].Real;
 
         public Complex GetComplex(int index) => values[index];
+
+        public void ReadReal(int start, Span<double> destination)
+        {
+            var source = values.AsSpan(start, destination.Length);
+            for (var i = 0; i < source.Length; i++)
+            {
+                destination[i] = source[i].Real;
+            }
+        }
+
+        public void ReadComplex(int start, Span<Complex> destination) => values.AsSpan(start, destination.Length).CopyTo(destination);
     }
 
     private sealed class Disposables(params IDisposable?[] items) : IDisposable

@@ -35,6 +35,39 @@ public interface IVectorStorage
     double GetReal(int index);
 
     Complex GetComplex(int index);
+
+    /// <summary>
+    /// Copies the real parts of <c>destination.Length</c> values from <paramref name="start"/>.
+    /// Storages override this with a faster bulk read; plotting reads millions of values this way.
+    /// </summary>
+    void ReadReal(int start, Span<double> destination)
+    {
+        CheckRange(this, start, destination.Length);
+        for (var i = 0; i < destination.Length; i++)
+        {
+            destination[i] = GetReal(start + i);
+        }
+    }
+
+    /// <summary>Copies <c>destination.Length</c> values from <paramref name="start"/>.</summary>
+    void ReadComplex(int start, Span<Complex> destination) => ReadComplexByValue(this, start, destination);
+
+    /// <summary>The value-by-value fallback of <see cref="ReadComplex"/>.</summary>
+    protected static void ReadComplexByValue(IVectorStorage storage, int start, Span<Complex> destination)
+    {
+        ArgumentNullException.ThrowIfNull(storage);
+        CheckRange(storage, start, destination.Length);
+        for (var i = 0; i < destination.Length; i++)
+        {
+            destination[i] = storage.GetComplex(start + i);
+        }
+    }
+
+    private static void CheckRange(IVectorStorage storage, int start, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(start, storage.Length - count);
+    }
 }
 
 /// <summary>One named result vector, such as <c>V(out)</c> or <c>time</c>.</summary>
@@ -64,6 +97,12 @@ public sealed class ResultVector(string name, VectorKind kind, IVectorStorage st
 
     public Complex GetComplex(int index) => Storage.GetComplex(index);
 
+    /// <inheritdoc cref="IVectorStorage.ReadReal"/>
+    public void ReadReal(int start, Span<double> destination) => Storage.ReadReal(start, destination);
+
+    /// <inheritdoc cref="IVectorStorage.ReadComplex"/>
+    public void ReadComplex(int start, Span<Complex> destination) => Storage.ReadComplex(start, destination);
+
     /// <summary>Copies the real values of <paramref name="count"/> points from <paramref name="start"/>.</summary>
     public double[] ToArray(int start = 0, int? count = null)
     {
@@ -73,11 +112,7 @@ public sealed class ResultVector(string name, VectorKind kind, IVectorStorage st
         ArgumentOutOfRangeException.ThrowIfNegative(n, nameof(count));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(n, Length - start, nameof(count));
         var values = new double[n];
-        for (var i = 0; i < n; i++)
-        {
-            values[i] = Storage.GetReal(start + i);
-        }
-
+        Storage.ReadReal(start, values);
         return values;
     }
 
