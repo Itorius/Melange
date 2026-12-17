@@ -1,0 +1,8 @@
+* Stepped OP
+V1 in 0 10
+R1 in out {R}
+R2 out 0 2k
+.param R=1k
+.step param R list 1k 2k 4k
+.op
+.end

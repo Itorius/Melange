@@ -1,0 +1,6 @@
+* Error
+V1 in 0 1
+R1 in out
+C1 out 0 100n
+.op
+.end
