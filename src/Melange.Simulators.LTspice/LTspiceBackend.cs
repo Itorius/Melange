@@ -2,6 +2,8 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Channels;
 using Melange.Netlist;
+using Melange.Results;
+using Melange.Results.LTspice;
 using Melange.Simulation;
 using Melange.Simulation.Process;
 
@@ -36,6 +38,16 @@ public sealed class LTspiceBackend(HostEnvironment host, string? configuredPath 
     {
         ArgumentNullException.ThrowIfNull(request);
         return new Run(request);
+    }
+
+    /// <summary>The main <c>.raw</c> file, with step values from the log when the run was stepped.</summary>
+    public Dataset OpenResults(ResultFiles files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        var raw = files.Raw.FirstOrDefault(f => !f.EndsWith(".op.raw", StringComparison.OrdinalIgnoreCase)) ?? files.Raw.FirstOrDefault()
+            ?? throw new RawFormatException("The run wrote no results.");
+        var dataset = LTspiceRawReader.Open(raw);
+        return files.Log is { } log && File.Exists(log) ? LTspiceLogReader.WithStepParameters(dataset, LTspiceLogReader.Read(log)) : dataset;
     }
 
     private sealed class Run(SimulationRequest request) : ISimulationRun

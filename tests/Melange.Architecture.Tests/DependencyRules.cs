@@ -32,9 +32,11 @@ public static class DependencyRules
         ["Melange.IO.Import"] = ["Melange.Core", "Melange.IO", "Melange.Schematic", "Melange.Library", "Melange.Analysis", "Melange.Formats.*"],
         ["Melange.Application"] = [.. Domain, "Melange.IO", "Melange.IO.Import"],
         ["Melange.Controls"] = ["Melange.Core", "Melange.Schematic", "Melange.Results"],
-        ["Melange.App"] = ["Melange.Application", "Melange.Controls"],
-        ["Melange.Cli"] = ["Melange.Application"],
-        ["Melange.Mcp"] = ["Melange.Application"],
+        // Front ends call Application for every use case; as composition roots they may also
+        // reference simulator backends, to register them.
+        ["Melange.App"] = ["Melange.Application", "Melange.Controls", "Melange.Simulators.*"],
+        ["Melange.Cli"] = ["Melange.Application", "Melange.Simulators.*"],
+        ["Melange.Mcp"] = ["Melange.Application", "Melange.Simulators.*"],
     };
 
     /// <summary>The only projects that may reference Avalonia packages.</summary>

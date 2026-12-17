@@ -1,0 +1,103 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using Melange.Core.Diagnostics;
+using Melange.Netlist;
+using Melange.Results;
+using Melange.Simulation;
+using Melange.Simulators.LTspice;
+
+namespace Melange.Application.Tests;
+
+/// <summary>A simulator that does not run anything: it replays what the test asks for.</summary>
+internal sealed class FakeBackend : ISimulatorBackend
+{
+    public static readonly SimulatorInstallation Installation = new("fake", "fake.exe", "1.0", "test");
+
+    /// <summary>Netlist line to report an error on, or null for a clean run.</summary>
+    public int? ErrorLine { get; init; }
+
+    /// <summary>Wait for cancellation instead of finishing.</summary>
+    public bool Hang { get; init; }
+
+    public SimulationRequest? LastRequest { get; private set; }
+
+    public string Id => "fake";
+
+    public string DisplayName => "Fake";
+
+    public INetlistDialect Dialect { get; } = new LTspiceDialect();
+
+    public Task<IReadOnlyList<SimulatorInstallation>> DetectAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<SimulatorInstallation>>([Installation]);
+
+    public ISimulationRun CreateRun(SimulationRequest request)
+    {
+        LastRequest = request;
+        return new Run(this, request);
+    }
+
+    public Dataset OpenResults(ResultFiles files)
+    {
+        var time = new ResultVector("time", VectorKind.Time, new Storage([0, 1e-3, 2e-3]));
+        var vout = new ResultVector("V(out)", VectorKind.Voltage, new Storage([0, 0.5, 0.75]));
+        var plot = new Plot("Transient Analysis", AnalysisKind.Transient, time, [vout], [new StepRange(0, 0, 3, new Dictionary<string, double>())], false);
+        return new Dataset(files.Raw[0], "fake", [plot]);
+    }
+
+    private sealed class Run(FakeBackend backend, SimulationRequest request) : ISimulationRun
+    {
+        public RunFolder Folder => request.Folder;
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+        public async IAsyncEnumerable<SimulationEvent> RunAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            var netlist = Folder.File("netlist.net");
+            await File.WriteAllTextAsync(netlist, request.Netlist.Text, CancellationToken.None);
+            yield return new SimulationEvent.Started(DateTimeOffset.Now, 42);
+            yield return new SimulationEvent.LogLine("fake simulator running", LogLevel.Info);
+
+            if (backend.Hang)
+            {
+                var cancelled = false;
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    cancelled = true;
+                }
+
+                if (cancelled)
+                {
+                    yield return new SimulationEvent.Completed(new RunOutcome(RunStatus.Cancelled, null, TimeSpan.Zero), new ResultFiles(netlist, null, []));
+                    yield break;
+                }
+            }
+
+            if (backend.ErrorLine is { } line)
+            {
+                // Like a simulator: it knows the netlist line, not the schematic object.
+                yield return new SimulationEvent.DiagnosticRaised(Diagnostic.Error("fake.error", "Unknown parameter").At(new SourceLocation("netlist.net", line, 1)));
+                yield return new SimulationEvent.Completed(new RunOutcome(RunStatus.Failed, 1, TimeSpan.Zero, "Unknown parameter"), new ResultFiles(netlist, null, []));
+                yield break;
+            }
+
+            var raw = Folder.File("netlist.raw");
+            await File.WriteAllTextAsync(raw, "fake", CancellationToken.None);
+            yield return new SimulationEvent.Completed(new RunOutcome(RunStatus.Succeeded, 0, TimeSpan.FromMilliseconds(5)), new ResultFiles(netlist, null, [raw]));
+        }
+    }
+
+    private sealed class Storage(double[] values) : IVectorStorage
+    {
+        public int Length => values.Length;
+
+        public bool IsComplex => false;
+
+        public double GetReal(int index) => values[index];
+
+        public Complex GetComplex(int index) => values[index];
+    }
+}

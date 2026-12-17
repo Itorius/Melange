@@ -1,7 +1,7 @@
-using System.Text;
 using System.Text.RegularExpressions;
 using Melange.Core.Diagnostics;
 using Melange.Netlist;
+using Melange.Results.LTspice;
 using Melange.Simulation;
 
 namespace Melange.Simulators.LTspice;
@@ -13,29 +13,8 @@ public static partial class LTspiceLog
 
     public static string ReadText(string path) => Decode(File.ReadAllBytes(path));
 
-    /// <summary>Decodes log bytes: by BOM, else UTF-16LE when most odd bytes are zero, else UTF-8.</summary>
-    public static string Decode(byte[] bytes)
-    {
-        ArgumentNullException.ThrowIfNull(bytes);
-        if (bytes is [0xFF, 0xFE, ..])
-        {
-            return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
-        }
-
-        if (bytes is [0xEF, 0xBB, 0xBF, ..])
-        {
-            return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
-        }
-
-        var pairs = bytes.Length / 2;
-        var zeroOdd = 0;
-        for (var i = 1; i < bytes.Length; i += 2)
-        {
-            zeroOdd += bytes[i] == 0 ? 1 : 0;
-        }
-
-        return pairs > 0 && zeroOdd * 2 > pairs ? Encoding.Unicode.GetString(bytes) : Encoding.UTF8.GetString(bytes);
-    }
+    /// <summary>Decodes log bytes; see <see cref="LTspiceLogReader.Decode"/>.</summary>
+    public static string Decode(byte[] bytes) => LTspiceLogReader.Decode(bytes);
 
     public static LogLevel LevelOf(string line)
     {
@@ -72,7 +51,7 @@ public static partial class LTspiceLog
         }
     }
 
-    // "<file>.net(12): message": a netlist, library or include file and a line number.
-    [GeneratedRegex(@"^(?<file>[^()]+\.\w+)\((?<line>\d+)\):\s*(?<message>.+)$")]
+    // "<file>.net(12): message", matching the last "(digits):" so paths with parentheses work.
+    [GeneratedRegex(@"^(?<file>.+\.\w+)\((?<line>\d+)\):\s*(?<message>.+)$")]
     private static partial Regex LocatedMessage();
 }

@@ -38,7 +38,7 @@ public interface IVectorStorage
 }
 
 /// <summary>One named result vector, such as <c>V(out)</c> or <c>time</c>.</summary>
-public sealed class Vector(string name, VectorKind kind, IVectorStorage storage)
+public sealed class ResultVector(string name, VectorKind kind, IVectorStorage storage)
 {
     public string Name { get; } = name;
 
@@ -88,17 +88,17 @@ public sealed class Vector(string name, VectorKind kind, IVectorStorage storage)
 public sealed record StepRange(int Index, int Start, int Count, IReadOnlyDictionary<string, double> Parameters);
 
 /// <summary>The results of one analysis.</summary>
-public sealed class Plot(string name, AnalysisKind kind, Vector? scale, IReadOnlyList<Vector> vectors, IReadOnlyList<StepRange> steps, bool isComplex)
+public sealed class Plot(string name, AnalysisKind kind, ResultVector? scale, IReadOnlyList<ResultVector> vectors, IReadOnlyList<StepRange> steps, bool isComplex)
 {
     public string Name { get; } = name;
 
     public AnalysisKind Kind { get; } = kind;
 
     /// <summary>The x axis (time, frequency, sweep value), or null for an operating point.</summary>
-    public Vector? Scale { get; } = scale;
+    public ResultVector? Scale { get; } = scale;
 
     /// <summary>The result vectors, not including the scale.</summary>
-    public IReadOnlyList<Vector> Vectors { get; } = vectors;
+    public IReadOnlyList<ResultVector> Vectors { get; } = vectors;
 
     /// <summary>One entry per run; a single entry covering all points when the analysis was not stepped.</summary>
     public IReadOnlyList<StepRange> Steps { get; } = steps;
@@ -110,7 +110,7 @@ public sealed class Plot(string name, AnalysisKind kind, Vector? scale, IReadOnl
     public int PointCount => Scale?.Length ?? (Vectors.Count > 0 ? Vectors[0].Length : 0);
 
     /// <summary>A vector by name, ignoring case (<c>v(out)</c> finds <c>V(out)</c>).</summary>
-    public Vector? Find(string name) =>
+    public ResultVector? Find(string name) =>
         Scale is not null && string.Equals(Scale.Name, name, StringComparison.OrdinalIgnoreCase)
             ? Scale
             : Vectors.FirstOrDefault(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase));

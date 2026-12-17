@@ -278,7 +278,7 @@ public static class LTspiceRawReader
     private static Dataset Build(string path, Header header, List<IVectorStorage> storages, Func<long>? reads, IDisposable? resource)
     {
         var kind = KindOf(header.PlotName);
-        var vectors = header.Variables.Select((v, i) => new Vector(v.Name, KindOf(v), storages[i])).ToList();
+        var vectors = header.Variables.Select((v, i) => new ResultVector(v.Name, KindOf(v), storages[i])).ToList();
 
         // An operating point or transfer function has no x axis: every variable is a result. A
         // stepped one has the swept parameter as its first column ("param"), one point per step.
@@ -295,7 +295,7 @@ public static class LTspiceRawReader
     }
 
     /// <summary>A new step starts wherever the scale goes back to its first value.</summary>
-    private static List<StepRange> FindSteps(Vector scale, int points)
+    private static List<StepRange> FindSteps(ResultVector scale, int points)
     {
         var starts = new List<int> { 0 };
         if (points > 0)
