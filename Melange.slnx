@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Melange.Analysis/Melange.Analysis.csproj" />
+    <Project Path="src/Melange.Application/Melange.Application.csproj" />
+    <Project Path="src/Melange.Cli/Melange.Cli.csproj" />
+    <Project Path="src/Melange.Core/Melange.Core.csproj" />
+    <Project Path="src/Melange.Formats.LTspice/Melange.Formats.LTspice.csproj" />
+    <Project Path="src/Melange.IO/Melange.IO.csproj" />
+    <Project Path="src/Melange.Library/Melange.Library.csproj" />
+    <Project Path="src/Melange.Netlist/Melange.Netlist.csproj" />
+    <Project Path="src/Melange.Results/Melange.Results.csproj" />
+    <Project Path="src/Melange.Schematic/Melange.Schematic.csproj" />
+    <Project Path="src/Melange.Simulation/Melange.Simulation.csproj" />
+    <Project Path="src/Melange.Simulators.LTspice/Melange.Simulators.LTspice.csproj" />
+  </Folder>
+</Solution>

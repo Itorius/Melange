@@ -5,7 +5,18 @@ Melange is a modern desktop frontend for existing SPICE simulators
 draw a schematic, configure analyses, run the simulator of your choice and explore
 the results in one consistent UI.
 
-Status: **architecture planning**. No code yet.
+Status: **early implementation** (milestone M0, skeleton).
+
+## Building
+
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+
+```sh
+dotnet build Melange.slnx
+dotnet test --solution Melange.slnx
+```
+
+Tests run on Microsoft.Testing.Platform (opted in via `global.json`).
 
 ## License
 
