@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Melange.Netlist\Melange.Netlist.csproj" />
+    <ProjectReference Include="..\..\src\Melange.Simulators.LTspice\Melange.Simulators.LTspice.csproj" />
   </ItemGroup>
 
 </Project>
