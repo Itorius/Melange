@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Melange.App.ViewModels"
+        xmlns:plot="using:Melange.Controls.Plotting"
         x:Class="Melange.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding Title}"
@@ -9,6 +10,23 @@
         MinWidth="480" MinHeight="320"
         WindowStartupLocation="CenterScreen"
         DragDrop.AllowDrop="True">
+  <Window.Resources>
+    <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace</FontFamily>
+  </Window.Resources>
+  <Window.Styles>
+    <Style Selector="ListBox#VectorList ListBoxItem">
+      <Setter Property="Padding" Value="6,0" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style Selector="ListBox#VectorList CheckBox">
+      <Setter Property="MinHeight" Value="28" />
+    </Style>
+    <Style Selector="TextBlock.hidden">
+      <Setter Property="Opacity" Value="0.4" />
+      <Setter Property="TextDecorations" Value="Strikethrough" />
+    </Style>
+  </Window.Styles>
+
   <DockPanel>
     <Menu DockPanel.Dock="Top">
       <MenuItem Header="_File">
@@ -34,20 +52,85 @@
                    Text="Open a simulation result (.raw) with File > Open, or drop it here." />
       </StackPanel>
 
-      <!-- A result is open; the plot arrives with the waveform viewer. -->
-      <DockPanel IsVisible="{Binding HasDataset}" Margin="16">
-        <TextBlock DockPanel.Dock="Top" FontSize="18" Margin="0,0,0,8" Text="{Binding Dataset.Title, FallbackValue=''}" />
-        <ItemsControl x:Name="PlotList" ItemsSource="{Binding Plots}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:PlotSummary">
-              <StackPanel Margin="0,4">
-                <TextBlock FontWeight="SemiBold" Text="{Binding Name}" />
-                <TextBlock Opacity="0.7" Text="{Binding Description}" />
-              </StackPanel>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </DockPanel>
+      <!-- A result is open: vectors on the left, the plot (or a table of values) on the right. -->
+      <Grid IsVisible="{Binding HasDataset}" ColumnDefinitions="260,4,*">
+        <DockPanel Grid.Column="0" Margin="8">
+          <ComboBox DockPanel.Dock="Top" x:Name="PlotSelector" HorizontalAlignment="Stretch" Margin="0,0,0,8"
+                    IsVisible="{Binding HasSeveralPlots}"
+                    ItemsSource="{Binding PlotViews}" SelectedItem="{Binding SelectedPlot}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:PlotViewModel">
+                <TextBlock Text="{Binding Name}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                     Text="{Binding SelectedPlot.Name, FallbackValue=''}" ToolTip.Tip="{Binding Dataset.Title, FallbackValue=''}" />
+          <TextBox DockPanel.Dock="Top" x:Name="VectorFilter" Margin="0,0,0,8" Watermark="Filter vectors"
+                   Text="{Binding SelectedPlot.Filter, FallbackValue=''}" IsVisible="{Binding SelectedPlot.HasScale, FallbackValue=False}" />
+          <ListBox x:Name="VectorList" ItemsSource="{Binding SelectedPlot.Vectors, FallbackValue={x:Null}}"
+                   IsVisible="{Binding SelectedPlot.HasScale, FallbackValue=False}" SelectionMode="Single">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:VectorItemViewModel">
+                <DockPanel>
+                  <Border DockPanel.Dock="Right" Width="14" Height="3" Margin="8,0,0,0" VerticalAlignment="Center"
+                          Background="{Binding Brush}" IsVisible="{Binding IsPlotted}" />
+                  <CheckBox IsChecked="{Binding IsPlotted}">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  </CheckBox>
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+
+        <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+
+        <Panel Grid.Column="2">
+          <DockPanel IsVisible="{Binding SelectedPlot.HasScale, FallbackValue=False}">
+            <ItemsControl DockPanel.Dock="Top" x:Name="LegendItems" Margin="72,6,18,0" ItemsSource="{Binding SelectedPlot.Legend, FallbackValue={x:Null}}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:VectorItemViewModel">
+                  <Button Classes="legend" Padding="6,2" Margin="0,0,6,0" Background="Transparent" BorderThickness="0"
+                          Command="{Binding ToggleHiddenCommand}"
+                          ToolTip.Tip="Click to hide or show">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Border Width="14" Height="3" VerticalAlignment="Center" Background="{Binding Brush}" />
+                      <TextBlock Text="{Binding Name}" Classes.hidden="{Binding IsHidden}" />
+                    </StackPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <plot:WaveformPlot x:Name="Plot" Traces="{Binding SelectedPlot.Traces, FallbackValue={x:Null}}"
+                               XUnit="{Binding SelectedPlot.XUnit, FallbackValue=''}" YUnit="{Binding SelectedPlot.YUnit, FallbackValue=''}"
+                               Message="{Binding SelectedPlot.Message, FallbackValue={x:Null}}" />
+          </DockPanel>
+
+          <!-- Operating point and transfer function: a list of values. -->
+          <ScrollViewer IsVisible="{Binding !SelectedPlot.HasScale, FallbackValue=False}" Padding="16">
+            <ItemsControl x:Name="ValueTable" ItemsSource="{Binding SelectedPlot.Rows, FallbackValue={x:Null}}" Grid.IsSharedSizeScope="True">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ValueRow">
+                  <Grid Margin="0,2">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" SharedSizeGroup="Name" />
+                      <ColumnDefinition Width="Auto" SharedSizeGroup="Value" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Name}" Margin="0,0,24,0" />
+                    <TextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="{StaticResource MonoFont}" HorizontalAlignment="Right" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Panel>
+      </Grid>
     </Panel>
   </DockPanel>
 </Window>

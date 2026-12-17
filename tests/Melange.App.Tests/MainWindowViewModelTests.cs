@@ -22,20 +22,10 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.Null(vm.ErrorMessage);
         Assert.NotNull(vm.Dataset);
         Assert.Equal("tran.raw - Melange", vm.Title);
-        var plot = Assert.Single(vm.Plots);
-        Assert.Equal(AnalysisKind.Transient, plot.Kind);
-        Assert.True(plot.Points > 0);
-        Assert.Equal(0, vm.Dataset.DataReads);
-    }
-
-    [Fact]
-    public async Task Stepped_results_report_their_steps()
-    {
-        using var vm = NewViewModel();
-
-        await vm.OpenAsync(Fixtures.LTspice("stepped.raw"));
-
-        Assert.Contains("steps", Assert.Single(vm.Plots).Description, StringComparison.Ordinal);
+        var plot = Assert.Single(vm.PlotViews);
+        Assert.Same(plot, vm.SelectedPlot);
+        Assert.Equal(AnalysisKind.Transient, plot.Plot.Kind);
+        Assert.False(vm.HasSeveralPlots);
     }
 
     [Fact]
@@ -79,7 +69,7 @@ public sealed class MainWindowViewModelTests : IDisposable
 
         dialogs.Next = Fixtures.LTspice("ac.raw");
         await vm.OpenCommand.ExecuteAsync(null);
-        Assert.Equal(AnalysisKind.Ac, Assert.Single(vm.Plots).Kind);
+        Assert.Equal(AnalysisKind.Ac, Assert.Single(vm.PlotViews).Plot.Kind);
     }
 
     private MainWindowViewModel NewViewModel() => new(_services.GetRequiredService<SimulatorRegistry>(), new FakeDialogs());

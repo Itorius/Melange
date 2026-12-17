@@ -4,15 +4,9 @@ using CommunityToolkit.Mvvm.Input;
 using Melange.App.Services;
 using Melange.Application;
 using Melange.Results;
+using Melange.Results.Decimation;
 
 namespace Melange.App.ViewModels;
-
-/// <summary>One analysis in the opened result, as listed in the window.</summary>
-public sealed record PlotSummary(string Name, AnalysisKind Kind, int Points, int Vectors, int Steps)
-{
-    public string Description =>
-        $"{Kind}: {Vectors} vectors, {Points:N0} points" + (Steps > 1 ? $", {Steps} steps" : "");
-}
 
 /// <summary>The main window: which result is open, and opening another one.</summary>
 public sealed partial class MainWindowViewModel(SimulatorRegistry simulators, IFileDialogs dialogs) : ObservableObject, IDisposable
@@ -30,7 +24,13 @@ public sealed partial class MainWindowViewModel(SimulatorRegistry simulators, IF
     [ObservableProperty]
     public partial bool IsBusy { get; private set; }
 
-    public ObservableCollection<PlotSummary> Plots { get; } = [];
+    /// <summary>One per analysis in the open result.</summary>
+    public ObservableCollection<PlotViewModel> PlotViews { get; } = [];
+
+    [ObservableProperty]
+    public partial PlotViewModel? SelectedPlot { get; set; }
+
+    public bool HasSeveralPlots => PlotViews.Count > 1;
 
     public string Title => Dataset is null ? AppName : $"{Path.GetFileName(Dataset.Path)} - {AppName}";
 
@@ -60,11 +60,16 @@ public sealed partial class MainWindowViewModel(SimulatorRegistry simulators, IF
             var dataset = await Task.Run(() => Open(path)).ConfigureAwait(true);
             Dataset?.Dispose();
             Dataset = dataset;
-            Plots.Clear();
+            PlotViews.Clear();
+            var pyramids = new PyramidCache();
             foreach (var plot in dataset.Plots)
             {
-                Plots.Add(new PlotSummary(plot.Name, plot.Kind, plot.PointCount, plot.Vectors.Count, plot.Steps.Count));
+                PlotViews.Add(new PlotViewModel(plot, pyramids));
             }
+
+            OnPropertyChanged(nameof(HasSeveralPlots));
+            SelectedPlot = PlotViews.FirstOrDefault();
+            SelectedPlot?.PlotDefault();
 
             ErrorMessage = null;
         }
@@ -83,6 +88,8 @@ public sealed partial class MainWindowViewModel(SimulatorRegistry simulators, IF
 
     public void Dispose()
     {
+        SelectedPlot = null;
+        PlotViews.Clear();
         Dataset?.Dispose();
         Dataset = null;
     }
