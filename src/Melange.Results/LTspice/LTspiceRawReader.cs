@@ -285,7 +285,7 @@ public static class LTspiceRawReader
         List<StepRange> steps = parameterAxis
             ? [.. Enumerable.Range(0, header.Points).Select(i => new StepRange(i, i, 1, new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase) { [scale!.Name] = scale[i] }))]
             : stepped && scale is not null ? FindSteps(scale, header.Points) : [new StepRange(0, 0, header.Points, new Dictionary<string, double>())];
-        var plot = new Plot(header.PlotName, kind, scale, results, steps, header.Flags.Contains("complex"));
+        var plot = new Plot(header.PlotName, kind, scale, results, steps, header.Flags.Contains("complex"), header.Flags.Contains("log"));
         return new Dataset(path, header.Title, [plot], reads, resource);
     }
 

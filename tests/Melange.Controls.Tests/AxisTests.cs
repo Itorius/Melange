@@ -82,4 +82,56 @@ public class AxisTests
         Assert.Equal(new AxisRange(-1, 1), new AxisRange(0, 0));
         Assert.Equal(new AxisRange(1, 2), new AxisRange(2, 1));
     }
+
+    [Fact]
+    public void A_log_mapping_spaces_decades_evenly()
+    {
+        var x = new AxisMapping(new AxisRange(10, 1e5), 0, 400, logarithmic: true);
+
+        Assert.True(x.IsLogarithmic);
+        Assert.Equal(0, x.ToPixel(10), 9);
+        Assert.Equal(100, x.ToPixel(100), 9);
+        Assert.Equal(400, x.ToPixel(1e5), 9);
+        Assert.Equal(1000, x.FromPixel(200), 9);
+        Assert.True(double.IsNaN(x.ToPixel(0)));
+        Assert.False(new AxisMapping(new AxisRange(-1, 1), 0, 400, logarithmic: true).IsLogarithmic);
+    }
+
+    [Fact]
+    public void Log_zoom_and_pan_work_in_decades()
+    {
+        var x = new AxisMapping(new AxisRange(10, 1e5), 0, 400, logarithmic: true);
+
+        var zoomed = x.Zoom(0.5, 200);
+        Assert.Equal(100, zoomed.Min, 9);
+        Assert.Equal(1e4, zoomed.Max, 6);
+
+        var panned = x.Pan(100);
+        Assert.Equal(1, panned.Min, 9);
+        Assert.Equal(1e4, panned.Max, 6);
+    }
+
+    [Fact]
+    public void Log_ticks_label_decades_and_grid_the_rest()
+    {
+        var ticks = Ticks.Logarithmic(new AxisRange(10, 1e5), 10);
+
+        Assert.Equal([10, 100, 1000, 1e4, 1e5], ticks.Where(t => t.IsMajor).Select(t => t.Value));
+        Assert.Equal(5 + (4 * 8), ticks.Count);
+        Assert.Equal("1kHz", Ticks.Label(1000, ticks.First(t => t.Value == 1000).Step, "Hz"));
+
+        // Many decades: only some are labelled.
+        Assert.True(Ticks.Logarithmic(new AxisRange(1e-3, 1e12), 5).Count(t => t.IsMajor) <= 5);
+    }
+
+    [Fact]
+    public void Narrow_log_ranges_label_the_minor_ticks_or_fall_back_to_linear()
+    {
+        Assert.Equal([200, 300, 400, 500], Ticks.Logarithmic(new AxisRange(150, 550), 10).Where(t => t.IsMajor).Select(t => t.Value));
+
+        var linear = Ticks.Logarithmic(new AxisRange(1000, 1100), 6);
+        Assert.All(linear, t => Assert.True(t.IsMajor));
+        Assert.Equal(1000, linear[0].Value);
+        Assert.True(linear.Count >= 2);
+    }
 }

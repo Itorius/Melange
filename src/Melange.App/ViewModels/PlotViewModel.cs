@@ -26,6 +26,7 @@ public sealed partial class PlotViewModel : ObservableObject
         _pyramids = pyramids;
         _all = [.. plot.Vectors.Select(v => new VectorItemViewModel(v, OnVectorChanged))];
         Vectors = [.. _all];
+        XLogarithmic = plot.IsLogScale;
         if (plot.IsStepped && plot.Scale is not null)
         {
             Steps = [.. plot.Steps.Select(s => new StepItemViewModel(s, TracePalette.Colors[s.Index % TracePalette.Colors.Count], OnStepsChanged))];
@@ -71,6 +72,17 @@ public sealed partial class PlotViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string Filter { get; set; } = "";
+
+    /// <summary>A logarithmic x axis; on by default for log sweeps (AC by decade or octave).</summary>
+    [ObservableProperty]
+    public partial bool XLogarithmic { get; set; }
+
+    /// <summary>Whether the x axis can be logarithmic: the scale is positive.</summary>
+    public bool CanUseLogX => Plot.Scale is { Length: > 0 } scale && Plot.Steps.All(s => s.Count == 0 || (scale[s.Start] > 0 && scale[s.Start + s.Count - 1] > 0));
+
+    /// <summary>The unit of the right axis: degrees when complex (AC) vectors are plotted, else empty.</summary>
+    [ObservableProperty]
+    public partial string Y2Unit { get; private set; } = "";
 
     /// <summary>Whether the two measurement cursors are shown.</summary>
     [ObservableProperty]
@@ -157,15 +169,29 @@ public sealed partial class PlotViewModel : ObservableObject
             var traces = new List<PlotTrace>();
             foreach (var item in shown)
             {
-                var pyramid = await _pyramids.GetAsync(new TraceSource(Plot.Scale!, item.Vector, QuantityOf(item.Vector))).ConfigureAwait(true);
+                var complex = item.Vector.IsComplex;
+                var pyramid = await _pyramids.GetAsync(new TraceSource(Plot.Scale!, item.Vector, complex ? TraceQuantity.MagnitudeDb : TraceQuantity.Real)).ConfigureAwait(true);
+                var phase = complex ? await _pyramids.GetAsync(new TraceSource(Plot.Scale!, item.Vector, TraceQuantity.PhaseDegrees)).ConfigureAwait(true) : null;
 
                 // Steps are drawn separately so the end of one run is not joined to the start of the next.
-                traces.AddRange(steps is null
-                    ? Plot.Steps.Select(step => new PlotTrace(item.Name, item.Color, pyramid, step.Start, step.Count))
-                    : steps.Select(step => new PlotTrace(item.Name, bySteps ? step.Color : item.Color, pyramid, step.Step.Start, step.Step.Count)
+                var runs = steps?.Select(s => (s.Step, Color: bySteps ? s.Color : item.Color, Label: $"{item.Name} {s.Label}"))
+                    ?? Plot.Steps.Select(s => (Step: s, item.Color, Label: item.Name));
+                foreach (var (step, color, label) in runs)
+                {
+                    // AC: magnitude in dB on the left, phase dashed on the right, like LTspice's Bode view.
+                    var phaseTrace = phase is null ? null : new PlotTrace(item.Name, color, phase, step.Start, step.Count)
                     {
-                        Label = $"{item.Name} {step.Label}",
-                    }));
+                        Label = label + " phase",
+                        Axis = PlotAxis.Right,
+                        Dashed = true,
+                        Thickness = 1,
+                    };
+                    traces.Add(new PlotTrace(item.Name, color, pyramid, step.Start, step.Count) { Label = label, Paired = phaseTrace });
+                    if (phaseTrace is not null)
+                    {
+                        traces.Add(phaseTrace);
+                    }
+                }
             }
 
             // A later change may have finished first; only the newest list counts.
@@ -175,6 +201,7 @@ public sealed partial class PlotViewModel : ObservableObject
                 ColoursBySteps = bySteps;
                 var units = shown.Select(v => UnitOf(v.Vector)).Distinct().ToList();
                 YUnit = units.Count == 1 ? units[0] : "";
+                Y2Unit = shown.Any(v => v.Vector.IsComplex) ? "°" : "";
             }
         }
         finally
@@ -185,9 +212,6 @@ public sealed partial class PlotViewModel : ObservableObject
             }
         }
     }
-
-    /// <summary>Complex (AC) vectors are plotted as magnitude in dB.</summary>
-    private static TraceQuantity QuantityOf(ResultVector vector) => vector.IsComplex ? TraceQuantity.MagnitudeDb : TraceQuantity.Real;
 
     private static string UnitOf(ResultVector vector) => vector.IsComplex ? "dB" : vector.Unit;
 

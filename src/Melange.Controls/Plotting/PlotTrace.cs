@@ -3,6 +3,13 @@ using Melange.Results.Decimation;
 
 namespace Melange.Controls.Plotting;
 
+/// <summary>Which y axis a trace is drawn against.</summary>
+public enum PlotAxis
+{
+    Left,
+    Right,
+}
+
 /// <summary>
 /// One line in a <see cref="WaveformPlot"/>: a trace's samples <c>[Start, Start + Count)</c> (one step
 /// of a stepped run, or all of them) and how to draw it. Its pyramid must be built already
@@ -46,6 +53,14 @@ public sealed class PlotTrace
     public double Thickness { get; init; } = 1.5;
 
     public bool Dashed { get; init; }
+
+    public PlotAxis Axis { get; init; }
+
+    /// <summary>
+    /// Another view of the same vector, read along with this one by the cursors: the phase trace of
+    /// an AC magnitude trace.
+    /// </summary>
+    public PlotTrace? Paired { get; init; }
 
     /// <summary>The x span of the samples; null when there are none.</summary>
     public AxisRange? XExtent()

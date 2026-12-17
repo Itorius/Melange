@@ -152,6 +152,9 @@
             <DockPanel DockPanel.Dock="Top" Margin="72,6,18,0">
               <ToggleButton DockPanel.Dock="Right" x:Name="CursorsToggle" Content="Cursors" Padding="8,2"
                             IsChecked="{Binding SelectedPlot.ShowCursors, FallbackValue=False}" ToolTip.Tip="Show two measurement cursors (C)" />
+              <ToggleButton DockPanel.Dock="Right" x:Name="LogXToggle" Content="Log x" Padding="8,2" Margin="0,0,6,0"
+                            IsChecked="{Binding SelectedPlot.XLogarithmic, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanUseLogX, FallbackValue=False}"
+                            ToolTip.Tip="Logarithmic x axis" />
               <ItemsControl x:Name="LegendItems" ItemsSource="{Binding SelectedPlot.Legend, FallbackValue={x:Null}}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
@@ -191,6 +194,8 @@
             </ItemsControl>
             <plot:WaveformPlot x:Name="Plot" Traces="{Binding SelectedPlot.Traces, FallbackValue={x:Null}}"
                                ShowCursors="{Binding SelectedPlot.ShowCursors, FallbackValue=False}"
+                               XLogarithmic="{Binding SelectedPlot.XLogarithmic, FallbackValue=False}"
+                               Y2Unit="{Binding SelectedPlot.Y2Unit, FallbackValue=''}"
                                XUnit="{Binding SelectedPlot.XUnit, FallbackValue=''}" YUnit="{Binding SelectedPlot.YUnit, FallbackValue=''}"
                                Message="{Binding SelectedPlot.Message, FallbackValue={x:Null}}" />
           </DockPanel>
