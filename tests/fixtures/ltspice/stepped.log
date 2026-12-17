@@ -1,0 +1,35 @@
+LTspice 26.2.1 for Windows
+Circuit: D:\Projects\Melange\tests\fixtures\ltspice\stepped.net
+Start Time: Thu Dec 17 16:02:38 2026
+Options:plotwinsize=0
+
+.step r=1000
+solver = Normal
+Maximum thread count: 16
+tnom = 27
+temp = 27
+method = trap
+Compress1stOrder = true
+Compress2ndOrder = true
+.OP point found by inspection.
+.OP point found by inspection.
+
+.step r=2000
+.OP point found by inspection.
+.OP point found by inspection.
+
+.step r=4000
+.OP point found by inspection.
+.OP point found by inspection.
+
+Files loaded:
+D:\Projects\Melange\tests\fixtures\ltspice\stepped.net
+
+
+Measurement: vmax
+  step	MAX(V(out))	FROM	TO
+     1	0.868460893631	0	0.0002
+     2	0.633392989635	0	0.0002
+     3	0.393729895353	0	0.0002
+
+Total elapsed time: 0.039 seconds.

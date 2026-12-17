@@ -1,0 +1,10 @@
+* Stepped divider tran
+V1 in 0 PULSE(0 1 0 1n 1n 1m 2m)
+R1 in out {R}
+C1 out 0 100n
+.param R=1k
+.step param R list 1k 2k 4k
+.tran 0 200u 0 50u
+.options plotwinsize=0
+.meas tran vmax MAX V(out)
+.end
