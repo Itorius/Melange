@@ -4,11 +4,17 @@
 
   <ItemGroup>
     <PackageReference Include="Avalonia" />
+    <!-- The plot draws on Avalonia's Skia canvas (docs/architecture/06-results.md). -->
+    <PackageReference Include="Avalonia.Skia" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Melange.Core\Melange.Core.csproj" />
     <ProjectReference Include="..\Melange.Results\Melange.Results.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Melange.Controls.Tests" />
   </ItemGroup>
 
 </Project>
