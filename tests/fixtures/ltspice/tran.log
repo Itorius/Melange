@@ -1,0 +1,18 @@
+LTspice 26.2.1 for Windows
+Circuit: D:\Projects\Melange\tests\fixtures\ltspice\tran.net
+Start Time: Thu Dec 17 15:58:37 2026
+Options:plotwinsize=0
+solver = Normal
+Maximum thread count: 16
+tnom = 27
+temp = 27
+method = trap
+Compress1stOrder = true
+Compress2ndOrder = true
+.OP point found by inspection.
+.OP point found by inspection.
+
+Files loaded:
+D:\Projects\Melange\tests\fixtures\ltspice\tran.net
+
+Total elapsed time: 0.010 seconds.

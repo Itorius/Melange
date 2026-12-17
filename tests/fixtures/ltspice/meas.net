@@ -1,0 +1,10 @@
+* Measurements
+V1 in 0 PULSE(0 1 0 1n 1n 1m 2m)
+R1 in out 1k
+C1 out 0 100n
+.tran 0 500u 0 50u
+.options plotwinsize=0
+.meas tran vmax MAX V(out)
+.meas tran t50 WHEN V(out)=0.5 RISE=1
+.meas tran never FIND V(out) WHEN V(out)=5
+.end

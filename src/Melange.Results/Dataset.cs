@@ -1,0 +1,151 @@
+using System.Numerics;
+
+namespace Melange.Results;
+
+public enum AnalysisKind
+{
+    Unknown,
+    Transient,
+    Ac,
+    Dc,
+    OperatingPoint,
+    Noise,
+    TransferFunction,
+}
+
+public enum VectorKind
+{
+    Other,
+    Voltage,
+    Current,
+    Time,
+    Frequency,
+}
+
+/// <summary>
+/// The values of one vector. Reads are lazy: data is fetched from the file only when asked for.
+/// Real vectors return their value from <see cref="GetComplex"/> with a zero imaginary part.
+/// </summary>
+public interface IVectorStorage
+{
+    int Length { get; }
+
+    bool IsComplex { get; }
+
+    double GetReal(int index);
+
+    Complex GetComplex(int index);
+}
+
+/// <summary>One named result vector, such as <c>V(out)</c> or <c>time</c>.</summary>
+public sealed class Vector(string name, VectorKind kind, IVectorStorage storage)
+{
+    public string Name { get; } = name;
+
+    public VectorKind Kind { get; } = kind;
+
+    /// <summary>The unit symbol: V, A, s, Hz, or empty.</summary>
+    public string Unit => Kind switch
+    {
+        VectorKind.Voltage => "V",
+        VectorKind.Current => "A",
+        VectorKind.Time => "s",
+        VectorKind.Frequency => "Hz",
+        _ => "",
+    };
+
+    public IVectorStorage Storage { get; } = storage;
+
+    public int Length => Storage.Length;
+
+    public bool IsComplex => Storage.IsComplex;
+
+    public double this[int index] => Storage.GetReal(index);
+
+    public Complex GetComplex(int index) => Storage.GetComplex(index);
+
+    /// <summary>Copies the real values of <paramref name="count"/> points from <paramref name="start"/>.</summary>
+    public double[] ToArray(int start = 0, int? count = null)
+    {
+        var n = count ?? Length - start;
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(start + n, Length);
+        var values = new double[n];
+        for (var i = 0; i < n; i++)
+        {
+            values[i] = Storage.GetReal(start + i);
+        }
+
+        return values;
+    }
+
+    public override string ToString() => Name;
+}
+
+/// <summary>One run of a stepped analysis: its points and the parameter values it used.</summary>
+public sealed record StepRange(int Index, int Start, int Count, IReadOnlyDictionary<string, double> Parameters);
+
+/// <summary>The results of one analysis.</summary>
+public sealed class Plot(string name, AnalysisKind kind, Vector? scale, IReadOnlyList<Vector> vectors, IReadOnlyList<StepRange> steps, bool isComplex)
+{
+    public string Name { get; } = name;
+
+    public AnalysisKind Kind { get; } = kind;
+
+    /// <summary>The x axis (time, frequency, sweep value), or null for an operating point.</summary>
+    public Vector? Scale { get; } = scale;
+
+    /// <summary>The result vectors, not including the scale.</summary>
+    public IReadOnlyList<Vector> Vectors { get; } = vectors;
+
+    /// <summary>One entry per run; a single entry covering all points when the analysis was not stepped.</summary>
+    public IReadOnlyList<StepRange> Steps { get; } = steps;
+
+    public bool IsComplex { get; } = isComplex;
+
+    public bool IsStepped => Steps.Count > 1;
+
+    public int PointCount => Scale?.Length ?? (Vectors.Count > 0 ? Vectors[0].Length : 0);
+
+    /// <summary>A vector by name, ignoring case (<c>v(out)</c> finds <c>V(out)</c>).</summary>
+    public Vector? Find(string name) =>
+        Scale is not null && string.Equals(Scale.Name, name, StringComparison.OrdinalIgnoreCase)
+            ? Scale
+            : Vectors.FirstOrDefault(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase));
+}
+
+/// <summary>
+/// One result source, usually a raw file. Disposing it releases the file. Only the header is
+/// read when it is opened; <see cref="DataReads"/> counts the values read since.
+/// </summary>
+public sealed class Dataset(string path, string title, IReadOnlyList<Plot> plots, Func<long>? dataReads = null, IDisposable? resource = null) : IDisposable
+{
+    public string Path { get; } = path;
+
+    public string Title { get; } = title;
+
+    public IReadOnlyList<Plot> Plots { get; } = plots;
+
+    /// <summary>Values read from the file so far (for checking that opening stays lazy).</summary>
+    public long DataReads => dataReads?.Invoke() ?? 0;
+
+    public void Dispose() => resource?.Dispose();
+}
+
+/// <summary>A result file could not be read.</summary>
+public sealed class RawFormatException : Exception
+{
+    public RawFormatException()
+    {
+    }
+
+    public RawFormatException(string message)
+        : base(message)
+    {
+    }
+
+    public RawFormatException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
