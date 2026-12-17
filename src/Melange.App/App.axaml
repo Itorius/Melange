@@ -4,6 +4,6 @@
              RequestedThemeVariant="Default"
              Name="Melange">
   <Application.Styles>
-    <FluentTheme />
+    <StyleInclude Source="avares://Melange.Controls/Theme/MelangeTheme.axaml" />
   </Application.Styles>
 </Application>
