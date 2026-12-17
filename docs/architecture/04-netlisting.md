@@ -1,0 +1,128 @@
+# 04 Netlist generation
+
+## Pipeline
+
+```mermaid
+flowchart LR
+    S[Snapshot] --> E[ERC]
+    S --> C[Connectivity]
+    C --> EL[Elaboration]
+    L[Library + model index] --> EL
+    P[Simulation profile] --> EL
+    EL --> IR[Netlist IR]
+    IR --> V[Dialect validation]
+    V --> W[Dialect writer]
+    W --> T[Netlist text]
+    W --> SM[Source map]
+    E & V --> D[Diagnostics]
+```
+
+1. **Connectivity** gives nets per sheet ([03](03-schematic-model.md)).
+2. **Elaboration** resolves each instance to its definition, evaluates templates,
+   collects required `.include`/`.lib` lines, turns child sheets into subcircuits,
+   and adds the analysis, sweep, save and measurement statements from the selected
+   simulation profile.
+3. The result is a **simulator-neutral IR**.
+4. **Dialect validation** checks the IR against the backend's capabilities (for
+   example "noise analysis not supported" or "this B-source syntax is LTspice-only").
+5. A **dialect writer** prints the IR as text for one simulator and records the
+   **source map**.
+
+All steps are pure functions of their inputs, run on a background thread, and are
+covered by golden-file tests.
+
+## Netlist IR
+
+```text
+NetlistDocument
+  Title
+  Includes        [ Include(path, kind: include | lib, section?) ]
+  Parameters      [ Param(name, expr) ]
+  Models          [ ModelCard(name, type, params) ]          inline .model
+  Subcircuits     [ Subckt(name, ports, params, body: [Element]) ]
+  Elements        [ Element(kind/prefix, name, nodes, value?, model?, params, origin) ]
+  Analyses        [ Op | Dc | Ac | Tran | Noise | ... ]     from Melange.Analysis
+  Sweeps          [ Step(param, list | lin | dec | oct) ]   parameter sweeps
+  Saves           [ Save(vector) ]
+  Measures        [ Measure(name, analysis, expression) ]
+  Options         [ Option(name, value) ]
+  RawDirectives   [ Raw(text, dialect?, origin) ]           escape hatch
+```
+
+`origin` on every node is the `ObjectId` (and sheet path) that produced it.
+
+## Analysis model (`Melange.Analysis`)
+
+A **simulation profile** is a named, saved configuration: one primary analysis plus
+options, sweeps, saves and measurements. A project can hold several profiles
+("Startup transient", "Loop gain AC"); the user picks one when running.
+
+Analyses are typed records with units, not strings:
+`Tran(stop: 1ms, step?: 1us, start?: 0, maxStep?, uic: bool)`,
+`Ac(sweep: Dec(points: 100), start: 1Hz, stop: 10MHz)`, and so on. The UI binds forms
+to these records; the writers print them per dialect. Users who need something
+exotic use a raw directive, which is shown with a warning badge when the selected
+simulator differs from the one it was written for.
+
+## Dialects
+
+Each simulator package provides an `INetlistDialect`:
+
+```csharp
+public interface INetlistDialect
+{
+    string Id { get; }                                   // "ngspice", "ltspice", "qspice"
+    DialectCapabilities Capabilities { get; }
+    IEnumerable<Diagnostic> Validate(NetlistDocument doc);
+    NetlistArtifact Write(NetlistDocument doc, NetlistWriteOptions options);
+}
+
+public sealed record NetlistArtifact(
+    string Text, string FileExtension, SourceMap SourceMap, IReadOnlyList<Diagnostic> Diagnostics);
+```
+
+Known differences the writers must handle (non-exhaustive, to be verified against
+each simulator's documentation and with golden files):
+
+| Topic | ngspice | LTspice | QSPICE |
+|---|---|---|---|
+| Parameter sweeps | No `.step`; Melange orchestrates multiple runs or emits a `.control` loop | Native `.step` | Native `.step` |
+| Measurements | `.meas` (and `meas` in `.control`) | `.meas`, results in `.log` | `.meas`, post-processed |
+| Name case | Lower-cases vectors | Preserves | Preserves |
+| Instance extras | Standard SPICE3 | `Rser`, `Cpar`, `Rpar` on L/C/V | Own extensions |
+| Behavioural sources | `B` with ngspice functions | `B` with LTspice functions | `B` and own devices (C++/Verilog blocks) |
+| Waveform compression | n/a | On by default, `.options plotwinsize=0` turns it off | n/a |
+| Output file | `-r file.raw` | `<netlist>.raw` | `<netlist>.qraw` |
+
+The neutral IR models the common subset; per-dialect templates and raw directives
+cover the rest. When a profile needs something a dialect cannot express (for
+example `.step` on ngspice), the dialect either rewrites it (orchestrated sweep) or
+reports a clear diagnostic. It never silently drops it.
+
+## Name sanitization
+
+Designators and net names are mapped to legal SPICE identifiers per dialect
+(reserved names, case, characters like `/` and spaces, hierarchical separators).
+The mapping is recorded in the source map so the UI always shows the user's names.
+
+## Source map
+
+```text
+SourceMap
+  Lines      : line number   -> origin (ObjectId, sheet path)
+  Elements   : spice name    -> component ObjectId
+  Nodes      : spice node    -> net (sheet path, net id, display name)
+```
+
+Used to (a) turn simulator errors like `line 14: unknown model 2N3904X` into a
+diagnostic on the right component, and (b) translate result vectors `V(n003)`,
+`I(R1)`, `V(x1.out)` back to schematic nets and parts for cross-probing and for
+user-facing trace names.
+
+## Decisions
+
+- *Proposed:* neutral IR + per-simulator dialect writers; capabilities checked before writing.
+- *Proposed:* parameter sweeps are part of the profile; dialects either use native
+  `.step` or Melange orchestrates multiple runs.
+- *Proposed:* raw directives are allowed but tagged with their dialect and flagged
+  when the chosen simulator differs.
