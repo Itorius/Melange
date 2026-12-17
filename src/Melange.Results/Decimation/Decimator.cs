@@ -161,13 +161,13 @@ public static class Decimator
     }
 
     // Binary searches over [lo, hi) of a rising or falling scale.
-    private static int LowerBound(TraceSource s, int lo, int hi, double x) => Search(s, lo, hi, v => v >= x);
+    internal static int LowerBound(TraceSource s, int lo, int hi, double x) => Search(s, lo, hi, v => v >= x);
 
-    private static int UpperBound(TraceSource s, int lo, int hi, double x) => Search(s, lo, hi, v => v > x);
+    internal static int UpperBound(TraceSource s, int lo, int hi, double x) => Search(s, lo, hi, v => v > x);
 
-    private static int FirstBelow(TraceSource s, int lo, int hi, double x) => Search(s, lo, hi, v => v < x);
+    internal static int FirstBelow(TraceSource s, int lo, int hi, double x) => Search(s, lo, hi, v => v < x);
 
-    private static int FirstAtOrBelow(TraceSource s, int lo, int hi, double x) => Search(s, lo, hi, v => v <= x);
+    internal static int FirstAtOrBelow(TraceSource s, int lo, int hi, double x) => Search(s, lo, hi, v => v <= x);
 
     /// <summary>The first index in [lo, hi) whose x satisfies <paramref name="past"/> (which must be monotonic), or hi.</summary>
     private static int Search(TraceSource source, int lo, int hi, Func<double, bool> past)

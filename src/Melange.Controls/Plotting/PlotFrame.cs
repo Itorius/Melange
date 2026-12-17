@@ -14,6 +14,9 @@ public sealed record PlotTheme(Color Background, Color Foreground, Color Grid, C
 /// <summary>A decimated trace in pixel coordinates: x0, y0, x1, y1, ...</summary>
 internal sealed record TraceLine(float[] Points, int Length, Color Color, double Thickness, bool Dashed);
 
+/// <summary>A cursor line at pixel <paramref name="X"/>, with a marker where it crosses its trace (NaN: none).</summary>
+internal sealed record CursorMark(double X, double MarkerY, string Label, Color MarkerColor);
+
 /// <summary>
 /// Everything one frame draws, computed on the UI thread and then painted on the render thread.
 /// Immutable once built.
@@ -30,4 +33,5 @@ internal sealed record PlotFrame(
     IReadOnlyList<TraceLine> Traces,
     PlotTheme Theme,
     Rect? ZoomBox,
-    string? Message);
+    string? Message,
+    IReadOnlyList<CursorMark> Cursors);

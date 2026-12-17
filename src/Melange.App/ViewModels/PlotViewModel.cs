@@ -55,6 +55,10 @@ public sealed partial class PlotViewModel : ObservableObject
     [ObservableProperty]
     public partial string Filter { get; set; } = "";
 
+    /// <summary>Whether the two measurement cursors are shown.</summary>
+    [ObservableProperty]
+    public partial bool ShowCursors { get; set; }
+
     /// <summary>What the plot control draws; a new list on every change.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<PlotTrace> Traces { get; private set; } = [];

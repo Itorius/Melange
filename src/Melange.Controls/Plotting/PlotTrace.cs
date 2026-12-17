@@ -21,6 +21,7 @@ public sealed class PlotTrace
         ArgumentOutOfRangeException.ThrowIfNegative(n, nameof(count));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(n, length - start, nameof(count));
         Name = name;
+        Label = name;
         Color = color;
         Pyramid = pyramid;
         Start = start;
@@ -28,6 +29,9 @@ public sealed class PlotTrace
     }
 
     public string Name { get; }
+
+    /// <summary>The name with the step it shows (<c>V(out) R=1k</c>); the name when not stepped.</summary>
+    public string Label { get; init; } = "";
 
     public Color Color { get; }
 

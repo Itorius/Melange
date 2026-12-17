@@ -41,6 +41,22 @@ internal static class PlotPainter
             r.DrawPolyline(trace.Points.AsSpan(0, trace.Length), trace.Color, trace.Thickness, trace.Dashed);
         }
 
+        foreach (var cursor in frame.Cursors)
+        {
+            var px = Math.Round(cursor.X) + 0.5;
+            r.DrawLine(new Point(px, area.Top), new Point(px, area.Bottom), theme.Foreground, 1, dashed: true);
+            if (!double.IsNaN(cursor.MarkerY))
+            {
+                r.FillRectangle(new Rect(px - 4, cursor.MarkerY - 4, 8, 8), theme.Foreground);
+                r.FillRectangle(new Rect(px - 2.5, cursor.MarkerY - 2.5, 5, 5), cursor.MarkerColor);
+            }
+
+            var size = r.MeasureText(cursor.Label, FontSize);
+            var tag = new Rect(px - (size.Width / 2) - 4, area.Top, size.Width + 8, size.Height + 4);
+            r.FillRectangle(tag, theme.Foreground);
+            r.DrawText(cursor.Label, new Point(px, area.Top + 2), TextAnchor.TopCenter, theme.Background, FontSize, bold: true);
+        }
+
         if (frame.ZoomBox is { } box)
         {
             r.FillRectangle(box, theme.Selection);
