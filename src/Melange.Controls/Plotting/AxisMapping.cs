@@ -36,7 +36,9 @@ public readonly struct AxisMapping
     public double FromPixel(double pixel)
     {
         var t = _lo + ((pixel - PixelAtMin) / _scale);
-        return IsLogarithmic ? Math.Pow(10, t) : t;
+
+        // Far outside the range a log axis would overflow: stay finite (the view limits stop there).
+        return IsLogarithmic ? Math.Pow(10, Math.Clamp(t, -300, 300)) : t;
     }
 
     /// <summary>The range the pixel span would show after moving it by <paramref name="pixels"/> (panning).</summary>
