@@ -11,7 +11,7 @@ internal static class Headless
 {
     private static readonly Lazy<HeadlessUnitTestSession> Session = new(() => HeadlessUnitTestSession.StartNew(typeof(Headless)));
 
-    public static Task RunAsync(Action test) => Session.Value.Dispatch(() => { test(); return Task.CompletedTask; }, CancellationToken.None);
+    public static Task RunAsync(Action test) => Session.Value.Dispatch(test, CancellationToken.None);
 
     // Found by HeadlessUnitTestSession through the type passed to StartNew.
     public static AppBuilder BuildAvaloniaApp() =>
