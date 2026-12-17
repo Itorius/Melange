@@ -30,4 +30,6 @@ public sealed partial class MainWindow : Window
     }
 
     private void OnExit(object? sender, RoutedEventArgs e) => Close();
+
+    private void OnZoomToFit(object? sender, RoutedEventArgs e) => Plot.AutoScale();
 }

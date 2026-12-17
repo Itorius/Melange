@@ -20,6 +20,32 @@
       <Color x:Key="MelangeSuccessColor">#157A3A</Color>
       <Color x:Key="MelangeInfoColor">#1D4ED8</Color>
       <Color x:Key="MelangeErrorSubtleColor">#1FB91C1C</Color>
+      <Color x:Key="MelangePlotBackgroundColor">#FFFFFF</Color>
+      <Color x:Key="MelangePlotTextColor">#6B625A</Color>
+      <Color x:Key="MelangePlotGridColor">#ECE6DF</Color>
+      <Color x:Key="MelangePlotAxisColor">#6B625A</Color>
+      <Color x:Key="MelangePlotCursorColor">#1C1917</Color>
+      <Color x:Key="MelangePlotSelectionColor">#33C2410C</Color>
+      <!-- Brushes sit in each theme dictionary so a window or panel with its own theme variant gets its own colours. -->
+      <SolidColorBrush x:Key="MelangeBackgroundBrush" Color="{DynamicResource MelangeBackgroundColor}" />
+      <SolidColorBrush x:Key="MelangeSurfaceBrush" Color="{DynamicResource MelangeSurfaceColor}" />
+      <SolidColorBrush x:Key="MelangeSurfaceRaisedBrush" Color="{DynamicResource MelangeSurfaceRaisedColor}" />
+      <SolidColorBrush x:Key="MelangeBorderBrush" Color="{DynamicResource MelangeBorderColor}" />
+      <SolidColorBrush x:Key="MelangeTextBrush" Color="{DynamicResource MelangeTextColor}" />
+      <SolidColorBrush x:Key="MelangeTextMutedBrush" Color="{DynamicResource MelangeTextMutedColor}" />
+      <SolidColorBrush x:Key="MelangeAccentBrush" Color="{DynamicResource MelangeAccentColor}" />
+      <SolidColorBrush x:Key="MelangeOnAccentBrush" Color="{DynamicResource MelangeOnAccentColor}" />
+      <SolidColorBrush x:Key="MelangeErrorBrush" Color="{DynamicResource MelangeErrorColor}" />
+      <SolidColorBrush x:Key="MelangeWarningBrush" Color="{DynamicResource MelangeWarningColor}" />
+      <SolidColorBrush x:Key="MelangeSuccessBrush" Color="{DynamicResource MelangeSuccessColor}" />
+      <SolidColorBrush x:Key="MelangeInfoBrush" Color="{DynamicResource MelangeInfoColor}" />
+      <SolidColorBrush x:Key="MelangeErrorSubtleBrush" Color="{DynamicResource MelangeErrorSubtleColor}" />
+      <SolidColorBrush x:Key="MelangePlotBackgroundBrush" Color="{DynamicResource MelangePlotBackgroundColor}" />
+      <SolidColorBrush x:Key="MelangePlotTextBrush" Color="{DynamicResource MelangePlotTextColor}" />
+      <SolidColorBrush x:Key="MelangePlotGridBrush" Color="{DynamicResource MelangePlotGridColor}" />
+      <SolidColorBrush x:Key="MelangePlotAxisBrush" Color="{DynamicResource MelangePlotAxisColor}" />
+      <SolidColorBrush x:Key="MelangePlotCursorBrush" Color="{DynamicResource MelangePlotCursorColor}" />
+      <SolidColorBrush x:Key="MelangePlotSelectionBrush" Color="{DynamicResource MelangePlotSelectionColor}" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <Color x:Key="MelangeBackgroundColor">#151311</Color>
@@ -35,22 +61,33 @@
       <Color x:Key="MelangeSuccessColor">#4ADE80</Color>
       <Color x:Key="MelangeInfoColor">#60A5FA</Color>
       <Color x:Key="MelangeErrorSubtleColor">#2EF87171</Color>
+      <Color x:Key="MelangePlotBackgroundColor">#1E1B18</Color>
+      <Color x:Key="MelangePlotTextColor">#A39A92</Color>
+      <Color x:Key="MelangePlotGridColor">#302B27</Color>
+      <Color x:Key="MelangePlotAxisColor">#A39A92</Color>
+      <Color x:Key="MelangePlotCursorColor">#EDE8E3</Color>
+      <Color x:Key="MelangePlotSelectionColor">#40F2681C</Color>
+      <SolidColorBrush x:Key="MelangeBackgroundBrush" Color="{DynamicResource MelangeBackgroundColor}" />
+      <SolidColorBrush x:Key="MelangeSurfaceBrush" Color="{DynamicResource MelangeSurfaceColor}" />
+      <SolidColorBrush x:Key="MelangeSurfaceRaisedBrush" Color="{DynamicResource MelangeSurfaceRaisedColor}" />
+      <SolidColorBrush x:Key="MelangeBorderBrush" Color="{DynamicResource MelangeBorderColor}" />
+      <SolidColorBrush x:Key="MelangeTextBrush" Color="{DynamicResource MelangeTextColor}" />
+      <SolidColorBrush x:Key="MelangeTextMutedBrush" Color="{DynamicResource MelangeTextMutedColor}" />
+      <SolidColorBrush x:Key="MelangeAccentBrush" Color="{DynamicResource MelangeAccentColor}" />
+      <SolidColorBrush x:Key="MelangeOnAccentBrush" Color="{DynamicResource MelangeOnAccentColor}" />
+      <SolidColorBrush x:Key="MelangeErrorBrush" Color="{DynamicResource MelangeErrorColor}" />
+      <SolidColorBrush x:Key="MelangeWarningBrush" Color="{DynamicResource MelangeWarningColor}" />
+      <SolidColorBrush x:Key="MelangeSuccessBrush" Color="{DynamicResource MelangeSuccessColor}" />
+      <SolidColorBrush x:Key="MelangeInfoBrush" Color="{DynamicResource MelangeInfoColor}" />
+      <SolidColorBrush x:Key="MelangeErrorSubtleBrush" Color="{DynamicResource MelangeErrorSubtleColor}" />
+      <SolidColorBrush x:Key="MelangePlotBackgroundBrush" Color="{DynamicResource MelangePlotBackgroundColor}" />
+      <SolidColorBrush x:Key="MelangePlotTextBrush" Color="{DynamicResource MelangePlotTextColor}" />
+      <SolidColorBrush x:Key="MelangePlotGridBrush" Color="{DynamicResource MelangePlotGridColor}" />
+      <SolidColorBrush x:Key="MelangePlotAxisBrush" Color="{DynamicResource MelangePlotAxisColor}" />
+      <SolidColorBrush x:Key="MelangePlotCursorBrush" Color="{DynamicResource MelangePlotCursorColor}" />
+      <SolidColorBrush x:Key="MelangePlotSelectionBrush" Color="{DynamicResource MelangePlotSelectionColor}" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
-
-  <SolidColorBrush x:Key="MelangeBackgroundBrush" Color="{DynamicResource MelangeBackgroundColor}" />
-  <SolidColorBrush x:Key="MelangeSurfaceBrush" Color="{DynamicResource MelangeSurfaceColor}" />
-  <SolidColorBrush x:Key="MelangeSurfaceRaisedBrush" Color="{DynamicResource MelangeSurfaceRaisedColor}" />
-  <SolidColorBrush x:Key="MelangeBorderBrush" Color="{DynamicResource MelangeBorderColor}" />
-  <SolidColorBrush x:Key="MelangeTextBrush" Color="{DynamicResource MelangeTextColor}" />
-  <SolidColorBrush x:Key="MelangeTextMutedBrush" Color="{DynamicResource MelangeTextMutedColor}" />
-  <SolidColorBrush x:Key="MelangeAccentBrush" Color="{DynamicResource MelangeAccentColor}" />
-  <SolidColorBrush x:Key="MelangeOnAccentBrush" Color="{DynamicResource MelangeOnAccentColor}" />
-  <SolidColorBrush x:Key="MelangeErrorBrush" Color="{DynamicResource MelangeErrorColor}" />
-  <SolidColorBrush x:Key="MelangeWarningBrush" Color="{DynamicResource MelangeWarningColor}" />
-  <SolidColorBrush x:Key="MelangeSuccessBrush" Color="{DynamicResource MelangeSuccessColor}" />
-  <SolidColorBrush x:Key="MelangeInfoBrush" Color="{DynamicResource MelangeInfoColor}" />
-  <SolidColorBrush x:Key="MelangeErrorSubtleBrush" Color="{DynamicResource MelangeErrorSubtleColor}" />
 
   <!-- Typography: Inter for UI text, a monospaced face for values, netlists and the log. -->
   <FontFamily x:Key="MelangeUiFont">fonts:Inter#Inter, $Default</FontFamily>

@@ -2,6 +2,8 @@ using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Melange.Controls.Plotting;
+using Melange.Controls.Theme;
 
 namespace Melange.Controls.Tests;
 
@@ -54,15 +56,19 @@ public class ThemeTests
     {
         var tokens = (ResourceDictionary)AvaloniaXamlLoader.Load(new Uri("avares://Melange.Controls/Theme/Tokens.axaml"));
 
-        var light = ((ResourceDictionary)tokens.ThemeDictionaries[ThemeVariant.Light]).Keys.Cast<string>().Order().ToArray();
+        var lightDictionary = (ResourceDictionary)tokens.ThemeDictionaries[ThemeVariant.Light];
+        var light = lightDictionary.Keys.Cast<string>().Order().ToArray();
         var dark = ((ResourceDictionary)tokens.ThemeDictionaries[ThemeVariant.Dark]).Keys.Cast<string>().Order().ToArray();
 
         Assert.NotEmpty(light);
         Assert.Equal(light, dark);
-        foreach (var key in light)
+
+        // Every colour has a brush in the same variant (brushes are per variant, so a window
+        // with its own RequestedThemeVariant gets its own colours).
+        foreach (var key in light.Where(k => k.EndsWith("Color", StringComparison.Ordinal)))
         {
             var brush = key[..^"Color".Length] + "Brush";
-            Assert.True(tokens.ContainsKey(brush), $"{key} has no {brush}.");
+            Assert.True(lightDictionary.ContainsKey(brush), $"{key} has no {brush}.");
         }
     });
 
@@ -94,6 +100,55 @@ public class ThemeTests
     [InlineData(0x77, 0x77, 0x77, 0xFF, 0xFF, 0xFF, 4.48)]
     public void Contrast_ratio_follows_WCAG(byte r1, byte g1, byte b1, byte r2, byte g2, byte b2, double expected) =>
         Assert.Equal(expected, ContrastRatio(Color.FromRgb(r1, g1, b1), Color.FromRgb(r2, g2, b2)), 2);
+
+    [Fact]
+    public Task Built_in_plot_colours_equal_the_plot_tokens() => Headless.RunAsync(() =>
+    {
+        var window = new Window();
+        window.Styles.Add(LoadTheme());
+
+        Assert.Equal(PlotTheme.Light, PlotTheme.Resolve(window, ThemeVariant.Light));
+        Assert.Equal(PlotTheme.Dark, PlotTheme.Resolve(window, ThemeVariant.Dark));
+    });
+
+    [Fact]
+    public void Plot_text_meets_WCAG_AA()
+    {
+        foreach (var theme in new[] { PlotTheme.Light, PlotTheme.Dark })
+        {
+            Assert.True(ContrastRatio(theme.Foreground, theme.Background) >= 4.5);
+            Assert.True(ContrastRatio(theme.Axis, theme.Background) >= 4.5);
+            Assert.True(ContrastRatio(theme.Cursor, theme.Background) >= 4.5);
+        }
+    }
+
+    [Fact]
+    public void Every_trace_colour_stands_out_on_both_plot_backgrounds()
+    {
+        Assert.Equal(TracePalette.Colors.Count, TracePalette.Colors.Distinct().Count());
+        foreach (var colour in TracePalette.Colors)
+        {
+            foreach (var theme in new[] { PlotTheme.Light, PlotTheme.Dark })
+            {
+                var ratio = ContrastRatio(colour, theme.Background);
+                Assert.True(ratio >= 3, $"Trace colour {colour} has {ratio:F2}:1 on {theme.Background}; graphics need 3:1.");
+            }
+        }
+    }
+
+    [Fact]
+    public Task The_plot_follows_a_theme_switch() => Headless.RunAsync(() =>
+    {
+        var plot = new WaveformPlot();
+        var window = new Window { Content = plot, RequestedThemeVariant = ThemeVariant.Light };
+        window.Styles.Add(LoadTheme());
+        window.Show();
+
+        Assert.Equal(PlotTheme.Light, plot.PlotColours);
+        window.RequestedThemeVariant = ThemeVariant.Dark;
+        Assert.Equal(PlotTheme.Dark, plot.PlotColours);
+        window.Close();
+    });
 
     private static Styles LoadTheme() => (Styles)AvaloniaXamlLoader.Load(new Uri("avares://Melange.Controls/Theme/MelangeTheme.axaml"));
 

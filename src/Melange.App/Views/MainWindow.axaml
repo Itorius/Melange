@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Melange.App.ViewModels"
         xmlns:plot="using:Melange.Controls.Plotting"
+        xmlns:mc="using:Melange.Controls"
         x:Class="Melange.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding Title}"
@@ -17,6 +18,14 @@
     </Style>
     <Style Selector="ListBox#VectorList CheckBox, ListBox#StepList CheckBox">
       <Setter Property="MinHeight" Value="28" />
+    </Style>
+    <!-- The plot's floating toolbar: a raised strip of icon buttons in the plot's top-right corner. -->
+    <Style Selector="Border.floating">
+      <Setter Property="Background" Value="{DynamicResource MelangeSurfaceRaisedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MelangeBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource MelangePanelCornerRadius}" />
+      <Setter Property="Padding" Value="2" />
     </Style>
     <Style Selector="TextBlock.hidden">
       <Setter Property="Opacity" Value="0.4" />
@@ -41,6 +50,7 @@
             Background="{DynamicResource MelangeErrorSubtleBrush}" Padding="12,8">
       <DockPanel>
         <Button DockPanel.Dock="Right" Content="Dismiss" Command="{Binding DismissErrorCommand}" />
+        <mc:Icon DockPanel.Dock="Left" Data="{StaticResource Icon.CircleX}" Foreground="{DynamicResource MelangeErrorBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
         <TextBlock x:Name="ErrorText" Text="{Binding ErrorMessage}" TextWrapping="Wrap" VerticalAlignment="Center" />
       </DockPanel>
     </Border>
@@ -49,12 +59,14 @@
       <!-- Nothing open yet. -->
       <StackPanel IsVisible="{Binding !HasDataset}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
         <Image Source="/Assets/icon-256.png" Width="128" Height="128" />
-        <TextBlock HorizontalAlignment="Center" FontSize="16"
-                   Text="Open a simulation result (.raw) with File > Open, or drop it here." />
+        <TextBlock HorizontalAlignment="Center" Classes="subheading" Text="No results open" />
+        <TextBlock HorizontalAlignment="Center" Classes="muted"
+                   Text="Open a simulation result (.raw) with File > Open (Ctrl+O), or drop it here." />
       </StackPanel>
 
       <!-- A result is open: vectors on the left, the plot (or a table of values) on the right. -->
-      <Grid IsVisible="{Binding HasDataset}" ColumnDefinitions="260,4,*">
+      <Grid IsVisible="{Binding HasDataset}" ColumnDefinitions="260,1,*">
+        <Border Grid.Column="0" Background="{DynamicResource MelangeSurfaceBrush}" />
         <DockPanel Grid.Column="0" Margin="8">
           <ComboBox DockPanel.Dock="Top" x:Name="PlotSelector" HorizontalAlignment="Stretch" Margin="0,0,0,8"
                     IsVisible="{Binding HasSeveralPlots}"
@@ -82,7 +94,7 @@
                   <x:Boolean>True</x:Boolean>
                 </Button.CommandParameter>
               </Button>
-              <TextBlock Text="Steps" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <TextBlock Text="Steps" Classes="muted" FontWeight="SemiBold" VerticalAlignment="Center" />
             </DockPanel>
             <ListBox x:Name="StepList" ItemsSource="{Binding SelectedPlot.Steps, FallbackValue={x:Null}}">
               <ListBox.ItemTemplate>
@@ -113,17 +125,17 @@
           </ListBox>
         </DockPanel>
 
-        <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+        <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource MelangeBorderBrush}" MinWidth="1" />
 
         <Panel Grid.Column="2">
-          <DockPanel IsVisible="{Binding SelectedPlot.HasScale, FallbackValue=False}">
+          <DockPanel IsVisible="{Binding SelectedPlot.HasScale, FallbackValue=False}" Background="{DynamicResource MelangePlotBackgroundBrush}">
             <!-- Cursor readout: under the plot while the cursors are shown. -->
             <Border DockPanel.Dock="Bottom" x:Name="ReadoutPanel" Margin="72,4,18,8" Padding="8,6" CornerRadius="4"
                     Background="{DynamicResource MelangeSurfaceRaisedBrush}"
                     IsVisible="{Binding #Plot.Readout, Converter={x:Static ObjectConverters.IsNotNull}}">
               <DockPanel>
                 <StackPanel DockPanel.Dock="Left" Spacing="4" Margin="0,0,16,0">
-                  <TextBlock Text="Cursors on" Opacity="0.7" />
+                  <TextBlock Text="Cursors on" Classes="muted" />
                   <ComboBox x:Name="CursorTraceSelector" MinWidth="140" ItemsSource="{Binding #Plot.Traces}" SelectedItem="{Binding #Plot.CursorTrace}"
                             PlaceholderText="{Binding #Plot.Readout.TraceName, FallbackValue=''}">
                     <ComboBox.ItemTemplate>
@@ -142,8 +154,8 @@
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="plot:ReadoutRow">
                       <StackPanel Margin="0,0,24,4" MinWidth="120">
-                        <TextBlock Text="{Binding Label}" Opacity="0.7" />
-                        <TextBlock Text="{Binding Value}" FontFamily="{DynamicResource MelangeMonoFont}" />
+                        <TextBlock Text="{Binding Label}" Classes="muted" />
+                        <TextBlock Text="{Binding Value}" Classes="mono" />
                       </StackPanel>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
@@ -151,11 +163,6 @@
               </DockPanel>
             </Border>
             <DockPanel DockPanel.Dock="Top" Margin="72,6,18,0">
-              <ToggleButton DockPanel.Dock="Right" x:Name="CursorsToggle" Content="Cursors" Padding="8,2"
-                            IsChecked="{Binding SelectedPlot.ShowCursors, FallbackValue=False}" ToolTip.Tip="Show two measurement cursors (C)" />
-              <ToggleButton DockPanel.Dock="Right" x:Name="LogXToggle" Content="Log x" Padding="8,2" Margin="0,0,6,0"
-                            IsChecked="{Binding SelectedPlot.XLogarithmic, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanUseLogX, FallbackValue=False}"
-                            ToolTip.Tip="Logarithmic x axis" />
               <ItemsControl x:Name="LegendItems" ItemsSource="{Binding SelectedPlot.Legend, FallbackValue={x:Null}}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
@@ -193,12 +200,30 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <plot:WaveformPlot x:Name="Plot" Traces="{Binding SelectedPlot.Traces, FallbackValue={x:Null}}"
-                               ShowCursors="{Binding SelectedPlot.ShowCursors, FallbackValue=False}"
-                               XLogarithmic="{Binding SelectedPlot.XLogarithmic, FallbackValue=False}"
-                               Y2Unit="{Binding SelectedPlot.Y2Unit, FallbackValue=''}"
-                               XUnit="{Binding SelectedPlot.XUnit, FallbackValue=''}" YUnit="{Binding SelectedPlot.YUnit, FallbackValue=''}"
-                               Message="{Binding SelectedPlot.Message, FallbackValue={x:Null}}" />
+            <Panel>
+              <plot:WaveformPlot x:Name="Plot" Traces="{Binding SelectedPlot.Traces, FallbackValue={x:Null}}"
+                                 ShowCursors="{Binding SelectedPlot.ShowCursors, FallbackValue=False}"
+                                 XLogarithmic="{Binding SelectedPlot.XLogarithmic, FallbackValue=False}"
+                                 Y2Unit="{Binding SelectedPlot.Y2Unit, FallbackValue=''}"
+                                 XUnit="{Binding SelectedPlot.XUnit, FallbackValue=''}" YUnit="{Binding SelectedPlot.YUnit, FallbackValue=''}"
+                                 Message="{Binding SelectedPlot.Message, FallbackValue={x:Null}}" />
+              <Border Classes="floating" x:Name="PlotToolbar" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,26,0">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <Button Classes="icon" x:Name="ZoomToFitButton" Click="OnZoomToFit" ToolTip.Tip="Zoom to fit (Home)">
+                    <mc:Icon Data="{StaticResource Icon.Scan}" />
+                  </Button>
+                  <ToggleButton Classes="icon" x:Name="LogXToggle"
+                                IsChecked="{Binding SelectedPlot.XLogarithmic, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanUseLogX, FallbackValue=False}"
+                                ToolTip.Tip="Logarithmic x axis">
+                    <TextBlock Text="log" Classes="mono" FontSize="{DynamicResource MelangeFontSizeDense}" FontWeight="SemiBold" />
+                  </ToggleButton>
+                  <ToggleButton Classes="icon" x:Name="CursorsToggle"
+                                IsChecked="{Binding SelectedPlot.ShowCursors, FallbackValue=False}" ToolTip.Tip="Measurement cursors (C)">
+                    <mc:Icon Data="{StaticResource Icon.Crosshair}" />
+                  </ToggleButton>
+                </StackPanel>
+              </Border>
+            </Panel>
           </DockPanel>
 
           <!-- Operating point and transfer function: a list of values. -->
@@ -211,8 +236,8 @@
                       <ColumnDefinition Width="Auto" SharedSizeGroup="Name" />
                       <ColumnDefinition Width="Auto" SharedSizeGroup="Value" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding Name}" Margin="0,0,24,0" />
-                    <TextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="{DynamicResource MelangeMonoFont}" HorizontalAlignment="Right" />
+                    <TextBlock Text="{Binding Name}" Classes="muted" Margin="0,0,24,0" />
+                    <TextBlock Grid.Column="1" Text="{Binding Value}" Classes="mono" HorizontalAlignment="Right" />
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>

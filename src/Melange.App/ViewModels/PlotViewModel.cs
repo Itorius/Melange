@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Melange.Controls.Plotting;
+using Melange.Controls.Theme;
 using Melange.Core.Units;
 using Melange.Results;
 using Melange.Results.Decimation;
