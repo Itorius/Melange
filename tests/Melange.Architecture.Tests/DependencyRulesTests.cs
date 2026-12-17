@@ -16,7 +16,7 @@ public class DependencyRulesTests
         new("Melange.Formats.LTspice", "Melange.Core"),
         new("Melange.IO", "Melange.Schematic", "Melange.Library", "Melange.Analysis"),
         new("Melange.Application", "Melange.Simulation", "Melange.IO"),
-        new("Melange.Controls", ["Melange.Schematic", "Melange.Results"], ["Avalonia"]),
+        new("Melange.Controls", ["Melange.Schematic", "Melange.Library", "Melange.Results"], ["Avalonia"]),
         new("Melange.App", ["Melange.Application", "Melange.Controls"], ["Avalonia.Desktop"]),
         new("Melange.Cli", "Melange.Application"),
     ];

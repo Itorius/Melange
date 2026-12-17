@@ -1,0 +1,372 @@
+using System.Runtime.CompilerServices;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Rendering.SceneGraph;
+using Avalonia.Skia;
+using Melange.Core;
+using Melange.Core.Geometry;
+using Melange.Library;
+using Melange.Library.Symbols;
+using TextAlignment = Melange.Library.Symbols.TextAlignment;
+using Melange.Schematic;
+using Melange.Schematic.Connectivity;
+using Melange.Schematic.Spatial;
+
+namespace Melange.Controls.Schematic;
+
+/// <summary>
+/// Draws one schematic sheet on an infinite canvas: grid, symbols, wires, junction dots, labels,
+/// text and directives, with pan and zoom (docs/architecture/01-ui-framework.md). The whole visible
+/// area is one custom Skia draw operation, as in <c>WaveformPlot</c>; there is no Avalonia
+/// control per object. A <see cref="SpatialIndex"/> culls what is off screen and is kept in step
+/// with each new <see cref="Sheet"/> snapshot. Colours come from the schematic theme tokens.
+/// </summary>
+public sealed class SchematicCanvas : Control
+{
+    public const int SnapStep = 16;
+
+    public static readonly StyledProperty<Sheet?> SheetProperty =
+        AvaloniaProperty.Register<SchematicCanvas, Sheet?>(nameof(Sheet));
+
+    public static readonly StyledProperty<ISymbolCatalog?> LibraryProperty =
+        AvaloniaProperty.Register<SchematicCanvas, ISymbolCatalog?>(nameof(Library));
+
+    public static readonly StyledProperty<IReadOnlySet<ObjectId>> SelectionProperty =
+        AvaloniaProperty.Register<SchematicCanvas, IReadOnlySet<ObjectId>>(nameof(Selection), new HashSet<ObjectId>());
+
+    public static readonly DirectProperty<SchematicCanvas, SheetView> ViewProperty =
+        AvaloniaProperty.RegisterDirect<SchematicCanvas, SheetView>(nameof(View), c => c.View, (c, v) => c.View = v);
+
+    public static readonly DirectProperty<SchematicCanvas, GridPoint?> PointerPositionProperty =
+        AvaloniaProperty.RegisterDirect<SchematicCanvas, GridPoint?>(nameof(PointerPosition), c => c.PointerPosition);
+
+    private readonly SchematicPainter _painter = new();
+    private SpatialIndex? _index;
+    private SheetMarkers _markers = SheetMarkers.Empty;
+    private SchematicTheme? _theme;
+    private SheetView _view = SheetView.Default;
+    private GridPoint? _pointerPosition;
+    private Point? _panFrom;
+    private bool _spaceHeld;
+
+    static SchematicCanvas()
+    {
+        FocusableProperty.OverrideDefaultValue<SchematicCanvas>(true);
+        ClipToBoundsProperty.OverrideDefaultValue<SchematicCanvas>(true);
+        AffectsRender<SchematicCanvas>(SheetProperty, LibraryProperty, SelectionProperty, ViewProperty);
+    }
+
+    /// <summary>The sheet shown; a new snapshot updates only what changed.</summary>
+    public Sheet? Sheet
+    {
+        get => GetValue(SheetProperty);
+        set => SetValue(SheetProperty, value);
+    }
+
+    /// <summary>Where symbols and definitions come from; components without a symbol are drawn as dashed boxes.</summary>
+    public ISymbolCatalog? Library
+    {
+        get => GetValue(LibraryProperty);
+        set => SetValue(LibraryProperty, value);
+    }
+
+    /// <summary>Objects drawn in the selection colour.</summary>
+    public IReadOnlySet<ObjectId> Selection
+    {
+        get => GetValue(SelectionProperty);
+        set => SetValue(SelectionProperty, value);
+    }
+
+    public SheetView View
+    {
+        get => _view;
+        set => SetAndRaise(ViewProperty, ref _view, value);
+    }
+
+    /// <summary>The grid point under the pointer, snapped to the grid; null when the pointer is outside.</summary>
+    public GridPoint? PointerPosition
+    {
+        get => _pointerPosition;
+        private set => SetAndRaise(PointerPositionProperty, ref _pointerPosition, value);
+    }
+
+    /// <summary>The sheet colours for the current theme variant; looked up once per variant.</summary>
+    public SchematicTheme Colours => _theme ??= SchematicTheme.Resolve(this, ActualThemeVariant);
+
+    /// <summary>The spatial index of the current sheet, for hit testing by tools.</summary>
+    public SpatialIndex? Index => _index;
+
+    /// <summary>The bounds of everything on the sheet, or null when it is empty.</summary>
+    public GridRect? SheetBounds
+    {
+        get
+        {
+            if (_index is null || _index.Count == 0)
+            {
+                return null;
+            }
+
+            GridRect? bounds = null;
+            foreach (var id in _index.Sheet.Objects.Keys)
+            {
+                var shape = _index.ShapeOf(id)!.Value.Bounds;
+                bounds = bounds is { } b ? b.Union(shape) : shape;
+            }
+
+            return bounds;
+        }
+    }
+
+    /// <summary>Shows the whole sheet (the Home command).</summary>
+    public void ZoomToFit()
+    {
+        View = SheetBounds is { } bounds ? SheetView.Fit(bounds.Inflate(SnapStep), Bounds.Size) : SheetView.Default;
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        context.Custom(new DrawOperation(new Rect(Bounds.Size), BuildFrame(Bounds.Size), _painter));
+    }
+
+    /// <summary>What the render thread will paint for the current sheet, view and size.</summary>
+    internal SchematicFrame BuildFrame(Size size)
+    {
+        var theme = Colours;
+        var view = View;
+        var wires = new List<FrameWire>();
+        var symbols = new List<FrameSymbol>();
+        var placeholders = new List<FramePlaceholder>();
+        var texts = new List<FrameText>();
+        if (_index is null)
+        {
+            return new SchematicFrame(size, view, theme, SchematicFrame.GridStepFor(view.Zoom, SnapStep), wires, symbols, placeholders, texts, [], []);
+        }
+
+        var selection = Selection;
+        var sheet = _index.Sheet;
+
+        // Text can stick out of an object's bounds a little; take a margin so it is not cut off at the edge.
+        var visible = view.Visible(size).Inflate(8 * SnapStep);
+        foreach (var id in _index.Visible(visible))
+        {
+            var selected = selection.Contains(id);
+            switch (sheet.Objects[id])
+            {
+                case Wire wire:
+                    wires.Add(new FrameWire(wire.A, wire.B, selected ? theme.Selection : theme.Wire));
+                    break;
+                case ComponentInstance component:
+                    AddComponent(component, selected, theme, symbols, placeholders, texts);
+                    break;
+                case NetLabel label:
+                    texts.Add(new FrameText(label.Anchor + new GridPoint(4, -8), label.Name, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : theme.Label));
+                    break;
+                case Port port:
+                    texts.Add(new FrameText(port.Anchor + new GridPoint(4, -8), port.Name, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : theme.Label));
+                    break;
+                case TextItem text:
+                    texts.Add(new FrameText(text.Anchor, text.Text, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : theme.Text));
+                    break;
+                case Directive directive:
+                    texts.Add(new FrameText(directive.Anchor, directive.Text, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : theme.Directive));
+                    break;
+            }
+        }
+
+        var junctions = _markers.Junctions.Where(visible.Contains).ToList();
+        var markers = _markers.DanglingEnds.Concat(_markers.UnconnectedPins).Where(visible.Contains).ToList();
+        return new SchematicFrame(size, view, theme, SchematicFrame.GridStepFor(view.Zoom, SnapStep), wires, symbols, placeholders, texts, junctions, markers);
+    }
+
+    private void AddComponent(ComponentInstance component, bool selected, SchematicTheme theme, List<FrameSymbol> symbols, List<FramePlaceholder> placeholders, List<FrameText> texts)
+    {
+        var colour = selected ? theme.Selection : theme.Body;
+        var reference = component.Definition.ToString();
+        if (Library?.FindSymbol(reference) is not { } symbol)
+        {
+            placeholders.Add(new FramePlaceholder(_index!.ShapeOf(component.Id)!.Value.Bounds, colour));
+            texts.Add(new FrameText(component.Position + new GridPoint(SnapStep + 4, 0), component.Designator, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : theme.Text));
+            return;
+        }
+
+        symbols.Add(new FrameSymbol(symbol, component.Position, component.Orientation, colour));
+        var definition = Library.Find(reference);
+        foreach (var primitive in symbol.Graphics)
+        {
+            var (anchor, text, alignment, vertical, size) = primitive switch
+            {
+                SymbolField f => (f.Anchor, FieldText(component, definition, f.Field), f.Alignment, f.Vertical, f.Size),
+                SymbolText t => (t.Anchor, t.Text, t.Alignment, t.Vertical, t.Size),
+                _ => (default, null, default, false, 0),
+            };
+
+            if (string.IsNullOrEmpty(text))
+            {
+                continue;
+            }
+
+            var (turned, nowVertical) = TextPlacement.Resolve(alignment, vertical, component.Orientation);
+            var textColour = selected ? theme.Selection : primitive is SymbolField ? theme.Text : colour;
+            texts.Add(new FrameText(component.Orientation.Apply(anchor) + component.Position, text, turned, nowVertical, size, textColour));
+        }
+    }
+
+    private static string? FieldText(ComponentInstance component, ComponentDefinition? definition, string field) =>
+        field.Equals(SymbolField.Designator, StringComparison.OrdinalIgnoreCase)
+            ? component.Designator
+            : component.Properties.TryGetValue(field, out var value) && !string.IsNullOrWhiteSpace(value)
+                ? value
+                : definition?.FindParameter(field)?.Default;
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == ThemeVariantScope.ActualThemeVariantProperty)
+        {
+            _theme = null;
+            InvalidateVisual();
+        }
+        else if (change.Property == SheetProperty)
+        {
+            UpdateIndex(rebuild: false);
+        }
+        else if (change.Property == LibraryProperty)
+        {
+            UpdateIndex(rebuild: true);
+        }
+    }
+
+    private void UpdateIndex(bool rebuild)
+    {
+        var sheet = Sheet;
+        if (sheet is null)
+        {
+            _index = null;
+            _markers = SheetMarkers.Empty;
+            return;
+        }
+
+        if (_index is null || rebuild)
+        {
+            _index = new SpatialIndex(sheet, new SheetGeometry(ComponentBounds));
+        }
+        else
+        {
+            _index.Update(sheet);
+        }
+
+        _markers = SheetMarkers.Compute(sheet, new SymbolPins(this));
+    }
+
+    private GridRect? ComponentBounds(ComponentInstance component) =>
+        Library?.FindSymbol(component.Definition.ToString())?.BoundsAt(component.Position, component.Orientation);
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        var position = e.GetPosition(this);
+        View = View.ZoomAround(position, Math.Pow(1.2, e.Delta.Y));
+        PointerPosition = View.Snap(position, SnapStep);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        Focus();
+        var point = e.GetCurrentPoint(this);
+        if (point.Properties.IsMiddleButtonPressed || (_spaceHeld && point.Properties.IsLeftButtonPressed))
+        {
+            _panFrom = point.Position;
+            e.Pointer.Capture(this);
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        var position = e.GetPosition(this);
+        PointerPosition = View.Snap(position, SnapStep);
+        if (_panFrom is { } from)
+        {
+            View = View.Pan(position - from);
+            _panFrom = position;
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (_panFrom is not null)
+        {
+            _panFrom = null;
+            e.Pointer.Capture(null);
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        PointerPosition = null;
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Key == Key.Space)
+        {
+            // Space+drag pans; Space alone is left for tools (rotate while placing).
+            _spaceHeld = true;
+        }
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+        if (e.Key == Key.Space)
+        {
+            _spaceHeld = false;
+        }
+    }
+
+    /// <summary>Pins from the symbols, for junction dots and unconnected-pin markers.</summary>
+    private sealed class SymbolPins(SchematicCanvas canvas) : IPinResolver
+    {
+        private readonly ConditionalWeakTable<SymbolDefinition, ResolvedPins> _cache = new();
+
+        public ResolvedPins? Resolve(ComponentInstance component) =>
+            canvas.Library?.FindSymbol(component.Definition.ToString()) is { } symbol
+                ? _cache.GetValue(symbol, s => new ResolvedPins([.. s.Pins.Select(p => new ResolvedPin(p.Name, p.Position))]))
+                : null;
+    }
+
+    private sealed class DrawOperation(Rect bounds, SchematicFrame frame, SchematicPainter painter) : ICustomDrawOperation
+    {
+        public Rect Bounds => bounds;
+
+        public bool HitTest(Point p) => bounds.Contains(p);
+
+        public bool Equals(ICustomDrawOperation? other) => ReferenceEquals(this, other);
+
+        public void Render(ImmediateDrawingContext context)
+        {
+            // Without Skia (a headless test with stub drawing) there is nothing to draw on.
+            if (context.TryGetFeature<ISkiaSharpApiLeaseFeature>() is not { } feature)
+            {
+                return;
+            }
+
+            using var lease = feature.Lease();
+            painter.Paint(lease.SkCanvas, frame);
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+}

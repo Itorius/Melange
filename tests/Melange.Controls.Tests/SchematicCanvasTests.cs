@@ -1,0 +1,263 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Markup.Xaml;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
+using Melange.Controls.Schematic;
+using Melange.Core;
+using Melange.Core.Geometry;
+using Melange.Library.Sources;
+using Melange.Library.Symbols;
+using Melange.Schematic;
+using TextAlignment = Melange.Library.Symbols.TextAlignment;
+
+namespace Melange.Controls.Tests;
+
+public class SchematicCanvasTests
+{
+    private const int Width = 640;
+    private const int Height = 480;
+
+    private static readonly LibraryCatalog Library = LibraryCatalog.CreateBasic();
+
+    private static readonly ComponentRef Resistor = ComponentRef.Parse("melange-basic:resistor");
+
+    [Fact]
+    public void View_maps_between_screen_and_sheet()
+    {
+        var view = new SheetView(new Point(-100, 50), 2);
+
+        Assert.Equal(new Point(0, 0), view.ToScreen(new Point(-100, 50)));
+        Assert.Equal(new Point(10, 20), view.ToSheet(view.ToScreen(new Point(10, 20))));
+        Assert.Equal(new GridPoint(-96, 48), view.Snap(new Point(7, -3), 16));
+        Assert.Equal(new Point(-110, 45), view.Pan(new Vector(20, 10)).Origin);
+    }
+
+    [Fact]
+    public void Zooming_keeps_the_point_under_the_pointer()
+    {
+        var view = new SheetView(new Point(0, 0), 1);
+        var pointer = new Point(200, 100);
+        var before = view.ToSheet(pointer);
+
+        var zoomed = view.ZoomAround(pointer, 2.5);
+
+        Assert.Equal(2.5, zoomed.Zoom);
+        Assert.Equal(before.X, zoomed.ToSheet(pointer).X, 9);
+        Assert.Equal(before.Y, zoomed.ToSheet(pointer).Y, 9);
+        Assert.Equal(SheetView.MaxZoom, view.ZoomAround(pointer, 1e9).Zoom);
+    }
+
+    [Fact]
+    public void Fit_shows_the_whole_rectangle()
+    {
+        var bounds = new GridRect(new GridPoint(-1000, 200), new GridPoint(3000, 900));
+        var size = new Size(800, 600);
+
+        var view = SheetView.Fit(bounds, size);
+        var a = view.ToScreen(bounds.Min);
+        var b = view.ToScreen(bounds.Max);
+
+        Assert.True(a.X >= 0 && a.Y >= 0 && b.X <= size.Width && b.Y <= size.Height, $"{a} .. {b}");
+        Assert.Equal(size.Width / 2, (a.X + b.X) / 2, 6);
+    }
+
+    [Theory]
+    [InlineData(1.0, 16)]
+    [InlineData(0.5, 16)]
+    [InlineData(0.4, 64)]
+    [InlineData(0.05, 256)]
+    public void Grid_thins_out_when_zoomed_out(double zoom, int step) => Assert.Equal(step, SchematicFrame.GridStepFor(zoom));
+
+    [Theory]
+    [InlineData("R0", TextAlignment.Left, false, TextAlignment.Left, false)]
+    [InlineData("R180", TextAlignment.Left, false, TextAlignment.Right, false)]
+    [InlineData("M0", TextAlignment.Left, false, TextAlignment.Right, false)]
+    [InlineData("R90", TextAlignment.Left, false, TextAlignment.Right, true)]
+    [InlineData("R270", TextAlignment.Left, false, TextAlignment.Left, true)]
+    [InlineData("R180", TextAlignment.Top, false, TextAlignment.Bottom, false)]
+    [InlineData("R90", TextAlignment.Center, true, TextAlignment.Center, false)]
+    public void Text_stays_upright_and_on_its_side(string orientation, TextAlignment alignment, bool vertical, TextAlignment expected, bool expectVertical)
+    {
+        Assert.Equal((expected, expectVertical), TextPlacement.Resolve(alignment, vertical, Orientation.Parse(orientation)));
+    }
+
+    [Fact]
+    public void Arcs_sweep_counter_clockwise_on_screen()
+    {
+        // From the right (0°) counter-clockwise to the top (-90° in Skia): a quarter turn.
+        using var path = SchematicPainter.ArcPath(new SymbolArc(new GridPoint(-8, -8), new GridPoint(8, 8), new GridPoint(8, 0), new GridPoint(0, -8)));
+
+        var bounds = path.Bounds;
+        Assert.InRange(bounds.Top, -8.01f, -7.99f);
+        Assert.InRange(bounds.Bottom, -0.01f, 0.01f);
+        Assert.InRange(bounds.Left, -0.01f, 0.01f);
+    }
+
+    [Fact]
+    public Task A_sheet_draws_symbols_wires_and_junctions_in_theme_colours() => Headless.RunAsync(() =>
+    {
+        var (window, canvas) = Show(RcSheet(out _, out _), ThemeVariant.Light);
+        canvas.View = new SheetView(new Point(-160, -80), 2);
+        var theme = canvas.Colours;
+
+        using var frame = Capture(window);
+        Screenshots.Save(frame, "schematic-canvas-light");
+
+        // The wire from the resistor's lower pin runs right at y = 64.
+        var wire = canvas.View.ToScreen(new GridPoint(48, 64));
+        Assert.True(Pixels.IsNear(frame, wire.X, wire.Y, theme.Wire), "wire");
+
+        // The resistor's lead is at x = 0 between y = 0 and 12.
+        var lead = canvas.View.ToScreen(new GridPoint(0, 6));
+        Assert.True(Pixels.IsNear(frame, lead.X, lead.Y, theme.Body), "resistor body");
+
+        // Far from everything is background.
+        Assert.True(Pixels.IsNear(frame, 5, Height - 5, theme.Background, tolerance: 4), "background");
+        window.Close();
+    });
+
+    [Fact]
+    public Task The_dark_theme_changes_the_sheet() => Headless.RunAsync(() =>
+    {
+        var (window, canvas) = Show(RcSheet(out _, out _), ThemeVariant.Dark);
+        canvas.ZoomToFit();
+
+        using var frame = Capture(window);
+        Screenshots.Save(frame, "schematic-canvas-dark");
+
+        Assert.Equal(SchematicTheme.Dark, canvas.Colours);
+        Assert.True(Pixels.IsNear(frame, 5, 5, SchematicTheme.Dark.Background, tolerance: 4));
+        window.RequestedThemeVariant = ThemeVariant.Light;
+        Assert.Equal(SchematicTheme.Light, canvas.Colours);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Selected_objects_use_the_selection_colour() => Headless.RunAsync(() =>
+    {
+        var (window, canvas) = Show(RcSheet(out var r1, out var wire), ThemeVariant.Light);
+        canvas.Selection = new HashSet<ObjectId> { wire.Id };
+
+        var built = canvas.BuildFrame(canvas.Bounds.Size);
+
+        Assert.Single(built.Junctions);
+        Assert.Equal(canvas.Colours.Selection, Assert.Single(built.Wires, w => w.A == wire.A && w.B == wire.B).Color);
+        Assert.Equal(canvas.Colours.Wire, Assert.Single(built.Wires, w => w.A != wire.A).Color);
+        Assert.Equal(canvas.Colours.Body, Assert.Single(built.Symbols).Color);
+        Assert.Contains(built.Texts, t => t.Text == "R1");
+        Assert.Contains(built.Texts, t => t.Text == "1k");
+        window.Close();
+    });
+
+    [Fact]
+    public Task Zoom_to_fit_shows_every_object() => Headless.RunAsync(() =>
+    {
+        var sheet = RcSheet(out _, out _).With(new Wire(ObjectId.NewId(), new GridPoint(5000, 3000), new GridPoint(5200, 3000)));
+        var (window, canvas) = Show(sheet, ThemeVariant.Light);
+
+        canvas.ZoomToFit();
+
+        var bounds = canvas.SheetBounds!.Value;
+        var a = canvas.View.ToScreen(bounds.Min);
+        var b = canvas.View.ToScreen(bounds.Max);
+        Assert.True(a.X >= 0 && a.Y >= 0 && b.X <= Width && b.Y <= Height, $"{a} .. {b}");
+        Assert.Equal(3, canvas.BuildFrame(canvas.Bounds.Size).Wires.Count);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Objects_off_screen_are_not_drawn() => Headless.RunAsync(() =>
+    {
+        var far = new Wire(ObjectId.NewId(), new GridPoint(100_000, 0), new GridPoint(100_064, 0));
+        var (window, canvas) = Show(RcSheet(out _, out _).With(far), ThemeVariant.Light);
+        canvas.View = SheetView.Default;
+
+        var built = canvas.BuildFrame(canvas.Bounds.Size);
+
+        Assert.Equal(2, built.Wires.Count);
+        Assert.Single(built.Symbols);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Middle_drag_pans_and_the_wheel_zooms_around_the_pointer() => Headless.RunAsync(() =>
+    {
+        var (window, canvas) = Show(RcSheet(out _, out _), ThemeVariant.Light);
+        canvas.View = new SheetView(default, 1);
+
+        window.MouseDown(new Point(100, 100), MouseButton.Middle);
+        window.MouseMove(new Point(150, 120));
+        window.MouseUp(new Point(150, 120), MouseButton.Middle);
+        Assert.Equal(new Point(-50, -20), canvas.View.Origin);
+
+        var under = canvas.View.ToSheet(new Point(300, 200));
+        window.MouseWheel(new Point(300, 200), new Vector(0, 1));
+        Assert.Equal(1.2, canvas.View.Zoom, 9);
+        Assert.Equal(under.X, canvas.View.ToSheet(new Point(300, 200)).X, 6);
+        Assert.Equal(new GridPoint(256, 176), canvas.PointerPosition);
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_missing_symbol_draws_a_placeholder_box() => Headless.RunAsync(() =>
+    {
+        var unknown = new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("ltspice:res"), "R9", new GridPoint(0, 0));
+        var (window, canvas) = Show(new Sheet(ObjectId.NewId(), "s").With(unknown), ThemeVariant.Light);
+
+        var built = canvas.BuildFrame(canvas.Bounds.Size);
+
+        Assert.Single(built.Placeholders);
+        Assert.Empty(built.Symbols);
+        Assert.Contains(built.Texts, t => t.Text == "R9");
+        window.Close();
+    });
+
+    [Fact]
+    public Task Built_in_sheet_colours_equal_the_tokens() => Headless.RunAsync(() =>
+    {
+        var window = new Window();
+        window.Styles.Add((Styles)AvaloniaXamlLoader.Load(new Uri("avares://Melange.Controls/Theme/MelangeTheme.axaml")));
+
+        Assert.Equal(SchematicTheme.Light, SchematicTheme.Resolve(window, ThemeVariant.Light));
+        Assert.Equal(SchematicTheme.Dark, SchematicTheme.Resolve(window, ThemeVariant.Dark));
+    });
+
+    [Fact]
+    public void Sheet_colours_stand_out_on_the_sheet()
+    {
+        foreach (var theme in new[] { SchematicTheme.Light, SchematicTheme.Dark })
+        {
+            foreach (var colour in new[] { theme.Wire, theme.Body, theme.Label, theme.Text, theme.Directive, theme.Selection, theme.Highlight, theme.Marker })
+            {
+                var ratio = ThemeTests.ContrastRatio(colour, theme.Background);
+                Assert.True(ratio >= 3, $"{colour} has {ratio:F2}:1 on {theme.Background}; graphics need 3:1.");
+            }
+        }
+    }
+
+    /// <summary>A resistor at the origin with a wire from its lower pin, a T-branch and a label.</summary>
+    private static Sheet RcSheet(out ComponentInstance r1, out Wire wire)
+    {
+        r1 = new ComponentInstance(ObjectId.NewId(), Resistor, "R1", new GridPoint(0, 0)) { Properties = PropertyBag.Create(("value", "1k")) };
+        wire = new Wire(ObjectId.NewId(), new GridPoint(0, 64), new GridPoint(128, 64));
+        var branch = new Wire(ObjectId.NewId(), new GridPoint(64, 64), new GridPoint(64, 128));
+        var label = new NetLabel(ObjectId.NewId(), new GridPoint(128, 64), "out");
+        return new Sheet(ObjectId.NewId(), "Main").With([r1, wire, branch, label]);
+    }
+
+    private static (Window Window, SchematicCanvas Canvas) Show(Sheet sheet, ThemeVariant variant)
+    {
+        var canvas = new SchematicCanvas { Library = Library, Sheet = sheet };
+        var window = new Window { Width = Width, Height = Height, Content = canvas, RequestedThemeVariant = variant };
+        window.Styles.Add((Styles)AvaloniaXamlLoader.Load(new Uri("avares://Melange.Controls/Theme/MelangeTheme.axaml")));
+        window.Show();
+        window.UpdateLayout();
+        return (window, canvas);
+    }
+
+    private static WriteableBitmap Capture(Window window) =>
+        window.CaptureRenderedFrame() as WriteableBitmap ?? throw new InvalidOperationException("No frame was rendered.");
+}
