@@ -1,0 +1,21 @@
+namespace Melange.Analysis;
+
+/// <summary>Diagnostic codes reported by analysis and profile validation.</summary>
+public static class AnalysisCodes
+{
+    public const string TranStop = "analysis.tran.stop";
+    public const string TranStep = "analysis.tran.step";
+    public const string TranStart = "analysis.tran.start";
+    public const string TranMaxStep = "analysis.tran.max-step";
+    public const string AcSweep = "analysis.ac.sweep";
+    public const string AcPoints = "analysis.ac.points";
+    public const string AcStart = "analysis.ac.start";
+    public const string AcStop = "analysis.ac.stop";
+    public const string DcSource = "analysis.dc.source";
+    public const string DcRange = "analysis.dc.range";
+    public const string DcIncrement = "analysis.dc.increment";
+    public const string DcPoints = "analysis.dc.points";
+    public const string ProfileName = "profile.name";
+    public const string ProfileOption = "profile.option";
+    public const string ProfileSave = "profile.save";
+}
