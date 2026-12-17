@@ -75,6 +75,8 @@ public class AnalysisValidationTests
         { new Ac(AcSweepType.Decade, 100, new Frequency(1e6), new Frequency(1)), AnalysisCodes.AcStop },
         { new Ac(AcSweepType.Decade, 100, new Frequency(1), new Frequency(double.PositiveInfinity)), AnalysisCodes.AcStop },
         { new Ac((AcSweepType)42, 100, new Frequency(1), new Frequency(1e6)), AnalysisCodes.AcSweep },
+        { new Ac(AcSweepType.Linear, int.MaxValue, new Frequency(0), new Frequency(1e3)), AnalysisCodes.AcPoints },
+        { new Ac(AcSweepType.Decade, 100, new Frequency(double.NaN), new Frequency(1e6)), AnalysisCodes.AcStart },
     };
 
     [Theory]
@@ -90,6 +92,8 @@ public class AnalysisValidationTests
     [InlineData(5, 0, -0.5, 11)]
     [InlineData(0, 1, 0.3, 4)] // 0, 0.3, 0.6, 0.9
     [InlineData(2, 2, 1, 1)]
+    [InlineData(0, 9_999_999, 1, 10_000_000)] // exactly the limit
+    [InlineData(0, 0.3, 0.1, 4)] // (0.3 - 0) / 0.1 is 2.9999999999999996
     public void Valid_dc_sweeps_count_their_points(double start, double stop, double increment, long points)
     {
         var sweep = new DcSweep("V1", start, stop, increment);
@@ -105,6 +109,7 @@ public class AnalysisValidationTests
     [InlineData("V1", 1, 0, 0.1, AnalysisCodes.DcIncrement)]
     [InlineData("V1", 0, double.NaN, 0.1, AnalysisCodes.DcRange)]
     [InlineData("V1", 0, 1, 1e-12, AnalysisCodes.DcPoints)]
+    [InlineData("V1", 0, 10_000_000, 1, AnalysisCodes.DcPoints)] // 10,000,001 points
     public void Invalid_dc_sweeps_report_the_setting(string source, double start, double stop, double increment, string code)
     {
         Assert.Equal([code], Codes(new DcSweep(source, start, stop, increment)));

@@ -19,6 +19,9 @@ public enum AcSweepType
 /// <summary>Small-signal AC analysis (<c>.ac</c>).</summary>
 public sealed record Ac(AcSweepType Sweep, int Points, Frequency Start, Frequency Stop) : SimulationAnalysis
 {
+    /// <summary>More points (per decade, per octave or in total) than this is almost certainly a mistake.</summary>
+    public const int MaxPoints = 1_000_000;
+
     internal override void Validate(DiagnosticCollector diagnostics)
     {
         if (!Enum.IsDefined(Sweep))
@@ -26,9 +29,9 @@ public sealed record Ac(AcSweepType Sweep, int Points, Frequency Start, Frequenc
             diagnostics.Error(AnalysisCodes.AcSweep, $"'{Sweep}' is not an AC sweep type.");
         }
 
-        if (Points < 1)
+        if (Points is < 1 or > MaxPoints)
         {
-            diagnostics.Error(AnalysisCodes.AcPoints, $"The number of points must be at least 1 (it is {Points}).");
+            diagnostics.Error(AnalysisCodes.AcPoints, $"The number of points must be between 1 and {MaxPoints:N0} (it is {Points}).");
         }
 
         // A logarithmic sweep cannot start at 0 Hz; a linear one can.
@@ -38,8 +41,7 @@ public sealed record Ac(AcSweepType Sweep, int Points, Frequency Start, Frequenc
             var bound = Sweep == AcSweepType.Linear ? "at least zero" : "greater than zero for a logarithmic sweep";
             diagnostics.Error(AnalysisCodes.AcStart, $"The start frequency must be {bound} (it is {Start}).");
         }
-
-        if (!(Stop >= Start) || !double.IsFinite(Stop.Value))
+        else if (!(Stop >= Start) || !double.IsFinite(Stop.Value))
         {
             diagnostics.Error(AnalysisCodes.AcStop, $"The stop frequency must not be below the start frequency (start {Start}, stop {Stop}).");
         }

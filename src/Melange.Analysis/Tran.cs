@@ -4,6 +4,11 @@ using Melange.Core.Units;
 namespace Melange.Analysis;
 
 /// <summary>Transient analysis (<c>.tran</c>).</summary>
+/// <remarks>
+/// SPICE's <c>.tran Tstep Tstop [Tstart [Tmax]]</c> is positional; when <see cref="Start"/> or
+/// <see cref="MaxStep"/> is set without <see cref="Step"/>, writers print a step of 0, which
+/// lets the simulator choose.
+/// </remarks>
 /// <param name="Stop">End time of the simulation.</param>
 /// <param name="Step">Suggested print step, or null to let the simulator choose.</param>
 /// <param name="Start">Time from which data is saved, or null for zero.</param>

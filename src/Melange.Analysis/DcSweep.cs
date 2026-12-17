@@ -26,13 +26,13 @@ public sealed record DcSweep(string Source, double Start, double Stop, double In
             }
 
             var steps = (Stop - Start) / Increment;
-            if (steps < 0 || steps > MaxPoints)
+            if (steps < 0 || steps + 1 > MaxPoints)
             {
                 return null;
             }
 
-            // Tolerate rounding, so 0..1 in steps of 0.1 is 11 points rather than 10.
-            return (long)Math.Floor(steps + 1e-9) + 1;
+            // Tolerate rounding relative to the size, so 0..1 in steps of 0.1 is 11 points, not 10.
+            return (long)Math.Floor(steps * (1 + 1e-12) + 1e-12) + 1;
         }
     }
 

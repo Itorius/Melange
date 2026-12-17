@@ -9,12 +9,25 @@ namespace Melange.Analysis;
 /// </summary>
 public sealed record SimulationProfile(string Name, SimulationAnalysis Analysis)
 {
-    /// <summary>Simulator options (<c>.options</c>) by name, kept sorted so files stay stable.</summary>
-    public ImmutableSortedDictionary<string, string> Options { get; init; } =
-        ImmutableSortedDictionary.Create<string, string>(StringComparer.OrdinalIgnoreCase);
+    private static readonly ImmutableSortedDictionary<string, string> NoOptions =
+        ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Simulator options (<c>.options</c>) by name, kept sorted so files stay stable. Names are
+    /// case-insensitive and stored in lower case, whatever dictionary is assigned.
+    /// </summary>
+    public ImmutableSortedDictionary<string, string> Options
+    {
+        get;
+        init => field = Normalize(value);
+    } = NoOptions;
 
     /// <summary>Vectors to save, for example <c>V(out)</c> or <c>I(R1)</c>; empty saves everything.</summary>
-    public ImmutableArray<string> Saves { get; init; } = [];
+    public ImmutableArray<string> Saves
+    {
+        get;
+        init => field = value.IsDefault ? [] : value;
+    } = [];
 
     /// <summary>
     /// Let the simulator compress waveforms lossily. Off by default, so results are exact
@@ -33,26 +46,34 @@ public sealed record SimulationProfile(string Name, SimulationAnalysis Analysis)
 
         if (Analysis is null)
         {
-            diagnostics.Error(AnalysisCodes.ProfileName, $"Profile '{Name}' has no analysis.");
+            diagnostics.Error(AnalysisCodes.ProfileAnalysis, $"Profile '{Name}' has no analysis.");
         }
         else
         {
             Analysis.Validate(diagnostics);
         }
 
-        foreach (var (name, _) in Options)
+        foreach (var (name, value) in Options)
         {
             if (!IsOptionName(name))
             {
                 diagnostics.Error(AnalysisCodes.ProfileOption, $"'{name}' is not a valid option name.");
             }
+            else if (string.IsNullOrWhiteSpace(value) || value.Any(char.IsWhiteSpace))
+            {
+                diagnostics.Error(AnalysisCodes.ProfileOption, $"Option '{name}' needs a value without spaces or line breaks.");
+            }
+            else if (name == "plotwinsize")
+            {
+                diagnostics.Warning(AnalysisCodes.ProfileOption, "Use the waveform compression setting instead of the plotwinsize option; the setting wins.");
+            }
         }
 
         foreach (var save in Saves)
         {
-            if (string.IsNullOrWhiteSpace(save))
+            if (string.IsNullOrWhiteSpace(save) || save.Any(char.IsWhiteSpace))
             {
-                diagnostics.Error(AnalysisCodes.ProfileSave, "A saved vector cannot be empty.");
+                diagnostics.Error(AnalysisCodes.ProfileSave, $"'{save}' is not a vector name; it must not be empty or contain spaces or line breaks.");
             }
         }
 
@@ -63,7 +84,30 @@ public sealed record SimulationProfile(string Name, SimulationAnalysis Analysis)
     public SimulationProfile WithOption(string name, string value)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return this with { Options = Options.Remove(name).Add(name.ToLowerInvariant(), value) };
+        ArgumentNullException.ThrowIfNull(value);
+        return this with { Options = Options.SetItem(name.ToLowerInvariant(), value) };
+    }
+
+    private static ImmutableSortedDictionary<string, string> Normalize(ImmutableSortedDictionary<string, string>? options)
+    {
+        if (options is null || options.Count == 0)
+        {
+            return NoOptions;
+        }
+
+        if (options.KeyComparer == StringComparer.Ordinal && options.Keys.All(k => k == k.ToLowerInvariant()))
+        {
+            return options;
+        }
+
+        // Later duplicates (by case) win, as SetItem would.
+        var builder = NoOptions.ToBuilder();
+        foreach (var (name, value) in options)
+        {
+            builder[name.ToLowerInvariant()] = value;
+        }
+
+        return builder.ToImmutable();
     }
 
     public bool Equals(SimulationProfile? other) =>

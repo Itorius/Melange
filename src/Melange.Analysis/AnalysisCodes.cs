@@ -16,6 +16,7 @@ public static class AnalysisCodes
     public const string DcIncrement = "analysis.dc.increment";
     public const string DcPoints = "analysis.dc.points";
     public const string ProfileName = "profile.name";
+    public const string ProfileAnalysis = "profile.analysis";
     public const string ProfileOption = "profile.option";
     public const string ProfileSave = "profile.save";
 }
