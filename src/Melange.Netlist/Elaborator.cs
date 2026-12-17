@@ -97,11 +97,12 @@ public sealed class Elaborator(IComponentCatalog catalog)
                 diagnostics.Add(Diagnostic.Info(NetlistCodes.RenamedElement, $"{component.Designator} is called {name} in the netlist.").For(component.Id));
             }
 
-            // Check the values now, so problems surface before any dialect is chosen.
+            // Check the values now, so problems surface before any dialect is chosen. Whether a
+            // parameter is used depends on the dialect, so the writer reports that one.
             var check = definition.Render(component.Id, name, nodes, component.Properties);
-            diagnostics.AddRange(check.Diagnostics);
+            diagnostics.AddRange(check.Diagnostics.Where(d => d.Code != LibraryCodes.UnusedParameter));
 
-            elements.Add(new NetlistElement(name, definition, nodes.ToImmutable(), component.Properties, new Origin(component.Id, sheet.Id)));
+            elements.Add(new NetlistElement(name, component.Designator, definition, nodes.ToImmutable(), component.Properties, new Origin(component.Id, sheet.Id)));
             sourceMap = sourceMap.WithElement(name, component.Id);
         }
 

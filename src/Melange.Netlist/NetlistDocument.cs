@@ -13,12 +13,14 @@ public readonly record struct Origin(ObjectId Object, ObjectId Sheet);
 /// so each dialect writer renders it with that dialect's template.
 /// </summary>
 /// <param name="Name">The SPICE element name, already made legal and unique (<c>R1</c>).</param>
+/// <param name="Designator">The designator the user gave the component.</param>
 /// <param name="Definition">The component definition.</param>
 /// <param name="Nodes">SPICE node names in the definition's pin order.</param>
 /// <param name="Properties">Parameter values as entered on the instance.</param>
 /// <param name="Origin">The component instance.</param>
 public sealed record NetlistElement(
     string Name,
+    string Designator,
     ComponentDefinition Definition,
     ImmutableArray<string> Nodes,
     IReadOnlyDictionary<string, string> Properties,

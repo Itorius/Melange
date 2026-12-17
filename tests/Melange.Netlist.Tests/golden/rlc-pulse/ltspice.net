@@ -1,0 +1,9 @@
+* Series RLC
+C1 out 0 1u ic=0
+L1 N001 out 100u Rser=0
+R1 in N001 10
+V1 in 0 PULSE(0 5 0 10n 10n 50u 100u)
+.tran 0 200u 0 100n uic
+.options plotwinsize=0
+.options reltol=1e-4
+.end
