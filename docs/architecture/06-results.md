@@ -74,6 +74,23 @@ Nth point hides spikes. Approach:
 The decimation engine lives in `Melange.Results` (UI-free, unit-tested); the
 `WaveformPlot` control only rasterises its output.
 
+## Rendering and GPU acceleration
+
+Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backend.
+
+- `WaveformPlot` draws directly on Avalonia's Skia canvas in a custom draw operation.
+  Avalonia renders Skia on the GPU (Direct3D, Metal, Vulkan or OpenGL depending on
+  platform), so the plot is GPU-accelerated without custom shader code.
+- Speed comes from doing little work per frame. After min/max decimation a trace
+  is at most about two line segments per pixel column, a few thousand per trace
+  whatever the sample count. Each trace is built into one `SKPath` and cached, and
+  the path is rebuilt only when the visible range, the plot size or the data
+  changes. Panning within the cached range only changes the transform.
+- **No custom OpenGL/shader backend is planned.** Drawing goes through a small
+  internal `ITraceRenderer` interface, which also serves the headless PNG/SVG
+  rendering ([10](10-automation-mcp.md)). A different backend could be added later
+  only if profiling shows a need.
+
 ## Expressions and measurements
 
 - **Trace expressions**: `V(out)-V(in)`, `V(out)/I(R1)`, `db(V(out))`, `ph(...)`,
@@ -103,5 +120,7 @@ The decimation engine lives in `Melange.Results` (UI-free, unit-tested); the
 
 - *Proposed:* lazy, memory-mapped vector storage; float32 kept as float32.
 - *Proposed:* min/max decimation with a lazily built pyramid, implemented UI-free.
+- *Decided (owner):* plots draw on Avalonia's GPU-backed Skia canvas; no custom
+  OpenGL/shader backend.
 - *Proposed:* raw readers developed against committed fixture files per simulator version.
 - *Proposed:* own expression engine with LTspice-like syntax.

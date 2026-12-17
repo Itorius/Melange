@@ -11,6 +11,7 @@
 | Open libraries | **KiCad simulation symbols skipped for now**; revisit after the LTspice milestones. v1 ships only `melange-basic` and reads the LTspice library | Library sources ([03](03-schematic-model.md#component-library-sources)) |
 | LTspice on Linux | **Best-effort Wine support accepted**: Melange manages a Wine prefix and launches LTspice through it | [05](05-simulators.md) |
 | MCP | **Support MCP in the future**: MCP server first (M9), with a shared application layer from M1. Melange as an MCP client (built-in assistant) is decided after the server ships | [10](10-automation-mcp.md) |
+| Plot GPU acceleration | **Built-in**: Avalonia's GPU-backed Skia rendering plus decimation; no custom OpenGL backend | [06](06-results.md#rendering-and-gpu-acceleration) |
 | Component library | **LTspice library**, unless open libraries exist | Library sources ([03](03-schematic-model.md#component-library-sources)) |
 
 ## Still open (technical defaults)
