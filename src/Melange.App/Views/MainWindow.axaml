@@ -14,11 +14,11 @@
     <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace</FontFamily>
   </Window.Resources>
   <Window.Styles>
-    <Style Selector="ListBox#VectorList ListBoxItem">
+    <Style Selector="ListBox#VectorList ListBoxItem, ListBox#StepList ListBoxItem">
       <Setter Property="Padding" Value="6,0" />
       <Setter Property="MinHeight" Value="0" />
     </Style>
-    <Style Selector="ListBox#VectorList CheckBox">
+    <Style Selector="ListBox#VectorList CheckBox, ListBox#StepList CheckBox">
       <Setter Property="MinHeight" Value="28" />
     </Style>
     <Style Selector="TextBlock.hidden">
@@ -68,6 +68,34 @@
                      Text="{Binding SelectedPlot.Name, FallbackValue=''}" ToolTip.Tip="{Binding Dataset.Title, FallbackValue=''}" />
           <TextBox DockPanel.Dock="Top" x:Name="VectorFilter" Margin="0,0,0,8" Watermark="Filter vectors"
                    Text="{Binding SelectedPlot.Filter, FallbackValue=''}" IsVisible="{Binding SelectedPlot.HasScale, FallbackValue=False}" />
+          <!-- Stepped runs: which steps are drawn. -->
+          <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" MaxHeight="220" IsVisible="{Binding SelectedPlot.IsStepped, FallbackValue=False}">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+              <Button DockPanel.Dock="Right" Content="None" Padding="6,1" Command="{Binding SelectedPlot.SelectAllStepsCommand, FallbackValue={x:Null}}">
+                <Button.CommandParameter>
+                  <x:Boolean>False</x:Boolean>
+                </Button.CommandParameter>
+              </Button>
+              <Button DockPanel.Dock="Right" Content="All" Padding="6,1" Margin="0,0,4,0" Command="{Binding SelectedPlot.SelectAllStepsCommand, FallbackValue={x:Null}}">
+                <Button.CommandParameter>
+                  <x:Boolean>True</x:Boolean>
+                </Button.CommandParameter>
+              </Button>
+              <TextBlock Text="Steps" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </DockPanel>
+            <ListBox x:Name="StepList" ItemsSource="{Binding SelectedPlot.Steps, FallbackValue={x:Null}}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:StepItemViewModel">
+                  <DockPanel>
+                    <Border DockPanel.Dock="Right" Width="14" Height="3" Margin="8,0,0,0" VerticalAlignment="Center" Background="{Binding Brush}" />
+                    <CheckBox IsChecked="{Binding IsSelected}">
+                      <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                    </CheckBox>
+                  </DockPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
           <ListBox x:Name="VectorList" ItemsSource="{Binding SelectedPlot.Vectors, FallbackValue={x:Null}}"
                    IsVisible="{Binding SelectedPlot.HasScale, FallbackValue=False}" SelectionMode="Single">
             <ListBox.ItemTemplate>
@@ -96,7 +124,7 @@
                 <StackPanel DockPanel.Dock="Left" Spacing="4" Margin="0,0,16,0">
                   <TextBlock Text="Cursors on" Opacity="0.7" />
                   <ComboBox x:Name="CursorTraceSelector" MinWidth="140" ItemsSource="{Binding #Plot.Traces}" SelectedItem="{Binding #Plot.CursorTrace}"
-                            PlaceholderText="First trace">
+                            PlaceholderText="{Binding #Plot.Readout.TraceName, FallbackValue=''}">
                     <ComboBox.ItemTemplate>
                       <DataTemplate x:DataType="plot:PlotTrace">
                         <TextBlock Text="{Binding Label}" />
@@ -144,6 +172,23 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
             </DockPanel>
+            <!-- With one stepped vector plotted, each step has its own colour. -->
+            <ItemsControl DockPanel.Dock="Top" x:Name="StepLegend" Margin="78,2,18,0" ItemsSource="{Binding SelectedPlot.Steps, FallbackValue={x:Null}}"
+                          IsVisible="{Binding SelectedPlot.ColoursBySteps, FallbackValue=False}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:StepItemViewModel">
+                  <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,12,0" IsVisible="{Binding IsSelected}">
+                    <Border Width="14" Height="3" VerticalAlignment="Center" Background="{Binding Brush}" />
+                    <TextBlock Text="{Binding Label}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
             <plot:WaveformPlot x:Name="Plot" Traces="{Binding SelectedPlot.Traces, FallbackValue={x:Null}}"
                                ShowCursors="{Binding SelectedPlot.ShowCursors, FallbackValue=False}"
                                XUnit="{Binding SelectedPlot.XUnit, FallbackValue=''}" YUnit="{Binding SelectedPlot.YUnit, FallbackValue=''}"
