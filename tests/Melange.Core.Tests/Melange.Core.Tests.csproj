@@ -4,4 +4,8 @@
     <ProjectReference Include="..\..\src\Melange.Core\Melange.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="FsCheck.Xunit.v3" />
+  </ItemGroup>
+
 </Project>
