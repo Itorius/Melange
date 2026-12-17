@@ -45,6 +45,11 @@ internal static class JsonFile
         {
             throw new InvalidFileException($"The file is not valid JSON: {e.Message}", "$");
         }
+        catch (ArgumentException e)
+        {
+            // JsonObject rejects duplicate property names.
+            throw new InvalidFileException($"The file is not valid: {e.Message}", "$");
+        }
 
         return node as JsonObject ?? throw new InvalidFileException("The file must contain a JSON object.", "$");
     }
@@ -125,7 +130,7 @@ internal static class JsonFile
     public static ObjectId RequireId(JsonObject obj, string path)
     {
         var text = RequireString(obj, "id", path);
-        return ObjectId.TryParse(text, out var id) ? id : throw new InvalidFileException($"'{text}' is not a valid id.", $"{path}.id");
+        return ObjectId.TryParse(text, out var id) && !id.IsEmpty ? id : throw new InvalidFileException($"'{text}' is not a valid id.", $"{path}.id");
     }
 
     public static GridPoint RequirePoint(JsonObject obj, string name, string path) =>

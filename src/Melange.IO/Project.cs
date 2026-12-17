@@ -24,6 +24,12 @@ public sealed record Project(string Name)
     /// <summary>Properties the files had that this version does not understand.</summary>
     public PreservedJson Preserved { get; init; } = PreservedJson.Empty;
 
+    /// <summary>
+    /// The files were written by a newer version of Melange. Saving would write them in the older
+    /// format and lose what this version does not understand, so <see cref="ProjectStore.Save"/> refuses.
+    /// </summary>
+    public bool IsReadOnly { get; init; }
+
     public SimulationProfile? FindProfile(string name) =>
         Profiles.Find(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
 }

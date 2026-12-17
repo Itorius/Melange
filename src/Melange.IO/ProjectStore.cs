@@ -21,6 +21,7 @@ public static class ProjectStore
     public const string InvalidFileCode = "io.invalid-file";
     public const string MissingFileCode = "io.missing-file";
     public const string NewerVersionCode = "io.newer-version";
+    public const string DuplicateDesignatorCode = "io.duplicate-designator";
 
     public static ProjectLoadResult Load(string projectFile, MigrationChain? migrations = null)
     {
@@ -38,17 +39,24 @@ public static class ProjectStore
         var document = SchematicDocument.Empty;
         var paths = ImmutableDictionary.CreateBuilder<ObjectId, string>();
 
+        var ids = new HashSet<ObjectId>();
         foreach (var relative in content.SheetPaths)
         {
-            var file = Path.Combine(folder, relative.Replace('/', Path.DirectorySeparatorChar));
+            if (ResolveSheetPath(folder, relative) is not { } file)
+            {
+                diagnostics.Add(Diagnostic.Error(InvalidFileCode, $"Sheet path '{relative}' must be relative and inside the project folder.").At(new SourceLocation(projectFile, 1, 1)));
+                continue;
+            }
+
             if (!TryRead(file, SheetSerializer.Read, migrations, diagnostics, out var sheet))
             {
                 continue;
             }
 
-            if (document.FindSheet(sheet.Sheet.Id) is not null)
+            var clash = sheet.Sheet.Objects.Keys.Prepend(sheet.Sheet.Id).FirstOrDefault(id => !ids.Add(id));
+            if (!clash.IsEmpty)
             {
-                diagnostics.Add(Diagnostic.Error(InvalidFileCode, $"{relative} has the same sheet id as another sheet.").At(new SourceLocation(file, 1, 1)));
+                diagnostics.Add(Diagnostic.Error(InvalidFileCode, $"{relative} uses the id {clash}, which another sheet already uses.").At(new SourceLocation(file, 1, 1)));
                 continue;
             }
 
@@ -56,6 +64,11 @@ public static class ProjectStore
             document = document.AddSheet(sheet.Sheet);
             paths[sheet.Sheet.Id] = relative;
             preserved = preserved.Merge(sheet.Preserved);
+        }
+
+        foreach (var group in document.Sheets.SelectMany(s => s.Components).GroupBy(c => c.Designator, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+        {
+            diagnostics.Add(Diagnostic.Warning(DuplicateDesignatorCode, $"The designator {group.Key} is used {group.Count()} times.").For([.. group.Select(c => c.Id)]));
         }
 
         if (readOnly)
@@ -75,6 +88,7 @@ public static class ProjectStore
             PreferredSimulator = content.PreferredSimulator,
             SheetPaths = paths.ToImmutable(),
             Preserved = preserved,
+            IsReadOnly = readOnly,
         };
         return new ProjectLoadResult(project, diagnostics.ToList(), readOnly);
     }
@@ -87,6 +101,11 @@ public static class ProjectStore
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(projectFile);
+        if (project.IsReadOnly)
+        {
+            throw new InvalidOperationException("This project was saved by a newer version of Melange and is read-only.");
+        }
+
         var folder = Path.GetDirectoryName(Path.GetFullPath(projectFile))!;
 
         var paths = project.SheetPaths.ToBuilder();
@@ -95,10 +114,14 @@ public static class ProjectStore
             paths[sheet.Id] = NewSheetPath(sheet.Name, paths.Values);
         }
 
+        // Write every file to a temporary name first, then move them all into place, so a failure
+        // part way leaves the old files and no debris.
+        var writes = new List<(string File, string Text)>();
         foreach (var sheet in project.Schematic.Sheets)
         {
-            var file = Path.Combine(folder, paths[sheet.Id].Replace('/', Path.DirectorySeparatorChar));
-            WriteAtomically(file, SheetSerializer.Write(sheet, project.Preserved));
+            var file = ResolveSheetPath(folder, paths[sheet.Id])
+                ?? throw new InvalidOperationException($"Sheet path '{paths[sheet.Id]}' must be relative and inside the project folder.");
+            writes.Add((file, SheetSerializer.Write(sheet, project.Preserved)));
         }
 
         var content = new ProjectFileContent(
@@ -108,10 +131,26 @@ public static class ProjectStore
             project.PreferredSimulator,
             project.Preserved,
             false);
-        WriteAtomically(projectFile, ProjectSerializer.Write(content));
+        writes.Add((projectFile, ProjectSerializer.Write(content)));
+        WriteAll(writes);
 
         // Forget paths of sheets that no longer exist.
         return project with { SheetPaths = paths.ToImmutable().RemoveRange(paths.Keys.Where(id => project.Schematic.FindSheet(id) is null)) };
+    }
+
+    /// <summary>The full path of a sheet, or null when the path is absolute or leaves the project folder.</summary>
+    private static string? ResolveSheetPath(string folder, string relative)
+    {
+        if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative) || relative.Contains(':', StringComparison.Ordinal) ||
+            relative.Split('/', '\\').Any(part => part is ".." or "."))
+        {
+            return null;
+        }
+
+        var root = Path.GetFullPath(folder);
+        var full = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
+        var prefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
+        return full.StartsWith(prefix, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) ? full : null;
     }
 
     private static bool TryRead<T>(string file, Func<string, MigrationChain?, T> read, MigrationChain? migrations, DiagnosticCollector diagnostics, out T result)
@@ -139,6 +178,12 @@ public static class ProjectStore
             diagnostics.Add(Diagnostic.Error(InvalidFileCode, $"{Path.GetFileName(file)} at {e.JsonPath}: {e.Message}").At(new SourceLocation(file, 1, 1)));
             return false;
         }
+        catch (Exception e) when (e is ArgumentException or FormatException or InvalidOperationException)
+        {
+            // A value the model rejects; the readers check most of these, this keeps Load from crashing on the rest.
+            diagnostics.Add(Diagnostic.Error(InvalidFileCode, $"{Path.GetFileName(file)}: {e.Message}").At(new SourceLocation(file, 1, 1)));
+            return false;
+        }
     }
 
     private static string NewSheetPath(string name, IEnumerable<string> taken)
@@ -151,6 +196,11 @@ public static class ProjectStore
             safe = "sheet";
         }
 
+        if (ReservedNames.Contains(safe))
+        {
+            safe += "_";
+        }
+
         var path = $"sheets/{safe}{SheetExtension}";
         for (var n = 2; used.Contains(path); n++)
         {
@@ -160,11 +210,38 @@ public static class ProjectStore
         return path;
     }
 
-    private static void WriteAtomically(string file, string text)
+    // Windows device names cannot be file names, with or without an extension.
+    private static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
-        var temp = file + ".tmp";
-        File.WriteAllText(temp, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        File.Move(temp, file, overwrite: true);
+        "con", "prn", "aux", "nul",
+        "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
+        "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+    };
+
+    private static void WriteAll(IReadOnlyList<(string File, string Text)> writes)
+    {
+        var temps = new List<string>();
+        try
+        {
+            foreach (var (file, text) in writes)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
+                var temp = file + ".tmp";
+                temps.Add(temp);
+                File.WriteAllText(temp, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            }
+
+            foreach (var (file, _) in writes)
+            {
+                File.Move(file + ".tmp", file, overwrite: true);
+            }
+        }
+        finally
+        {
+            foreach (var temp in temps.Where(File.Exists))
+            {
+                File.Delete(temp);
+            }
+        }
     }
 }

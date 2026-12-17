@@ -73,6 +73,18 @@ public static class ProjectSerializer
         ArgumentNullException.ThrowIfNull(text);
         var root = JsonFile.ParseObject(text);
         var newer = FileHeader.CheckAndUpgrade(root, Format, Version, migrations ?? MigrationChain.None);
+        try
+        {
+            return ReadBody(root, newer);
+        }
+        catch (InvalidFileException e) when (newer)
+        {
+            throw new InvalidFileException($"{e.Message} (The file was saved by a newer version of Melange.)", e.JsonPath);
+        }
+    }
+
+    private static ProjectFileContent ReadBody(JsonObject root, bool newer)
+    {
         var preserved = PreservedJson.Empty.With(PreservedJson.Root, JsonFile.Unknown(root, RootKeys));
 
         var sheets = ImmutableArray.CreateBuilder<string>();
@@ -115,7 +127,8 @@ public static class ProjectSerializer
             newer);
     }
 
-    public static string ProfileKey(string profileName) => "profile:" + profileName;
+    /// <summary>The <see cref="PreservedJson"/> key of a profile; names ignore case.</summary>
+    public static string ProfileKey(string profileName) => "profile:" + profileName.ToUpperInvariant();
 
     private static void WriteProfile(Utf8JsonWriter writer, SimulationProfile profile, JsonObject? preserved)
     {

@@ -107,13 +107,26 @@ public static class SheetSerializer
         var root = JsonFile.ParseObject(text);
         var newer = FileHeader.CheckAndUpgrade(root, Format, Version, migrations ?? MigrationChain.None);
 
+        try
+        {
+            return ReadBody(root, newer);
+        }
+        catch (InvalidFileException e) when (newer)
+        {
+            throw new InvalidFileException($"{e.Message} (The file was saved by a newer version of Melange.)", e.JsonPath);
+        }
+    }
+
+    private static SheetReadResult ReadBody(JsonObject root, bool newer)
+    {
         var sheetId = JsonFile.RequireId(root, "$");
         var preserved = PreservedJson.Empty.With(RootKey(sheetId), JsonFile.Unknown(root, RootKeys));
         var objects = new List<SheetObject>();
+        var ids = new HashSet<Melange.Core.ObjectId> { sheetId };
 
         void Add(SheetObject item, JsonObject json, IReadOnlySet<string> known, string path)
         {
-            if (objects.Exists(o => o.Id == item.Id))
+            if (!ids.Add(item.Id))
             {
                 throw new InvalidFileException($"The id {item.Id} is used twice.", $"{path}.id");
             }
@@ -144,6 +157,11 @@ public static class SheetSerializer
                 case JsonObject bag:
                     foreach (var (name, value) in bag)
                     {
+                        if (string.IsNullOrWhiteSpace(name) || properties.ContainsKey(name))
+                        {
+                            throw new InvalidFileException($"Property name '{name}' is empty or appears twice (names ignore case).", $"{path}.properties");
+                        }
+
                         properties = value is JsonValue v && v.TryGetValue<string>(out var s)
                             ? properties.Set(name, s)
                             : throw new InvalidFileException($"Property '{name}' must be a string.", $"{path}.properties.{name}");
