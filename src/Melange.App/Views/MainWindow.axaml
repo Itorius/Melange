@@ -88,26 +88,64 @@
 
         <Panel Grid.Column="2">
           <DockPanel IsVisible="{Binding SelectedPlot.HasScale, FallbackValue=False}">
-            <ItemsControl DockPanel.Dock="Top" x:Name="LegendItems" Margin="72,6,18,0" ItemsSource="{Binding SelectedPlot.Legend, FallbackValue={x:Null}}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <WrapPanel />
-                </ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:VectorItemViewModel">
-                  <Button Classes="legend" Padding="6,2" Margin="0,0,6,0" Background="Transparent" BorderThickness="0"
-                          Command="{Binding ToggleHiddenCommand}"
-                          ToolTip.Tip="Click to hide or show">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <Border Width="14" Height="3" VerticalAlignment="Center" Background="{Binding Brush}" />
-                      <TextBlock Text="{Binding Name}" Classes.hidden="{Binding IsHidden}" />
-                    </StackPanel>
-                  </Button>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <!-- Cursor readout: under the plot while the cursors are shown. -->
+            <Border DockPanel.Dock="Bottom" x:Name="ReadoutPanel" Margin="72,4,18,8" Padding="8,6" CornerRadius="4"
+                    Background="{DynamicResource SystemControlBackgroundBaseLowBrush}"
+                    IsVisible="{Binding #Plot.Readout, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Left" Spacing="4" Margin="0,0,16,0">
+                  <TextBlock Text="Cursors on" Opacity="0.7" />
+                  <ComboBox x:Name="CursorTraceSelector" MinWidth="140" ItemsSource="{Binding #Plot.Traces}" SelectedItem="{Binding #Plot.CursorTrace}"
+                            PlaceholderText="First trace">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="plot:PlotTrace">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </StackPanel>
+                <ItemsControl x:Name="ReadoutRows" ItemsSource="{Binding #Plot.Readout.Rows, FallbackValue={x:Null}}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="plot:ReadoutRow">
+                      <StackPanel Margin="0,0,24,4" MinWidth="120">
+                        <TextBlock Text="{Binding Label}" Opacity="0.7" />
+                        <TextBlock Text="{Binding Value}" FontFamily="{StaticResource MonoFont}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </DockPanel>
+            </Border>
+            <DockPanel DockPanel.Dock="Top" Margin="72,6,18,0">
+              <ToggleButton DockPanel.Dock="Right" x:Name="CursorsToggle" Content="Cursors" Padding="8,2"
+                            IsChecked="{Binding SelectedPlot.ShowCursors, FallbackValue=False}" ToolTip.Tip="Show two measurement cursors (C)" />
+              <ItemsControl x:Name="LegendItems" ItemsSource="{Binding SelectedPlot.Legend, FallbackValue={x:Null}}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:VectorItemViewModel">
+                    <Button Classes="legend" Padding="6,2" Margin="0,0,6,0" Background="Transparent" BorderThickness="0"
+                            Command="{Binding ToggleHiddenCommand}"
+                            ToolTip.Tip="Click to hide or show">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Border Width="14" Height="3" VerticalAlignment="Center" Background="{Binding Brush}" />
+                        <TextBlock Text="{Binding Name}" Classes.hidden="{Binding IsHidden}" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </DockPanel>
             <plot:WaveformPlot x:Name="Plot" Traces="{Binding SelectedPlot.Traces, FallbackValue={x:Null}}"
+                               ShowCursors="{Binding SelectedPlot.ShowCursors, FallbackValue=False}"
                                XUnit="{Binding SelectedPlot.XUnit, FallbackValue=''}" YUnit="{Binding SelectedPlot.YUnit, FallbackValue=''}"
                                Message="{Binding SelectedPlot.Message, FallbackValue={x:Null}}" />
           </DockPanel>

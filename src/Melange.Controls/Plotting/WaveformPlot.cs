@@ -39,10 +39,27 @@ public sealed class WaveformPlot : Control
     public static readonly StyledProperty<string?> MessageProperty =
         AvaloniaProperty.Register<WaveformPlot, string?>(nameof(Message));
 
+    public static readonly StyledProperty<bool> ShowCursorsProperty =
+        AvaloniaProperty.Register<WaveformPlot, bool>(nameof(ShowCursors), defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
+
+    public static readonly StyledProperty<double?> Cursor1Property =
+        AvaloniaProperty.Register<WaveformPlot, double?>(nameof(Cursor1), defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
+
+    public static readonly StyledProperty<double?> Cursor2Property =
+        AvaloniaProperty.Register<WaveformPlot, double?>(nameof(Cursor2), defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
+
+    /// <summary>The trace the cursors read and snap to; the first trace when unset or not plotted.</summary>
+    public static readonly StyledProperty<PlotTrace?> CursorTraceProperty =
+        AvaloniaProperty.Register<WaveformPlot, PlotTrace?>(nameof(CursorTrace));
+
+    public static readonly DirectProperty<WaveformPlot, CursorReadout?> ReadoutProperty =
+        AvaloniaProperty.RegisterDirect<WaveformPlot, CursorReadout?>(nameof(Readout), p => p.Readout);
+
     // Room for tick labels around the plot area; fixed, so the plot does not jump while zooming.
     private static readonly Thickness Margins = new(72, 10, 18, 26);
 
     private const double ZoomStep = 1.2;
+    private const double CursorGrab = 5;
     private const double YPadding = 0.05;
 
     private readonly Dictionary<PlotTrace, TracePoints> _points = [];
@@ -50,13 +67,15 @@ public sealed class WaveformPlot : Control
     private Point _dragStart;
     private AxisRange _dragX, _dragY;
     private Rect? _zoomBox;
+    private CursorReadout? _readout;
 
     /// <summary>True once the user zoomed or panned; new traces then keep the view.</summary>
     private bool _viewIsUsers;
 
     static WaveformPlot()
     {
-        AffectsRender<WaveformPlot>(TracesProperty, XRangeProperty, YRangeProperty, XUnitProperty, YUnitProperty, MessageProperty);
+        AffectsRender<WaveformPlot>(TracesProperty, XRangeProperty, YRangeProperty, XUnitProperty, YUnitProperty, MessageProperty,
+            ShowCursorsProperty, Cursor1Property, Cursor2Property, CursorTraceProperty);
         FocusableProperty.OverrideDefaultValue<WaveformPlot>(true);
         ClipToBoundsProperty.OverrideDefaultValue<WaveformPlot>(true);
     }
@@ -66,6 +85,8 @@ public sealed class WaveformPlot : Control
         None,
         Pan,
         Box,
+        Cursor1,
+        Cursor2,
     }
 
     public IReadOnlyList<PlotTrace>? Traces
@@ -103,6 +124,42 @@ public sealed class WaveformPlot : Control
         get => GetValue(MessageProperty);
         set => SetValue(MessageProperty, value);
     }
+
+    public bool ShowCursors
+    {
+        get => GetValue(ShowCursorsProperty);
+        set => SetValue(ShowCursorsProperty, value);
+    }
+
+    /// <summary>The x of cursor 1, in data units; set when the cursors are first shown.</summary>
+    public double? Cursor1
+    {
+        get => GetValue(Cursor1Property);
+        set => SetValue(Cursor1Property, value);
+    }
+
+    public double? Cursor2
+    {
+        get => GetValue(Cursor2Property);
+        set => SetValue(Cursor2Property, value);
+    }
+
+    public PlotTrace? CursorTrace
+    {
+        get => GetValue(CursorTraceProperty);
+        set => SetValue(CursorTraceProperty, value);
+    }
+
+    /// <summary>The cursor values on the cursor trace; null while the cursors are hidden or nothing is plotted.</summary>
+    public CursorReadout? Readout
+    {
+        get => _readout;
+        private set => SetAndRaise(ReadoutProperty, ref _readout, value);
+    }
+
+    /// <summary>The trace the cursors use: <see cref="CursorTrace"/> if it is plotted, else the first.</summary>
+    public PlotTrace? EffectiveCursorTrace =>
+        Traces is not { Count: > 0 } traces ? null : CursorTrace is { } chosen && traces.Contains(chosen) ? chosen : traces[0];
 
     /// <summary>The rectangle the traces are drawn in, inside the axis labels.</summary>
     public Rect PlotArea => new Rect(Bounds.Size).Deflate(Margins);
@@ -193,12 +250,47 @@ public sealed class WaveformPlot : Control
         return new PlotFrame(size, area, xRange, yRange,
             Ticks.Step(xRange, Math.Clamp((int)(area.Width / 90), 2, 20)),
             Ticks.Step(yRange, Math.Clamp((int)(area.Height / 40), 2, 20)),
-            XUnit, YUnit, lines, theme, _zoomBox, Message);
+            XUnit, YUnit, lines, theme, _zoomBox, Message, CursorMarks(area));
+    }
+
+    private List<CursorMark> CursorMarks(Rect area)
+    {
+        var marks = new List<CursorMark>();
+        if (!ShowCursors || EffectiveCursorTrace is not { } trace)
+        {
+            return marks;
+        }
+
+        var x = new AxisMapping(XRange, area.Left, area.Right);
+        var y = new AxisMapping(YRange, area.Bottom, area.Top);
+        foreach (var (value, label) in new[] { (Cursor1, "1"), (Cursor2, "2") })
+        {
+            if (value is { } cx && XRange.Contains(cx))
+            {
+                var cy = TraceLookup.ValueAt(trace.Source, trace.Start, trace.Count, cx) is { } v && YRange.Contains(v) ? y.ToPixel(v) : double.NaN;
+                marks.Add(new CursorMark(x.ToPixel(cx), cy, label, trace.Color));
+            }
+        }
+
+        return marks;
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == ShowCursorsProperty && ShowCursors && (Cursor1 is null || Cursor2 is null || !XRange.Contains(Cursor1.Value) || !XRange.Contains(Cursor2.Value)))
+        {
+            // Start at a third and two thirds of the view.
+            Cursor1 = Snap(XRange.Min + (XRange.Span / 3));
+            Cursor2 = Snap(XRange.Min + (XRange.Span * 2 / 3));
+        }
+
+        if (change.Property == ShowCursorsProperty || change.Property == Cursor1Property || change.Property == Cursor2Property ||
+            change.Property == CursorTraceProperty || change.Property == TracesProperty || change.Property == XUnitProperty || change.Property == YUnitProperty)
+        {
+            UpdateReadout();
+        }
+
         if (change.Property == TracesProperty)
         {
             if (_viewIsUsers)
@@ -225,6 +317,14 @@ public sealed class WaveformPlot : Control
         if (e.ClickCount == 2)
         {
             AutoScale();
+            e.Handled = true;
+            return;
+        }
+
+        if (point.Properties.IsLeftButtonPressed && CursorAt(point.Position) is { } cursor)
+        {
+            _drag = cursor;
+            e.Pointer.Capture(this);
             e.Handled = true;
             return;
         }
@@ -256,6 +356,22 @@ public sealed class WaveformPlot : Control
             case DragMode.Box:
                 _zoomBox = new Rect(_dragStart, position).Intersect(PlotArea);
                 InvalidateVisual();
+                break;
+            case DragMode.Cursor1 or DragMode.Cursor2:
+                var mapped = new AxisMapping(XRange, PlotArea.Left, PlotArea.Right);
+                var at = Snap(mapped.FromPixel(Math.Clamp(position.X, PlotArea.Left, PlotArea.Right)));
+                if (_drag == DragMode.Cursor1)
+                {
+                    Cursor1 = at;
+                }
+                else
+                {
+                    Cursor2 = at;
+                }
+
+                break;
+            default:
+                Cursor = CursorAt(position) is null ? Cursor.Default : new Cursor(StandardCursorType.SizeWestEast);
                 break;
         }
     }
@@ -306,6 +422,11 @@ public sealed class WaveformPlot : Control
             AutoScale();
             e.Handled = true;
         }
+        else if (e.Key == Key.C && e.KeyModifiers == KeyModifiers.None)
+        {
+            ShowCursors = !ShowCursors;
+            e.Handled = true;
+        }
     }
 
     /// <summary>Sets the view from a user action, within limits where the numbers still work.</summary>
@@ -322,6 +443,39 @@ public sealed class WaveformPlot : Control
             YRange = y;
         }
     }
+
+    /// <summary>The x of the cursor trace's sample nearest <paramref name="x"/> (x itself without a trace).</summary>
+    internal double Snap(double x)
+    {
+        if (EffectiveCursorTrace is not { } trace)
+        {
+            return x;
+        }
+
+        var i = TraceLookup.NearestSample(trace.Source, trace.Start, trace.Count, x);
+        return i < 0 ? x : trace.Source.X(i);
+    }
+
+    private DragMode? CursorAt(Point position)
+    {
+        if (!ShowCursors)
+        {
+            return null;
+        }
+
+        var x = new AxisMapping(XRange, PlotArea.Left, PlotArea.Right);
+        if (Cursor2 is { } c2 && Math.Abs(x.ToPixel(c2) - position.X) <= CursorGrab)
+        {
+            return DragMode.Cursor2;
+        }
+
+        return Cursor1 is { } c1 && Math.Abs(x.ToPixel(c1) - position.X) <= CursorGrab ? DragMode.Cursor1 : null;
+    }
+
+    private void UpdateReadout() =>
+        Readout = ShowCursors && EffectiveCursorTrace is { } trace && Cursor1 is { } x1 && Cursor2 is { } x2
+            ? CursorReadout.Compute(trace, x1, x2, XUnit, YUnit)
+            : null;
 
     private static bool IsUsable(AxisRange range) =>
         range.Span > 1e-300 && range.Span > Math.Max(Math.Abs(range.Min), Math.Abs(range.Max)) * 1e-12 && range.Span < 1e300;
