@@ -125,6 +125,11 @@ public readonly struct ObjectId : IEquatable<ObjectId>, IComparable<ObjectId>, I
 /// Makes <see cref="ObjectId"/>s that increase strictly: an id made in the same millisecond as
 /// the previous one (or after the clock went back) is the previous id plus one.
 /// </summary>
+/// <remarks>
+/// If the 80 random bits are all ones (odds of 2^-80), the increment carries into the timestamp,
+/// which moves 1 ms ahead. The ULID spec would fail instead; carrying keeps ids ordered and
+/// generation infallible, which matters more here.
+/// </remarks>
 public sealed class ObjectIdGenerator(TimeProvider timeProvider)
 {
     private readonly Lock _lock = new();

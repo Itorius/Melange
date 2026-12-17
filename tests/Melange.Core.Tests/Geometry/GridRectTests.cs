@@ -52,5 +52,7 @@ public class GridRectTests
 
         Assert.Equal(new GridRect(new(0, -1), new(6, 2)), a.Union(b));
         Assert.Equal(new GridRect(new(-1, -1), new(3, 3)), a.Inflate(1));
+        Assert.Equal(new GridRect(new(1, 1), new(1, 1)), a.Inflate(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => a.Inflate(-2));
     }
 }

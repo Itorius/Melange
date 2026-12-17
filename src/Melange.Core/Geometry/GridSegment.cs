@@ -24,9 +24,11 @@ public readonly record struct GridSegment(GridPoint A, GridPoint B)
             return false;
         }
 
-        // Collinear when the cross product of (B - A) and (p - A) is zero; long avoids overflow.
-        var cross = ((long)(B.X - A.X) * (p.Y - A.Y)) - ((long)(B.Y - A.Y) * (p.X - A.X));
-        return cross == 0;
+        // Collinear when the cross product of (B - A) and (p - A) is zero. A difference of two
+        // ints needs 33 bits and a product of two differences 66, hence long and Int128.
+        var left = (Int128)((long)B.X - A.X) * ((long)p.Y - A.Y);
+        var right = (Int128)((long)B.Y - A.Y) * ((long)p.X - A.X);
+        return left == right;
     }
 
     /// <summary>

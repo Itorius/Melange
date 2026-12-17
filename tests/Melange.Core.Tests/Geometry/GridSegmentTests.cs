@@ -72,6 +72,19 @@ public class GridSegmentTests
     }
 
     [Fact]
+    public void Contains_is_exact_across_the_whole_int_range()
+    {
+        var segment = new GridSegment(new(int.MinValue, 0), new(int.MaxValue, 0));
+
+        Assert.True(segment.Contains(new(0, 0)));
+        Assert.False(segment.Contains(new(0, 1)));
+
+        var diagonal = new GridSegment(new(int.MinValue, int.MinValue), new(int.MaxValue, int.MaxValue));
+        Assert.True(diagonal.Contains(new(-1, -1)));
+        Assert.False(diagonal.Contains(new(-1, 0)));
+    }
+
+    [Fact]
     public void Transform_rotates_then_translates()
     {
         var moved = Horizontal.Transform(Orientation.R90, new GridPoint(100, 100));

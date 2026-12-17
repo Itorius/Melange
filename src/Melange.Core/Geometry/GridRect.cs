@@ -32,8 +32,16 @@ public readonly record struct GridRect
         new(new GridPoint(Math.Min(Min.X, other.Min.X), Math.Min(Min.Y, other.Min.Y)),
             new GridPoint(Math.Max(Max.X, other.Max.X), Math.Max(Max.Y, other.Max.Y)));
 
-    public GridRect Inflate(int amount) =>
-        new(new GridPoint(Min.X - amount, Min.Y - amount), new GridPoint(Max.X + amount, Max.Y + amount));
+    /// <summary>Grows the rectangle by <paramref name="amount"/> on every side; a negative amount shrinks it.</summary>
+    public GridRect Inflate(int amount)
+    {
+        if (-amount * 2L > Math.Min(Width, Height))
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount), amount, "Shrinking by this much would turn the rectangle inside out.");
+        }
+
+        return new(new GridPoint(Min.X - amount, Min.Y - amount), new GridPoint(Max.X + amount, Max.Y + amount));
+    }
 
     /// <summary>The bounds of a set of points, or null when there are none.</summary>
     public static GridRect? Bounds(IEnumerable<GridPoint> points)
