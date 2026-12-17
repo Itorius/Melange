@@ -162,6 +162,7 @@ public sealed partial class PlotViewModel : ObservableObject
         var shown = Legend.Where(v => !v.IsHidden).ToList();
         _loading++;
         Message = shown.Count == 0 ? null : "Loading...";
+        string? failure = null;
         try
         {
             var bySteps = IsStepped && Legend.Count == 1;
@@ -170,8 +171,19 @@ public sealed partial class PlotViewModel : ObservableObject
             foreach (var item in shown)
             {
                 var complex = item.Vector.IsComplex;
-                var pyramid = await _pyramids.GetAsync(new TraceSource(Plot.Scale!, item.Vector, complex ? TraceQuantity.MagnitudeDb : TraceQuantity.Real)).ConfigureAwait(true);
-                var phase = complex ? await _pyramids.GetAsync(new TraceSource(Plot.Scale!, item.Vector, TraceQuantity.PhaseDegrees)).ConfigureAwait(true) : null;
+                MinMaxPyramid pyramid;
+                MinMaxPyramid? phase;
+                try
+                {
+                    pyramid = await _pyramids.GetAsync(new TraceSource(Plot.Scale!, item.Vector, complex ? TraceQuantity.MagnitudeDb : TraceQuantity.Real)).ConfigureAwait(true);
+                    phase = complex ? await _pyramids.GetAsync(new TraceSource(Plot.Scale!, item.Vector, TraceQuantity.PhaseDegrees)).ConfigureAwait(true) : null;
+                }
+                catch (Exception e) when (e is IOException or RawFormatException or ObjectDisposedException or UnauthorizedAccessException)
+                {
+                    // Plot the others, and say which one is missing.
+                    failure = $"Could not read {item.Name}: {e.Message}";
+                    continue;
+                }
 
                 // Steps are drawn separately so the end of one run is not joined to the start of the next.
                 var runs = steps?.Select(s => (s.Step, Color: bySteps ? s.Color : item.Color, Label: $"{item.Name} {s.Label}"))
@@ -208,7 +220,7 @@ public sealed partial class PlotViewModel : ObservableObject
         {
             if (--_loading == 0)
             {
-                Message = Legend.Count == 0 ? "Check a vector on the left to plot it." : null;
+                Message = failure ?? (Legend.Count == 0 ? "Check a vector on the left to plot it." : null);
             }
         }
     }
