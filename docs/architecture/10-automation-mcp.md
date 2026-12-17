@@ -5,8 +5,8 @@ Protocol) in the future.
 
 Reading of the requirement: Melange exposes an **MCP server**, so that AI agents
 (Claude and other MCP clients) can inspect and edit schematics, configure analyses,
-run simulations and query results. Melange acting as an MCP *client* (an assistant
-built into the app) is a separate topic; see [09](09-open-questions.md).
+run simulations and query results. Owner decision: **server first**. Melange acting as an MCP
+*client* (an assistant built into the app) will be decided after the server ships.
 
 The MCP server itself is a later milestone. What matters **now** is that the
 architecture does not need to change to add it. That is the main point of this
