@@ -127,7 +127,7 @@ public static partial class LTspiceLogReader
         ArgumentNullException.ThrowIfNull(dataset);
         ArgumentNullException.ThrowIfNull(log);
         var plots = dataset.Plots.Select(plot => plot.IsStepped && plot.Steps.Count == log.Steps.Count
-            ? new Plot(plot.Name, plot.Kind, plot.Scale, plot.Vectors, [.. plot.Steps.Select((s, i) => s with { Parameters = log.Steps[i] })], plot.IsComplex)
+            ? new Plot(plot.Name, plot.Kind, plot.Scale, plot.Vectors, [.. plot.Steps.Select((s, i) => s with { Parameters = log.Steps[i] })], plot.IsComplex, plot.IsLogScale)
             : plot).ToList();
         return new Dataset(dataset.Path, dataset.Title, plots, () => dataset.DataReads, dataset);
     }

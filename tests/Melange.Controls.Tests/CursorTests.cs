@@ -23,6 +23,16 @@ public class CursorTests
     }
 
     [Fact]
+    public void Readout_with_a_paired_trace_shows_both_values()
+    {
+        var readout = new CursorReadout("V(out)", "Hz", "dB", 100, -1, 1000, -21) { Paired = (-10, -80, "°") };
+
+        Assert.Equal("100Hz, -1dB, -10°", readout.Rows[0].Value);
+        Assert.Contains(readout.Rows, r => r is { Label: "Δphase", Value: "-70°" });
+        Assert.Equal("1.11111ms", readout.Rows.Single(r => r.Label == "1/Δx").Value);
+    }
+
+    [Fact]
     public void Readout_outside_the_trace_has_no_values()
     {
         var readout = new CursorReadout("V(out)", "s", "V", 1, null, 1, 2);

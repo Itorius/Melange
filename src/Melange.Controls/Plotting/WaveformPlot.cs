@@ -29,6 +29,16 @@ public sealed class WaveformPlot : Control
     public static readonly StyledProperty<AxisRange> YRangeProperty =
         AvaloniaProperty.Register<WaveformPlot, AxisRange>(nameof(YRange), new AxisRange(0, 1), defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
 
+    /// <summary>The right y axis, for traces on <see cref="PlotAxis.Right"/> (the phase of AC results).</summary>
+    public static readonly StyledProperty<AxisRange> Y2RangeProperty =
+        AvaloniaProperty.Register<WaveformPlot, AxisRange>(nameof(Y2Range), new AxisRange(-180, 180), defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
+
+    public static readonly StyledProperty<bool> XLogarithmicProperty =
+        AvaloniaProperty.Register<WaveformPlot, bool>(nameof(XLogarithmic));
+
+    public static readonly StyledProperty<string> Y2UnitProperty =
+        AvaloniaProperty.Register<WaveformPlot, string>(nameof(Y2Unit), "");
+
     public static readonly StyledProperty<string> XUnitProperty =
         AvaloniaProperty.Register<WaveformPlot, string>(nameof(XUnit), "");
 
@@ -57,6 +67,7 @@ public sealed class WaveformPlot : Control
 
     // Room for tick labels around the plot area; fixed, so the plot does not jump while zooming.
     private static readonly Thickness Margins = new(72, 10, 18, 26);
+    private static readonly Thickness MarginsWithRightAxis = new(72, 10, 64, 26);
 
     private const double ZoomStep = 1.2;
     private const double CursorGrab = 5;
@@ -65,7 +76,7 @@ public sealed class WaveformPlot : Control
     private readonly Dictionary<PlotTrace, TracePoints> _points = [];
     private DragMode _drag;
     private Point _dragStart;
-    private AxisRange _dragX, _dragY;
+    private AxisRange _dragX, _dragY, _dragY2;
     private Rect? _zoomBox;
     private CursorReadout? _readout;
 
@@ -74,7 +85,7 @@ public sealed class WaveformPlot : Control
 
     static WaveformPlot()
     {
-        AffectsRender<WaveformPlot>(TracesProperty, XRangeProperty, YRangeProperty, XUnitProperty, YUnitProperty, MessageProperty,
+        AffectsRender<WaveformPlot>(TracesProperty, XRangeProperty, YRangeProperty, Y2RangeProperty, XLogarithmicProperty, XUnitProperty, YUnitProperty, Y2UnitProperty, MessageProperty,
             ShowCursorsProperty, Cursor1Property, Cursor2Property, CursorTraceProperty);
         FocusableProperty.OverrideDefaultValue<WaveformPlot>(true);
         ClipToBoundsProperty.OverrideDefaultValue<WaveformPlot>(true);
@@ -105,6 +116,25 @@ public sealed class WaveformPlot : Control
     {
         get => GetValue(YRangeProperty);
         set => SetValue(YRangeProperty, value);
+    }
+
+    public AxisRange Y2Range
+    {
+        get => GetValue(Y2RangeProperty);
+        set => SetValue(Y2RangeProperty, value);
+    }
+
+    /// <summary>A logarithmic x axis (decades); ignored while the x range is not positive.</summary>
+    public bool XLogarithmic
+    {
+        get => GetValue(XLogarithmicProperty);
+        set => SetValue(XLogarithmicProperty, value);
+    }
+
+    public string Y2Unit
+    {
+        get => GetValue(Y2UnitProperty);
+        set => SetValue(Y2UnitProperty, value);
     }
 
     public string XUnit
@@ -162,7 +192,10 @@ public sealed class WaveformPlot : Control
         Traces is not { Count: > 0 } traces ? null : CursorTrace is { } chosen && traces.Contains(chosen) ? chosen : traces[0];
 
     /// <summary>The rectangle the traces are drawn in, inside the axis labels.</summary>
-    public Rect PlotArea => new Rect(Bounds.Size).Deflate(Margins);
+    public Rect PlotArea => AreaFor(Bounds.Size);
+
+    /// <summary>Whether any trace uses the right y axis.</summary>
+    public bool HasRightAxis => Traces?.Any(t => t.Axis == PlotAxis.Right) == true;
 
     /// <summary>Fits the view to the traces: their whole x span, and the y span of what is visible.</summary>
     public void AutoScale()
@@ -187,18 +220,30 @@ public sealed class WaveformPlot : Control
         AutoScaleY();
     }
 
-    /// <summary>Fits the y axis to what is visible of the traces.</summary>
+    /// <summary>Fits the y axes to what is visible of the traces.</summary>
     public void AutoScaleY()
     {
-        var y = MinMax.Empty;
+        MinMax left = MinMax.Empty, right = MinMax.Empty;
         foreach (var trace in Traces ?? [])
         {
-            y = y.Include(trace.YExtent(XRange));
+            if (trace.Axis == PlotAxis.Right)
+            {
+                right = right.Include(trace.YExtent(XRange));
+            }
+            else
+            {
+                left = left.Include(trace.YExtent(XRange));
+            }
         }
 
-        if (!y.IsEmpty && double.IsFinite(y.Min) && double.IsFinite(y.Max))
+        if (!left.IsEmpty && double.IsFinite(left.Min) && double.IsFinite(left.Max))
         {
-            YRange = new AxisRange(y.Min, y.Max).Pad(YPadding);
+            YRange = new AxisRange(left.Min, left.Max).Pad(YPadding);
+        }
+
+        if (!right.IsEmpty && double.IsFinite(right.Min) && double.IsFinite(right.Max))
+        {
+            Y2Range = new AxisRange(right.Min, right.Max).Pad(YPadding);
         }
     }
 
@@ -211,23 +256,22 @@ public sealed class WaveformPlot : Control
     /// <summary>Decimates the traces for the current view and size: the frame the render thread paints.</summary>
     internal PlotFrame BuildFrame(Size size, double renderScaling)
     {
-        var area = new Rect(size).Deflate(Margins);
+        var area = AreaFor(size);
         var theme = ActualThemeVariant == ThemeVariant.Dark ? PlotTheme.Dark : PlotTheme.Light;
         var xRange = XRange;
         var yRange = YRange;
+        var x = XMap(area);
         var lines = new List<TraceLine>();
         if (area.Width > 1 && area.Height > 1)
         {
-            // One column per physical pixel.
+            // One column per physical pixel; on a log axis the columns are evenly spaced in decades.
             var columns = Math.Max(1, (int)Math.Round(area.Width * renderScaling));
             var edges = new double[columns + 1];
             for (var k = 0; k <= columns; k++)
             {
-                edges[k] = xRange.Min + (xRange.Span * k / columns);
+                edges[k] = k == 0 ? xRange.Min : k == columns ? xRange.Max : x.FromPixel(area.Left + (area.Width * k / columns));
             }
 
-            var x = new AxisMapping(xRange, area.Left, area.Right);
-            var y = new AxisMapping(yRange, area.Bottom, area.Top);
             var used = new HashSet<PlotTrace>();
             foreach (var trace in Traces ?? [])
             {
@@ -238,7 +282,7 @@ public sealed class WaveformPlot : Control
                 }
 
                 Decimator.Decimate(trace.Pyramid, trace.Start, trace.Count, edges, points);
-                lines.Add(new TraceLine(ToPixels(points, x, y), points.Count * 2, trace.Color, trace.Thickness, trace.Dashed));
+                lines.Add(new TraceLine(ToPixels(points, x, YMap(area, trace.Axis)), points.Count * 2, trace.Color, trace.Thickness, trace.Dashed));
             }
 
             foreach (var stale in _points.Keys.Where(t => !used.Contains(t)).ToList())
@@ -247,11 +291,28 @@ public sealed class WaveformPlot : Control
             }
         }
 
-        return new PlotFrame(size, area, xRange, yRange,
-            Ticks.Step(xRange, Math.Clamp((int)(area.Width / 90), 2, 20)),
-            Ticks.Step(yRange, Math.Clamp((int)(area.Height / 40), 2, 20)),
-            XUnit, YUnit, lines, theme, _zoomBox, Message, CursorMarks(area));
+        var maxXLabels = Math.Clamp((int)(area.Width / 90), 2, 20);
+        var maxYLabels = Math.Clamp((int)(area.Height / 40), 2, 20);
+        var xTicks = x.IsLogarithmic
+            ? Ticks.Logarithmic(xRange, maxXLabels)
+            : LinearTicks(xRange, maxXLabels);
+        var y2Ticks = HasRightAxis ? LinearTicks(Y2Range, maxYLabels) : null;
+        return new PlotFrame(size, area, xRange, yRange, x.IsLogarithmic, xTicks, LinearTicks(yRange, maxYLabels),
+            XUnit, YUnit, lines, theme, _zoomBox, Message, CursorMarks(area), HasRightAxis ? Y2Range : null, y2Ticks, Y2Unit);
     }
+
+    private static IReadOnlyList<Tick> LinearTicks(AxisRange range, int maxLabels)
+    {
+        var step = Ticks.Step(range, maxLabels);
+        return [.. Ticks.Linear(range, step).Select(v => new Tick(v, true, step))];
+    }
+
+    private Rect AreaFor(Size size) => new Rect(size).Deflate(HasRightAxis ? MarginsWithRightAxis : Margins);
+
+    private AxisMapping XMap(Rect area) => new(XRange, area.Left, area.Right, XLogarithmic);
+
+    private AxisMapping YMap(Rect area, PlotAxis axis = PlotAxis.Left) =>
+        new(axis == PlotAxis.Right ? Y2Range : YRange, area.Bottom, area.Top);
 
     private List<CursorMark> CursorMarks(Rect area)
     {
@@ -261,13 +322,13 @@ public sealed class WaveformPlot : Control
             return marks;
         }
 
-        var x = new AxisMapping(XRange, area.Left, area.Right);
-        var y = new AxisMapping(YRange, area.Bottom, area.Top);
+        var x = XMap(area);
+        var y = YMap(area, trace.Axis);
         foreach (var (value, label) in new[] { (Cursor1, "1"), (Cursor2, "2") })
         {
             if (value is { } cx && XRange.Contains(cx))
             {
-                var cy = TraceLookup.ValueAt(trace.Source, trace.Start, trace.Count, cx) is { } v && YRange.Contains(v) ? y.ToPixel(v) : double.NaN;
+                var cy = TraceLookup.ValueAt(trace.Source, trace.Start, trace.Count, cx) is { } v && y.Range.Contains(v) ? y.ToPixel(v) : double.NaN;
                 marks.Add(new CursorMark(x.ToPixel(cx), cy, label, trace.Color));
             }
         }
@@ -281,12 +342,14 @@ public sealed class WaveformPlot : Control
         if (change.Property == ShowCursorsProperty && ShowCursors && (Cursor1 is null || Cursor2 is null || !XRange.Contains(Cursor1.Value) || !XRange.Contains(Cursor2.Value)))
         {
             // Start at a third and two thirds of the view.
-            Cursor1 = Snap(XRange.Min + (XRange.Span / 3));
-            Cursor2 = Snap(XRange.Min + (XRange.Span * 2 / 3));
+            var x = new AxisMapping(XRange, 0, 3, XLogarithmic);
+            Cursor1 = Snap(x.FromPixel(1));
+            Cursor2 = Snap(x.FromPixel(2));
         }
 
         if (change.Property == ShowCursorsProperty || change.Property == Cursor1Property || change.Property == Cursor2Property ||
-            change.Property == CursorTraceProperty || change.Property == TracesProperty || change.Property == XUnitProperty || change.Property == YUnitProperty)
+            change.Property == CursorTraceProperty || change.Property == TracesProperty || change.Property == XUnitProperty ||
+            change.Property == YUnitProperty || change.Property == Y2UnitProperty)
         {
             UpdateReadout();
         }
@@ -335,7 +398,7 @@ public sealed class WaveformPlot : Control
         if (_drag != DragMode.None)
         {
             _dragStart = point.Position;
-            (_dragX, _dragY) = (XRange, YRange);
+            (_dragX, _dragY, _dragY2) = (XRange, YRange, Y2Range);
             e.Pointer.Capture(this);
             e.Handled = true;
         }
@@ -349,16 +412,19 @@ public sealed class WaveformPlot : Control
         {
             case DragMode.Pan:
                 var area = PlotArea;
-                var dx = (position.X - _dragStart.X) * _dragX.Span / area.Width;
-                var dy = (position.Y - _dragStart.Y) * _dragY.Span / area.Height;
-                SetView(_dragX.Shift(-dx), _dragY.Shift(dy));
+                var dx = position.X - _dragStart.X;
+                var dy = position.Y - _dragStart.Y;
+                SetView(
+                    new AxisMapping(_dragX, area.Left, area.Right, XLogarithmic).Pan(dx),
+                    new AxisMapping(_dragY, area.Bottom, area.Top).Pan(dy),
+                    new AxisMapping(_dragY2, area.Bottom, area.Top).Pan(dy));
                 break;
             case DragMode.Box:
                 _zoomBox = new Rect(_dragStart, position).Intersect(PlotArea);
                 InvalidateVisual();
                 break;
             case DragMode.Cursor1 or DragMode.Cursor2:
-                var mapped = new AxisMapping(XRange, PlotArea.Left, PlotArea.Right);
+                var mapped = XMap(PlotArea);
                 var at = Snap(mapped.FromPixel(Math.Clamp(position.X, PlotArea.Left, PlotArea.Right)));
                 if (_drag == DragMode.Cursor1)
                 {
@@ -382,9 +448,13 @@ public sealed class WaveformPlot : Control
         if (_drag == DragMode.Box && _zoomBox is { } box && box.Width > 4 && box.Height > 4)
         {
             var area = PlotArea;
-            var x = new AxisMapping(XRange, area.Left, area.Right);
-            var y = new AxisMapping(YRange, area.Bottom, area.Top);
-            SetView(new AxisRange(x.FromPixel(box.Left), x.FromPixel(box.Right)), new AxisRange(y.FromPixel(box.Bottom), y.FromPixel(box.Top)));
+            var x = XMap(area);
+            var y = YMap(area);
+            var y2 = YMap(area, PlotAxis.Right);
+            SetView(
+                new AxisRange(x.FromPixel(box.Left), x.FromPixel(box.Right)),
+                new AxisRange(y.FromPixel(box.Bottom), y.FromPixel(box.Top)),
+                new AxisRange(y2.FromPixel(box.Bottom), y2.FromPixel(box.Top)));
         }
 
         _zoomBox = null;
@@ -404,13 +474,12 @@ public sealed class WaveformPlot : Control
         }
 
         var factor = Math.Pow(ZoomStep, -e.Delta.Y);
-        var x = new AxisMapping(XRange, area.Left, area.Right);
-        var y = new AxisMapping(YRange, area.Bottom, area.Top);
         var onlyX = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         var onlyY = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         SetView(
-            onlyY ? XRange : XRange.Zoom(factor, x.FromPixel(position.X)),
-            onlyX ? YRange : YRange.Zoom(factor, y.FromPixel(position.Y)));
+            onlyY ? XRange : XMap(area).Zoom(factor, position.X),
+            onlyX ? YRange : YMap(area).Zoom(factor, position.Y),
+            onlyX ? Y2Range : YMap(area, PlotAxis.Right).Zoom(factor, position.Y));
         e.Handled = true;
     }
 
@@ -430,7 +499,7 @@ public sealed class WaveformPlot : Control
     }
 
     /// <summary>Sets the view from a user action, within limits where the numbers still work.</summary>
-    internal void SetView(AxisRange x, AxisRange y)
+    internal void SetView(AxisRange x, AxisRange y, AxisRange? y2 = null)
     {
         _viewIsUsers = true;
         if (IsUsable(x))
@@ -441,6 +510,11 @@ public sealed class WaveformPlot : Control
         if (IsUsable(y))
         {
             YRange = y;
+        }
+
+        if (y2 is { } right && IsUsable(right))
+        {
+            Y2Range = right;
         }
     }
 
@@ -463,7 +537,7 @@ public sealed class WaveformPlot : Control
             return null;
         }
 
-        var x = new AxisMapping(XRange, PlotArea.Left, PlotArea.Right);
+        var x = XMap(PlotArea);
         if (Cursor2 is { } c2 && Math.Abs(x.ToPixel(c2) - position.X) <= CursorGrab)
         {
             return DragMode.Cursor2;
@@ -474,7 +548,7 @@ public sealed class WaveformPlot : Control
 
     private void UpdateReadout() =>
         Readout = ShowCursors && EffectiveCursorTrace is { } trace && Cursor1 is { } x1 && Cursor2 is { } x2
-            ? CursorReadout.Compute(trace, x1, x2, XUnit, YUnit)
+            ? CursorReadout.Compute(trace, x1, x2, XUnit, trace.Axis == PlotAxis.Right ? Y2Unit : YUnit, Y2Unit)
             : null;
 
     private static bool IsUsable(AxisRange range) =>

@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Media;
 
 namespace Melange.Controls.Plotting;
 
@@ -17,22 +18,38 @@ internal static class PlotPainter
             return;
         }
 
-        var x = new AxisMapping(frame.X, area.Left, area.Right);
+        var x = new AxisMapping(frame.X, area.Left, area.Right, frame.XLogarithmic);
         var y = new AxisMapping(frame.Y, area.Bottom, area.Top);
+        var minorGrid = Color.FromArgb((byte)(theme.Grid.A / 2), theme.Grid.R, theme.Grid.G, theme.Grid.B);
 
-        // Grid and tick labels.
-        foreach (var tick in Ticks.Linear(frame.X, frame.XStep))
+        // Grid and tick labels; on a log axis the minor ticks get a fainter grid line and no label.
+        foreach (var tick in frame.XTicks)
         {
-            var px = Snap(x.ToPixel(tick));
-            r.DrawLine(new Point(px, area.Top), new Point(px, area.Bottom), theme.Grid, 1);
-            r.DrawText(Ticks.Label(tick, frame.XStep, frame.XUnit), new Point(px, area.Bottom + 4), TextAnchor.TopCenter, theme.Foreground, FontSize);
+            var px = Snap(x.ToPixel(tick.Value));
+            r.DrawLine(new Point(px, area.Top), new Point(px, area.Bottom), tick.IsMajor ? theme.Grid : minorGrid, 1);
+            if (tick.IsMajor)
+            {
+                r.DrawText(Ticks.Label(tick.Value, tick.Step, frame.XUnit), new Point(px, area.Bottom + 4), TextAnchor.TopCenter, theme.Foreground, FontSize);
+            }
         }
 
-        foreach (var tick in Ticks.Linear(frame.Y, frame.YStep))
+        foreach (var tick in frame.YTicks)
         {
-            var py = Snap(y.ToPixel(tick));
+            var py = Snap(y.ToPixel(tick.Value));
             r.DrawLine(new Point(area.Left, py), new Point(area.Right, py), theme.Grid, 1);
-            r.DrawText(Ticks.Label(tick, frame.YStep, frame.YUnit), new Point(area.Left - 6, py), TextAnchor.MiddleRight, theme.Foreground, FontSize);
+            r.DrawText(Ticks.Label(tick.Value, tick.Step, frame.YUnit), new Point(area.Left - 6, py), TextAnchor.MiddleRight, theme.Foreground, FontSize);
+        }
+
+        // The right axis has labels and tick marks but no grid of its own.
+        if (frame.Y2 is { } y2Range && frame.Y2Ticks is { } y2Ticks)
+        {
+            var y2 = new AxisMapping(y2Range, area.Bottom, area.Top);
+            foreach (var tick in y2Ticks)
+            {
+                var py = Snap(y2.ToPixel(tick.Value));
+                r.DrawLine(new Point(area.Right, py), new Point(area.Right + 4, py), theme.Axis, 1);
+                r.DrawText(Ticks.Label(tick.Value, tick.Step, frame.Y2Unit), new Point(area.Right + 6, py), TextAnchor.MiddleLeft, theme.Foreground, FontSize);
+            }
         }
 
         r.PushClip(area);

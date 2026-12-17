@@ -3,6 +3,9 @@ using Melange.Core.Units;
 
 namespace Melange.Controls.Plotting;
 
+/// <summary>A tick: its value, whether it gets a label, and the precision its label needs.</summary>
+public readonly record struct Tick(double Value, bool IsMajor, double Step);
+
 /// <summary>Axis tick positions at "nice" steps (1, 2 or 5 times a power of ten) and their labels.</summary>
 public static class Ticks
 {
@@ -42,6 +45,54 @@ public static class Ticks
         }
 
         return ticks;
+    }
+
+    /// <summary>
+    /// Ticks for a logarithmic axis: the decades (labelled) and 2..9 times each decade (grid only).
+    /// When fewer than two decades are visible the in-between ticks are labelled too; when even
+    /// those are too few, linear ticks are used.
+    /// </summary>
+    public static IReadOnlyList<Tick> Logarithmic(AxisRange range, int maxLabels)
+    {
+        if (range.Min <= 0)
+        {
+            return LinearTicks(range, maxLabels);
+        }
+
+        var ticks = new List<Tick>();
+        var first = (int)Math.Floor(Math.Log10(range.Min));
+        var last = (int)Math.Ceiling(Math.Log10(range.Max));
+        for (var decade = first; decade <= last; decade++)
+        {
+            var power = double.Parse($"1e{decade}", CultureInfo.InvariantCulture);
+            for (var m = 1; m <= 9; m++)
+            {
+                var value = m * power;
+                if (range.Contains(value))
+                {
+                    ticks.Add(new Tick(value, m == 1, power / 10));
+                }
+            }
+        }
+
+        var majors = ticks.Count(t => t.IsMajor);
+        if (majors >= 2)
+        {
+            // Too many decades: label every second, fifth, ... one.
+            var every = (int)Math.Ceiling(majors / (double)maxLabels);
+            var k = 0;
+            return [.. ticks.Select(t => t.IsMajor ? t with { IsMajor = k++ % every == 0 } : t)];
+        }
+
+        return ticks.Count >= 2 && ticks.Count <= maxLabels
+            ? [.. ticks.Select(t => t with { IsMajor = true })]
+            : LinearTicks(range, maxLabels);
+    }
+
+    private static List<Tick> LinearTicks(AxisRange range, int maxLabels)
+    {
+        var step = Step(range, Math.Max(2, maxLabels));
+        return [.. Linear(range, step).Select(v => new Tick(v, true, step))];
     }
 
     /// <summary>

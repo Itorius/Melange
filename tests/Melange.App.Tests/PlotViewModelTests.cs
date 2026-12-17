@@ -1,4 +1,5 @@
 using Melange.App.ViewModels;
+using Melange.Controls.Plotting;
 using Melange.Results;
 using Melange.Results.Decimation;
 using Melange.Results.LTspice;
@@ -22,7 +23,7 @@ public sealed class PlotViewModelTests
             vm.Vectors[0].IsPlotted = true;
             await vm.Loaded;
             Assert.NotEmpty(vm.Traces);
-            Assert.Equal(data.Plots[0].Steps.Count, vm.Traces.Count);
+            Assert.Equal(data.Plots[0].Steps.Count * (vm.Vectors[0].Vector.IsComplex ? 2 : 1), vm.Traces.Count);
             Assert.Null(vm.Message);
         }
         else
@@ -94,7 +95,7 @@ public sealed class PlotViewModelTests
     }
 
     [Fact]
-    public async Task Ac_vectors_are_plotted_in_dB()
+    public async Task Ac_vectors_are_plotted_as_magnitude_and_phase_on_a_log_axis()
     {
         using var data = LTspiceRawReader.Open(Fixtures.LTspice("ac.raw"));
         var vm = new PlotViewModel(data.Plots[0], new PyramidCache());
@@ -102,9 +103,36 @@ public sealed class PlotViewModelTests
         vm.PlotDefault();
         await vm.Loaded;
 
-        Assert.Equal(TraceQuantity.MagnitudeDb, Assert.Single(vm.Traces).Source.Quantity);
+        Assert.True(vm.XLogarithmic);
+        Assert.True(vm.CanUseLogX);
+        Assert.Equal(2, vm.Traces.Count);
+        var (magnitude, phase) = (vm.Traces[0], vm.Traces[1]);
+        Assert.Equal(TraceQuantity.MagnitudeDb, magnitude.Source.Quantity);
+        Assert.Equal(PlotAxis.Left, magnitude.Axis);
+        Assert.Equal(TraceQuantity.PhaseDegrees, phase.Source.Quantity);
+        Assert.Equal(PlotAxis.Right, phase.Axis);
+        Assert.True(phase.Dashed);
+        Assert.Same(phase, magnitude.Paired);
         Assert.Equal("dB", vm.YUnit);
+        Assert.Equal("°", vm.Y2Unit);
         Assert.Equal("Hz", vm.XUnit);
+
+        // An RC low-pass (1 kOhm, 100 nF): -3 dB and -45 degrees at 1/(2 pi R C).
+        var corner = 1 / (2 * Math.PI * 1e3 * 100e-9);
+        var readout = CursorReadout.Compute(magnitude, corner, corner * 10, "Hz", "dB", "°");
+        Assert.Equal(-3.01, readout.Y1!.Value, 1);
+        Assert.Equal(-45, readout.Paired!.Value.Y1!.Value, 0);
+        Assert.Equal(-20.04 + 3.01, readout.Dy!.Value, 0);
+    }
+
+    [Fact]
+    public void A_linear_sweep_starts_with_a_linear_axis()
+    {
+        using var data = LTspiceRawReader.Open(Fixtures.LTspice("tran.raw"));
+        var vm = new PlotViewModel(data.Plots[0], new PyramidCache());
+
+        Assert.False(vm.XLogarithmic);
+        Assert.False(vm.CanUseLogX);
     }
 
     [Fact]
