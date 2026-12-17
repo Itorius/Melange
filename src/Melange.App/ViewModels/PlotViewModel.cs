@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Melange.Controls.Plotting;
 using Melange.Core.Units;
 using Melange.Results;
@@ -25,6 +26,10 @@ public sealed partial class PlotViewModel : ObservableObject
         _pyramids = pyramids;
         _all = [.. plot.Vectors.Select(v => new VectorItemViewModel(v, OnVectorChanged))];
         Vectors = [.. _all];
+        if (plot.IsStepped && plot.Scale is not null)
+        {
+            Steps = [.. plot.Steps.Select(s => new StepItemViewModel(s, TracePalette.Colors[s.Index % TracePalette.Colors.Count], OnStepsChanged))];
+        }
         if (plot.Scale is null)
         {
             Rows = [.. plot.Vectors.Select(v => new ValueRow(v.Name, Format(v)))];
@@ -51,6 +56,18 @@ public sealed partial class PlotViewModel : ObservableObject
     public ObservableCollection<VectorItemViewModel> Legend { get; } = [];
 
     public IReadOnlyList<ValueRow> Rows { get; } = [];
+
+    /// <summary>The runs of a stepped analysis, to choose which are drawn; empty when not stepped.</summary>
+    public IReadOnlyList<StepItemViewModel> Steps { get; } = [];
+
+    public bool IsStepped => Steps.Count > 0;
+
+    /// <summary>
+    /// With one vector plotted, each step gets its own colour and the legend lists the steps; with
+    /// several, the colours tell the vectors apart instead.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool ColoursBySteps { get; private set; }
 
     [ObservableProperty]
     public partial string Filter { get; set; } = "";
@@ -79,6 +96,23 @@ public sealed partial class PlotViewModel : ObservableObject
         if (HasScale && Find("V(out)") is { } output)
         {
             output.IsPlotted = true;
+        }
+    }
+
+    [RelayCommand]
+    private void SelectAllSteps(bool selected)
+    {
+        foreach (var step in Steps)
+        {
+            step.IsSelected = selected;
+        }
+    }
+
+    private void OnStepsChanged()
+    {
+        if (Legend.Count > 0)
+        {
+            Loaded = RefreshAsync();
         }
     }
 
@@ -118,18 +152,27 @@ public sealed partial class PlotViewModel : ObservableObject
         Message = shown.Count == 0 ? null : "Loading...";
         try
         {
+            var bySteps = IsStepped && Legend.Count == 1;
+            var steps = IsStepped ? Steps.Where(s => s.IsSelected).ToList() : null;
             var traces = new List<PlotTrace>();
             foreach (var item in shown)
             {
                 var pyramid = await _pyramids.GetAsync(new TraceSource(Plot.Scale!, item.Vector, QuantityOf(item.Vector))).ConfigureAwait(true);
+
                 // Steps are drawn separately so the end of one run is not joined to the start of the next.
-                traces.AddRange(Plot.Steps.Select(step => new PlotTrace(item.Name, item.Color, pyramid, step.Start, step.Count)));
+                traces.AddRange(steps is null
+                    ? Plot.Steps.Select(step => new PlotTrace(item.Name, item.Color, pyramid, step.Start, step.Count))
+                    : steps.Select(step => new PlotTrace(item.Name, bySteps ? step.Color : item.Color, pyramid, step.Step.Start, step.Step.Count)
+                    {
+                        Label = $"{item.Name} {step.Label}",
+                    }));
             }
 
             // A later change may have finished first; only the newest list counts.
-            if (shown.SequenceEqual(Legend.Where(v => !v.IsHidden)))
+            if (shown.SequenceEqual(Legend.Where(v => !v.IsHidden)) && (steps is null || steps.SequenceEqual(Steps.Where(s => s.IsSelected))))
             {
                 Traces = traces;
+                ColoursBySteps = bySteps;
                 var units = shown.Select(v => UnitOf(v.Vector)).Distinct().ToList();
                 YUnit = units.Count == 1 ? units[0] : "";
             }

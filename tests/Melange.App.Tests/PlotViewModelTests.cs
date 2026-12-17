@@ -117,4 +117,50 @@ public sealed class PlotViewModelTests
         Assert.Contains(vm.Rows, r => r.Name == "V(out)" && r.Value.EndsWith('V'));
         Assert.Equal(AnalysisKind.OperatingPoint, vm.Plot.Kind);
     }
+
+    [Fact]
+    public async Task Stepped_runs_get_a_colour_each_and_their_parameter_values()
+    {
+        using var data = LTspiceRawReader.Open(Fixtures.LTspice("stepped.raw"));
+        var log = LTspiceLogReader.Read(Fixtures.LTspice("stepped.log"));
+        using var stepped = LTspiceLogReader.WithStepParameters(data, log);
+        var vm = new PlotViewModel(stepped.Plots[0], new PyramidCache());
+
+        Assert.True(vm.IsStepped);
+        Assert.Equal(["r=1k", "r=2k", "r=4k"], vm.Steps.Select(s => s.Label));
+
+        vm.PlotDefault();
+        await vm.Loaded;
+        Assert.True(vm.ColoursBySteps);
+        Assert.Equal(["V(out) r=1k", "V(out) r=2k", "V(out) r=4k"], vm.Traces.Select(t => t.Label));
+        Assert.Equal(3, vm.Traces.Select(t => t.Color).Distinct().Count());
+        Assert.Equal(vm.Steps.Select(s => s.Step.Start), vm.Traces.Select(t => t.Start));
+
+        vm.Steps[1].IsSelected = false;
+        await vm.Loaded;
+        Assert.Equal(["V(out) r=1k", "V(out) r=4k"], vm.Traces.Select(t => t.Label));
+
+        // Two vectors: colours tell the vectors apart, steps share them.
+        vm.Find("V(in)")!.IsPlotted = true;
+        await vm.Loaded;
+        Assert.False(vm.ColoursBySteps);
+        Assert.Equal(4, vm.Traces.Count);
+        Assert.Equal(2, vm.Traces.Select(t => t.Color).Distinct().Count());
+
+        vm.SelectAllStepsCommand.Execute(false);
+        await vm.Loaded;
+        Assert.Empty(vm.Traces);
+        vm.SelectAllStepsCommand.Execute(true);
+        await vm.Loaded;
+        Assert.Equal(6, vm.Traces.Count);
+    }
+
+    [Fact]
+    public void Steps_without_a_log_are_numbered()
+    {
+        using var data = LTspiceRawReader.Open(Fixtures.LTspice("stepped.raw"));
+        var vm = new PlotViewModel(data.Plots[0], new PyramidCache());
+
+        Assert.Equal(["Step 1", "Step 2", "Step 3"], vm.Steps.Select(s => s.Label));
+    }
 }
