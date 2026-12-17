@@ -4,6 +4,7 @@ using Melange.App.Services;
 using Melange.App.ViewModels;
 using Melange.App.Views;
 using Melange.Application;
+using Melange.Application.Settings;
 using Melange.Simulation;
 using Melange.Simulators.LTspice;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,9 +20,15 @@ public sealed class App : Avalonia.Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var services = ConfigureServices();
+            var settings = services.GetRequiredService<SettingsService>();
+            RequestedThemeVariant = SettingsService.ToThemeVariant(settings.Current.Theme);
+            settings.Changed += (_, _) => RequestedThemeVariant = SettingsService.ToThemeVariant(settings.Current.Theme);
+
             var window = new MainWindow();
+            WindowPlacements.Restore(window, settings.Current.Window);
             var viewModel = ActivatorUtilities.CreateInstance<MainWindowViewModel>(services, new StorageFileDialogs(window));
             window.DataContext = viewModel;
+            window.Closing += (_, _) => settings.Update(s => s.Window = WindowPlacements.Capture(window, s.Window));
             desktop.MainWindow = window;
             desktop.Exit += (_, _) =>
             {
@@ -46,6 +53,7 @@ public sealed class App : Avalonia.Application
         services.AddSingleton(HostEnvironment.Current);
         services.AddSingleton<ISimulatorBackend>(sp => new LTspiceBackend(sp.GetRequiredService<HostEnvironment>()));
         services.AddSingleton(sp => new SimulatorRegistry(sp.GetServices<ISimulatorBackend>()));
+        services.AddSingleton(_ => new SettingsService(new SettingsStore(SettingsStore.DefaultPath())));
         return services.BuildServiceProvider();
     }
 }

@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Headless;
 
+[assembly: AssemblyFixture(typeof(Melange.App.Tests.HeadlessStarter))]
+
 namespace Melange.App.Tests;
 
 /// <summary>
@@ -10,6 +12,9 @@ namespace Melange.App.Tests;
 /// </summary>
 internal static class Headless
 {
+    /// <summary>Starts the session; <see cref="HeadlessStarter"/> calls it before any test runs.</summary>
+    public static void Start() => _ = Session.Value;
+
     private static readonly Lazy<HeadlessUnitTestSession> Session = new(() => HeadlessUnitTestSession.StartNew(typeof(Headless)));
 
     // The Func<Task<TResult>> overload keeps the session's dispatcher running until the test's task
@@ -28,4 +33,15 @@ internal static class Headless
         AppBuilder.Configure<App>()
             .UseSkia()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
+}
+
+/// <summary>
+/// Starts the headless session before the first test, so its thread owns Avalonia's dispatcher.
+/// A test that touched Avalonia off the session first (a brush in a view model test, say) made
+/// the session's start fail with "The calling thread cannot access this object because a
+/// different thread owns it".
+/// </summary>
+public sealed class HeadlessStarter
+{
+    public HeadlessStarter() => Headless.Start();
 }
