@@ -112,6 +112,20 @@ public class AxisTests
     }
 
     [Fact]
+    public void Zooming_a_log_axis_far_out_stays_finite()
+    {
+        var range = new AxisRange(1, 1e6);
+        for (var i = 0; i < 200; i++)
+        {
+            range = new AxisMapping(range, 0, 400, logarithmic: true).Zoom(1.2, 200);
+        }
+
+        Assert.True(double.IsFinite(range.Max));
+        Assert.True(range.Min > 0);
+        Assert.True(double.IsFinite(new AxisMapping(range, 0, 400, logarithmic: true).Pan(-1e6).Max));
+    }
+
+    [Fact]
     public void Log_ticks_label_decades_and_grid_the_rest()
     {
         var ticks = Ticks.Logarithmic(new AxisRange(10, 1e5), 10);

@@ -14,15 +14,32 @@ public sealed class PyramidCache
     public Task<MinMaxPyramid> GetAsync(TraceSamples source)
     {
         ArgumentNullException.ThrowIfNull(source);
-        var lazy = _pyramids.GetOrAdd((source.Vector, source.Quantity), _ => new Lazy<Task<MinMaxPyramid>>(() => Task.Run(() => MinMaxPyramid.Build(source))));
-        var task = lazy.Value;
-        if (task.IsFaulted)
+        var key = (source.Vector, source.Quantity);
+        while (true)
         {
-            // Let a later call try again (the file may have been readable by then).
-            _pyramids.TryRemove(new KeyValuePair<(ResultVector, TraceQuantity), Lazy<Task<MinMaxPyramid>>>((source.Vector, source.Quantity), lazy));
-        }
+            var lazy = _pyramids.GetOrAdd(key, _ => new Lazy<Task<MinMaxPyramid>>(() => Build(key, source)));
+            if (!lazy.Value.IsFaulted)
+            {
+                return lazy.Value;
+            }
 
-        return task;
+            // A build that failed before (the file was unreadable then): try again.
+            _pyramids.TryRemove(new KeyValuePair<(ResultVector, TraceQuantity), Lazy<Task<MinMaxPyramid>>>(key, lazy));
+        }
+    }
+
+    private async Task<MinMaxPyramid> Build((ResultVector, TraceQuantity) key, TraceSamples source)
+    {
+        try
+        {
+            return await Task.Run(() => MinMaxPyramid.Build(source)).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Not kept, so the next request builds it again.
+            _pyramids.TryRemove(key, out _);
+            throw;
+        }
     }
 
     /// <summary>The pyramid if it is built already, else null.</summary>

@@ -191,6 +191,46 @@ public class DecimationTests
         Assert.Equal(100, db.X(2));
     }
 
+    [Fact]
+    public void Zero_magnitude_in_dB_is_a_gap_not_minus_infinity()
+    {
+        var frequency = TestVectors.Complex("frequency", [1, 10, 100]);
+        var gain = TestVectors.Complex("V(out)", [new Complex(1, 0), Complex.Zero, new Complex(0.1, 0)]);
+        var db = new TraceSamples(frequency, gain, TraceQuantity.MagnitudeDb);
+
+        Assert.True(double.IsNaN(db.Y(1)));
+        Assert.Equal(new MinMax(-20, 0), MinMaxPyramid.Build(db, TestContext.Current.CancellationToken).Query(0, 3));
+    }
+
+    [Fact]
+    public async Task A_failed_pyramid_build_is_retried()
+    {
+        var scale = TestVectors.Real("x", [0, 1, 2]);
+        var flaky = new FlakyStorage();
+        var source = new TraceSamples(scale, new ResultVector("y", VectorKind.Other, flaky));
+        var cache = new PyramidCache();
+
+        await Assert.ThrowsAsync<IOException>(() => cache.GetAsync(source));
+        flaky.Broken = false;
+        var pyramid = await cache.GetAsync(source);
+
+        Assert.Equal(new MinMax(0, 2), pyramid.Query(0, 3));
+        Assert.Same(pyramid, await cache.GetAsync(source));
+    }
+
+    private sealed class FlakyStorage : IVectorStorage
+    {
+        public bool Broken { get; set; } = true;
+
+        public int Length => 3;
+
+        public bool IsComplex => false;
+
+        public double GetReal(int index) => Broken ? throw new IOException("The drive went away.") : index;
+
+        public Complex GetComplex(int index) => new(GetReal(index), 0);
+    }
+
     [Theory]
     [InlineData("tran.raw")]
     [InlineData("tran-fast.raw")]
