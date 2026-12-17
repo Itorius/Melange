@@ -50,11 +50,16 @@ jobs:
       # and never run in CI (see docs/architecture/08-roadmap.md).
       - name: Test
         shell: bash
-        run: >
-          dotnet test --solution Melange.slnx --no-build --configuration Release
-          --results-directory TestResults
-          --filter-not-trait "Requires=ltspice"
-          --report-xunit-trx
+        run: |
+          # dotnet test fails when a solution has no test projects yet.
+          if ! compgen -G "tests/*/*.csproj" > /dev/null; then
+            echo "No test projects yet."
+            exit 0
+          fi
+          dotnet test --solution Melange.slnx --no-build --configuration Release \
+            --results-directory TestResults \
+            --filter-not-trait "Requires=ltspice" \
+            --report-xunit-trx
 
       - name: Upload test results
         if: always()
