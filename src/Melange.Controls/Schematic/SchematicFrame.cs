@@ -33,6 +33,9 @@ internal sealed record SchematicFrame(
     IReadOnlyList<GridPoint> Junctions,
     IReadOnlyList<GridPoint> Markers)
 {
+    /// <summary>The selection rectangle being dragged out, drawn over everything.</summary>
+    public Tools.SelectionBox? SelectionBox { get; init; }
+
     /// <summary>Line widths in base units; on screen never thinner than one pixel.</summary>
     public const double WireWidth = 2;
 
