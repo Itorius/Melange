@@ -23,6 +23,7 @@ public static class AppCommands
     public const string ShowLog = "view.showLog";
     public const string ShowProblems = "view.showProblems";
     public const string ResetLayout = "view.resetLayout";
+    public const string Notifications = "view.notifications";
 
     public static IReadOnlyList<CommandInfo> All { get; } =
     [
@@ -43,6 +44,7 @@ public static class AppCommands
         new(ShowLog, "Show Log", "View", "Alt+D5", "Terminal"),
         new(ShowProblems, "Show Problems", "View", "Alt+D6", "TriangleExclamationPoint"),
         new(ResetLayout, "Reset layout", "View"),
+        new(Notifications, "Notifications", "View", icon: "Bell"),
     ];
 
     /// <summary>A registry with every app command.</summary>

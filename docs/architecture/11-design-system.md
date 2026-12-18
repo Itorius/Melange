@@ -172,6 +172,18 @@ bar for hit-testing (`WindowDecorationProperties.ElementRole="TitleBar"`), so it
 window and double-click maximizes; the menu and search box are marked `User` so they get
 clicks. Maximized, the content keeps to `OffScreenMargin`.
 
+## Status bar, notifications and start page
+
+- The **status bar** at the bottom says what is open (file, analysis, vector count) or what is
+  going on, and holds the notifications bell with an unread badge.
+- **Notifications** go through `Melange.Application.Notifications.NotificationCenter`
+  (framework-free, with a `TimeProvider` for tests). Toasts show bottom right above the status
+  bar; info and success leave after six seconds, warnings and errors stay until dismissed. The
+  bell's list keeps the latest 50. When what an error reported no longer holds (a later open
+  succeeds), it is withdrawn. Notifications replace the old error banner.
+- The **start page** fills the results document while nothing is open: Open results, the
+  recent files, and how to drop a file or search commands.
+
 ## User settings
 
 `Melange.Application.Settings` holds `UserSettings` (theme, UI scale, window placement, recent

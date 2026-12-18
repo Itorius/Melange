@@ -20,15 +20,51 @@
       <Setter Property="Opacity" Value="0.4" />
       <Setter Property="TextDecorations" Value="Strikethrough" />
     </Style>
+    <Style Selector="Button.recent">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Padding" Value="8,6" />
+    </Style>
   </UserControl.Styles>
   <Panel Background="{DynamicResource MelangePlotBackgroundBrush}">
-    <!-- Nothing open yet. -->
-    <StackPanel IsVisible="{Binding !HasDataset}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
-      <Image Source="/Assets/icon-256.png" Width="128" Height="128" />
-      <TextBlock HorizontalAlignment="Center" Classes="subheading" Text="No results open" />
-      <TextBlock HorizontalAlignment="Center" Classes="muted"
-                 Text="Open a simulation result (.raw) with File > Open (Ctrl+O), or drop it here." />
-    </StackPanel>
+    <!-- Start page: nothing open yet. -->
+    <ScrollViewer x:Name="StartPage" IsVisible="{Binding !HasDataset}">
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="32" Spacing="20" Width="440">
+        <StackPanel Orientation="Horizontal" Spacing="16">
+          <Image Source="/Assets/icon-256.png" Width="64" Height="64" />
+          <StackPanel VerticalAlignment="Center" Spacing="2">
+            <TextBlock Classes="heading" Text="Melange" />
+            <TextBlock Classes="muted" Text="Open a simulation result to plot it." />
+          </StackPanel>
+        </StackPanel>
+        <Button x:Name="StartOpen" Classes="accent" cmd:Cmd.Id="file.open" HorizontalAlignment="Left" Padding="14,6">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <mc:Icon Data="{StaticResource Icon.FolderOpen}" />
+            <TextBlock Text="Open results…" />
+          </StackPanel>
+        </Button>
+        <StackPanel Spacing="4" IsVisible="{Binding HasRecentFiles}">
+          <TextBlock Classes="caption" Text="RECENT" FontWeight="SemiBold" Margin="0,0,0,4" />
+          <ItemsControl x:Name="StartRecent" ItemsSource="{Binding RecentFiles}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <Button Classes="recent" Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenRecentCommand, FallbackValue={x:Null}}"
+                        CommandParameter="{Binding}" ToolTip.Tip="{Binding}">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <mc:Icon Data="{StaticResource Icon.File}" Foreground="{DynamicResource MelangeTextMutedBrush}" />
+                    <TextBlock Text="{Binding Converter={x:Static vm:PathConverters.FileName}}" />
+                    <TextBlock Classes="muted" Text="{Binding Converter={x:Static vm:PathConverters.Folder}}" TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+        <TextBlock Classes="caption" TextWrapping="Wrap" Text="Drop a .raw file anywhere in the window to open it. The search box at the top finds every command." />
+      </StackPanel>
+    </ScrollViewer>
     <Panel IsVisible="{Binding HasDataset}">
       <DockPanel IsVisible="{Binding SelectedPlot.HasScale, FallbackValue=False}" Background="{DynamicResource MelangePlotBackgroundBrush}">
         <!-- Cursor readout: under the plot while the cursors are shown. -->
