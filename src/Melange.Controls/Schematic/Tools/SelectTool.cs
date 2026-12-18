@@ -14,7 +14,7 @@ namespace Melange.Controls.Schematic.Tools;
 /// </summary>
 public sealed class SelectTool : SchematicTool
 {
-    public const string IdleHint = "Click to select, drag to move with wires, drag on the sheet to box select. M moves free, G drags. R rotates, X and Y mirror, Del deletes, Ctrl+D duplicates.";
+    public const string IdleHint = "Click to select, drag to move with wires, drag on the sheet to box select. M moves free, G drags. R rotates, X and Y mirror, Del deletes, Ctrl+D duplicates, V edits the value.";
 
     /// <summary>How far, in base units, the pointer moves before a press becomes a drag.</summary>
     public const int DragThreshold = 4;
@@ -213,6 +213,9 @@ public sealed class SelectTool : SchematicTool
             case Key.D when control:
                 Place(sheet, sheet.Objects.Where(o => selected.Contains(o.Key)).Select(o => o.Value).ToList(), new GridPoint(DuplicateOffset, DuplicateOffset), "Duplicate");
                 return true;
+            case Key.V when plain && selected.Count == 1 && sheet.Objects[selected[0]] is ComponentInstance component:
+                _ = EditValueAsync(sheet, component);
+                return true;
             case Key.C or Key.X when control:
                 _ = CopyAsync(sheet, selected, cut: key == Key.X);
                 return true;
@@ -264,6 +267,21 @@ public sealed class SelectTool : SchematicTool
 
         static int Snap(int v) => (int)Math.Round(v / (double)SchematicCanvas.SnapStep) * SchematicCanvas.SnapStep;
         return new GridPoint(Snap((r.Min.X + r.Max.X) / 2), Snap((r.Min.Y + r.Max.Y) / 2));
+    }
+
+    /// <summary>V: asks for the part's value (or model, for a part without a value) next to the pointer.</summary>
+    private async Task EditValueAsync(Sheet sheet, ComponentInstance component)
+    {
+        var definition = Host.Library?.Find(component.Definition.ToString());
+        var name = definition is not null && definition.FindParameter("value") is null && definition.FindParameter("model") is not null ? "model" : "value";
+        var current = component.Properties.TryGetValue(name, out var value) ? value : definition?.FindParameter(name)?.Default ?? "";
+        var text = (await Host.RequestTextAsync(new TextRequest($"{component.Designator} {name}", current)))?.Trim();
+        if (text is null || text == current || !IsActive || !ReferenceEquals(Host.Sheet, sheet))
+        {
+            return;
+        }
+
+        Host.Execute(new SetProperty(sheet.Id, component.Id, name, text.Length == 0 ? null : text));
     }
 
     private async Task CopyAsync(Sheet sheet, IReadOnlyList<ObjectId> ids, bool cut)

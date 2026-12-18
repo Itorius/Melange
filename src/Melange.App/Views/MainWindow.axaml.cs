@@ -27,6 +27,8 @@ public sealed partial class MainWindow : Window, ICommandHost
         Commands = new CommandRouter(registry);
         Editor = new SchematicEditorViewModel(Melange.Library.Sources.LibraryCatalog.CreateBasic());
         LibraryPane = new LibraryPaneViewModel(Editor);
+        Inspector = new InspectorViewModel(Editor);
+        Editor.InspectRequested += (_, _) => FocusInspector();
         Editor.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(SchematicEditorViewModel.CanUndo) or nameof(SchematicEditorViewModel.CanRedo))
@@ -86,6 +88,15 @@ public sealed partial class MainWindow : Window, ICommandHost
         Commands.Handle(AppCommands.Redo, _redo);
         Commands.Handle(AppCommands.PlacePart, new RelayCommand(FocusLibrarySearch));
         Commands.Handle(AppCommands.RepeatPlacement, new RelayCommand(() => Editor.RepeatPlacement()));
+        _inspect = new RelayCommand(FocusInspector, () => Inspector.HasComponent);
+        Commands.Handle(AppCommands.Inspect, _inspect);
+        Inspector.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(InspectorViewModel.HasComponent))
+            {
+                _inspect?.NotifyCanExecuteChanged();
+            }
+        };
         UpdateRail();
         Commands.Wire(this);
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Bubble);
@@ -104,16 +115,19 @@ public sealed partial class MainWindow : Window, ICommandHost
     private static readonly Dictionary<string, EmptyStateViewModel> EmptyStates = new(StringComparer.Ordinal)
     {
         [WorkbenchIds.Project] = new("Folder", "No project open", "Projects with schematics and simulation setups come in a later version."),
-        [WorkbenchIds.Inspector] = new("Info", "Nothing selected", "Select a component or a trace to see its properties."),
         [WorkbenchIds.Log] = new("Terminal", "No output", "Simulator output is shown here while a simulation runs."),
         [WorkbenchIds.Problems] = new("TriangleExclamationPoint", "No problems", "Errors and warnings from the last simulation are listed here."),
     };
 
     private readonly RelayCommand? _undo;
     private readonly RelayCommand? _redo;
+    private readonly RelayCommand? _inspect;
 
     /// <summary>The schematic document.</summary>
     public SchematicEditorViewModel Editor { get; }
+
+    /// <summary>The Inspector pane.</summary>
+    public InspectorViewModel Inspector { get; }
 
     /// <summary>The Library pane.</summary>
     public LibraryPaneViewModel LibraryPane { get; }
@@ -134,14 +148,42 @@ public sealed partial class MainWindow : Window, ICommandHost
     {
         WorkbenchIds.SchematicDocument => Editor,
         WorkbenchIds.Library => LibraryPane,
+        WorkbenchIds.Inspector => Inspector,
         _ => EmptyStates.TryGetValue(id, out var state) ? state : DataContext,
     };
+
+    /// <summary>Shows the Inspector with the keyboard in its first field.</summary>
+    private void FocusInspector()
+    {
+        Workbench.Show(WorkbenchIds.Inspector);
+        WhenShown<InspectorPane>(pane => pane.FocusFirstField());
+    }
+
+    /// <summary>Runs <paramref name="action"/> on the pane now if it is shown, else once Dock has built it.</summary>
+    private void WhenShown<T>(Action<T> action)
+        where T : Control
+    {
+        T? Find() => this.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.IsEffectivelyVisible);
+        if (Find() is { } shown)
+        {
+            action(shown);
+            return;
+        }
+
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (Find() is { } later)
+            {
+                action(later);
+            }
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
+    }
 
     /// <summary>Shows the Library pane with the keyboard in its search box.</summary>
     private void FocusLibrarySearch()
     {
         Workbench.Show(WorkbenchIds.Library);
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => this.GetVisualDescendants().OfType<LibraryPane>().FirstOrDefault()?.FocusSearch(), Avalonia.Threading.DispatcherPriority.Loaded);
+        WhenShown<LibraryPane>(pane => pane.FocusSearch());
     }
 
     private void UpdateRail()

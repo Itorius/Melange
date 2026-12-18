@@ -64,6 +64,11 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
         }
     }
 
+    /// <summary>Raised when a part is double-clicked; the window shows the Inspector.</summary>
+    public event EventHandler? InspectRequested;
+
+    public void RequestInspect() => InspectRequested?.Invoke(this, EventArgs.Empty);
+
     public void Undo() => Session.Undo();
 
     public void Redo() => Session.Redo();

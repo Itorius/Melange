@@ -1,0 +1,143 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.VisualTree;
+using Melange.App.Commands;
+using Melange.App.ViewModels;
+using Melange.App.Views;
+using Melange.App.Workbench;
+using Melange.Core;
+using Melange.Core.Geometry;
+using Melange.Library.Basic;
+using Melange.Library.Sources;
+using Melange.Schematic;
+using Melange.Schematic.Editing;
+
+namespace Melange.App.Tests;
+
+public sealed class InspectorTests
+{
+    private static (SchematicEditorViewModel Editor, InspectorViewModel Inspector, ComponentInstance Part) WithPart(string kind, params (string, string)[] properties)
+    {
+        var editor = new SchematicEditorViewModel(LibraryCatalog.CreateBasic());
+        var part = new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse($"melange-basic:{kind}"), kind == "diode" ? "D1" : "R1", GridPoint.Origin)
+        {
+            Properties = PropertyBag.Create(properties),
+        };
+        editor.Apply(new AddObjects(editor.Sheet!.Id, [part]));
+        var inspector = new InspectorViewModel(editor);
+        editor.Selection = new HashSet<ObjectId> { part.Id };
+        return (editor, inspector, part);
+    }
+
+    [Theory]
+    [InlineData("1M", "= 1 MΩ")]
+    [InlineData("1m", "= 1 mΩ")]
+    [InlineData("1Meg", "= 1 MΩ")]
+    [InlineData("4k7", "= 4.7 kΩ")]
+    [InlineData("{Rload*2}", "Expression")]
+    public void Typed_values_show_how_they_read(string typed, string shown)
+    {
+        var (text, error) = ParameterRowViewModel.Interpret(BasicLibrary.Resistor.FindParameter("value")!, typed);
+
+        Assert.Equal(shown, text);
+        Assert.False(error);
+    }
+
+    [Fact]
+    public void A_bad_value_is_flagged_and_mega_is_written_as_meg()
+    {
+        Assert.True(ParameterRowViewModel.Interpret(BasicLibrary.Resistor.FindParameter("value")!, "abc").Error);
+        Assert.Equal(("Required", true), ParameterRowViewModel.Interpret(BasicLibrary.Resistor.FindParameter("value")!, ""));
+
+        var line = BasicLibrary.Resistor.Render(ObjectId.NewId(), "R1", ["a", "b"], new Dictionary<string, string> { ["value"] = "1M" });
+        Assert.Equal("R1 a b 1meg", line.Text);
+    }
+
+    [Fact]
+    public void The_selected_part_shows_and_a_change_is_one_named_step()
+    {
+        var (editor, inspector, part) = WithPart("resistor", ("value", "1k"));
+
+        Assert.True(inspector.HasComponent);
+        Assert.Equal("R1", inspector.Designator);
+        var value = inspector.Parameters.Single(p => p.Name == "value");
+        Assert.Equal("1k", value.Text);
+
+        value.Text = "2M";
+        Assert.Equal("= 2 MΩ", value.Interpreted);
+        value.Commit();
+
+        Assert.Equal("2M", editor.Sheet!.Get<ComponentInstance>(part.Id).Properties["value"]);
+        Assert.Equal("Set value", editor.Session.UndoLabel);
+
+        inspector.Designator = "Rload";
+        inspector.CommitDesignator();
+        Assert.Equal("Rload", editor.Sheet!.Get<ComponentInstance>(part.Id).Designator);
+        Assert.Equal("Rename to Rload", editor.Session.UndoLabel);
+    }
+
+    [Fact]
+    public void Several_or_no_objects_show_a_summary()
+    {
+        var (editor, inspector, part) = WithPart("resistor");
+        var wire = new Wire(ObjectId.NewId(), new GridPoint(0, 64), new GridPoint(64, 64));
+        editor.Apply(new AddObjects(editor.Sheet!.Id, [wire]));
+
+        editor.Selection = new HashSet<ObjectId> { part.Id, wire.Id };
+        Assert.False(inspector.HasComponent);
+        Assert.Equal("2 items selected", inspector.Summary);
+
+        editor.Selection = new HashSet<ObjectId>();
+        Assert.Equal("Nothing selected", inspector.Summary);
+    }
+
+    [Fact]
+    public void The_model_picker_offers_sheet_models_then_the_default_then_libraries()
+    {
+        var editor = new SchematicEditorViewModel(LibraryCatalog.CreateBasic());
+        editor.Apply(new AddObjects(editor.Sheet!.Id, [new Directive(ObjectId.NewId(), new GridPoint(0, 300), ".model 1N4148 D(Is=2.52n)\n.model 2N3904 NPN(Bf=300)")]));
+        var inspector = new InspectorViewModel(editor, type => type == "D" ? ["1N914", "1N4148"] : []);
+        var diode = new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("melange-basic:diode"), "D1", GridPoint.Origin);
+        editor.Apply(new AddObjects(editor.Sheet!.Id, [diode]));
+
+        editor.Selection = new HashSet<ObjectId> { diode.Id };
+
+        var model = inspector.Parameters.Single(p => p.IsModel);
+        Assert.Equal(["1N4148", "D", "1N914"], model.ModelChoices);
+        Assert.Equal("Default: D", model.Interpreted);
+        Assert.Empty(inspector.ModelsFor(ComponentRef.Parse("melange-basic:resistor")));
+    }
+
+    [Fact]
+    public Task E_focuses_the_inspector_and_enter_applies() => Headless.RunAsync(() =>
+    {
+        var window = new MainWindow { Width = 1280, Height = 800 };
+        window.Show();
+        var editor = window.Editor;
+        var part = new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("melange-basic:capacitor"), "C1", GridPoint.Origin)
+        {
+            Properties = PropertyBag.Create(("value", "1u")),
+        };
+        editor.Apply(new AddObjects(editor.Sheet!.Id, [part]));
+        editor.Selection = new HashSet<ObjectId> { part.Id };
+        window.Settle();
+
+        Assert.True(window.Commands.Execute(AppCommands.Inspect));
+        window.Settle();
+        Assert.True(window.Workbench.IsVisible(WorkbenchIds.Inspector));
+        var pane = window.GetVisualDescendants().OfType<InspectorPane>().FirstOrDefault();
+        Assert.NotNull(pane);
+        Assert.True(pane.IsEffectivelyVisible, "pane visible");
+        var field = Assert.IsType<TextBox>(TopLevel.GetTopLevel(window)!.FocusManager!.GetFocusedElement());
+        Assert.Equal("1u", field.Text);
+
+        window.KeyTextInput("10n");
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        window.Settle();
+
+        Assert.Equal("10n", editor.Sheet!.Get<ComponentInstance>(part.Id).Properties["value"]);
+        Assert.Equal("Set value", editor.Session.UndoLabel);
+        window.Close();
+    });
+}

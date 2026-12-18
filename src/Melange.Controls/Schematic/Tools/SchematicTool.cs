@@ -56,6 +56,9 @@ public interface ISchematicToolHost
     /// <summary>A pin or wire point the next click will connect to, drawn as a ring; null for none.</summary>
     GridPoint? Target { get; set; }
 
+    /// <summary>Component definitions, for tools that edit parameters; null when there is no library.</summary>
+    Melange.Library.IComponentCatalog? Library { get; }
+
     /// <summary>Where copy, cut and paste go.</summary>
     ISchematicClipboard Clipboard { get; }
 

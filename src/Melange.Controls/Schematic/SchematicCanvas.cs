@@ -631,6 +631,8 @@ public sealed class SchematicCanvas : Control
 
         public ISchematicClipboard Clipboard => canvas.Clipboard;
 
+        public IComponentCatalog? Library => canvas.Library;
+
         public Task<string?> RequestTextAsync(TextRequest request) => (canvas.TextPrompt ?? canvas.ShowTextPrompt)(request);
 
         public void Execute(SchematicEdit edit) => canvas.EditRequested?.Invoke(canvas, new SchematicEditEventArgs(edit));
