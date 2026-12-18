@@ -1,6 +1,7 @@
 using Avalonia.Input;
 using Melange.Core;
 using Melange.Core.Geometry;
+using Melange.Schematic;
 using Melange.Schematic.Editing;
 
 namespace Melange.Controls.Schematic.Tools;
@@ -13,7 +14,7 @@ namespace Melange.Controls.Schematic.Tools;
 /// </summary>
 public sealed class SelectTool : SchematicTool
 {
-    public const string IdleHint = "Click to select, drag to move with wires, drag on the sheet to box select. M moves free, G drags.";
+    public const string IdleHint = "Click to select, drag to move with wires, drag on the sheet to box select. M moves free, G drags. R rotates, X and Y mirror, Del deletes, Ctrl+D duplicates.";
 
     /// <summary>How far, in base units, the pointer moves before a press becomes a drag.</summary>
     public const int DragThreshold = 4;
@@ -26,6 +27,7 @@ public sealed class SelectTool : SchematicTool
     private ObjectId? _pressedOn;
     private bool _keepWires;
     private SchematicEdit? _pending;
+    private Orientation _turn = Orientation.R0;
 
     public SelectTool()
     {
@@ -104,8 +106,9 @@ public sealed class SelectTool : SchematicTool
         {
             case State.Pressed when Far(pointer):
                 _keepWires = true;
+                _turn = Orientation.R0;
                 _state = State.Dragging;
-                Hint = "Release to drop. Esc cancels.";
+                Hint = "Release to drop. R rotates, X and Y mirror, Esc cancels.";
                 Follow(pointer.Snapped);
                 break;
             case State.PressedEmpty when Far(pointer):
@@ -159,22 +162,139 @@ public sealed class SelectTool : SchematicTool
 
     public override bool KeyDown(Key key, KeyModifiers modifiers)
     {
-        if (modifiers != KeyModifiers.None || (key != Key.M && key != Key.G))
+        if (Host.Sheet is not { } sheet)
         {
             return false;
         }
 
-        if (_state != State.Idle || Host.Sheet is null || Host.Selection.Count == 0)
+        var control = modifiers.HasFlag(KeyModifiers.Control) || modifiers.HasFlag(KeyModifiers.Meta);
+        var plain = modifiers == KeyModifiers.None;
+        var turn = Turn(key, modifiers);
+        var moving = _state is State.Dragging or State.Carrying;
+
+        if (moving && turn is { } spin)
+        {
+            _turn = _turn.Then(spin);
+            Follow(_lastSnapped);
+            return true;
+        }
+
+        if (_state != State.Idle)
         {
             return false;
         }
 
-        _keepWires = key == Key.G;
-        _pressSnapped = _lastSnapped;
-        _state = State.Carrying;
-        Hint = _keepWires ? "Dragging with wires: click to drop. Esc cancels." : "Moving free of wires: click to drop. Esc cancels.";
-        Follow(_lastSnapped);
-        return true;
+        var selected = Host.Selection.Where(sheet.Objects.ContainsKey).ToList();
+        if (control && key == Key.V)
+        {
+            _ = PasteAsync();
+            return true;
+        }
+
+        if (selected.Count == 0)
+        {
+            return false;
+        }
+
+        switch (key)
+        {
+            case Key.M or Key.G when plain:
+                _keepWires = key == Key.G;
+                _pressSnapped = _lastSnapped;
+                _turn = Orientation.R0;
+                _state = State.Carrying;
+                Hint = (_keepWires ? "Dragging with wires" : "Moving free of wires") + ": click to drop. R rotates, X and Y mirror, Esc cancels.";
+                Follow(_lastSnapped);
+                return true;
+            case Key.Delete or Key.Back when plain:
+                Host.Selection = new HashSet<ObjectId>();
+                Host.Execute(new RemoveObjects(sheet.Id, [.. selected]));
+                return true;
+            case Key.D when control:
+                Place(sheet, sheet.Objects.Where(o => selected.Contains(o.Key)).Select(o => o.Value).ToList(), new GridPoint(DuplicateOffset, DuplicateOffset), "Duplicate");
+                return true;
+            case Key.C or Key.X when control:
+                _ = CopyAsync(sheet, selected, cut: key == Key.X);
+                return true;
+        }
+
+        if (turn is { } change)
+        {
+            Host.Execute(new TransformObjects(sheet.Id, [.. selected], change, PivotOf(sheet, selected)));
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>How far, in base units, a duplicate lands from the original.</summary>
+    public const int DuplicateOffset = 32;
+
+    /// <summary>R and Space turn counter-clockwise, Shift+R clockwise; X mirrors left to right and Y top to bottom.</summary>
+    private static Orientation? Turn(Key key, KeyModifiers modifiers) => (key, modifiers) switch
+    {
+        (Key.R or Key.Space, KeyModifiers.None) => Orientation.R270,
+        (Key.R, KeyModifiers.Shift) => Orientation.R90,
+        (Key.X, KeyModifiers.None) => Orientation.M0,
+        (Key.Y, KeyModifiers.None) => Orientation.M180,
+        _ => null,
+    };
+
+    /// <summary>A single part turns about its origin; anything else about the middle of what is selected, on the grid.</summary>
+    private GridPoint PivotOf(Sheet sheet, IReadOnlyList<ObjectId> ids)
+    {
+        if (ids.Count == 1 && sheet.Objects[ids[0]] is ComponentInstance component)
+        {
+            return component.Position;
+        }
+
+        GridRect? bounds = null;
+        foreach (var id in ids)
+        {
+            if (Host.Index?.ShapeOf(id) is { } shape)
+            {
+                bounds = bounds is { } b ? b.Union(shape.Bounds) : shape.Bounds;
+            }
+        }
+
+        if (bounds is not { } r)
+        {
+            return ObjectCopies.Corner(ids.Select(id => sheet.Objects[id])) ?? GridPoint.Origin;
+        }
+
+        static int Snap(int v) => (int)Math.Round(v / (double)SchematicCanvas.SnapStep) * SchematicCanvas.SnapStep;
+        return new GridPoint(Snap((r.Min.X + r.Max.X) / 2), Snap((r.Min.Y + r.Max.Y) / 2));
+    }
+
+    private async Task CopyAsync(Sheet sheet, IReadOnlyList<ObjectId> ids, bool cut)
+    {
+        await Host.Clipboard.SetAsync([.. ids.Select(id => sheet.Objects[id])]);
+        if (cut && IsActive && ReferenceEquals(Host.Sheet, sheet))
+        {
+            Host.Selection = new HashSet<ObjectId>();
+            Host.Execute(new CompositeEdit($"Cut {(ids.Count == 1 ? "1 item" : $"{ids.Count} items")}", [new RemoveObjects(sheet.Id, [.. ids])]));
+        }
+    }
+
+    /// <summary>Pastes with the clipboard's top-left corner at the pointer; the pasted objects become the selection.</summary>
+    private async Task PasteAsync()
+    {
+        var objects = await Host.Clipboard.GetAsync();
+        if (objects is not { Count: > 0 } || !IsActive || Host.Sheet is not { } sheet)
+        {
+            return;
+        }
+
+        var corner = ObjectCopies.Corner(objects) ?? GridPoint.Origin;
+        Place(sheet, objects, _lastSnapped - corner, "Paste");
+    }
+
+    private void Place(Sheet sheet, IReadOnlyList<SheetObject> objects, GridPoint offset, string verb)
+    {
+        var copies = ObjectCopies.Make(objects, offset, sheet.Components.Select(c => c.Designator));
+        var label = copies.Length == 1 ? $"{verb} {copies[0].Describe()}" : $"{verb} {copies.Length} items";
+        Host.Execute(new CompositeEdit(label, [new AddObjects(sheet.Id, copies)]));
+        Host.Selection = copies.Select(c => c.Id).ToHashSet();
     }
 
     public override bool Cancel()
@@ -208,25 +328,37 @@ public sealed class SelectTool : SchematicTool
         }
 
         var delta = snapped - _pressSnapped;
-        if (delta == GridPoint.Origin)
+        if (delta == GridPoint.Origin && _turn == Orientation.R0)
         {
             _pending = null;
             Host.Preview = null;
             return;
         }
 
+        SchematicEdit edit;
+        Sheet preview;
         if (_keepWires)
         {
             var drag = DragObjects.Plan(sheet, ids, delta, Host.Pins);
-            _pending = drag;
-            Host.Preview = drag.ApplyTo(sheet);
+            edit = drag;
+            preview = drag.ApplyTo(sheet);
         }
         else
         {
-            var move = new MoveObjects(sheet.Id, [.. ids], delta);
-            _pending = move;
-            Host.Preview = sheet.With(ids.Select(id => sheet.Objects[id].Translate(delta)));
+            edit = new MoveObjects(sheet.Id, [.. ids], delta);
+            preview = sheet.With(ids.Select(id => sheet.Objects[id].Translate(delta)));
         }
+
+        if (_turn != Orientation.R0)
+        {
+            // Turned while moving: about the pointer, after the move, as one step.
+            var turn = new TransformObjects(sheet.Id, [.. ids], _turn, snapped);
+            edit = new CompositeEdit(edit.Label, [edit, turn]);
+            preview = turn.ApplyTo(preview);
+        }
+
+        _pending = edit;
+        Host.Preview = preview;
     }
 
     private void Commit()
@@ -266,6 +398,7 @@ public sealed class SelectTool : SchematicTool
         _state = State.Idle;
         _pending = null;
         _pressedOn = null;
+        _turn = Orientation.R0;
         Host.Preview = null;
         Host.SelectionBox = null;
         Hint = IdleHint;

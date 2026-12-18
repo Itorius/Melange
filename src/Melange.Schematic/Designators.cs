@@ -26,6 +26,13 @@ public static class Designators
         return Next(prefix, document.Sheets.SelectMany(s => s.Components).Select(c => c.Designator));
     }
 
+    /// <summary>The designator without its trailing number (<c>R12</c> to <c>R</c>); <c>X</c> when nothing is left.</summary>
+    public static string PrefixOf(string designator)
+    {
+        var trimmed = (designator ?? string.Empty).Trim().TrimEnd("0123456789".ToCharArray());
+        return trimmed.Length == 0 ? "X" : trimmed;
+    }
+
     /// <summary>The name with its trailing number counted up (<c>OUT1</c> to <c>OUT2</c>, <c>D9</c> to <c>D10</c>); a name without one is kept.</summary>
     public static string Increment(string name)
     {

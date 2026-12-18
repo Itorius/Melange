@@ -44,6 +44,8 @@ internal sealed class FakeToolHost : ISchematicToolHost
 
     public GridPoint? Target { get; set; }
 
+    public ISchematicClipboard Clipboard { get; } = new MemoryClipboard();
+
     public List<SchematicEdit> Edits { get; } = [];
 
     public int Ended { get; private set; }

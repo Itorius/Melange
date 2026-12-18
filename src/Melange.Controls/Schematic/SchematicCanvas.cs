@@ -59,6 +59,7 @@ public sealed class SchematicCanvas : Control
     private GridPoint? _pointerPosition;
     private Point? _panFrom;
     private bool _spaceHeld;
+    private bool _spacePanned;
     private Sheet? _preview;
     private SelectionBox? _selectionBox;
     private GridPoint? _target;
@@ -138,6 +139,11 @@ public sealed class SchematicCanvas : Control
     /// Asks for the text of a label, comment or directive. Null (the default) shows a small text box at the pointer.
     /// </summary>
     public Func<TextRequest, Task<string?>>? TextPrompt { get; set; }
+
+    /// <summary>Where copy, cut and paste go; by default a clipboard shared by every canvas in this process.</summary>
+    public ISchematicClipboard Clipboard { get; set; } = SharedClipboard;
+
+    private static readonly MemoryClipboard SharedClipboard = new();
 
     /// <summary>The connection point ringed under the pointer, if any.</summary>
     public GridPoint? Target => _target;
@@ -395,6 +401,7 @@ public sealed class SchematicCanvas : Control
         var point = e.GetCurrentPoint(this);
         if (point.Properties.IsMiddleButtonPressed || (_spaceHeld && point.Properties.IsLeftButtonPressed))
         {
+            _spacePanned |= _spaceHeld;
             _panFrom = point.Position;
             e.Pointer.Capture(this);
             e.Handled = true;
@@ -473,8 +480,14 @@ public sealed class SchematicCanvas : Control
         base.OnKeyDown(e);
         if (e.Key == Key.Space)
         {
-            // Space+drag pans; Space alone is left for tools (rotate while placing).
+            // Space+drag pans; Space pressed and let go without a drag goes to the tool (rotate).
+            if (!_spaceHeld)
+            {
+                _spacePanned = false;
+            }
+
             _spaceHeld = true;
+            e.Handled = true;
         }
         else if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
         {
@@ -558,6 +571,12 @@ public sealed class SchematicCanvas : Control
         if (e.Key == Key.Space)
         {
             _spaceHeld = false;
+            if (!_spacePanned)
+            {
+                _activeTool.KeyDown(Key.Space, e.KeyModifiers);
+            }
+
+            e.Handled = true;
         }
     }
 
@@ -609,6 +628,8 @@ public sealed class SchematicCanvas : Control
                 }
             }
         }
+
+        public ISchematicClipboard Clipboard => canvas.Clipboard;
 
         public Task<string?> RequestTextAsync(TextRequest request) => (canvas.TextPrompt ?? canvas.ShowTextPrompt)(request);
 

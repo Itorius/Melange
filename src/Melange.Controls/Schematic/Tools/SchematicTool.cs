@@ -56,6 +56,9 @@ public interface ISchematicToolHost
     /// <summary>A pin or wire point the next click will connect to, drawn as a ring; null for none.</summary>
     GridPoint? Target { get; set; }
 
+    /// <summary>Where copy, cut and paste go.</summary>
+    ISchematicClipboard Clipboard { get; }
+
     /// <summary>Asks for text next to the pointer; null when the person cancels.</summary>
     Task<string?> RequestTextAsync(TextRequest request);
 
