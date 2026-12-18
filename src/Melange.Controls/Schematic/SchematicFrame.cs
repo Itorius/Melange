@@ -41,6 +41,9 @@ internal sealed record SchematicFrame(
 
     public const double TargetRadius = 6;
 
+    /// <summary>Frame timings to show in the corner (the frame-time overlay); null for none.</summary>
+    public string? Stats { get; init; }
+
     /// <summary>Line widths in base units; on screen never thinner than one pixel.</summary>
     public const double WireWidth = 2;
 
@@ -49,6 +52,12 @@ internal sealed record SchematicFrame(
     public const double JunctionRadius = 3.5;
 
     public const double MarkerSize = 3;
+
+    /// <summary>At this zoom and below, symbols are drawn from cached images (sprites) rather than their paths.</summary>
+    public const double MaxSpriteZoom = 0.5;
+
+    /// <summary>Text smaller than this on screen, in pixels, is not drawn.</summary>
+    public const double MinTextPixels = 5;
 
     /// <summary>The smallest grid spacing, in pixels, at which grid dots are drawn.</summary>
     public const double MinGridPixels = 8;

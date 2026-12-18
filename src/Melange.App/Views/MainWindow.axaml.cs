@@ -21,6 +21,8 @@ public sealed partial class MainWindow : Window, ICommandHost
     public MainWindow(CommandRegistry registry)
     {
         InitializeComponent();
+        ConfirmUnsaved = AskUnsavedAsync;
+        ConfirmRecover = AskRecoverAsync;
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
 
@@ -47,7 +49,10 @@ public sealed partial class MainWindow : Window, ICommandHost
             }
         };
         Commands.Handle(AppCommands.Open, new RelayCommand(() => ViewModel?.OpenCommand.Execute(null)));
-        Commands.Handle(AppCommands.Exit, new RelayCommand(Close));
+        Commands.Handle(AppCommands.Exit, new RelayCommand(() => _ = RequestCloseAsync()));
+        Commands.Handle(AppCommands.New, new RelayCommand(() => _ = NewProjectAsync()));
+        Commands.Handle(AppCommands.Save, new RelayCommand(() => _ = SaveProjectAsync()));
+        Commands.Handle(AppCommands.SaveAs, new RelayCommand(() => _ = SaveProjectAsAsync()));
         Commands.Handle(AppCommands.ZoomToFit, new RelayCommand(() => ViewModel?.RequestZoomToFit(), () => ViewModel?.SelectedPlot?.HasScale == true));
         Commands.Handle(AppCommands.FrameTime, new RelayCommand(() => ViewModel!.ShowFrameTime = !ViewModel.ShowFrameTime, () => ViewModel is not null));
         Commands.Handle(AppCommands.ToggleCursors, new RelayCommand(
@@ -76,7 +81,15 @@ public sealed partial class MainWindow : Window, ICommandHost
 
             UpdateRail();
         };
-        DataContextChanged += (_, _) => Workbench.RefreshContexts();
+        DataContextChanged += (_, _) =>
+        {
+            Workbench.RefreshContexts();
+            if (ViewModel is { } viewModel)
+            {
+                viewModel.ProjectOpener = OpenProjectAsync;
+            }
+        };
+        InitializeProjects();
         foreach (var (command, pane) in PaneCommands)
         {
             Commands.Handle(command, new RelayCommand(() => Workbench.Show(pane)));

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
@@ -42,6 +43,9 @@ public sealed class SchematicCanvas : Control
     public static readonly StyledProperty<IReadOnlySet<ObjectId>> HighlightProperty =
         AvaloniaProperty.Register<SchematicCanvas, IReadOnlySet<ObjectId>>(nameof(Highlight), new HashSet<ObjectId>());
 
+    public static readonly StyledProperty<bool> ShowFrameTimeProperty =
+        AvaloniaProperty.Register<SchematicCanvas, bool>(nameof(ShowFrameTime));
+
     public static readonly StyledProperty<SchematicTool?> ToolProperty =
         AvaloniaProperty.Register<SchematicCanvas, SchematicTool?>(nameof(Tool), defaultBindingMode: BindingMode.TwoWay);
 
@@ -55,6 +59,7 @@ public sealed class SchematicCanvas : Control
         AvaloniaProperty.RegisterDirect<SchematicCanvas, GridPoint?>(nameof(PointerPosition), c => c.PointerPosition);
 
     private readonly SchematicPainter _painter = new();
+    private readonly FrameStats _stats = new();
     private SpatialIndex? _index;
     private SheetMarkers _markers = SheetMarkers.Empty;
     private SchematicTheme? _theme;
@@ -74,7 +79,7 @@ public sealed class SchematicCanvas : Control
     {
         FocusableProperty.OverrideDefaultValue<SchematicCanvas>(true);
         ClipToBoundsProperty.OverrideDefaultValue<SchematicCanvas>(true);
-        AffectsRender<SchematicCanvas>(SheetProperty, LibraryProperty, SelectionProperty, HighlightProperty, ViewProperty);
+        AffectsRender<SchematicCanvas>(SheetProperty, LibraryProperty, SelectionProperty, HighlightProperty, ShowFrameTimeProperty, ViewProperty);
     }
 
     public SchematicCanvas()
@@ -118,6 +123,13 @@ public sealed class SchematicCanvas : Control
     {
         get => GetValue(HighlightProperty);
         set => SetValue(HighlightProperty, value);
+    }
+
+    /// <summary>Whether the canvas shows how long each frame took to prepare and paint (F12).</summary>
+    public bool ShowFrameTime
+    {
+        get => GetValue(ShowFrameTimeProperty);
+        set => SetValue(ShowFrameTimeProperty, value);
     }
 
     /// <summary>The active tool; null means <see cref="SelectTool"/>. Esc in an idle tool sets it back to null.</summary>
@@ -266,7 +278,15 @@ public sealed class SchematicCanvas : Control
 
     public override void Render(DrawingContext context)
     {
-        context.Custom(new DrawOperation(new Rect(Bounds.Size), BuildFrame(Bounds.Size), _painter));
+        var started = Stopwatch.GetTimestamp();
+        var frame = BuildFrame(Bounds.Size);
+        _stats.Prepared(Stopwatch.GetElapsedTime(started));
+        if (ShowFrameTime)
+        {
+            frame = frame with { Stats = _stats.Text() };
+        }
+
+        context.Custom(new DrawOperation(new Rect(Bounds.Size), frame, _painter, _stats));
     }
 
     /// <summary>What the render thread will paint for the current sheet, view and size.</summary>
@@ -740,7 +760,7 @@ public sealed class SchematicCanvas : Control
         }
     }
 
-    private sealed class DrawOperation(Rect bounds, SchematicFrame frame, SchematicPainter painter) : ICustomDrawOperation
+    private sealed class DrawOperation(Rect bounds, SchematicFrame frame, SchematicPainter painter, FrameStats stats) : ICustomDrawOperation
     {
         public Rect Bounds => bounds;
 
@@ -756,8 +776,10 @@ public sealed class SchematicCanvas : Control
                 return;
             }
 
+            var started = Stopwatch.GetTimestamp();
             using var lease = feature.Lease();
             painter.Paint(lease.SkCanvas, frame);
+            stats.Painted(Stopwatch.GetElapsedTime(started));
         }
 
         public void Dispose()

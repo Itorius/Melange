@@ -12,8 +12,8 @@ namespace Melange.App.ViewModels;
 
 /// <summary>
 /// The schematic document: the sheet shown in the editor, its selection and tool, and the edits the canvas asks
-/// for, applied through a <see cref="DocumentSession"/> so each one is an undo step. Until projects open and save
-/// (#72) it edits a new, untitled project.
+/// for, applied through a <see cref="DocumentSession"/> so each one is an undo step. It starts with a new, untitled
+/// project; <see cref="Load"/> switches to another one.
 /// </summary>
 public sealed partial class SchematicEditorViewModel : ObservableObject
 {
@@ -23,11 +23,55 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     {
         Library = library ?? throw new ArgumentNullException(nameof(library));
         Session = session ?? NewSession();
-        Session.Changed += (_, _) => Refresh();
+        Session.Changed += OnSessionChanged;
         Refresh();
     }
 
-    public DocumentSession Session { get; }
+    /// <summary>The open project.</summary>
+    public DocumentSession Session { get; private set; }
+
+    /// <summary>The project's file name without extension, or its name when it was never saved.</summary>
+    public string ProjectName => Session.Path is { } path ? System.IO.Path.GetFileNameWithoutExtension(path) : Session.Project.Name;
+
+    /// <summary>Whether the project has changes that are not in its file.</summary>
+    public bool IsDirty => Session.IsDirty;
+
+    /// <summary>The document tab's title: the project name, marked while there are unsaved changes.</summary>
+    public string DocumentTitle => IsDirty ? $"{ProjectName} \u2022" : ProjectName;
+
+    /// <summary>Switches to another project: a new one, one opened from a file or one recovered after a crash.</summary>
+    public void Load(DocumentSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        Session.Changed -= OnSessionChanged;
+        Session = session;
+        session.Changed += OnSessionChanged;
+        Tool = null;
+        Selection = new HashSet<ObjectId>();
+        Error = null;
+        OnPropertyChanged(nameof(Session));
+        Refresh();
+    }
+
+    /// <summary>A new, untitled project with one empty sheet.</summary>
+    public static DocumentSession NewSession()
+    {
+        var sheet = new Sheet(ObjectId.NewId(), "Main");
+        return DocumentSession.New(new Project("Untitled") { Schematic = SchematicDocument.Empty.AddSheet(sheet) });
+    }
+
+    // Changed is raised on the thread that made the change; saves made off the UI thread come back to it.
+    private void OnSessionChanged(object? sender, ProjectChangedEventArgs e)
+    {
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        {
+            Refresh();
+        }
+        else
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(Refresh);
+        }
+    }
 
     public LibraryCatalog Library { get; }
 
@@ -153,11 +197,8 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
         UpdateHighlight();
         OnPropertyChanged(nameof(CanUndo));
         OnPropertyChanged(nameof(CanRedo));
-    }
-
-    private static DocumentSession NewSession()
-    {
-        var sheet = new Sheet(ObjectId.NewId(), "Main");
-        return DocumentSession.New(new Project("Untitled") { Schematic = SchematicDocument.Empty.AddSheet(sheet) });
+        OnPropertyChanged(nameof(IsDirty));
+        OnPropertyChanged(nameof(ProjectName));
+        OnPropertyChanged(nameof(DocumentTitle));
     }
 }
