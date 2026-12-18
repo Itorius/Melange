@@ -28,5 +28,10 @@ internal static class InstalledLibraries
         {
             await window.AddLibraryAsync(source, type => [.. source.ModelsOf(type).Select(m => m.Name)]).ConfigureAwait(true);
         }
+        else
+        {
+            // Without LTspice, projects that use its basic parts still connect and netlist; they draw as placeholders.
+            await window.AddLibraryAsync(new LTspicePrimitives()).ConfigureAwait(true);
+        }
     }
 }

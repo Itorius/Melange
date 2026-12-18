@@ -39,6 +39,9 @@ public sealed class SchematicCanvas : Control
     public static readonly StyledProperty<IReadOnlySet<ObjectId>> SelectionProperty =
         AvaloniaProperty.Register<SchematicCanvas, IReadOnlySet<ObjectId>>(nameof(Selection), new HashSet<ObjectId>(), defaultBindingMode: BindingMode.TwoWay);
 
+    public static readonly StyledProperty<IReadOnlySet<ObjectId>> HighlightProperty =
+        AvaloniaProperty.Register<SchematicCanvas, IReadOnlySet<ObjectId>>(nameof(Highlight), new HashSet<ObjectId>());
+
     public static readonly StyledProperty<SchematicTool?> ToolProperty =
         AvaloniaProperty.Register<SchematicCanvas, SchematicTool?>(nameof(Tool), defaultBindingMode: BindingMode.TwoWay);
 
@@ -71,7 +74,7 @@ public sealed class SchematicCanvas : Control
     {
         FocusableProperty.OverrideDefaultValue<SchematicCanvas>(true);
         ClipToBoundsProperty.OverrideDefaultValue<SchematicCanvas>(true);
-        AffectsRender<SchematicCanvas>(SheetProperty, LibraryProperty, SelectionProperty, ViewProperty);
+        AffectsRender<SchematicCanvas>(SheetProperty, LibraryProperty, SelectionProperty, HighlightProperty, ViewProperty);
     }
 
     public SchematicCanvas()
@@ -108,6 +111,13 @@ public sealed class SchematicCanvas : Control
     {
         get => GetValue(SelectionProperty);
         set => SetValue(SelectionProperty, value);
+    }
+
+    /// <summary>Objects drawn in the highlight colour, such as the wires and labels of the selected net.</summary>
+    public IReadOnlySet<ObjectId> Highlight
+    {
+        get => GetValue(HighlightProperty);
+        set => SetValue(HighlightProperty, value);
     }
 
     /// <summary>The active tool; null means <see cref="SelectTool"/>. Esc in an idle tool sets it back to null.</summary>
@@ -204,6 +214,50 @@ public sealed class SchematicCanvas : Control
         }
     }
 
+    /// <summary>
+    /// Brings <paramref name="ids"/> into view: centred at the current zoom when they fit, otherwise zoomed out to fit.
+    /// </summary>
+    public void Reveal(IEnumerable<ObjectId> ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        if (_index is null)
+        {
+            return;
+        }
+
+        GridRect? bounds = null;
+        foreach (var id in ids)
+        {
+            if (_index.ShapeOf(id) is { } shape)
+            {
+                bounds = bounds is { } b ? b.Union(shape.Bounds) : shape.Bounds;
+            }
+        }
+
+        if (bounds is not { } target)
+        {
+            return;
+        }
+
+        var size = Bounds.Size;
+        var margin = 2 * SnapStep;
+        if ((target.Width + (2 * margin)) * View.Zoom > size.Width || (target.Height + (2 * margin)) * View.Zoom > size.Height)
+        {
+            View = SheetView.Fit(target.Inflate(margin), size);
+            return;
+        }
+
+        var centre = new Point((target.Min.X + target.Max.X) / 2.0, (target.Min.Y + target.Max.Y) / 2.0);
+        View = View with { Origin = new Point(centre.X - (size.Width / 2 / View.Zoom), centre.Y - (size.Height / 2 / View.Zoom)) };
+    }
+
+    /// <summary>Redraws after the <see cref="Library"/> gained parts: components may now have a symbol, or pins.</summary>
+    public void RefreshLibrary()
+    {
+        UpdateIndex(rebuild: true);
+        InvalidateVisual();
+    }
+
     /// <summary>Shows the whole sheet (the Home command).</summary>
     public void ZoomToFit()
     {
@@ -230,6 +284,7 @@ public sealed class SchematicCanvas : Control
         }
 
         var selection = Selection;
+        var highlight = Highlight;
         var sheet = _index.Sheet;
 
         // Text can stick out of an object's bounds a little; take a margin so it is not cut off at the edge.
@@ -237,19 +292,20 @@ public sealed class SchematicCanvas : Control
         foreach (var id in _index.Visible(visible))
         {
             var selected = selection.Contains(id);
+            var lit = highlight.Contains(id);
             switch (sheet.Objects[id])
             {
                 case Wire wire:
-                    wires.Add(new FrameWire(wire.A, wire.B, selected ? theme.Selection : theme.Wire));
+                    wires.Add(new FrameWire(wire.A, wire.B, selected ? theme.Selection : lit ? theme.Highlight : theme.Wire));
                     break;
                 case ComponentInstance component:
                     AddComponent(component, selected, theme, symbols, placeholders, texts);
                     break;
                 case NetLabel label:
-                    texts.Add(new FrameText(label.Anchor + new GridPoint(4, -8), label.Name, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : theme.Label));
+                    texts.Add(new FrameText(label.Anchor + new GridPoint(4, -8), label.Name, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : lit ? theme.Highlight : theme.Label));
                     break;
                 case Port port:
-                    texts.Add(new FrameText(port.Anchor + new GridPoint(4, -8), port.Name, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : theme.Label));
+                    texts.Add(new FrameText(port.Anchor + new GridPoint(4, -8), port.Name, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : lit ? theme.Highlight : theme.Label));
                     break;
                 case TextItem text:
                     texts.Add(new FrameText(text.Anchor, text.Text, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : theme.Text));
@@ -275,7 +331,8 @@ public sealed class SchematicCanvas : Control
         var reference = component.Definition.ToString();
         if (Library?.FindSymbol(reference) is not { } symbol)
         {
-            placeholders.Add(new FramePlaceholder(_index!.ShapeOf(component.Id)!.Value.Bounds, colour));
+            var pins = Library?.Find(reference)?.Pins.Select(p => component.Orientation.Apply(p.Position) + component.Position).ToList() ?? [];
+            placeholders.Add(new FramePlaceholder(_index!.ShapeOf(component.Id)!.Value.Bounds, colour, pins));
             texts.Add(new FrameText(component.Position + new GridPoint(SnapStep + 4, 0), component.Designator, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : theme.Text));
             return;
         }
@@ -382,8 +439,29 @@ public sealed class SchematicCanvas : Control
         _markers = SheetMarkers.Compute(sheet, new SymbolPins(this));
     }
 
-    private GridRect? ComponentBounds(ComponentInstance component) =>
-        Library?.FindSymbol(component.Definition.ToString())?.BoundsAt(component.Position, component.Orientation);
+    /// <summary>The symbol's bounds; without a symbol, a box around the definition's pins (the placeholder).</summary>
+    private GridRect? ComponentBounds(ComponentInstance component)
+    {
+        var reference = component.Definition.ToString();
+        if (Library?.FindSymbol(reference) is { } symbol)
+        {
+            return symbol.BoundsAt(component.Position, component.Orientation);
+        }
+
+        if (Library?.Find(reference) is not { Pins.Length: > 0 } definition)
+        {
+            return null;
+        }
+
+        var bounds = new GridRect(component.Position, component.Position);
+        foreach (var pin in definition.Pins)
+        {
+            var point = component.Orientation.Apply(pin.Position) + component.Position;
+            bounds = bounds.Union(new GridRect(point, point));
+        }
+
+        return bounds.Inflate(SnapStep / 2);
+    }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
@@ -640,15 +718,26 @@ public sealed class SchematicCanvas : Control
         public void EndTool() => canvas.SetCurrentValue(ToolProperty, null);
     }
 
-    /// <summary>Pins from the symbols, for junction dots and unconnected-pin markers.</summary>
+    /// <summary>
+    /// Pins from the symbols, for junction dots, unconnected-pin markers and tools; a component without a symbol
+    /// uses its definition's pins, so wires still connect to its placeholder.
+    /// </summary>
     private sealed class SymbolPins(SchematicCanvas canvas) : IPinResolver
     {
         private readonly ConditionalWeakTable<SymbolDefinition, ResolvedPins> _cache = new();
 
-        public ResolvedPins? Resolve(ComponentInstance component) =>
-            canvas.Library?.FindSymbol(component.Definition.ToString()) is { } symbol
-                ? _cache.GetValue(symbol, s => new ResolvedPins([.. s.Pins.Select(p => new ResolvedPin(p.Name, p.Position))]))
+        public ResolvedPins? Resolve(ComponentInstance component)
+        {
+            var reference = component.Definition.ToString();
+            if (canvas.Library?.FindSymbol(reference) is { } symbol)
+            {
+                return _cache.GetValue(symbol, s => new ResolvedPins([.. s.Pins.Select(p => new ResolvedPin(p.Name, p.Position))]));
+            }
+
+            return canvas.Library?.Find(reference) is { } definition
+                ? new ResolvedPins([.. definition.Pins.Select(p => new ResolvedPin(p.Name, p.Position))])
                 : null;
+        }
     }
 
     private sealed class DrawOperation(Rect bounds, SchematicFrame frame, SchematicPainter painter) : ICustomDrawOperation

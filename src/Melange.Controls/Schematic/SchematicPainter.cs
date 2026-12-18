@@ -61,6 +61,15 @@ internal sealed class SchematicPainter : IDisposable
             canvas.DrawRect(ToSkia(placeholder.Bounds), _stroke);
         }
 
+        foreach (var placeholder in frame.Placeholders)
+        {
+            _fill.Color = ToSkia(placeholder.Color);
+            foreach (var pin in placeholder.Pins)
+            {
+                canvas.DrawRect(pin.X - 2.5f, pin.Y - 2.5f, 5, 5, _fill);
+            }
+        }
+
         _stroke.PathEffect = null;
         foreach (var text in frame.Texts)
         {

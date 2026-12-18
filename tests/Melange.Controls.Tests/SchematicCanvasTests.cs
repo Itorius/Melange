@@ -216,6 +216,87 @@ public class SchematicCanvasTests
     });
 
     [Fact]
+    public Task A_placeholder_marks_its_definitions_pins_and_wires_connect_to_them() => Headless.RunAsync(() =>
+    {
+        var library = LibraryCatalog.CreateBasic();
+        library.Add(new DefinitionsOnly());
+        var part = new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("bare:twopin"), "U1", new GridPoint(0, 0)) { Orientation = Orientation.R90 };
+        var wire = new Wire(ObjectId.NewId(), new GridPoint(-64, 0), new GridPoint(-128, 0));
+        var canvas = new SchematicCanvas { Library = library, Sheet = new Sheet(ObjectId.NewId(), "s").With([part, wire]) };
+        var window = new Window { Width = Width, Height = Height, Content = canvas };
+        window.Show();
+
+        var placeholder = Assert.Single(canvas.BuildFrame(canvas.Bounds.Size).Placeholders);
+
+        var pins = placeholder.Pins.ToHashSet();
+        Assert.Equal(2, pins.Count);
+        Assert.Contains(new GridPoint(0, 0), pins);
+        Assert.Contains(Orientation.R90.Apply(new GridPoint(0, 64)), pins);
+        Assert.All(pins, p => Assert.True(placeholder.Bounds.Contains(p)));
+
+        // The wire ends on a pin of the placeholder, so it is not dangling.
+        Assert.DoesNotContain(new GridPoint(-64, 0), canvas.BuildFrame(canvas.Bounds.Size).Markers);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Highlighted_objects_use_the_highlight_colour_under_the_selection() => Headless.RunAsync(() =>
+    {
+        var (window, canvas) = Show(RcSheet(out _, out var wire), ThemeVariant.Light);
+        var label = canvas.Sheet!.Objects.Values.OfType<NetLabel>().Single();
+        canvas.Highlight = new HashSet<ObjectId> { wire.Id, label.Id };
+
+        var built = canvas.BuildFrame(canvas.Bounds.Size);
+        Assert.Equal(canvas.Colours.Highlight, Assert.Single(built.Wires, w => w.A == wire.A).Color);
+        Assert.Equal(canvas.Colours.Highlight, Assert.Single(built.Texts, t => t.Text == "out").Color);
+
+        canvas.Selection = new HashSet<ObjectId> { wire.Id };
+        Assert.Equal(canvas.Colours.Selection, Assert.Single(canvas.BuildFrame(canvas.Bounds.Size).Wires, w => w.A == wire.A).Color);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Reveal_centres_far_objects_and_zooms_out_for_wide_ones() => Headless.RunAsync(() =>
+    {
+        var far = new Wire(ObjectId.NewId(), new GridPoint(5000, 5000), new GridPoint(5064, 5000));
+        var wide = new Wire(ObjectId.NewId(), new GridPoint(-20000, 0), new GridPoint(20000, 0));
+        var (window, canvas) = Show(new Sheet(ObjectId.NewId(), "s").With([far, wide]), ThemeVariant.Light);
+        var zoom = canvas.View.Zoom;
+
+        canvas.Reveal([far.Id]);
+        Assert.Equal(zoom, canvas.View.Zoom);
+        var centre = canvas.View.ToScreen(new GridPoint(5032, 5000));
+        Assert.Equal(canvas.Bounds.Width / 2, centre.X, 3);
+        Assert.Equal(canvas.Bounds.Height / 2, centre.Y, 3);
+
+        canvas.Reveal([wide.Id]);
+        Assert.True(canvas.View.Zoom < zoom);
+        Assert.True(canvas.View.Visible(canvas.Bounds.Size).Contains(new GridRect(wide.A, wide.B)));
+        window.Close();
+    });
+
+    /// <summary>A library with a definition and no symbol, like LTspice's parts when LTspice is not installed.</summary>
+    private sealed class DefinitionsOnly : ILibrarySource
+    {
+        public string Id => "bare";
+
+        public string DisplayName => "Bare";
+
+        public IReadOnlyList<PartInfo>? ImmediateParts => [];
+
+        public async IAsyncEnumerable<IReadOnlyList<PartInfo>> ScanAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        public Melange.Library.ComponentDefinition? LoadDefinition(string name) =>
+            new("bare", name, "X", [new("1", GridPoint.Origin), new("2", new GridPoint(0, 64))], [], "{name} {nodes}");
+
+        public SymbolDefinition? LoadSymbol(string name) => null;
+    }
+
+    [Fact]
     public Task Built_in_sheet_colours_equal_the_tokens() => Headless.RunAsync(() =>
     {
         var window = new Window();

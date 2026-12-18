@@ -8,16 +8,18 @@
   <DockPanel>
     <Border DockPanel.Dock="Bottom" Padding="8,3" BorderThickness="0,1,0,0"
             BorderBrush="{DynamicResource MelangeBorderBrush}" Background="{DynamicResource MelangeSurfaceBrush}">
-      <Grid ColumnDefinitions="Auto,Auto,*">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*">
         <TextBlock x:Name="PositionText" Classes="muted" MinWidth="120" />
         <TextBlock Grid.Column="1" x:Name="ToolText" Margin="0,0,12,0" />
-        <TextBlock Grid.Column="2" x:Name="HintText" Classes="muted" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="2" x:Name="NetText" Margin="0,0,12,0" Foreground="{DynamicResource MelangeSchematicHighlightBrush}" />
+        <TextBlock Grid.Column="3" x:Name="HintText" Classes="muted" TextTrimming="CharacterEllipsis" />
       </Grid>
     </Border>
     <sch:SchematicCanvas x:Name="Canvas"
                          Sheet="{Binding Sheet}"
                          Library="{Binding Library}"
                          Selection="{Binding Selection, Mode=TwoWay}"
+                         Highlight="{Binding HighlightedNet}"
                          Tool="{Binding Tool, Mode=TwoWay}" />
   </DockPanel>
 </UserControl>

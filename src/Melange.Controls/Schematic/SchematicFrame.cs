@@ -12,8 +12,8 @@ internal sealed record FrameText(GridPoint Anchor, string Text, TextAlignment Al
 /// <summary>A placed symbol: its graphics come from a cached picture; its text is drawn per instance.</summary>
 internal sealed record FrameSymbol(SymbolDefinition Symbol, GridPoint Position, Orientation Orientation, Color Color);
 
-/// <summary>A component whose symbol is missing: a box where it would be.</summary>
-internal sealed record FramePlaceholder(GridRect Bounds, Color Color);
+/// <summary>A component whose symbol is missing: a box where it would be, with its definition's pins marked.</summary>
+internal sealed record FramePlaceholder(GridRect Bounds, Color Color, IReadOnlyList<GridPoint> Pins);
 
 internal sealed record FrameWire(GridPoint A, GridPoint B, Color Color);
 

@@ -6,7 +6,7 @@
              x:Class="Melange.App.Views.LibraryPane"
              x:DataType="vm:LibraryPaneViewModel">
   <DockPanel Margin="8">
-    <TextBox x:Name="SearchBox" DockPanel.Dock="Top" Watermark="Search parts" Text="{Binding Query}" Margin="0,0,0,8" />
+    <TextBox x:Name="SearchBox" DockPanel.Dock="Top" PlaceholderText="Search parts" Text="{Binding Query}" Margin="0,0,0,8" />
     <Border DockPanel.Dock="Bottom" Height="140" Margin="0,8,0,0" CornerRadius="4" ClipToBounds="True"
             BorderThickness="1" BorderBrush="{DynamicResource MelangeBorderBrush}">
       <Grid>

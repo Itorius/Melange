@@ -28,6 +28,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         Editor = new SchematicEditorViewModel(Melange.Library.Sources.LibraryCatalog.CreateBasic());
         LibraryPane = new LibraryPaneViewModel(Editor);
         Inspector = new InspectorViewModel(Editor);
+        Problems = new ProblemsViewModel(Editor);
         Editor.InspectRequested += (_, _) => FocusInspector();
         Editor.PropertyChanged += (_, e) =>
         {
@@ -116,7 +117,6 @@ public sealed partial class MainWindow : Window, ICommandHost
     {
         [WorkbenchIds.Project] = new("Folder", "No project open", "Projects with schematics and simulation setups come in a later version."),
         [WorkbenchIds.Log] = new("Terminal", "No output", "Simulator output is shown here while a simulation runs."),
-        [WorkbenchIds.Problems] = new("TriangleExclamationPoint", "No problems", "Errors and warnings from the last simulation are listed here."),
     };
 
     private readonly RelayCommand? _undo;
@@ -128,6 +128,9 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     /// <summary>The Inspector pane.</summary>
     public InspectorViewModel Inspector { get; }
+
+    /// <summary>The Problems pane.</summary>
+    public ProblemsViewModel Problems { get; }
 
     /// <summary>The Library pane.</summary>
     public LibraryPaneViewModel LibraryPane { get; }
@@ -149,6 +152,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         WorkbenchIds.SchematicDocument => Editor,
         WorkbenchIds.Library => LibraryPane,
         WorkbenchIds.Inspector => Inspector,
+        WorkbenchIds.Problems => Problems,
         _ => EmptyStates.TryGetValue(id, out var state) ? state : DataContext,
     };
 
@@ -166,7 +170,14 @@ public sealed partial class MainWindow : Window, ICommandHost
             Inspector.LibraryModels = type => [.. (previous?.Invoke(type) ?? []), .. models(type)];
         }
 
-        return Task.Run(() => Editor.Library.ScanAsync());
+        Editor.LibraryChanged();
+        return ScanAsync();
+
+        async Task ScanAsync()
+        {
+            await Task.Run(() => Editor.Library.ScanAsync()).ConfigureAwait(true);
+            Editor.LibraryChanged();
+        }
     }
 
     /// <summary>Shows the Inspector with the keyboard in its first field.</summary>
