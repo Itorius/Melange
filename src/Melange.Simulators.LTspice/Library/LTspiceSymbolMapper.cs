@@ -111,9 +111,11 @@ public static class LTspiceSymbolMapper
             return null;
         }
 
-        if (prefix.Length != 1 || !char.IsAsciiLetter(prefix[0]))
+        // LTspice's stock transistors use two-letter prefixes (QN, QP, MN, MP, JN, JP) to pick the
+        // polarity of the default model; the netlist line still starts with the first letter.
+        if (prefix.Length == 0 || !prefix.All(char.IsAsciiLetter))
         {
-            log.Add($"Prefix '{prefix}' is not one letter; the symbol has no netlist definition");
+            log.Add($"Prefix '{prefix}' is not a letter; the symbol has no netlist definition");
             return null;
         }
 
