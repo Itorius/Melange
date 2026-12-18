@@ -221,4 +221,68 @@ public class LTspiceGoldenTests
         Assert.Single(text.Split('\n'), l => l.Contains("plotwinsize", StringComparison.Ordinal));
         Assert.Contains(".options plotwinsize=0\n", text, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// Every semiconductor of melange-basic once: an NPN, a PNP, an NMOS and a PMOS share the input, the PNP and
+    /// the MOSFETs drive "out", and a diode feeds the NPN's collector from the supply.
+    /// </summary>
+    private static Circuit Semiconductors()
+    {
+        var c = new Circuit();
+        c.Part("voltage", "V1", -200, 0, ("value", "5"));
+        c.Label("vcc", -200, 0);
+        c.Part("ground", "G1", -200, 64);
+        c.Part("voltage", "V2", -400, 0, ("value", "2.5"));
+        c.Label("in", -400, 0);
+        c.Part("ground", "G2", -400, 64);
+
+        c.Part("npn", "Q1", 0, 0, ("model", "2N3904"));
+        c.Label("c1", 32, 0);
+        c.Label("in", 0, 32);
+        c.Part("ground", "G3", 32, 64);
+
+        c.Part("pnp", "Q2", 200, 0, ("model", "2N3906"), ("area", "2"));
+        c.Label("out", 232, 64);
+        c.Label("in", 200, 32);
+        c.Label("vcc", 232, 0);
+
+        c.Part("nmos", "M1", 400, 0, ("model", "NMOS"));
+        c.Label("out", 432, 0);
+        c.Label("in", 400, 32);
+        c.Part("ground", "G4", 432, 64);
+
+        c.Part("pmos", "M2", 600, 0, ("model", "PMOS"), ("l", "1u"), ("w", "10u"));
+        c.Label("out", 632, 64);
+        c.Label("in", 600, 32);
+        c.Label("vcc", 632, 0);
+
+        c.Part("diode", "D1", 800, 0, ("model", "1N4148"));
+        c.Label("vcc", 800, 0);
+        c.Label("c1", 800, 64);
+
+        c.Directive(".model 1N4148 D(Is=2.52n Rs=.568 N=1.752)");
+        return c;
+    }
+
+    [Fact]
+    public void Diodes_transistors_and_mosfets()
+    {
+        Golden.Verify("semiconductors-op", "ltspice.net", Write(Semiconductors().Document(), new SimulationProfile("Bias", new OperatingPoint()), "Semiconductors").Text);
+    }
+
+    [Fact]
+    public void Semiconductors_use_their_default_models()
+    {
+        var c = new Circuit();
+        c.Part("voltage", "V1", 0, 0, ("value", "1"));
+        c.Label("a", 0, 0);
+        c.Part("ground", "G1", 0, 64);
+        c.Part("diode", "D1", 100, 0);
+        c.Label("a", 100, 0);
+        c.Part("ground", "G2", 100, 64);
+
+        var text = Write(c.Document(), new SimulationProfile("Bias", new OperatingPoint()), "Defaults").Text;
+
+        Assert.Contains("D1 a 0 D", text, StringComparison.Ordinal);
+    }
 }

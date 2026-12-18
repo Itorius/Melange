@@ -68,7 +68,52 @@ public static class BasicLibrary
         SourceId, "ground", "", [new("0", GridPoint.Origin)], [], "", ComponentKind.Ground)
     { Description = "Ground (node 0)" };
 
-    public static IReadOnlyList<ComponentDefinition> All { get; } = [Resistor, Capacitor, Inductor, VoltageSource, CurrentSource, Ground];
+    private static ParameterDefinition Model(string defaultModel, string what) =>
+        new("model", ParameterKind.Text, Required: true, Default: defaultModel, Description: $"The {what} .model to use; pick one in the Inspector or add a .model directive");
+
+    public static ComponentDefinition Diode { get; } = new(
+        SourceId, "diode", "D", [new("A", new GridPoint(0, 0)), new("K", new GridPoint(0, 4 * Step))],
+        [Model("D", "diode"), new("area", Description: "Area factor")],
+        "{name} {nodes} {model}{?area: {area}}")
+    { Description = "Diode" };
+
+    private static readonly ImmutableArray<PinDefinition> NpnPins =
+        [new("C", new GridPoint(2 * Step, 0)), new("B", new GridPoint(0, 2 * Step)), new("E", new GridPoint(2 * Step, 4 * Step))];
+
+    private static readonly ImmutableArray<PinDefinition> PnpPins =
+        [new("C", new GridPoint(2 * Step, 4 * Step)), new("B", new GridPoint(0, 2 * Step)), new("E", new GridPoint(2 * Step, 0))];
+
+    public static ComponentDefinition Npn { get; } = new(
+        SourceId, "npn", "Q", NpnPins, [Model("NPN", "NPN transistor"), new("area", Description: "Area factor")],
+        "{name} {nodes} {model}{?area: {area}}")
+    { Description = "NPN bipolar transistor" };
+
+    public static ComponentDefinition Pnp { get; } = new(
+        SourceId, "pnp", "Q", PnpPins, [Model("PNP", "PNP transistor"), new("area", Description: "Area factor")],
+        "{name} {nodes} {model}{?area: {area}}")
+    { Description = "PNP bipolar transistor" };
+
+    private static readonly ParameterDefinition[] MosfetSize =
+    [
+        new("l", Description: "Channel length in metres"),
+        new("w", Description: "Channel width in metres"),
+    ];
+
+    public static ComponentDefinition Nmos { get; } = new(
+        SourceId, "nmos", "M",
+        [new("D", new GridPoint(2 * Step, 0)), new("G", new GridPoint(0, 2 * Step)), new("S", new GridPoint(2 * Step, 4 * Step))],
+        [Model("NMOS", "N-channel MOSFET"), .. MosfetSize],
+        "{name} {nodes} {pin_S} {model}{?l: l={l}}{?w: w={w}}")
+    { Description = "N-channel MOSFET (three-terminal)" };
+
+    public static ComponentDefinition Pmos { get; } = new(
+        SourceId, "pmos", "M",
+        [new("D", new GridPoint(2 * Step, 4 * Step)), new("G", new GridPoint(0, 2 * Step)), new("S", new GridPoint(2 * Step, 0))],
+        [Model("PMOS", "P-channel MOSFET"), .. MosfetSize],
+        "{name} {nodes} {pin_S} {model}{?l: l={l}}{?w: w={w}}")
+    { Description = "P-channel MOSFET (three-terminal)" };
+
+    public static IReadOnlyList<ComponentDefinition> All { get; } = [Resistor, Capacitor, Inductor, VoltageSource, CurrentSource, Ground, Diode, Npn, Pnp, Nmos, Pmos];
 
     public static ComponentDefinition? Find(string name) =>
         All.FirstOrDefault(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase));
