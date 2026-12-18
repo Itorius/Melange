@@ -90,7 +90,7 @@ public sealed class CommandPaletteTests
         var palette = new CommandPaletteViewModel(router, () => ["/data/run1/tran.raw", "/data/ac.raw"], p => opened = p);
 
         palette.Open();
-        palette.Query = "tran";
+        palette.Query = "tran.raw";
 
         var item = Assert.Single(palette.Items);
         Assert.Equal("Open recent: tran.raw", item.Title);

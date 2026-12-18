@@ -23,6 +23,10 @@ public static class AppCommands
     public const string ShowLog = "view.showLog";
     public const string ShowProblems = "view.showProblems";
     public const string ResetLayout = "view.resetLayout";
+    public const string Undo = "edit.undo";
+    public const string Redo = "edit.redo";
+    public const string PlacePart = "schematic.placePart";
+    public const string RepeatPlacement = "schematic.repeatPlacement";
 
     public static IReadOnlyList<CommandInfo> All { get; } =
     [
@@ -43,6 +47,11 @@ public static class AppCommands
         new(ShowLog, "Show Log", "View", "Alt+D5", "Terminal"),
         new(ShowProblems, "Show Problems", "View", "Alt+D6", "TriangleExclamationPoint"),
         new(ResetLayout, "Reset layout", "View"),
+
+        new(Undo, "Undo", "Edit", "Ctrl+Z", "Undo2"),
+        new(Redo, "Redo", "Edit", ["Ctrl+Y", "Ctrl+Shift+Z"], "Redo2"),
+        new(PlacePart, "Place part…", "Schematic", "A", "BookOpen"),
+        new(RepeatPlacement, "Repeat last placement", "Schematic", "Insert"),
     ];
 
     /// <summary>A registry with every app command.</summary>

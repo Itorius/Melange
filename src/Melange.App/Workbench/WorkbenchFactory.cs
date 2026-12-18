@@ -28,6 +28,7 @@ public sealed class WorkbenchFactory(Func<string, object?> contexts) : Factory
         var log = Pane(WorkbenchIds.Log, "Log");
         var problems = Pane(WorkbenchIds.Problems, "Problems");
         var document = new Document { Id = WorkbenchIds.ResultsDocument, Title = "Results", CanClose = false, CanFloat = true };
+        var schematic = new Document { Id = WorkbenchIds.SchematicDocument, Title = "Schematic", CanClose = false, CanFloat = true };
 
         var left = new ToolDock
         {
@@ -43,7 +44,7 @@ public sealed class WorkbenchFactory(Func<string, object?> contexts) : Factory
             IsCollapsable = false,
             CanCreateDocument = false,
             ActiveDockable = document,
-            VisibleDockables = CreateList<IDockable>(document),
+            VisibleDockables = CreateList<IDockable>(document, schematic),
         };
         var bottom = new ToolDock
         {

@@ -1,0 +1,23 @@
+<!-- The schematic document: the canvas, and a status line with the pointer position, the tool and what to do next. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Melange.App.ViewModels"
+             xmlns:sch="using:Melange.Controls.Schematic"
+             x:Class="Melange.App.Views.SchematicEditorView"
+             x:DataType="vm:SchematicEditorViewModel">
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Padding="8,3" BorderThickness="0,1,0,0"
+            BorderBrush="{DynamicResource MelangeBorderBrush}" Background="{DynamicResource MelangeSurfaceBrush}">
+      <Grid ColumnDefinitions="Auto,Auto,*">
+        <TextBlock x:Name="PositionText" Classes="muted" MinWidth="120" />
+        <TextBlock Grid.Column="1" x:Name="ToolText" Margin="0,0,12,0" />
+        <TextBlock Grid.Column="2" x:Name="HintText" Classes="muted" TextTrimming="CharacterEllipsis" />
+      </Grid>
+    </Border>
+    <sch:SchematicCanvas x:Name="Canvas"
+                         Sheet="{Binding Sheet}"
+                         Library="{Binding Library}"
+                         Selection="{Binding Selection, Mode=TwoWay}"
+                         Tool="{Binding Tool, Mode=TwoWay}" />
+  </DockPanel>
+</UserControl>

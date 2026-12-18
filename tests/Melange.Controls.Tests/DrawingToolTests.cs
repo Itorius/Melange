@@ -229,3 +229,27 @@ public class DrawingToolTests
         window.Close();
     });
 }
+
+public class PlaceToolTests
+{
+    [Fact]
+    public void Each_click_places_a_part_with_the_next_designator_in_one_step()
+    {
+        var existing = new ComponentInstance(ObjectId.NewId(), FakeToolHost.Part, "R1", new GridPoint(0, 0));
+        var host = new FakeToolHost(new Sheet(ObjectId.NewId(), "s").With(existing));
+        var tool = new PlaceTool(ComponentRef.Parse("melange-basic:resistor"), "R", "Resistor");
+        tool.Activate(host);
+
+        tool.PointerMoved(FakeToolHost.At(200, 100));
+        Assert.Contains(host.Preview!.Components, c => c.Designator == "R?");
+        tool.KeyDown(Key.R, KeyModifiers.None);
+        tool.PointerPressed(FakeToolHost.At(200, 100));
+        tool.PointerPressed(FakeToolHost.At(300, 100));
+
+        Assert.Equal(["Add R2", "Add R3"], host.Edits.Select(e => e.Label));
+        var placed = host.Sheet!.Components.Single(c => c.Designator == "R2");
+        Assert.Equal(new GridPoint(192, 96), placed.Position);
+        Assert.Equal(Orientation.R270, placed.Orientation);
+        Assert.Equal("Place Resistor", tool.Name);
+    }
+}

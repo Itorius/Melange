@@ -15,7 +15,7 @@ namespace Melange.App.Workbench;
 public sealed partial class WorkbenchController : ObservableObject
 {
     /// <summary>The layout format; a saved layout of another version is not used.</summary>
-    public const int LayoutVersion = 1;
+    public const int LayoutVersion = 2;
 
     private static readonly string[] HiddenAtStart = [WorkbenchIds.Log, WorkbenchIds.Problems];
 

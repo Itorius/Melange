@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
 using Melange.App.Commands;
 using Melange.Application.Commands;
@@ -24,6 +25,24 @@ public sealed partial class MainWindow : Window, ICommandHost
         AddHandler(DragDrop.DropEvent, OnDrop);
 
         Commands = new CommandRouter(registry);
+        Editor = new SchematicEditorViewModel(Melange.Library.Sources.LibraryCatalog.CreateBasic());
+        LibraryPane = new LibraryPaneViewModel(Editor);
+        Editor.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(SchematicEditorViewModel.CanUndo) or nameof(SchematicEditorViewModel.CanRedo))
+            {
+                _undo?.NotifyCanExecuteChanged();
+                _redo?.NotifyCanExecuteChanged();
+            }
+            else if (e.PropertyName == nameof(SchematicEditorViewModel.Tool) && Editor.Tool is not null)
+            {
+                // Placing from the Library pane: show the schematic and give it the keyboard.
+                Workbench?.Show(WorkbenchIds.SchematicDocument);
+                Avalonia.Threading.Dispatcher.UIThread.Post(
+                    () => this.GetVisualDescendants().OfType<SchematicEditorView>().FirstOrDefault()?.SchematicCanvas.Focus(),
+                    Avalonia.Threading.DispatcherPriority.Loaded);
+            }
+        };
         Commands.Handle(AppCommands.Open, new RelayCommand(() => ViewModel?.OpenCommand.Execute(null)));
         Commands.Handle(AppCommands.Exit, new RelayCommand(Close));
         Commands.Handle(AppCommands.ZoomToFit, new RelayCommand(() => ViewModel?.RequestZoomToFit(), () => ViewModel?.SelectedPlot?.HasScale == true));
@@ -61,6 +80,12 @@ public sealed partial class MainWindow : Window, ICommandHost
         }
 
         Commands.Handle(AppCommands.ResetLayout, new RelayCommand(Workbench.ResetLayout));
+        _undo = new RelayCommand(Editor.Undo, () => Editor.CanUndo);
+        _redo = new RelayCommand(Editor.Redo, () => Editor.CanRedo);
+        Commands.Handle(AppCommands.Undo, _undo);
+        Commands.Handle(AppCommands.Redo, _redo);
+        Commands.Handle(AppCommands.PlacePart, new RelayCommand(FocusLibrarySearch));
+        Commands.Handle(AppCommands.RepeatPlacement, new RelayCommand(() => Editor.RepeatPlacement()));
         UpdateRail();
         Commands.Wire(this);
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Bubble);
@@ -79,11 +104,19 @@ public sealed partial class MainWindow : Window, ICommandHost
     private static readonly Dictionary<string, EmptyStateViewModel> EmptyStates = new(StringComparer.Ordinal)
     {
         [WorkbenchIds.Project] = new("Folder", "No project open", "Projects with schematics and simulation setups come in a later version."),
-        [WorkbenchIds.Library] = new("BookOpen", "No libraries yet", "Component libraries will be listed here."),
         [WorkbenchIds.Inspector] = new("Info", "Nothing selected", "Select a component or a trace to see its properties."),
         [WorkbenchIds.Log] = new("Terminal", "No output", "Simulator output is shown here while a simulation runs."),
         [WorkbenchIds.Problems] = new("TriangleExclamationPoint", "No problems", "Errors and warnings from the last simulation are listed here."),
     };
+
+    private readonly RelayCommand? _undo;
+    private readonly RelayCommand? _redo;
+
+    /// <summary>The schematic document.</summary>
+    public SchematicEditorViewModel Editor { get; }
+
+    /// <summary>The Library pane.</summary>
+    public LibraryPaneViewModel LibraryPane { get; }
 
     /// <summary>The panes and their layout.</summary>
     public WorkbenchController Workbench { get; }
@@ -97,7 +130,19 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
 
-    private object? PaneContext(string id) => EmptyStates.TryGetValue(id, out var state) ? state : DataContext;
+    private object? PaneContext(string id) => id switch
+    {
+        WorkbenchIds.SchematicDocument => Editor,
+        WorkbenchIds.Library => LibraryPane,
+        _ => EmptyStates.TryGetValue(id, out var state) ? state : DataContext,
+    };
+
+    /// <summary>Shows the Library pane with the keyboard in its search box.</summary>
+    private void FocusLibrarySearch()
+    {
+        Workbench.Show(WorkbenchIds.Library);
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => this.GetVisualDescendants().OfType<LibraryPane>().FirstOrDefault()?.FocusSearch(), Avalonia.Threading.DispatcherPriority.Loaded);
+    }
 
     private void UpdateRail()
     {

@@ -26,6 +26,8 @@ public sealed class WorkbenchViewLocator : IDataTemplate
         {
             WorkbenchIds.Results => new ResultsPanel(),
             WorkbenchIds.ResultsDocument => new ResultsView(),
+            WorkbenchIds.SchematicDocument => new SchematicEditorView(),
+            WorkbenchIds.Library => new LibraryPane(),
             _ => new EmptyStateView(),
         };
         view.DataContext = dockable.Context;
