@@ -82,6 +82,13 @@ internal sealed class SchematicPainter : IDisposable
             canvas.DrawRect(marker.X - size, marker.Y - size, 2 * size, 2 * size, _stroke);
         }
 
+        if (frame.Target is { } target)
+        {
+            _stroke.Color = ToSkia(theme.Highlight);
+            _stroke.StrokeWidth = 2 * pixel;
+            canvas.DrawCircle(target.X, target.Y, Math.Max((float)SchematicFrame.TargetRadius, 5 * pixel), _stroke);
+        }
+
         if (frame.SelectionBox is { } box)
         {
             // Left to right (inside) is solid; right to left (touching) is dashed, as in AutoCAD and KiCad.
