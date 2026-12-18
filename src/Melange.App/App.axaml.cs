@@ -1,9 +1,11 @@
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Melange.App.Commands;
 using Melange.App.Services;
 using Melange.App.ViewModels;
 using Melange.App.Views;
 using Melange.Application;
+using Melange.Application.Commands;
 using Melange.Application.Settings;
 using Melange.Simulation;
 using Melange.Simulators.LTspice;
@@ -24,7 +26,10 @@ public sealed class App : Avalonia.Application
             RequestedThemeVariant = SettingsService.ToThemeVariant(settings.Current.Theme);
             settings.Changed += (_, _) => RequestedThemeVariant = SettingsService.ToThemeVariant(settings.Current.Theme);
 
-            var window = new MainWindow();
+            var registry = services.GetRequiredService<CommandRegistry>();
+            CommandSettings.Bind(registry, settings);
+
+            var window = new MainWindow(registry);
             WindowPlacements.Restore(window, settings.Current.Window);
             var viewModel = ActivatorUtilities.CreateInstance<MainWindowViewModel>(services, new StorageFileDialogs(window));
             window.DataContext = viewModel;
@@ -54,6 +59,7 @@ public sealed class App : Avalonia.Application
         services.AddSingleton<ISimulatorBackend>(sp => new LTspiceBackend(sp.GetRequiredService<HostEnvironment>()));
         services.AddSingleton(sp => new SimulatorRegistry(sp.GetServices<ISimulatorBackend>()));
         services.AddSingleton(_ => new SettingsService(new SettingsStore(SettingsStore.DefaultPath())));
+        services.AddSingleton(_ => AppCommands.CreateRegistry());
         return services.BuildServiceProvider();
     }
 }

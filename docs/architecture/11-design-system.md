@@ -95,6 +95,34 @@ Every icon-only button needs a tooltip that names the action and its shortcut.
 `GalleryTests` renders all of these in light and dark and saves
 `TestResults/screenshots/gallery-light.png` and `gallery-dark.png` (uploaded by CI).
 
+## Commands and shortcuts
+
+Every user action is a command: `CommandInfo` (id, title, category, default shortcuts, icon) in
+a `CommandRegistry` (`Melange.Application.Commands`, UI-free so the MCP server can reuse the ids).
+The app's commands and defaults are in `Melange.App.Commands.AppCommands`; defaults follow
+KiCad and Altium where they have one.
+
+| Command | Default |
+|---|---|
+| `file.open` Open results | Ctrl+O |
+| `file.exit` Exit | Ctrl+Q |
+| `view.zoomToFit` Zoom to fit | Home |
+| `view.frameTime` Show frame time | F12 |
+| `plot.toggleCursors` Measurement cursors | C |
+| `plot.toggleLogX` Logarithmic x axis | L |
+
+Shortcuts are stored as text (`Ctrl+Shift+P`, modifiers in the order Ctrl, Shift, Alt, Meta).
+"Ctrl" is the primary modifier: it is shown and matched as Cmd on macOS, so saved bindings work
+on every OS. The user's overrides replace a command's defaults and are saved in the settings by
+command id; `CommandRegistry.Conflicts` lists shortcuts bound twice.
+
+In AXAML, `cmd:Cmd.Id="file.open"` on a `MenuItem` or `Button` gives it the command, title,
+shortcut (`InputGesture` or tooltip) and icon from the registry, and updates them when the user
+rebinds. Check menu items and toggle buttons bind their own state and get only the shortcut. The
+window's `CommandRouter` runs a command for each key press; keys without Ctrl, Alt or Meta are
+left to a focused text box. A test checks that every menu item and icon button names a
+registered command, and every command has a handler.
+
 ## User settings
 
 `Melange.Application.Settings` holds `UserSettings` (theme, UI scale, window placement, recent
