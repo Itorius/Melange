@@ -38,6 +38,7 @@
       <Color x:Key="MelangeSchematicSelectionColor">#C2410C</Color>
       <Color x:Key="MelangeSchematicHighlightColor">#B45309</Color>
       <Color x:Key="MelangeSchematicMarkerColor">#B91C1C</Color>
+      <Color x:Key="MelangeScrimColor">#401C1917</Color>
       <!-- Brushes sit in each theme dictionary so a window or panel with its own theme variant gets its own colours. -->
       <SolidColorBrush x:Key="MelangeBackgroundBrush" Color="{DynamicResource MelangeBackgroundColor}" />
       <SolidColorBrush x:Key="MelangeSurfaceBrush" Color="{DynamicResource MelangeSurfaceColor}" />
@@ -70,6 +71,7 @@
       <SolidColorBrush x:Key="MelangeSchematicSelectionBrush" Color="{DynamicResource MelangeSchematicSelectionColor}" />
       <SolidColorBrush x:Key="MelangeSchematicHighlightBrush" Color="{DynamicResource MelangeSchematicHighlightColor}" />
       <SolidColorBrush x:Key="MelangeSchematicMarkerBrush" Color="{DynamicResource MelangeSchematicMarkerColor}" />
+      <SolidColorBrush x:Key="MelangeScrimBrush" Color="{DynamicResource MelangeScrimColor}" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <Color x:Key="MelangeBackgroundColor">#151311</Color>
@@ -103,6 +105,7 @@
       <Color x:Key="MelangeSchematicSelectionColor">#F2681C</Color>
       <Color x:Key="MelangeSchematicHighlightColor">#FBBF24</Color>
       <Color x:Key="MelangeSchematicMarkerColor">#F87171</Color>
+      <Color x:Key="MelangeScrimColor">#80000000</Color>
       <SolidColorBrush x:Key="MelangeBackgroundBrush" Color="{DynamicResource MelangeBackgroundColor}" />
       <SolidColorBrush x:Key="MelangeSurfaceBrush" Color="{DynamicResource MelangeSurfaceColor}" />
       <SolidColorBrush x:Key="MelangeSurfaceRaisedBrush" Color="{DynamicResource MelangeSurfaceRaisedColor}" />
@@ -134,6 +137,7 @@
       <SolidColorBrush x:Key="MelangeSchematicSelectionBrush" Color="{DynamicResource MelangeSchematicSelectionColor}" />
       <SolidColorBrush x:Key="MelangeSchematicHighlightBrush" Color="{DynamicResource MelangeSchematicHighlightColor}" />
       <SolidColorBrush x:Key="MelangeSchematicMarkerBrush" Color="{DynamicResource MelangeSchematicMarkerColor}" />
+      <SolidColorBrush x:Key="MelangeScrimBrush" Color="{DynamicResource MelangeScrimColor}" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 
@@ -155,4 +159,5 @@
   <x:Double x:Key="MelangeToolbarButtonSize">32</x:Double>
   <CornerRadius x:Key="MelangeControlCornerRadius">6</CornerRadius>
   <CornerRadius x:Key="MelangePanelCornerRadius">8</CornerRadius>
+  <BoxShadows x:Key="MelangePopupShadow">0 8 24 0 #40000000</BoxShadows>
 </ResourceDictionary>

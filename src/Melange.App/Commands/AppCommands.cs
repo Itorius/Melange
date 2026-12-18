@@ -14,6 +14,15 @@ public static class AppCommands
     public const string FrameTime = "view.frameTime";
     public const string ToggleCursors = "plot.toggleCursors";
     public const string ToggleLogX = "plot.toggleLogX";
+    public const string CommandPalette = "view.commandPalette";
+    public const string ShortcutSheet = "help.shortcuts";
+    public const string ShowResults = "view.showResults";
+    public const string ShowProject = "view.showProject";
+    public const string ShowLibrary = "view.showLibrary";
+    public const string ShowInspector = "view.showInspector";
+    public const string ShowLog = "view.showLog";
+    public const string ShowProblems = "view.showProblems";
+    public const string ResetLayout = "view.resetLayout";
 
     public static IReadOnlyList<CommandInfo> All { get; } =
     [
@@ -23,6 +32,17 @@ public static class AppCommands
         new(FrameTime, "Show frame time", "View", "F12"),
         new(ToggleCursors, "Measurement cursors", "Plot", "C", "Crosshair"),
         new(ToggleLogX, "Logarithmic x axis", "Plot", "L"),
+        new(CommandPalette, "Command palette", "View", ["Ctrl+Shift+P", "Ctrl+K"], "Search"),
+        new(ShortcutSheet, "Keyboard shortcuts", "Help", ["Shift+OemQuestion", "Ctrl+F1"], "Keyboard"),
+
+        // Panes, numbered like the tool windows of JetBrains IDEs.
+        new(ShowResults, "Show Results", "View", "Alt+D1", "ChartLine"),
+        new(ShowProject, "Show Project", "View", "Alt+D2", "Folder"),
+        new(ShowLibrary, "Show Library", "View", "Alt+D3", "BookOpen"),
+        new(ShowInspector, "Show Inspector", "View", "Alt+D4", "Info"),
+        new(ShowLog, "Show Log", "View", "Alt+D5", "Terminal"),
+        new(ShowProblems, "Show Problems", "View", "Alt+D6", "TriangleExclamationPoint"),
+        new(ResetLayout, "Reset layout", "View"),
     ];
 
     /// <summary>A registry with every app command.</summary>

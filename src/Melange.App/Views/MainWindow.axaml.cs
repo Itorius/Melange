@@ -6,10 +6,11 @@ using Melange.App.Commands;
 using Melange.Application.Commands;
 using Avalonia.Platform.Storage;
 using Melange.App.ViewModels;
+using Melange.App.Workbench;
 
 namespace Melange.App.Views;
 
-public sealed partial class MainWindow : Window
+public sealed partial class MainWindow : Window, ICommandHost
 {
     public MainWindow()
         : this(AppCommands.CreateRegistry())
@@ -25,22 +26,86 @@ public sealed partial class MainWindow : Window
         Commands = new CommandRouter(registry);
         Commands.Handle(AppCommands.Open, new RelayCommand(() => ViewModel?.OpenCommand.Execute(null)));
         Commands.Handle(AppCommands.Exit, new RelayCommand(Close));
-        Commands.Handle(AppCommands.ZoomToFit, new RelayCommand(Plot.AutoScale, () => ViewModel?.SelectedPlot?.HasScale == true));
-        Commands.Handle(AppCommands.FrameTime, new RelayCommand(() => Plot.ShowFrameTime = !Plot.ShowFrameTime));
+        Commands.Handle(AppCommands.ZoomToFit, new RelayCommand(() => ViewModel?.RequestZoomToFit(), () => ViewModel?.SelectedPlot?.HasScale == true));
+        Commands.Handle(AppCommands.FrameTime, new RelayCommand(() => ViewModel!.ShowFrameTime = !ViewModel.ShowFrameTime, () => ViewModel is not null));
         Commands.Handle(AppCommands.ToggleCursors, new RelayCommand(
             () => ViewModel!.SelectedPlot!.ShowCursors = !ViewModel.SelectedPlot.ShowCursors,
             () => ViewModel?.SelectedPlot?.HasScale == true));
         Commands.Handle(AppCommands.ToggleLogX, new RelayCommand(
             () => ViewModel!.SelectedPlot!.XLogarithmic = !ViewModel.SelectedPlot.XLogarithmic,
             () => ViewModel?.SelectedPlot?.CanUseLogX == true));
+        PaletteViewModel = new CommandPaletteViewModel(
+            Commands,
+            () => ViewModel?.RecentFiles ?? (IReadOnlyList<string>)[],
+            path => ViewModel?.OpenRecentCommand.Execute(path));
+        Palette.DataContext = PaletteViewModel;
+        Commands.Handle(AppCommands.CommandPalette, new RelayCommand(PaletteViewModel.Open));
+        SheetViewModel = new ShortcutSheetViewModel(Commands);
+        Sheet.DataContext = SheetViewModel;
+        Commands.Handle(AppCommands.ShortcutSheet, new RelayCommand(SheetViewModel.Open));
+        Workbench = new WorkbenchController(PaneContext);
+        DockHost.Layout = Workbench.Layout;
+        Workbench.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(WorkbenchController.Layout))
+            {
+                DockHost.Layout = Workbench.Layout;
+            }
+
+            UpdateRail();
+        };
+        DataContextChanged += (_, _) => Workbench.RefreshContexts();
+        foreach (var (command, pane) in PaneCommands)
+        {
+            Commands.Handle(command, new RelayCommand(() => Workbench.Show(pane)));
+        }
+
+        Commands.Handle(AppCommands.ResetLayout, new RelayCommand(Workbench.ResetLayout));
+        UpdateRail();
         Commands.Wire(this);
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Bubble);
     }
 
+    private static readonly (string Command, string Pane)[] PaneCommands =
+    [
+        (AppCommands.ShowResults, WorkbenchIds.Results),
+        (AppCommands.ShowProject, WorkbenchIds.Project),
+        (AppCommands.ShowLibrary, WorkbenchIds.Library),
+        (AppCommands.ShowInspector, WorkbenchIds.Inspector),
+        (AppCommands.ShowLog, WorkbenchIds.Log),
+        (AppCommands.ShowProblems, WorkbenchIds.Problems),
+    ];
+
+    private static readonly Dictionary<string, EmptyStateViewModel> EmptyStates = new(StringComparer.Ordinal)
+    {
+        [WorkbenchIds.Project] = new("Folder", "No project open", "Projects with schematics and simulation setups come in a later version."),
+        [WorkbenchIds.Library] = new("BookOpen", "No libraries yet", "Component libraries will be listed here."),
+        [WorkbenchIds.Inspector] = new("Info", "Nothing selected", "Select a component or a trace to see its properties."),
+        [WorkbenchIds.Log] = new("Terminal", "No output", "Simulator output is shown here while a simulation runs."),
+        [WorkbenchIds.Problems] = new("TriangleExclamationPoint", "No problems", "Errors and warnings from the last simulation are listed here."),
+    };
+
+    /// <summary>The panes and their layout.</summary>
+    public WorkbenchController Workbench { get; }
+
     /// <summary>What this window's commands do, and its shortcuts.</summary>
     public CommandRouter Commands { get; }
 
+    public CommandPaletteViewModel PaletteViewModel { get; }
+
+    public ShortcutSheetViewModel SheetViewModel { get; }
+
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
+
+    private object? PaneContext(string id) => EmptyStates.TryGetValue(id, out var state) ? state : DataContext;
+
+    private void UpdateRail()
+    {
+        var active = Workbench.ActiveLeftTool;
+        RailResults.Classes.Set("active", active == WorkbenchIds.Results);
+        RailProject.Classes.Set("active", active == WorkbenchIds.Project);
+        RailLibrary.Classes.Set("active", active == WorkbenchIds.Library);
+    }
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {

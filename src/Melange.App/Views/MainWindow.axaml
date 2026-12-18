@@ -1,9 +1,9 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Melange.App.ViewModels"
-        xmlns:plot="using:Melange.Controls.Plotting"
         xmlns:mc="using:Melange.Controls"
         xmlns:cmd="using:Melange.App.Commands"
+        xmlns:views="using:Melange.App.Views"
         x:Class="Melange.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding Title}"
@@ -12,28 +12,15 @@
         MinWidth="480" MinHeight="320"
         WindowStartupLocation="CenterScreen"
         DragDrop.AllowDrop="True">
+
   <Window.Styles>
-    <Style Selector="ListBox#VectorList ListBoxItem, ListBox#StepList ListBoxItem">
-      <Setter Property="Padding" Value="6,0" />
-      <Setter Property="MinHeight" Value="0" />
-    </Style>
-    <Style Selector="ListBox#VectorList CheckBox, ListBox#StepList CheckBox">
-      <Setter Property="MinHeight" Value="28" />
-    </Style>
-    <!-- The plot's floating toolbar: a raised strip of icon buttons in the plot's top-right corner. -->
-    <Style Selector="Border.floating">
-      <Setter Property="Background" Value="{DynamicResource MelangeSurfaceRaisedBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource MelangeBorderBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="{DynamicResource MelangePanelCornerRadius}" />
-      <Setter Property="Padding" Value="2" />
-    </Style>
-    <Style Selector="TextBlock.hidden">
-      <Setter Property="Opacity" Value="0.4" />
-      <Setter Property="TextDecorations" Value="Strikethrough" />
+    <!-- The activity rail's buttons: the one whose pane is shown is marked in the accent colour. -->
+    <Style Selector="Button.rail.active mc|Icon">
+      <Setter Property="Foreground" Value="{DynamicResource MelangeAccentBrush}" />
     </Style>
   </Window.Styles>
 
+  <Panel>
   <DockPanel>
     <Menu DockPanel.Dock="Top">
       <MenuItem Header="_File">
@@ -61,8 +48,21 @@
         <MenuItem Header="_Logarithmic x axis" x:Name="LogXItem" cmd:Cmd.Id="plot.toggleLogX" ToggleType="CheckBox"
                   IsChecked="{Binding SelectedPlot.XLogarithmic, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanUseLogX, FallbackValue=False}" />
         <Separator />
+        <MenuItem Header="_Results" cmd:Cmd.Id="view.showResults" />
+        <MenuItem Header="_Project" cmd:Cmd.Id="view.showProject" />
+        <MenuItem Header="L_ibrary" cmd:Cmd.Id="view.showLibrary" />
+        <MenuItem Header="_Inspector" cmd:Cmd.Id="view.showInspector" />
+        <MenuItem Header="L_og" cmd:Cmd.Id="view.showLog" />
+        <MenuItem Header="Pro_blems" cmd:Cmd.Id="view.showProblems" />
+        <MenuItem Header="Reset _layout" cmd:Cmd.Id="view.resetLayout" />
+        <Separator />
+        <MenuItem Header="Command _palette..." cmd:Cmd.Id="view.commandPalette" />
+        <Separator />
         <MenuItem Header="Show _frame time" x:Name="FrameTimeItem" cmd:Cmd.Id="view.frameTime" ToggleType="CheckBox"
-                  IsChecked="{Binding #Plot.ShowFrameTime}" />
+                  IsChecked="{Binding ShowFrameTime}" />
+      </MenuItem>
+      <MenuItem Header="_Help">
+        <MenuItem Header="_Keyboard shortcuts" cmd:Cmd.Id="help.shortcuts" />
       </MenuItem>
     </Menu>
 
@@ -75,196 +75,27 @@
       </DockPanel>
     </Border>
 
-    <Panel>
-      <!-- Nothing open yet. -->
-      <StackPanel IsVisible="{Binding !HasDataset}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
-        <Image Source="/Assets/icon-256.png" Width="128" Height="128" />
-        <TextBlock HorizontalAlignment="Center" Classes="subheading" Text="No results open" />
-        <TextBlock HorizontalAlignment="Center" Classes="muted"
-                   Text="Open a simulation result (.raw) with File > Open (Ctrl+O), or drop it here." />
+    <!-- Activity rail: switches the left pane between Results, Project and Library. -->
+    <Border DockPanel.Dock="Left" x:Name="ActivityRail" Background="{DynamicResource MelangeBackgroundBrush}"
+            BorderBrush="{DynamicResource MelangeBorderBrush}" BorderThickness="0,0,1,0" Padding="4">
+      <StackPanel Spacing="4">
+        <Button Classes="icon rail" x:Name="RailResults" cmd:Cmd.Id="view.showResults">
+          <mc:Icon Data="{StaticResource Icon.ChartLine}" />
+        </Button>
+        <Button Classes="icon rail" x:Name="RailProject" cmd:Cmd.Id="view.showProject">
+          <mc:Icon Data="{StaticResource Icon.Folder}" />
+        </Button>
+        <Button Classes="icon rail" x:Name="RailLibrary" cmd:Cmd.Id="view.showLibrary">
+          <mc:Icon Data="{StaticResource Icon.BookOpen}" />
+        </Button>
       </StackPanel>
+    </Border>
 
-      <!-- A result is open: vectors on the left, the plot (or a table of values) on the right. -->
-      <Grid IsVisible="{Binding HasDataset}" ColumnDefinitions="260,1,*">
-        <Border Grid.Column="0" Background="{DynamicResource MelangeSurfaceBrush}" />
-        <DockPanel Grid.Column="0" Margin="8">
-          <ComboBox DockPanel.Dock="Top" x:Name="PlotSelector" HorizontalAlignment="Stretch" Margin="0,0,0,8"
-                    IsVisible="{Binding HasSeveralPlots}"
-                    ItemsSource="{Binding PlotViews}" SelectedItem="{Binding SelectedPlot}">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:PlotViewModel">
-                <TextBlock Text="{Binding Name}" />
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-          <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                     Text="{Binding SelectedPlot.Name, FallbackValue=''}" ToolTip.Tip="{Binding Dataset.Title, FallbackValue=''}" />
-          <TextBox DockPanel.Dock="Top" x:Name="VectorFilter" Margin="0,0,0,8" PlaceholderText="Filter vectors"
-                   Text="{Binding SelectedPlot.Filter, FallbackValue=''}" IsVisible="{Binding SelectedPlot.HasScale, FallbackValue=False}" />
-          <!-- Stepped runs: which steps are drawn. -->
-          <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" MaxHeight="220" IsVisible="{Binding SelectedPlot.IsStepped, FallbackValue=False}">
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
-              <Button DockPanel.Dock="Right" Content="None" Padding="6,1" Command="{Binding SelectedPlot.SelectAllStepsCommand, FallbackValue={x:Null}}">
-                <Button.CommandParameter>
-                  <x:Boolean>False</x:Boolean>
-                </Button.CommandParameter>
-              </Button>
-              <Button DockPanel.Dock="Right" Content="All" Padding="6,1" Margin="0,0,4,0" Command="{Binding SelectedPlot.SelectAllStepsCommand, FallbackValue={x:Null}}">
-                <Button.CommandParameter>
-                  <x:Boolean>True</x:Boolean>
-                </Button.CommandParameter>
-              </Button>
-              <TextBlock Text="Steps" Classes="muted" FontWeight="SemiBold" VerticalAlignment="Center" />
-            </DockPanel>
-            <ListBox x:Name="StepList" ItemsSource="{Binding SelectedPlot.Steps, FallbackValue={x:Null}}">
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:StepItemViewModel">
-                  <DockPanel>
-                    <Border DockPanel.Dock="Right" Width="14" Height="3" Margin="8,0,0,0" VerticalAlignment="Center" Background="{Binding Brush}" />
-                    <CheckBox IsChecked="{Binding IsSelected}">
-                      <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
-                    </CheckBox>
-                  </DockPanel>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
-          </DockPanel>
-          <ListBox x:Name="VectorList" ItemsSource="{Binding SelectedPlot.Vectors, FallbackValue={x:Null}}"
-                   IsVisible="{Binding SelectedPlot.HasScale, FallbackValue=False}" SelectionMode="Single">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:VectorItemViewModel">
-                <DockPanel>
-                  <Border DockPanel.Dock="Right" Width="14" Height="3" Margin="8,0,0,0" VerticalAlignment="Center"
-                          Background="{Binding Brush}" IsVisible="{Binding IsPlotted}" />
-                  <CheckBox IsChecked="{Binding IsPlotted}">
-                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                  </CheckBox>
-                </DockPanel>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-        </DockPanel>
-
-        <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource MelangeBorderBrush}" MinWidth="1" />
-
-        <Panel Grid.Column="2">
-          <DockPanel IsVisible="{Binding SelectedPlot.HasScale, FallbackValue=False}" Background="{DynamicResource MelangePlotBackgroundBrush}">
-            <!-- Cursor readout: under the plot while the cursors are shown. -->
-            <Border DockPanel.Dock="Bottom" x:Name="ReadoutPanel" Margin="72,4,18,8" Padding="8,6" CornerRadius="4"
-                    Background="{DynamicResource MelangeSurfaceRaisedBrush}"
-                    IsVisible="{Binding #Plot.Readout, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <DockPanel>
-                <StackPanel DockPanel.Dock="Left" Spacing="4" Margin="0,0,16,0">
-                  <TextBlock Text="Cursors on" Classes="muted" />
-                  <ComboBox x:Name="CursorTraceSelector" MinWidth="140" ItemsSource="{Binding #Plot.Traces}" SelectedItem="{Binding #Plot.CursorTrace}"
-                            PlaceholderText="{Binding #Plot.Readout.TraceName, FallbackValue=''}">
-                    <ComboBox.ItemTemplate>
-                      <DataTemplate x:DataType="plot:PlotTrace">
-                        <TextBlock Text="{Binding Label}" />
-                      </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                  </ComboBox>
-                </StackPanel>
-                <ItemsControl x:Name="ReadoutRows" ItemsSource="{Binding #Plot.Readout.Rows, FallbackValue={x:Null}}">
-                  <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                      <WrapPanel />
-                    </ItemsPanelTemplate>
-                  </ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="plot:ReadoutRow">
-                      <StackPanel Margin="0,0,24,4" MinWidth="120">
-                        <TextBlock Text="{Binding Label}" Classes="muted" />
-                        <TextBlock Text="{Binding Value}" Classes="mono" />
-                      </StackPanel>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </DockPanel>
-            </Border>
-            <DockPanel DockPanel.Dock="Top" Margin="72,6,18,0">
-              <ItemsControl x:Name="LegendItems" ItemsSource="{Binding SelectedPlot.Legend, FallbackValue={x:Null}}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <WrapPanel />
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:VectorItemViewModel">
-                    <Button Classes="legend" Padding="6,2" Margin="0,0,6,0" Background="Transparent" BorderThickness="0"
-                            Command="{Binding ToggleHiddenCommand}"
-                            ToolTip.Tip="Click to hide or show">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <Border Width="14" Height="3" VerticalAlignment="Center" Background="{Binding Brush}" />
-                        <TextBlock Text="{Binding Name}" Classes.hidden="{Binding IsHidden}" />
-                      </StackPanel>
-                    </Button>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </DockPanel>
-            <!-- With one stepped vector plotted, each step has its own colour. -->
-            <ItemsControl DockPanel.Dock="Top" x:Name="StepLegend" Margin="78,2,18,0" ItemsSource="{Binding SelectedPlot.Steps, FallbackValue={x:Null}}"
-                          IsVisible="{Binding SelectedPlot.ColoursBySteps, FallbackValue=False}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <WrapPanel />
-                </ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:StepItemViewModel">
-                  <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,12,0" IsVisible="{Binding IsSelected}">
-                    <Border Width="14" Height="3" VerticalAlignment="Center" Background="{Binding Brush}" />
-                    <TextBlock Text="{Binding Label}" />
-                  </StackPanel>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <Panel>
-              <plot:WaveformPlot x:Name="Plot" HandlesShortcutKeys="False" Traces="{Binding SelectedPlot.Traces, FallbackValue={x:Null}}"
-                                 ShowCursors="{Binding SelectedPlot.ShowCursors, FallbackValue=False}"
-                                 XLogarithmic="{Binding SelectedPlot.XLogarithmic, FallbackValue=False}"
-                                 Y2Unit="{Binding SelectedPlot.Y2Unit, FallbackValue=''}"
-                                 XUnit="{Binding SelectedPlot.XUnit, FallbackValue=''}" YUnit="{Binding SelectedPlot.YUnit, FallbackValue=''}"
-                                 Message="{Binding SelectedPlot.Message, FallbackValue={x:Null}}" />
-              <Border Classes="floating" x:Name="PlotToolbar" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,26,0">
-                <StackPanel Orientation="Horizontal" Spacing="2">
-                  <Button Classes="icon" x:Name="ZoomToFitButton" cmd:Cmd.Id="view.zoomToFit">
-                    <mc:Icon Data="{StaticResource Icon.Scan}" />
-                  </Button>
-                  <ToggleButton Classes="icon" x:Name="LogXToggle"
-                                IsChecked="{Binding SelectedPlot.XLogarithmic, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanUseLogX, FallbackValue=False}"
-                                cmd:Cmd.Id="plot.toggleLogX">
-                    <TextBlock Text="log" Classes="mono" FontSize="{DynamicResource MelangeFontSizeDense}" FontWeight="SemiBold" />
-                  </ToggleButton>
-                  <ToggleButton Classes="icon" x:Name="CursorsToggle"
-                                IsChecked="{Binding SelectedPlot.ShowCursors, FallbackValue=False}" cmd:Cmd.Id="plot.toggleCursors">
-                    <mc:Icon Data="{StaticResource Icon.Crosshair}" />
-                  </ToggleButton>
-                </StackPanel>
-              </Border>
-            </Panel>
-          </DockPanel>
-
-          <!-- Operating point and transfer function: a list of values. -->
-          <ScrollViewer x:Name="ValueView" IsVisible="{Binding !SelectedPlot.HasScale, FallbackValue=False}" Padding="16">
-            <ItemsControl x:Name="ValueTable" ItemsSource="{Binding SelectedPlot.Rows, FallbackValue={x:Null}}" Grid.IsSharedSizeScope="True">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:ValueRow">
-                  <Grid Margin="0,2">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="Auto" SharedSizeGroup="Name" />
-                      <ColumnDefinition Width="Auto" SharedSizeGroup="Value" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding Name}" Classes="muted" Margin="0,0,24,0" />
-                    <TextBlock Grid.Column="1" Text="{Binding Value}" Classes="mono" HorizontalAlignment="Right" />
-                  </Grid>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
-        </Panel>
-      </Grid>
-    </Panel>
+    <DockControl x:Name="DockHost" InitializeFactory="False" InitializeLayout="False" />
   </DockPanel>
+
+  <!-- Overlays: the command palette and the shortcut sheet. -->
+  <views:CommandPalette x:Name="Palette" />
+  <views:ShortcutSheet x:Name="Sheet" />
+  </Panel>
 </Window>
