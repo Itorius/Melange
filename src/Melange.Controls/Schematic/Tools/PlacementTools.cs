@@ -1,3 +1,4 @@
+using Avalonia.Input;
 using Melange.Core;
 using Melange.Core.Geometry;
 using Melange.Library.Basic;
@@ -14,6 +15,36 @@ public abstract class PlacementTool : SchematicTool
 {
     private GridPoint _pointer;
     private bool _busy;
+
+    /// <summary>How the next object is turned: R or Space turns it, X and Y mirror it (components only).</summary>
+    public Orientation Turn { get; private set; } = Orientation.R0;
+
+    public override bool KeyDown(Key key, KeyModifiers modifiers)
+    {
+        Orientation? change = (key, modifiers) switch
+        {
+            (Key.R or Key.Space, KeyModifiers.None) => Orientation.R270,
+            (Key.R, KeyModifiers.Shift) => Orientation.R90,
+            (Key.X, KeyModifiers.None) => Orientation.M0,
+            (Key.Y, KeyModifiers.None) => Orientation.M180,
+            _ => null,
+        };
+        if (change is not { } turn || !Turns)
+        {
+            return false;
+        }
+
+        Turn = Turn.Then(turn);
+        if (Host.Sheet is { } sheet)
+        {
+            Host.Preview = sheet.With(Ghost(sheet, _pointer));
+        }
+
+        return true;
+    }
+
+    /// <summary>True when the placed object has an orientation (a component).</summary>
+    protected virtual bool Turns => false;
 
     public override void PointerMoved(ToolPointer pointer)
     {
@@ -92,10 +123,12 @@ public sealed class GroundTool : PlacementTool
     protected override GridPoint? TargetFor(Sheet sheet, GridPoint anchor) =>
         Connections.At(Host, anchor) == ConnectionKind.None ? null : anchor;
 
-    protected override SheetObject Ghost(Sheet sheet, GridPoint at) => new ComponentInstance(GhostId, Ground, "GND", at);
+    protected override bool Turns => true;
+
+    protected override SheetObject Ghost(Sheet sheet, GridPoint at) => new ComponentInstance(GhostId, Ground, "GND", at) { Orientation = Turn };
 
     protected override Task<SheetObject?> CreateAsync(Sheet sheet, GridPoint at) =>
-        Task.FromResult<SheetObject?>(new ComponentInstance(ObjectId.NewId(), Ground, Designators.Next("GND", sheet.Components.Select(c => c.Designator)), at));
+        Task.FromResult<SheetObject?>(new ComponentInstance(ObjectId.NewId(), Ground, Designators.Next("GND", sheet.Components.Select(c => c.Designator)), at) { Orientation = Turn });
 }
 
 /// <summary>
