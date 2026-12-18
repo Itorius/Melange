@@ -201,3 +201,33 @@ public class SelectionEditTests
         window.Close();
     });
 }
+
+public class ValueEditTests
+{
+    [Fact]
+    public void V_asks_for_the_value_and_sets_it_in_one_step()
+    {
+        var r1 = new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("melange-basic:resistor"), "R1", GridPoint.Origin)
+        {
+            Properties = PropertyBag.Create(("value", "1k")),
+        };
+        var d1 = new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("melange-basic:diode"), "D1", new GridPoint(128, 0));
+        var host = new FakeToolHost(new Sheet(ObjectId.NewId(), "s").With([r1, d1])) { Library = Melange.Library.ComponentCatalog.Basic };
+        var tool = new SelectTool();
+        tool.Activate(host);
+        host.Answers.Enqueue("4k7");
+        host.Answers.Enqueue("1N4148");
+
+        host.Selection = new HashSet<ObjectId> { r1.Id };
+        Assert.True(tool.KeyDown(Avalonia.Input.Key.V, KeyModifiers.None));
+        host.Selection = new HashSet<ObjectId> { d1.Id };
+        Assert.True(tool.KeyDown(Avalonia.Input.Key.V, KeyModifiers.None));
+
+        Assert.Equal("1k", host.Requests[0].Initial);
+        Assert.Equal("R1 value", host.Requests[0].Title);
+        Assert.Equal("D", host.Requests[1].Initial);
+        Assert.Equal("4k7", host.Sheet!.Get<ComponentInstance>(r1.Id).Properties["value"]);
+        Assert.Equal("1N4148", host.Sheet.Get<ComponentInstance>(d1.Id).Properties["model"]);
+        Assert.Equal(["Set value", "Set model"], host.Edits.Select(e => e.Label));
+    }
+}

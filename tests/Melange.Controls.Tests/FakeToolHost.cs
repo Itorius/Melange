@@ -46,6 +46,8 @@ internal sealed class FakeToolHost : ISchematicToolHost
 
     public ISchematicClipboard Clipboard { get; } = new MemoryClipboard();
 
+    public Melange.Library.IComponentCatalog? Library { get; set; }
+
     public List<SchematicEdit> Edits { get; } = [];
 
     public int Ended { get; private set; }

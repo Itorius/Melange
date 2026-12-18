@@ -11,6 +11,14 @@ public sealed partial class SchematicEditorView : UserControl
     {
         InitializeComponent();
         Canvas.EditRequested += (_, e) => (DataContext as SchematicEditorViewModel)?.Apply(e.Edit);
+        Canvas.DoubleTapped += (_, e) =>
+        {
+            if (Canvas.Selection.Count == 1 && Canvas.ActiveTool is Melange.Controls.Schematic.Tools.SelectTool)
+            {
+                (DataContext as SchematicEditorViewModel)?.RequestInspect();
+                e.Handled = true;
+            }
+        };
         Canvas.PropertyChanged += (_, e) =>
         {
             if (e.Property == SchematicCanvas.PointerPositionProperty || e.Property == SchematicCanvas.ToolHintProperty || e.Property == SchematicCanvas.ToolProperty)

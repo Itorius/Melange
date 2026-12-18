@@ -188,12 +188,18 @@ public class SymbolFileTests
     }
 
     [Fact]
-    public void Two_pin_parts_show_designator_and_value_ground_shows_neither()
+    public void Parts_show_designator_and_value_or_model_ground_shows_neither()
     {
         foreach (var symbol in BasicSymbols.All)
         {
             var fields = symbol.Graphics.OfType<SymbolField>().Select(f => f.Field).ToList();
-            Assert.Equal(symbol.Name == "ground" ? [] : [SymbolField.Designator, "value"], fields);
+            string[] expected = symbol.Name switch
+            {
+                "ground" => [],
+                "diode" or "npn" or "pnp" or "nmos" or "pmos" => [SymbolField.Designator, "model"],
+                _ => [SymbolField.Designator, "value"],
+            };
+            Assert.Equal(expected, fields);
         }
     }
 }

@@ -27,6 +27,7 @@ public static class AppCommands
     public const string Redo = "edit.redo";
     public const string PlacePart = "schematic.placePart";
     public const string RepeatPlacement = "schematic.repeatPlacement";
+    public const string Inspect = "schematic.inspect";
 
     public static IReadOnlyList<CommandInfo> All { get; } =
     [
@@ -52,6 +53,7 @@ public static class AppCommands
         new(Redo, "Redo", "Edit", ["Ctrl+Y", "Ctrl+Shift+Z"], "Redo2"),
         new(PlacePart, "Place part…", "Schematic", "A", "BookOpen"),
         new(RepeatPlacement, "Repeat last placement", "Schematic", "Insert"),
+        new(Inspect, "Edit properties", "Schematic", "E", "Info"),
     ];
 
     /// <summary>A registry with every app command.</summary>

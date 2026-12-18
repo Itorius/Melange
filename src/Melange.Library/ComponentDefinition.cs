@@ -25,6 +25,11 @@ public sealed class ComponentDefinition
     public const string NamePlaceholder = "name";
     public const string NodesPlaceholder = "nodes";
 
+    /// <summary>
+    /// <c>{pin_S}</c> is the node of pin S, for parts that name a node twice (a MOSFET whose body is its source).
+    /// </summary>
+    public const string PinPlaceholderPrefix = "pin_";
+
     public ComponentDefinition(
         string source,
         string name,
@@ -186,6 +191,7 @@ public sealed class ComponentDefinition
         var line = template.Render(key =>
             key.Equals(NamePlaceholder, StringComparison.OrdinalIgnoreCase) ? name
             : key.Equals(NodesPlaceholder, StringComparison.OrdinalIgnoreCase) ? nodeText
+            : PinIndex(key) is { } pin && pin < nodes.Count ? nodes[pin]
             : values.GetValueOrDefault(key));
         return new ElementLine(line, diagnostics.ToList());
     }
@@ -321,12 +327,33 @@ public sealed class ComponentDefinition
         return true;
     }
 
+    /// <summary>The index of the pin a <c>{pin_X}</c> placeholder names, or null.</summary>
+    private int? PinIndex(string key)
+    {
+        if (!key.StartsWith(PinPlaceholderPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var pin = key[PinPlaceholderPrefix.Length..];
+        for (var i = 0; i < Pins.Length; i++)
+        {
+            if (string.Equals(Pins[i].Name, pin, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
     private SpiceTemplate CheckTemplate(SpiceTemplate template)
     {
         foreach (var name in template.Names)
         {
             if (!name.Equals(NamePlaceholder, StringComparison.OrdinalIgnoreCase) &&
                 !name.Equals(NodesPlaceholder, StringComparison.OrdinalIgnoreCase) &&
+                PinIndex(name) is null &&
                 FindParameter(name) is null)
             {
                 throw new ArgumentException($"Template '{template}' of {Reference} refers to unknown parameter '{name}'.");
