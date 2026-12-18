@@ -42,6 +42,16 @@
           <SolidColorBrush x:Key="TabItemHeaderForegroundUnselected" Color="{DynamicResource MelangeTextMutedColor}" />
           <SolidColorBrush x:Key="TabItemHeaderForegroundUnselectedPointerOver" Color="{DynamicResource MelangeTextColor}" />
           <SolidColorBrush x:Key="TabItemHeaderForegroundSelected" Color="{DynamicResource MelangeTextColor}" />
+          <SolidColorBrush x:Key="TextControlBackground" Color="{DynamicResource MelangeSurfaceColor}" />
+          <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="{DynamicResource MelangeSurfaceColor}" />
+          <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="{DynamicResource MelangeSurfaceColor}" />
+          <SolidColorBrush x:Key="TextControlBorderBrush" Color="{DynamicResource MelangeBorderColor}" />
+          <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{DynamicResource MelangeTextMutedColor}" />
+          <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{DynamicResource MelangeAccentColor}" />
+          <SolidColorBrush x:Key="TextControlForeground" Color="{DynamicResource MelangeTextColor}" />
+          <SolidColorBrush x:Key="TextControlForegroundFocused" Color="{DynamicResource MelangeTextColor}" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="{DynamicResource MelangeTextMutedColor}" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="{DynamicResource MelangeTextMutedColor}" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="{DynamicResource MelangeAccentColor}" />
@@ -73,6 +83,16 @@
           <SolidColorBrush x:Key="TabItemHeaderForegroundUnselected" Color="{DynamicResource MelangeTextMutedColor}" />
           <SolidColorBrush x:Key="TabItemHeaderForegroundUnselectedPointerOver" Color="{DynamicResource MelangeTextColor}" />
           <SolidColorBrush x:Key="TabItemHeaderForegroundSelected" Color="{DynamicResource MelangeTextColor}" />
+          <SolidColorBrush x:Key="TextControlBackground" Color="{DynamicResource MelangeSurfaceColor}" />
+          <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="{DynamicResource MelangeSurfaceColor}" />
+          <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="{DynamicResource MelangeSurfaceColor}" />
+          <SolidColorBrush x:Key="TextControlBorderBrush" Color="{DynamicResource MelangeBorderColor}" />
+          <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{DynamicResource MelangeTextMutedColor}" />
+          <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{DynamicResource MelangeAccentColor}" />
+          <SolidColorBrush x:Key="TextControlForeground" Color="{DynamicResource MelangeTextColor}" />
+          <SolidColorBrush x:Key="TextControlForegroundFocused" Color="{DynamicResource MelangeTextColor}" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="{DynamicResource MelangeTextMutedColor}" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="{DynamicResource MelangeTextMutedColor}" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
 

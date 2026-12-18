@@ -110,6 +110,13 @@ KiCad and Altium where they have one.
 | `view.frameTime` Show frame time | F12 |
 | `plot.toggleCursors` Measurement cursors | C |
 | `plot.toggleLogX` Logarithmic x axis | L |
+| `view.commandPalette` Command palette | Ctrl+Shift+P, Ctrl+K |
+| `help.shortcuts` Keyboard shortcuts | ? (Shift+/), Ctrl+F1 |
+
+The command palette fuzzy-searches every command (title and category) and the recent files
+(`FuzzyMatch`: characters in order, word starts and runs rank higher), shows each command's
+shortcut, dims what cannot run now, and works from the keyboard alone (Up, Down, Enter, Esc).
+The shortcut sheet lists every command with its current shortcuts by category.
 
 Shortcuts are stored as text (`Ctrl+Shift+P`, modifiers in the order Ctrl, Shift, Alt, Meta).
 "Ctrl" is the primary modifier: it is shown and matched as Cmd on macOS, so saved bindings work
@@ -122,6 +129,32 @@ rebinds. Check menu items and toggle buttons bind their own state and get only t
 window's `CommandRouter` runs a command for each key press; keys without Ctrl, Alt or Meta are
 left to a focused text box. A test checks that every menu item and icon button names a
 registered command, and every command has a handler.
+
+## Workbench
+
+The main window is a workbench built on Dock.Avalonia (12.2): an activity rail on the left,
+then the Results, Project and Library panes as tabs of one tool dock, documents in the centre
+(the results viewer today, schematics later), Log and Problems below them, and the Inspector on
+the right. Log and Problems start hidden and come back where they were when shown. Every pane
+can be moved, tabbed with others, pinned to an edge (auto-hide) or floated in its own window;
+closing a pane hides it.
+
+- `Melange.App.Workbench.WorkbenchIds` names the docks and panes; saved layouts refer to them,
+  so a pane's id never changes.
+- `WorkbenchFactory` builds the default layout. Panes are plain Dock `Tool` and `Document`
+  objects; their context (a view model) comes from a locator by id, so a saved layout holds
+  only Dock's own types.
+- `WorkbenchViewLocator`, an app data template, picks a pane's view by id and gives it the
+  pane's context as data context. A new pane needs an id, a place in the factory and a view
+  here.
+- `WorkbenchController` shows, focuses and hides panes, tracks which left pane is shown for
+  the rail, resets the layout, and saves and restores it. The layout is saved to the settings
+  (`dockLayout`, versioned) when the window closes and used at the next start; a layout of
+  another version, one that cannot be read and one missing a pane are dropped for the default.
+- `Workbench/DockTheme.axaml` maps every Dock brush to a Melange token in both variants.
+- Commands: View > Results, Project, Library, Inspector, Log and Problems (Alt+1 to Alt+6, as
+  in JetBrains IDEs) show a pane; View > Reset layout. Controls marked with `Cmd.Id` inside
+  panes are wired when they are shown, also in floating windows.
 
 ## User settings
 
@@ -137,3 +170,4 @@ saves after every `Update`.
 
 - Fluent plus Melange tokens, not a third-party theme (owner, 2026-12-17).
 - Follow the OS light or dark mode by default (owner, 2026-12-17).
+- Dock.Avalonia docking from the start (owner, 2026-12-17).

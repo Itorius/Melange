@@ -1,5 +1,4 @@
 using Avalonia;
-using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -39,15 +38,16 @@ public sealed class ScreenshotTests
         }
 
         vm.SelectedPlot.ShowCursors = true;
-        window.UpdateLayout();
+        window.Settle();
 
         using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
         Screenshots.Save(frame, $"waveform-{variantName.ToLowerInvariant()}");
 
-        var plot = window.FindControl<WaveformPlot>("Plot")!;
+        var plot = window.Named<WaveformPlot>("Plot");
         var inside = plot.TranslatePoint(new Point(plot.PlotArea.Left + 3, plot.PlotArea.Bottom - 3), window)!.Value;
         Assert.Equal(Token("MelangePlotBackgroundColor", variant), PixelAt(frame, inside.X, inside.Y));
-        Assert.Equal(Token("MelangeSurfaceColor", variant), PixelAt(frame, 2, window.Bounds.Height - 2));
+        // The activity rail runs down the left edge.
+        Assert.Equal(Token("MelangeBackgroundColor", variant), PixelAt(frame, 2, window.Bounds.Height - 2));
         window.Close();
     });
 
@@ -62,7 +62,7 @@ public sealed class ScreenshotTests
         using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
         window.DataContext = vm;
         window.Show();
-        window.UpdateLayout();
+        window.Settle();
 
         using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
         Screenshots.Save(frame, $"empty-{variantName.ToLowerInvariant()}");

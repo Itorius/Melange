@@ -45,8 +45,8 @@ we target 10 and move to 12 (next LTS) when it ships.
 - **Dependency injection** via `Microsoft.Extensions.DependencyInjection`; simulator
   backends, readers and dialects register as services.
 - **Docking layout**: schematic tabs in the centre, library browser and property
-  inspector on the sides, simulation log and plots as dockable panes. (Library:
-  `Dock.Avalonia`, to be evaluated.)
+  inspector on the sides, simulation log and plots as dockable panes, built on
+  `Dock.Avalonia` ([11](11-design-system.md#workbench)).
 - **Custom controls** in `Melange.Controls`:
   - `SchematicCanvas` draws the whole visible sheet in one custom draw operation
     (no Avalonia control per wire or symbol). Uses a spatial index (R-tree / grid

@@ -1,15 +1,17 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
 using Melange.App.Commands;
 using Melange.Application.Commands;
 using Avalonia.Platform.Storage;
 using Melange.App.ViewModels;
+using Melange.App.Workbench;
 
 namespace Melange.App.Views;
 
-public sealed partial class MainWindow : Window
+public sealed partial class MainWindow : Window, ICommandHost
 {
     public MainWindow()
         : this(AppCommands.CreateRegistry())
@@ -23,24 +25,132 @@ public sealed partial class MainWindow : Window
         AddHandler(DragDrop.DropEvent, OnDrop);
 
         Commands = new CommandRouter(registry);
+        Editor = new SchematicEditorViewModel(Melange.Library.Sources.LibraryCatalog.CreateBasic());
+        LibraryPane = new LibraryPaneViewModel(Editor);
+        Editor.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(SchematicEditorViewModel.CanUndo) or nameof(SchematicEditorViewModel.CanRedo))
+            {
+                _undo?.NotifyCanExecuteChanged();
+                _redo?.NotifyCanExecuteChanged();
+            }
+            else if (e.PropertyName == nameof(SchematicEditorViewModel.Tool) && Editor.Tool is not null)
+            {
+                // Placing from the Library pane: show the schematic and give it the keyboard.
+                Workbench?.Show(WorkbenchIds.SchematicDocument);
+                Avalonia.Threading.Dispatcher.UIThread.Post(
+                    () => this.GetVisualDescendants().OfType<SchematicEditorView>().FirstOrDefault()?.SchematicCanvas.Focus(),
+                    Avalonia.Threading.DispatcherPriority.Loaded);
+            }
+        };
         Commands.Handle(AppCommands.Open, new RelayCommand(() => ViewModel?.OpenCommand.Execute(null)));
         Commands.Handle(AppCommands.Exit, new RelayCommand(Close));
-        Commands.Handle(AppCommands.ZoomToFit, new RelayCommand(Plot.AutoScale, () => ViewModel?.SelectedPlot?.HasScale == true));
-        Commands.Handle(AppCommands.FrameTime, new RelayCommand(() => Plot.ShowFrameTime = !Plot.ShowFrameTime));
+        Commands.Handle(AppCommands.ZoomToFit, new RelayCommand(() => ViewModel?.RequestZoomToFit(), () => ViewModel?.SelectedPlot?.HasScale == true));
+        Commands.Handle(AppCommands.FrameTime, new RelayCommand(() => ViewModel!.ShowFrameTime = !ViewModel.ShowFrameTime, () => ViewModel is not null));
         Commands.Handle(AppCommands.ToggleCursors, new RelayCommand(
             () => ViewModel!.SelectedPlot!.ShowCursors = !ViewModel.SelectedPlot.ShowCursors,
             () => ViewModel?.SelectedPlot?.HasScale == true));
         Commands.Handle(AppCommands.ToggleLogX, new RelayCommand(
             () => ViewModel!.SelectedPlot!.XLogarithmic = !ViewModel.SelectedPlot.XLogarithmic,
             () => ViewModel?.SelectedPlot?.CanUseLogX == true));
+        PaletteViewModel = new CommandPaletteViewModel(
+            Commands,
+            () => ViewModel?.RecentFiles ?? (IReadOnlyList<string>)[],
+            path => ViewModel?.OpenRecentCommand.Execute(path));
+        Palette.DataContext = PaletteViewModel;
+        Commands.Handle(AppCommands.CommandPalette, new RelayCommand(PaletteViewModel.Open));
+        SheetViewModel = new ShortcutSheetViewModel(Commands);
+        Sheet.DataContext = SheetViewModel;
+        Commands.Handle(AppCommands.ShortcutSheet, new RelayCommand(SheetViewModel.Open));
+        Workbench = new WorkbenchController(PaneContext);
+        DockHost.Layout = Workbench.Layout;
+        Workbench.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(WorkbenchController.Layout))
+            {
+                DockHost.Layout = Workbench.Layout;
+            }
+
+            UpdateRail();
+        };
+        DataContextChanged += (_, _) => Workbench.RefreshContexts();
+        foreach (var (command, pane) in PaneCommands)
+        {
+            Commands.Handle(command, new RelayCommand(() => Workbench.Show(pane)));
+        }
+
+        Commands.Handle(AppCommands.ResetLayout, new RelayCommand(Workbench.ResetLayout));
+        _undo = new RelayCommand(Editor.Undo, () => Editor.CanUndo);
+        _redo = new RelayCommand(Editor.Redo, () => Editor.CanRedo);
+        Commands.Handle(AppCommands.Undo, _undo);
+        Commands.Handle(AppCommands.Redo, _redo);
+        Commands.Handle(AppCommands.PlacePart, new RelayCommand(FocusLibrarySearch));
+        Commands.Handle(AppCommands.RepeatPlacement, new RelayCommand(() => Editor.RepeatPlacement()));
+        UpdateRail();
         Commands.Wire(this);
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Bubble);
     }
 
+    private static readonly (string Command, string Pane)[] PaneCommands =
+    [
+        (AppCommands.ShowResults, WorkbenchIds.Results),
+        (AppCommands.ShowProject, WorkbenchIds.Project),
+        (AppCommands.ShowLibrary, WorkbenchIds.Library),
+        (AppCommands.ShowInspector, WorkbenchIds.Inspector),
+        (AppCommands.ShowLog, WorkbenchIds.Log),
+        (AppCommands.ShowProblems, WorkbenchIds.Problems),
+    ];
+
+    private static readonly Dictionary<string, EmptyStateViewModel> EmptyStates = new(StringComparer.Ordinal)
+    {
+        [WorkbenchIds.Project] = new("Folder", "No project open", "Projects with schematics and simulation setups come in a later version."),
+        [WorkbenchIds.Inspector] = new("Info", "Nothing selected", "Select a component or a trace to see its properties."),
+        [WorkbenchIds.Log] = new("Terminal", "No output", "Simulator output is shown here while a simulation runs."),
+        [WorkbenchIds.Problems] = new("TriangleExclamationPoint", "No problems", "Errors and warnings from the last simulation are listed here."),
+    };
+
+    private readonly RelayCommand? _undo;
+    private readonly RelayCommand? _redo;
+
+    /// <summary>The schematic document.</summary>
+    public SchematicEditorViewModel Editor { get; }
+
+    /// <summary>The Library pane.</summary>
+    public LibraryPaneViewModel LibraryPane { get; }
+
+    /// <summary>The panes and their layout.</summary>
+    public WorkbenchController Workbench { get; }
+
     /// <summary>What this window's commands do, and its shortcuts.</summary>
     public CommandRouter Commands { get; }
 
+    public CommandPaletteViewModel PaletteViewModel { get; }
+
+    public ShortcutSheetViewModel SheetViewModel { get; }
+
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
+
+    private object? PaneContext(string id) => id switch
+    {
+        WorkbenchIds.SchematicDocument => Editor,
+        WorkbenchIds.Library => LibraryPane,
+        _ => EmptyStates.TryGetValue(id, out var state) ? state : DataContext,
+    };
+
+    /// <summary>Shows the Library pane with the keyboard in its search box.</summary>
+    private void FocusLibrarySearch()
+    {
+        Workbench.Show(WorkbenchIds.Library);
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => this.GetVisualDescendants().OfType<LibraryPane>().FirstOrDefault()?.FocusSearch(), Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void UpdateRail()
+    {
+        var active = Workbench.ActiveLeftTool;
+        RailResults.Classes.Set("active", active == WorkbenchIds.Results);
+        RailProject.Classes.Set("active", active == WorkbenchIds.Project);
+        RailLibrary.Classes.Set("active", active == WorkbenchIds.Library);
+    }
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {

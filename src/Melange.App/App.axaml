@@ -1,9 +1,16 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:dock="using:Dock.Avalonia.Themes.Fluent"
+             xmlns:wb="using:Melange.App.Workbench"
              x:Class="Melange.App.App"
              RequestedThemeVariant="Default"
              Name="Melange">
   <Application.Styles>
     <StyleInclude Source="avares://Melange.Controls/Theme/MelangeTheme.axaml" />
+    <dock:DockFluentTheme />
+    <StyleInclude Source="/Workbench/DockTheme.axaml" />
   </Application.Styles>
+  <Application.DataTemplates>
+    <wb:WorkbenchViewLocator />
+  </Application.DataTemplates>
 </Application>

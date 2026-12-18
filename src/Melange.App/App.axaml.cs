@@ -33,7 +33,12 @@ public sealed class App : Avalonia.Application
             WindowPlacements.Restore(window, settings.Current.Window);
             var viewModel = ActivatorUtilities.CreateInstance<MainWindowViewModel>(services, new StorageFileDialogs(window));
             window.DataContext = viewModel;
-            window.Closing += (_, _) => settings.Update(s => s.Window = WindowPlacements.Capture(window, s.Window));
+            window.Workbench.Restore(settings.Current.DockLayout);
+            window.Closing += (_, _) => settings.Update(s =>
+            {
+                s.Window = WindowPlacements.Capture(window, s.Window);
+                s.DockLayout = window.Workbench.Save();
+            });
             desktop.MainWindow = window;
             desktop.Exit += (_, _) =>
             {

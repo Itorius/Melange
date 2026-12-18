@@ -64,6 +64,17 @@ public sealed class DocumentSession
         }
     }
 
+    public string? RedoLabel
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _history.RedoLabel;
+            }
+        }
+    }
+
     public static DocumentSession New(Project project) => new(project ?? throw new ArgumentNullException(nameof(project)), null);
 
     /// <summary>Opens a project; the session is null when it could not be read (see the diagnostics).</summary>

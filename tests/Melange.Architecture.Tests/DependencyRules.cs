@@ -95,7 +95,9 @@ public static class DependencyRules
 
     private static bool IsAvalonia(string package) =>
         package.Equals("Avalonia", StringComparison.OrdinalIgnoreCase) ||
-        package.StartsWith("Avalonia.", StringComparison.OrdinalIgnoreCase);
+        package.StartsWith("Avalonia.", StringComparison.OrdinalIgnoreCase) ||
+        // Dock (docking panes) is built on Avalonia.
+        package.StartsWith("Dock.", StringComparison.OrdinalIgnoreCase);
 
     private static string Describe(string[] allowed) => allowed.Length == 0 ? "nothing" : string.Join(", ", allowed);
 }
