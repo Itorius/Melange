@@ -1,0 +1,14 @@
+<!-- A pane with nothing in it yet: an icon, what the pane is for, and how to fill it. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="using:Melange.App.Workbench"
+             xmlns:mc="using:Melange.Controls"
+             x:Class="Melange.App.Workbench.EmptyStateView"
+             x:DataType="wb:EmptyStateViewModel">
+  <StackPanel Margin="16" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="280">
+    <mc:Icon x:Name="StateIcon" Width="24" Height="24" HorizontalAlignment="Center"
+             Foreground="{DynamicResource MelangeTextMutedBrush}" />
+    <TextBlock Text="{Binding Title}" Classes="subheading" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+    <TextBlock Text="{Binding Message}" Classes="muted" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+  </StackPanel>
+</UserControl>

@@ -44,8 +44,9 @@ public sealed class CommandTests
     public Task Menus_and_tooltips_show_the_current_shortcut() => Headless.RunAsync(() =>
     {
         var window = new MainWindow();
+        window.Show();
         var open = window.GetLogicalDescendants().OfType<MenuItem>().Single(m => Cmd.GetId(m) == AppCommands.Open);
-        var fit = window.FindControl<Button>("ZoomToFitButton")!;
+        var fit = window.Named<Button>("ZoomToFitButton");
 
         Assert.Equal(Gestures.ToKeyGesture("Ctrl+O"), open.InputGesture);
         Assert.Equal($"Zoom to fit ({Gestures.Display("Home")})", ToolTip.GetTip(fit));
@@ -55,6 +56,7 @@ public sealed class CommandTests
 
         Assert.Equal(Gestures.ToKeyGesture("Ctrl+Shift+O"), open.InputGesture);
         Assert.Equal($"Zoom to fit ({Gestures.Display("F")})", ToolTip.GetTip(fit));
+        window.Close();
     });
 
     [Fact]
@@ -68,19 +70,19 @@ public sealed class CommandTests
         await vm.OpenAsync(Fixtures.LTspice("tran.raw"));
         await vm.SelectedPlot!.Loaded;
         window.UpdateLayout();
-        window.FindControl<Avalonia.Controls.Control>("Plot")!.Focus();
+        window.Named<Avalonia.Controls.Control>("Plot").Focus();
 
         window.KeyPressQwerty(PhysicalKey.C, RawInputModifiers.None);
         Assert.True(vm.SelectedPlot.ShowCursors);
 
-        var filter = window.FindControl<TextBox>("VectorFilter")!;
+        var filter = window.Named<TextBox>("VectorFilter");
         filter.Focus();
         window.KeyPressQwerty(PhysicalKey.C, RawInputModifiers.None);
         Assert.True(vm.SelectedPlot.ShowCursors);
 
         // A rebound command answers to its new key only.
         window.Commands.Registry.SetShortcut(AppCommands.ToggleCursors, "X");
-        window.FindControl<Avalonia.Controls.Control>("Plot")!.Focus();
+        window.Named<Avalonia.Controls.Control>("Plot").Focus();
         window.KeyPressQwerty(PhysicalKey.C, RawInputModifiers.None);
         Assert.True(vm.SelectedPlot.ShowCursors);
         window.KeyPressQwerty(PhysicalKey.X, RawInputModifiers.None);

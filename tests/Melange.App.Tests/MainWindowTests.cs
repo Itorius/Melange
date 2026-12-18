@@ -39,14 +39,14 @@ public sealed class MainWindowTests
         Assert.Equal("tran.raw - Melange", window.Title);
         await vm.SelectedPlot!.Loaded;
         window.UpdateLayout();
-        Assert.Equal(5, window.FindControl<ListBox>("VectorList")!.ItemCount);
-        Assert.Equal(1, window.FindControl<ItemsControl>("LegendItems")!.ItemCount);
-        var plot = window.FindControl<WaveformPlot>("Plot")!;
+        Assert.Equal(5, window.Named<ListBox>("VectorList").ItemCount);
+        Assert.Equal(1, window.Named<ItemsControl>("LegendItems").ItemCount);
+        var plot = window.Named<WaveformPlot>("Plot");
         Assert.True(plot.IsEffectivelyVisible);
         Assert.Equal("V(out)", Assert.Single(plot.Traces!).Name);
         Assert.Equal(0, plot.XRange.Min);
         Assert.Equal(500e-6, plot.XRange.Max, 9);
-        Assert.False(window.FindControl<ScrollViewer>("ValueView")!.IsVisible);
+        Assert.False(window.Named<ScrollViewer>("ValueView").IsVisible);
         window.Close();
     });
 
@@ -62,10 +62,10 @@ public sealed class MainWindowTests
         await vm.OpenAsync(Fixtures.LTspice("op.raw"));
         window.UpdateLayout();
 
-        var table = window.FindControl<ItemsControl>("ValueTable")!;
-        Assert.True(window.FindControl<ScrollViewer>("ValueView")!.IsVisible);
+        var table = window.Named<ItemsControl>("ValueTable");
+        Assert.True(window.Named<ScrollViewer>("ValueView").IsVisible);
         Assert.Equal(vm.SelectedPlot!.Rows.Count, table.ItemCount);
-        Assert.False(window.FindControl<WaveformPlot>("Plot")!.IsEffectivelyVisible);
+        Assert.False(window.Named<WaveformPlot>("Plot").IsEffectivelyVisible);
         window.Close();
     });
 
@@ -81,8 +81,8 @@ public sealed class MainWindowTests
         await vm.OpenAsync(Fixtures.LTspice("tran.net"));
         window.UpdateLayout();
 
-        Assert.True(window.FindControl<Border>("ErrorBanner")!.IsEffectivelyVisible);
-        Assert.Contains("tran.net", window.FindControl<TextBlock>("ErrorText")!.Text, StringComparison.Ordinal);
+        Assert.True(window.Named<Border>("ErrorBanner").IsEffectivelyVisible);
+        Assert.Contains("tran.net", window.Named<TextBlock>("ErrorText").Text, StringComparison.Ordinal);
         window.Close();
     });
 }

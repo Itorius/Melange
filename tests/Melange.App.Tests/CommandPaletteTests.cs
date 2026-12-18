@@ -30,7 +30,7 @@ public sealed class CommandPaletteTests
             Assert.Equal("Measurement cursors", window.PaletteViewModel.Selected!.Title);
             Assert.Equal(Gestures.Display("C"), window.PaletteViewModel.Selected.Shortcut);
 
-            var box = window.FindControl<CommandPalette>("Palette")!.FindControl<TextBox>("QueryBox")!;
+            var box = window.Named<CommandPalette>("Palette").FindControl<TextBox>("QueryBox")!;
             box.Focus();
             window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
 
@@ -47,7 +47,7 @@ public sealed class CommandPaletteTests
         window.Show();
         window.PaletteViewModel.Open();
         window.UpdateLayout();
-        var box = window.FindControl<CommandPalette>("Palette")!.FindControl<TextBox>("QueryBox")!;
+        var box = window.Named<CommandPalette>("Palette").FindControl<TextBox>("QueryBox")!;
         box.Focus();
         var first = window.PaletteViewModel.Selected;
 
