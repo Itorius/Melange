@@ -28,6 +28,12 @@ public readonly record struct ToolPointer(GridPoint Position, GridPoint Snapped,
 /// </param>
 public readonly record struct SelectionBox(GridRect Rect, bool Crossing);
 
+/// <summary>A request for a line or block of text, such as a net label name or a SPICE directive.</summary>
+/// <param name="Title">What is being asked for, such as "Net label".</param>
+/// <param name="Initial">The text to start with, selected.</param>
+/// <param name="Multiline">True when Enter starts a new line and Ctrl+Enter accepts.</param>
+public sealed record TextRequest(string Title, string Initial, bool Multiline = false);
+
 /// <summary>What a tool can see and change: the canvas implements it.</summary>
 public interface ISchematicToolHost
 {
@@ -46,6 +52,12 @@ public interface ISchematicToolHost
     Sheet? Preview { get; set; }
 
     SelectionBox? SelectionBox { get; set; }
+
+    /// <summary>A pin or wire point the next click will connect to, drawn as a ring; null for none.</summary>
+    GridPoint? Target { get; set; }
+
+    /// <summary>Asks for text next to the pointer; null when the person cancels.</summary>
+    Task<string?> RequestTextAsync(TextRequest request);
 
     /// <summary>Sends an edit to the document; the canvas gets the new sheet back through its Sheet property.</summary>
     void Execute(SchematicEdit edit);

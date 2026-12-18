@@ -61,6 +61,7 @@ public sealed class SchematicCanvas : Control
     private bool _spaceHeld;
     private Sheet? _preview;
     private SelectionBox? _selectionBox;
+    private GridPoint? _target;
     private SchematicTool _activeTool;
     private string _toolHint = string.Empty;
     private readonly ToolHost _host;
@@ -117,6 +118,29 @@ public sealed class SchematicCanvas : Control
 
     /// <summary>The tool used when <see cref="Tool"/> is null.</summary>
     public SelectTool SelectTool { get; } = new();
+
+    /// <summary>W.</summary>
+    public WireTool WireTool { get; } = new();
+
+    /// <summary>L.</summary>
+    public NetLabelTool NetLabelTool { get; } = new();
+
+    /// <summary>P.</summary>
+    public GroundTool GroundTool { get; } = new();
+
+    /// <summary>T.</summary>
+    public TextTool TextTool { get; } = new();
+
+    /// <summary>S.</summary>
+    public DirectiveTool DirectiveTool { get; } = new();
+
+    /// <summary>
+    /// Asks for the text of a label, comment or directive. Null (the default) shows a small text box at the pointer.
+    /// </summary>
+    public Func<TextRequest, Task<string?>>? TextPrompt { get; set; }
+
+    /// <summary>The connection point ringed under the pointer, if any.</summary>
+    public GridPoint? Target => _target;
 
     /// <summary>The tool handling input now.</summary>
     public SchematicTool ActiveTool => _activeTool;
@@ -196,7 +220,7 @@ public sealed class SchematicCanvas : Control
         var texts = new List<FrameText>();
         if (_index is null)
         {
-            return new SchematicFrame(size, view, theme, SchematicFrame.GridStepFor(view.Zoom, SnapStep), wires, symbols, placeholders, texts, [], []) { SelectionBox = _selectionBox };
+            return new SchematicFrame(size, view, theme, SchematicFrame.GridStepFor(view.Zoom, SnapStep), wires, symbols, placeholders, texts, [], []) { SelectionBox = _selectionBox, Target = _target };
         }
 
         var selection = Selection;
@@ -235,6 +259,7 @@ public sealed class SchematicCanvas : Control
         return new SchematicFrame(size, view, theme, SchematicFrame.GridStepFor(view.Zoom, SnapStep), wires, symbols, placeholders, texts, junctions, markers)
         {
             SelectionBox = _selectionBox,
+            Target = _target,
         };
     }
 
@@ -460,6 +485,71 @@ public sealed class SchematicCanvas : Control
         {
             e.Handled = true;
         }
+        else if (!e.Handled && e.KeyModifiers == KeyModifiers.None && ToolForKey(e.Key) is { } tool)
+        {
+            SetCurrentValue(ToolProperty, tool);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>The tool a single key switches to (W, L, P, T, S), as in KiCad and LTspice.</summary>
+    private SchematicTool? ToolForKey(Key key) => key switch
+    {
+        Key.W => WireTool,
+        Key.L => NetLabelTool,
+        Key.P => GroundTool,
+        Key.T => TextTool,
+        Key.S => DirectiveTool,
+        _ => null,
+    };
+
+    private Task<string?> ShowTextPrompt(TextRequest request)
+    {
+        var result = new TaskCompletionSource<string?>();
+        var box = new TextBox
+        {
+            Text = request.Initial,
+            AcceptsReturn = request.Multiline,
+            MinWidth = 220,
+            MinHeight = request.Multiline ? 64 : double.NaN,
+        };
+        var hint = request.Multiline ? "Ctrl+Enter to place, Esc to cancel" : "Enter to place, Esc to cancel";
+        var flyout = new Flyout
+        {
+            Placement = PlacementMode.Pointer,
+            Content = new StackPanel
+            {
+                Spacing = 4,
+                Orientation = Avalonia.Layout.Orientation.Vertical,
+                Children = { new TextBlock { Text = request.Title }, box, new TextBlock { Text = hint, Opacity = 0.7 } },
+            },
+        };
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter && (!request.Multiline || e.KeyModifiers.HasFlag(KeyModifiers.Control)))
+            {
+                result.TrySetResult(box.Text);
+                flyout.Hide();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                flyout.Hide();
+                e.Handled = true;
+            }
+        };
+        flyout.Opened += (_, _) =>
+        {
+            box.Focus();
+            box.SelectAll();
+        };
+        flyout.Closed += (_, _) =>
+        {
+            result.TrySetResult(null);
+            Focus();
+        };
+        flyout.ShowAt(this, showAtPointer: true);
+        return result.Task;
     }
 
     protected override void OnKeyUp(KeyEventArgs e)
@@ -506,6 +596,21 @@ public sealed class SchematicCanvas : Control
                 }
             }
         }
+
+        public GridPoint? Target
+        {
+            get => canvas._target;
+            set
+            {
+                if (canvas._target != value)
+                {
+                    canvas._target = value;
+                    canvas.InvalidateVisual();
+                }
+            }
+        }
+
+        public Task<string?> RequestTextAsync(TextRequest request) => (canvas.TextPrompt ?? canvas.ShowTextPrompt)(request);
 
         public void Execute(SchematicEdit edit) => canvas.EditRequested?.Invoke(canvas, new SchematicEditEventArgs(edit));
 

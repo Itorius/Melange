@@ -36,6 +36,11 @@ internal sealed record SchematicFrame(
     /// <summary>The selection rectangle being dragged out, drawn over everything.</summary>
     public Tools.SelectionBox? SelectionBox { get; init; }
 
+    /// <summary>The connection point the next click will make, ringed in the highlight colour.</summary>
+    public GridPoint? Target { get; init; }
+
+    public const double TargetRadius = 6;
+
     /// <summary>Line widths in base units; on screen never thinner than one pixel.</summary>
     public const double WireWidth = 2;
 
