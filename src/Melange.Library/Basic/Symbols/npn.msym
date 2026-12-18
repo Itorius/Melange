@@ -1,0 +1,22 @@
+{
+  "format": "melange.symbol",
+  "version": 1,
+  "name": "npn",
+  "description": "NPN bipolar transistor",
+  "pins": [
+    {"name":"C","position":[32,0]},
+    {"name":"B","position":[0,32]},
+    {"name":"E","position":[32,64]}
+  ],
+  "graphics": [
+    {"type":"line","a":[0,32],"b":[14,32]},
+    {"type":"line","a":[14,16],"b":[14,48]},
+    {"type":"line","a":[14,26],"b":[32,12]},
+    {"type":"line","a":[32,12],"b":[32,0]},
+    {"type":"line","a":[14,38],"b":[32,52]},
+    {"type":"line","a":[32,52],"b":[32,64]},
+    {"type":"polygon","points":[[32,52],[21,50],[26,44]],"closed":true,"filled":true},
+    {"type":"field","anchor":[40,24],"field":"designator"},
+    {"type":"field","anchor":[40,40],"field":"model"}
+  ]
+}

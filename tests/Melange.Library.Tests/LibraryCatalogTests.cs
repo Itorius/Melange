@@ -36,11 +36,12 @@ public sealed class LibraryCatalogTests : IDisposable
         var batches = new ConcurrentQueue<int>();
         catalog.PartsAdded += (_, e) => batches.Enqueue(e.Parts.Count);
 
-        Assert.Equal(6, catalog.Parts.Count);
+        var basic = BasicLibrary.All.Count;
+        Assert.Equal(basic, catalog.Parts.Count);
         await catalog.ScanAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal([2, 1], batches);
-        Assert.Equal(9, catalog.Parts.Count);
+        Assert.Equal(basic + 3, catalog.Parts.Count);
         Assert.Equal(["melange-basic", "slow"], catalog.Parts.Where(p => p.Name == "resistor").Select(p => p.Source));
         Assert.Equal("slow:diode", catalog.Find("slow:diode")!.Reference);
     }
@@ -101,7 +102,7 @@ public sealed class LibraryCatalogTests : IDisposable
         Assert.Equal(["current", "voltage"], catalog.Search("source").Select(p => p.Name));
         Assert.Equal(["capacitor"], catalog.Search("cap basic").Select(p => p.Name));
         Assert.Equal("inductor", catalog.Search("IND")[0].Name);
-        Assert.Equal(6, catalog.Search("  ").Count);
+        Assert.Equal(BasicLibrary.All.Count, catalog.Search("  ").Count);
         Assert.Empty(catalog.Search("zzz"));
     }
 

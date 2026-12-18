@@ -1,0 +1,27 @@
+{
+  "format": "melange.symbol",
+  "version": 1,
+  "name": "nmos",
+  "description": "N-channel MOSFET (three-terminal)",
+  "pins": [
+    {"name":"D","position":[32,0]},
+    {"name":"G","position":[0,32]},
+    {"name":"S","position":[32,64]}
+  ],
+  "graphics": [
+    {"type":"line","a":[0,32],"b":[10,32]},
+    {"type":"line","a":[10,18],"b":[10,46]},
+    {"type":"line","a":[16,14],"b":[16,24]},
+    {"type":"line","a":[16,27],"b":[16,37]},
+    {"type":"line","a":[16,40],"b":[16,50]},
+    {"type":"line","a":[16,18],"b":[32,18]},
+    {"type":"line","a":[32,18],"b":[32,0]},
+    {"type":"line","a":[16,46],"b":[32,46]},
+    {"type":"line","a":[32,46],"b":[32,64]},
+    {"type":"line","a":[16,32],"b":[32,32]},
+    {"type":"line","a":[32,32],"b":[32,46]},
+    {"type":"polygon","points":[[16,32],[24,28],[24,36]],"closed":true,"filled":true},
+    {"type":"field","anchor":[40,24],"field":"designator"},
+    {"type":"field","anchor":[40,40],"field":"model"}
+  ]
+}
