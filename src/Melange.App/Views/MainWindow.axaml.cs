@@ -152,6 +152,23 @@ public sealed partial class MainWindow : Window, ICommandHost
         _ => EmptyStates.TryGetValue(id, out var state) ? state : DataContext,
     };
 
+    /// <summary>
+    /// Adds an installed library (LTspice's) to the Library pane and its models to the Inspector's model picker,
+    /// then scans it in the background; its parts stream into the pane.
+    /// </summary>
+    public Task AddLibraryAsync(Melange.Library.Sources.ILibrarySource source, Func<string, IReadOnlyList<string>>? models = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        Editor.Library.Add(source);
+        if (models is not null)
+        {
+            var previous = Inspector.LibraryModels;
+            Inspector.LibraryModels = type => [.. (previous?.Invoke(type) ?? []), .. models(type)];
+        }
+
+        return Task.Run(() => Editor.Library.ScanAsync());
+    }
+
     /// <summary>Shows the Inspector with the keyboard in its first field.</summary>
     private void FocusInspector()
     {

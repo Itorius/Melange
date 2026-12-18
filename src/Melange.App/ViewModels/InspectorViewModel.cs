@@ -117,7 +117,6 @@ public sealed partial class InspectorViewModel : ObservableObject
     };
 
     private readonly SchematicEditorViewModel _editor;
-    private readonly Func<string, IReadOnlyList<string>>? _libraryModels;
     private ComponentInstance? _shown;
 
     /// <param name="editor">The editor whose selection is shown.</param>
@@ -125,7 +124,7 @@ public sealed partial class InspectorViewModel : ObservableObject
     public InspectorViewModel(SchematicEditorViewModel editor, Func<string, IReadOnlyList<string>>? libraryModels = null)
     {
         _editor = editor ?? throw new ArgumentNullException(nameof(editor));
-        _libraryModels = libraryModels;
+        LibraryModels = libraryModels;
         editor.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(SchematicEditorViewModel.Selection) or nameof(SchematicEditorViewModel.Sheet))
@@ -135,6 +134,9 @@ public sealed partial class InspectorViewModel : ObservableObject
         };
         Refresh();
     }
+
+    /// <summary>Model names for a device type from installed libraries, such as LTspice's standard models.</summary>
+    public Func<string, IReadOnlyList<string>>? LibraryModels { get; set; }
 
     [ObservableProperty]
     public partial ComponentInstance? Component { get; private set; }
@@ -172,7 +174,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         }
 
         var fromSheet = _editor.Sheet is { } sheet ? ModelDirectives(sheet, type) : [];
-        var fromLibraries = _libraryModels?.Invoke(type) ?? [];
+        var fromLibraries = LibraryModels?.Invoke(type) ?? [];
         return [.. fromSheet.Concat([type]).Concat(fromLibraries).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 

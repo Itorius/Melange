@@ -39,6 +39,12 @@ public sealed class UserSettings
     /// <summary>The user's shortcut overrides: command id to gesture ("Ctrl+Shift+P"); an empty gesture unbinds.</summary>
     public Dictionary<string, string> KeyBindings { get; set; } = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// LTspice's library folder (with <c>sym</c> and <c>cmp</c>) when it is not where LTspice keeps it; null to use
+    /// the folder found with the installation.
+    /// </summary>
+    public string? LTspiceLibraryFolder { get; set; }
+
     /// <summary>The saved dock layout, opaque to everything but the workbench; null for the default.</summary>
     public string? DockLayout { get; set; }
 

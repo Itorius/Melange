@@ -40,6 +40,7 @@ public sealed class App : Avalonia.Application
                 s.DockLayout = window.Workbench.Save();
             });
             desktop.MainWindow = window;
+            _ = InstalledLibraries.AddAsync(window, services.GetRequiredService<HostEnvironment>(), settings.Current);
             desktop.Exit += (_, _) =>
             {
                 viewModel.Dispose();
