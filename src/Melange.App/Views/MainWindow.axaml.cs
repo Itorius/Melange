@@ -33,12 +33,25 @@ public sealed partial class MainWindow : Window
         Commands.Handle(AppCommands.ToggleLogX, new RelayCommand(
             () => ViewModel!.SelectedPlot!.XLogarithmic = !ViewModel.SelectedPlot.XLogarithmic,
             () => ViewModel?.SelectedPlot?.CanUseLogX == true));
+        PaletteViewModel = new CommandPaletteViewModel(
+            Commands,
+            () => ViewModel?.RecentFiles ?? (IReadOnlyList<string>)[],
+            path => ViewModel?.OpenRecentCommand.Execute(path));
+        Palette.DataContext = PaletteViewModel;
+        Commands.Handle(AppCommands.CommandPalette, new RelayCommand(PaletteViewModel.Open));
+        SheetViewModel = new ShortcutSheetViewModel(Commands);
+        Sheet.DataContext = SheetViewModel;
+        Commands.Handle(AppCommands.ShortcutSheet, new RelayCommand(SheetViewModel.Open));
         Commands.Wire(this);
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Bubble);
     }
 
     /// <summary>What this window's commands do, and its shortcuts.</summary>
     public CommandRouter Commands { get; }
+
+    public CommandPaletteViewModel PaletteViewModel { get; }
+
+    public ShortcutSheetViewModel SheetViewModel { get; }
 
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
 

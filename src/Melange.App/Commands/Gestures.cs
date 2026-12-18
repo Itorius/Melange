@@ -68,6 +68,50 @@ public static class Gestures
         return Shortcut.Normalize(string.Join("+", parts));
     }
 
-    /// <summary>How a shortcut is shown to the user: "Ctrl+O", or "⌘O" style text on macOS.</summary>
-    public static string Display(string? shortcut) => ToKeyGesture(shortcut)?.ToString("p", null) ?? "";
+    /// <summary>How a shortcut is shown to the user: "Ctrl+Shift+P", or "⌘⇧P" on macOS; "?" for Shift+/.</summary>
+    public static string Display(string? shortcut)
+    {
+        if (Shortcut.Normalize(shortcut) is not { } normalized)
+        {
+            return "";
+        }
+
+        if (normalized == "Shift+OemQuestion")
+        {
+            return "?";
+        }
+
+        var parts = normalized.Split('+');
+        var key = KeyName(parts[^1]);
+        if (IsMacOS)
+        {
+            var symbols = string.Concat(parts[..^1].Select(m => m switch
+            {
+                "Ctrl" => "⌘",
+                "Shift" => "⇧",
+                "Alt" => "⌥",
+                "Meta" => "⌃",
+                _ => m,
+            }));
+            return symbols + key;
+        }
+
+        return string.Join("+", parts[..^1].Append(key));
+    }
+
+    private static string KeyName(string key) => key switch
+    {
+        "OemQuestion" => "/",
+        "OemPlus" or "Plus" or "Add" => "+",
+        "OemMinus" or "Minus" or "Subtract" => "-",
+        "OemComma" => ",",
+        "OemPeriod" => ".",
+        "Prior" or "PageUp" => "PgUp",
+        "Next" or "PageDown" => "PgDn",
+        "Escape" => "Esc",
+        "Delete" => "Del",
+        "Return" or "Enter" => "Enter",
+        _ when key.Length == 2 && key[0] == 'D' && char.IsDigit(key[1]) => key[1..],
+        _ => key,
+    };
 }

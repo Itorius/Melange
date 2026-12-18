@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Melange.App.ViewModels"
+             x:Class="Melange.App.Views.CommandPalette"
+             x:DataType="vm:CommandPaletteViewModel"
+             IsVisible="{Binding IsOpen}">
+  <!-- A scrim over the window; the palette box sits near the top, like an IDE's. -->
+  <Panel Background="{DynamicResource MelangeScrimBrush}" PointerPressed="OnScrimPressed">
+    <Border x:Name="Box" Width="560" MaxHeight="440" Margin="0,64,0,0"
+            HorizontalAlignment="Center" VerticalAlignment="Top"
+            Background="{DynamicResource MelangeSurfaceRaisedBrush}" BorderBrush="{DynamicResource MelangeBorderBrush}"
+            BorderThickness="1" CornerRadius="{DynamicResource MelangePanelCornerRadius}"
+            BoxShadow="{DynamicResource MelangePopupShadow}" Padding="8">
+      <DockPanel>
+        <TextBox x:Name="QueryBox" DockPanel.Dock="Top" Text="{Binding Query}" PlaceholderText="Type a command or a recent file"
+                 KeyDown="OnQueryKeyDown" Margin="0,0,0,8" />
+        <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="8,4" Text="No matching commands" IsVisible="{Binding IsEmpty}" />
+        <ListBox x:Name="Results" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}"
+                 Tapped="OnResultTapped">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:PaletteItem">
+              <DockPanel Opacity="{Binding IsEnabled, Converter={x:Static vm:PaletteConverters.EnabledOpacity}}">
+                <Border DockPanel.Dock="Right" IsVisible="{Binding HasShortcut}" Padding="6,1" Margin="12,0,0,0"
+                        VerticalAlignment="Center" CornerRadius="4"
+                        BorderBrush="{DynamicResource MelangeBorderBrush}" BorderThickness="1">
+                  <TextBlock Text="{Binding Shortcut}" Classes="mono" FontSize="{DynamicResource MelangeFontSizeDense}" />
+                </Border>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Detail}" Classes="muted" Margin="12,0,0,0"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="200" />
+                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              </DockPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+  </Panel>
+</UserControl>

@@ -26,6 +26,7 @@
       <Color x:Key="MelangePlotAxisColor">#6B625A</Color>
       <Color x:Key="MelangePlotCursorColor">#1C1917</Color>
       <Color x:Key="MelangePlotSelectionColor">#33C2410C</Color>
+      <Color x:Key="MelangeScrimColor">#401C1917</Color>
       <!-- Brushes sit in each theme dictionary so a window or panel with its own theme variant gets its own colours. -->
       <SolidColorBrush x:Key="MelangeBackgroundBrush" Color="{DynamicResource MelangeBackgroundColor}" />
       <SolidColorBrush x:Key="MelangeSurfaceBrush" Color="{DynamicResource MelangeSurfaceColor}" />
@@ -46,6 +47,7 @@
       <SolidColorBrush x:Key="MelangePlotAxisBrush" Color="{DynamicResource MelangePlotAxisColor}" />
       <SolidColorBrush x:Key="MelangePlotCursorBrush" Color="{DynamicResource MelangePlotCursorColor}" />
       <SolidColorBrush x:Key="MelangePlotSelectionBrush" Color="{DynamicResource MelangePlotSelectionColor}" />
+      <SolidColorBrush x:Key="MelangeScrimBrush" Color="{DynamicResource MelangeScrimColor}" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <Color x:Key="MelangeBackgroundColor">#151311</Color>
@@ -67,6 +69,7 @@
       <Color x:Key="MelangePlotAxisColor">#A39A92</Color>
       <Color x:Key="MelangePlotCursorColor">#EDE8E3</Color>
       <Color x:Key="MelangePlotSelectionColor">#40F2681C</Color>
+      <Color x:Key="MelangeScrimColor">#80000000</Color>
       <SolidColorBrush x:Key="MelangeBackgroundBrush" Color="{DynamicResource MelangeBackgroundColor}" />
       <SolidColorBrush x:Key="MelangeSurfaceBrush" Color="{DynamicResource MelangeSurfaceColor}" />
       <SolidColorBrush x:Key="MelangeSurfaceRaisedBrush" Color="{DynamicResource MelangeSurfaceRaisedColor}" />
@@ -86,6 +89,7 @@
       <SolidColorBrush x:Key="MelangePlotAxisBrush" Color="{DynamicResource MelangePlotAxisColor}" />
       <SolidColorBrush x:Key="MelangePlotCursorBrush" Color="{DynamicResource MelangePlotCursorColor}" />
       <SolidColorBrush x:Key="MelangePlotSelectionBrush" Color="{DynamicResource MelangePlotSelectionColor}" />
+      <SolidColorBrush x:Key="MelangeScrimBrush" Color="{DynamicResource MelangeScrimColor}" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 
@@ -107,4 +111,5 @@
   <x:Double x:Key="MelangeToolbarButtonSize">32</x:Double>
   <CornerRadius x:Key="MelangeControlCornerRadius">6</CornerRadius>
   <CornerRadius x:Key="MelangePanelCornerRadius">8</CornerRadius>
+  <BoxShadows x:Key="MelangePopupShadow">0 8 24 0 #40000000</BoxShadows>
 </ResourceDictionary>
