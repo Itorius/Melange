@@ -4,6 +4,7 @@ using Melange.Controls.Schematic.Tools;
 using Melange.Core;
 using Melange.IO;
 using Melange.Library.Sources;
+using Melange.Netlist;
 using Melange.Schematic;
 using Melange.Schematic.Editing;
 
@@ -40,6 +41,36 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     /// <summary>The canvas tool; null is the select tool.</summary>
     [ObservableProperty]
     public partial SchematicTool? Tool { get; set; }
+
+    /// <summary>The live checks of the current document (Problems pane), with its connectivity.</summary>
+    [ObservableProperty]
+    public partial CheckResult? Checks { get; private set; }
+
+    /// <summary>The objects of the net the selected wire or label is on, drawn highlighted; empty for none.</summary>
+    [ObservableProperty]
+    public partial IReadOnlySet<ObjectId> HighlightedNet { get; private set; } = new HashSet<ObjectId>();
+
+    /// <summary>The name of the highlighted net, for the status line; null for none.</summary>
+    [ObservableProperty]
+    public partial string? NetName { get; private set; }
+
+    /// <summary>Raised to scroll the canvas to objects (a click in the Problems pane).</summary>
+    public event EventHandler<IReadOnlyList<ObjectId>>? RevealRequested;
+
+    /// <summary>Selects <paramref name="ids"/> and scrolls the canvas to them.</summary>
+    public void Reveal(IReadOnlyList<ObjectId> ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var sheet = Sheet;
+        var present = sheet is null ? [] : ids.Where(sheet.Objects.ContainsKey).ToList();
+        if (present.Count == 0)
+        {
+            return;
+        }
+
+        Selection = present.ToHashSet();
+        RevealRequested?.Invoke(this, present);
+    }
 
     /// <summary>The last edit that could not be made, for the status line; null when the last edit worked.</summary>
     [ObservableProperty]
@@ -96,9 +127,30 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
         return true;
     }
 
+    /// <summary>Raised after <see cref="LibraryChanged"/>, so the canvas redraws parts whose symbol arrived or went.</summary>
+    public event EventHandler? LibraryUpdated;
+
+    /// <summary>A library was added or finished scanning: parts may have gained definitions or symbols. Runs the checks again.</summary>
+    public void LibraryChanged()
+    {
+        Refresh();
+        LibraryUpdated?.Invoke(this, EventArgs.Empty);
+    }
+
+    partial void OnSelectionChanged(IReadOnlySet<ObjectId> value) => UpdateHighlight();
+
+    private void UpdateHighlight()
+    {
+        var net = Selection.Count == 1 && Sheet?.Find(Selection.First()) is Wire or NetLabel or Port ? Checks?.NetOf(Selection.First()) : null;
+        HighlightedNet = net is null ? new HashSet<ObjectId>() : net.Objects.ToHashSet();
+        NetName = net?.Name;
+    }
+
     private void Refresh()
     {
         Sheet = Session.Schematic.Sheets.FirstOrDefault();
+        Checks = DesignChecks.Run(Session.Schematic, Library, reference => Library.FindSymbol(reference) is not null);
+        UpdateHighlight();
         OnPropertyChanged(nameof(CanUndo));
         OnPropertyChanged(nameof(CanRedo));
     }

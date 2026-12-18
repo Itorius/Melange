@@ -28,21 +28,39 @@ public sealed partial class SchematicEditorView : UserControl
         };
         DataContextChanged += (_, _) =>
         {
-            if (DataContext is SchematicEditorViewModel editor)
+            if (_editor is not null)
             {
-                editor.PropertyChanged += (_, e) =>
-                {
-                    if (e.PropertyName == nameof(SchematicEditorViewModel.Error))
-                    {
-                        UpdateStatus();
-                    }
-                };
+                _editor.PropertyChanged -= OnEditorChanged;
+                _editor.RevealRequested -= OnRevealRequested;
+                _editor.LibraryUpdated -= OnLibraryUpdated;
+            }
+
+            _editor = DataContext as SchematicEditorViewModel;
+            if (_editor is not null)
+            {
+                _editor.PropertyChanged += OnEditorChanged;
+                _editor.RevealRequested += OnRevealRequested;
+                _editor.LibraryUpdated += OnLibraryUpdated;
             }
 
             UpdateStatus();
         };
         UpdateStatus();
     }
+
+    private SchematicEditorViewModel? _editor;
+
+    private void OnEditorChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(SchematicEditorViewModel.Error) or nameof(SchematicEditorViewModel.NetName))
+        {
+            UpdateStatus();
+        }
+    }
+
+    private void OnLibraryUpdated(object? sender, EventArgs e) => Canvas.RefreshLibrary();
+
+    private void OnRevealRequested(object? sender, IReadOnlyList<Melange.Core.ObjectId> ids) => Canvas.Reveal(ids);
 
     /// <summary>The canvas, for commands that act on it (zoom to fit).</summary>
     public SchematicCanvas SchematicCanvas => Canvas;
@@ -51,6 +69,7 @@ public sealed partial class SchematicEditorView : UserControl
     {
         ToolText.Text = Canvas.ActiveTool.Name;
         PositionText.Text = Canvas.PointerPosition is { } p ? $"X {p.X}  Y {p.Y}" : "";
+        NetText.Text = _editor?.NetName is { } net ? $"Net {net}" : "";
         HintText.Text = (DataContext as SchematicEditorViewModel)?.Error ?? Canvas.ToolHint;
     }
 }
