@@ -21,7 +21,9 @@ public sealed class CommandPaletteTests
         using (services)
         using (vm)
         {
-            window.KeyPressQwerty(PhysicalKey.P, RawInputModifiers.Control | RawInputModifiers.Shift);
+            // Ctrl+Shift+P, which is Cmd+Shift+P on macOS.
+            var primary = Gestures.IsMacOS ? RawInputModifiers.Meta : RawInputModifiers.Control;
+            window.KeyPressQwerty(PhysicalKey.P, primary | RawInputModifiers.Shift);
             Assert.True(window.PaletteViewModel.IsOpen);
 
             window.PaletteViewModel.Query = "cursors";
