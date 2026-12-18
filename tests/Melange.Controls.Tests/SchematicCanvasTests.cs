@@ -275,6 +275,58 @@ public class SchematicCanvasTests
         window.Close();
     });
 
+    [Theory]
+    [InlineData(0.3, 0.3535534)]
+    [InlineData(0.25, 0.25)]
+    [InlineData(0.5, 0.5)]
+    public void Sprites_are_drawn_at_the_next_quarter_power_of_two(double zoom, float scale) =>
+        Assert.Equal(scale, SchematicPainter.SpriteScale(zoom), 5);
+
+    [Fact]
+    public Task Zoomed_out_symbols_draw_from_sprites_where_the_paths_would_be() => Headless.RunAsync(() =>
+    {
+        var (window, canvas) = Show(RcSheet(out var r1, out _), ThemeVariant.Light);
+        using var renderer = new SchematicFrameRenderer();
+        using var surface = SkiaSharp.SKSurface.Create(new SkiaSharp.SKImageInfo(Width, Height));
+        var background = canvas.Colours.Background;
+
+        canvas.View = new SheetView(new Point(-200, -200), 1);
+        renderer.Render(canvas, new Size(Width, Height), surface.Canvas);
+        var near = Ink(surface, canvas.View, r1.Position, background);
+        Assert.Equal(0, renderer.Painter.SpriteCount);
+
+        canvas.View = new SheetView(new Point(-800, -800), 0.25);
+        renderer.Render(canvas, new Size(Width, Height), surface.Canvas);
+        var far = Ink(surface, canvas.View, r1.Position, background);
+
+        Assert.True(renderer.Painter.SpriteCount > 0);
+        Assert.True(near > 20 && far > 3, $"ink at 1: {near}, at 0.25: {far}");
+        window.Close();
+    });
+
+    /// <summary>Pixels that are not background within a resistor's body (0..64 down from its pin) on screen.</summary>
+    private static int Ink(SkiaSharp.SKSurface surface, SheetView view, GridPoint at, Avalonia.Media.Color background)
+    {
+        using var image = surface.Snapshot();
+        using var pixels = image.PeekPixels();
+        var top = view.ToScreen(at + new GridPoint(-12, 0));
+        var bottom = view.ToScreen(at + new GridPoint(12, 64));
+        var count = 0;
+        for (var y = (int)top.Y; y <= (int)bottom.Y; y++)
+        {
+            for (var x = (int)top.X; x <= (int)bottom.X; x++)
+            {
+                var c = pixels.GetPixelColor(x, y);
+                if (Math.Abs(c.Red - background.R) + Math.Abs(c.Green - background.G) + Math.Abs(c.Blue - background.B) > 60)
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
+    }
+
     /// <summary>A library with a definition and no symbol, like LTspice's parts when LTspice is not installed.</summary>
     private sealed class DefinitionsOnly : ILibrarySource
     {

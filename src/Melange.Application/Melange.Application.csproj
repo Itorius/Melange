@@ -5,4 +5,9 @@
     <ProjectReference Include="..\Melange.IO\Melange.IO.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Melange.Application.Tests" />
+    <InternalsVisibleTo Include="Melange.App.Tests" />
+  </ItemGroup>
+
 </Project>

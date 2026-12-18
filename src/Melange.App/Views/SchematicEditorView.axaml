@@ -20,6 +20,7 @@
                          Library="{Binding Library}"
                          Selection="{Binding Selection, Mode=TwoWay}"
                          Highlight="{Binding HighlightedNet}"
+                         ShowFrameTime="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ShowFrameTime, FallbackValue=False}"
                          Tool="{Binding Tool, Mode=TwoWay}" />
   </DockPanel>
 </UserControl>

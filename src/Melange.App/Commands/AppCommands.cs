@@ -8,7 +8,10 @@ namespace Melange.App.Commands;
 /// </summary>
 public static class AppCommands
 {
+    public const string New = "file.new";
     public const string Open = "file.open";
+    public const string Save = "file.save";
+    public const string SaveAs = "file.saveAs";
     public const string Exit = "file.exit";
     public const string ZoomToFit = "view.zoomToFit";
     public const string FrameTime = "view.frameTime";
@@ -31,7 +34,10 @@ public static class AppCommands
 
     public static IReadOnlyList<CommandInfo> All { get; } =
     [
-        new(Open, "Open results…", "File", "Ctrl+O", "FolderOpen"),
+        new(New, "New project", "File", "Ctrl+N", "FilePlus"),
+        new(Open, "Open…", "File", "Ctrl+O", "FolderOpen"),
+        new(Save, "Save project", "File", "Ctrl+S", "Save"),
+        new(SaveAs, "Save project as…", "File", "Ctrl+Shift+S"),
         new(Exit, "Exit", "File", "Ctrl+Q"),
         new(ZoomToFit, "Zoom to fit", "View", "Home", "Scan"),
         new(FrameTime, "Show frame time", "View", "F12"),

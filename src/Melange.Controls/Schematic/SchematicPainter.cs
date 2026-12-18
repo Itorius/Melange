@@ -15,8 +15,10 @@ namespace Melange.Controls.Schematic;
 internal sealed class SchematicPainter : IDisposable
 {
     private const int MaxPictures = 1024;
+    private const int MaxSprites = 4096;
 
     private readonly ConcurrentDictionary<(SymbolDefinition Symbol, Color Color, float Stroke), SKPicture> _pictures = new();
+    private readonly ConcurrentDictionary<(SymbolDefinition Symbol, Color Color, float Stroke, Orientation Orientation, float Scale), Sprite> _sprites = new();
     private readonly SKPaint _stroke = new() { Style = SKPaintStyle.Stroke, IsAntialias = true, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
     private readonly SKPaint _fill = new() { Style = SKPaintStyle.Fill, IsAntialias = true };
     private readonly SKFont _font = new() { Subpixel = true, Edging = SKFontEdging.Antialias };
@@ -36,21 +38,39 @@ internal sealed class SchematicPainter : IDisposable
         canvas.Translate((float)-view.Origin.X, (float)-view.Origin.Y);
         var pixel = (float)(1 / view.Zoom);
 
+        // Wires, junctions and markers are drawn in batches, one call per colour: thousands of them on a large sheet.
         _stroke.StrokeWidth = Math.Max((float)SchematicFrame.WireWidth, pixel);
         _stroke.PathEffect = null;
-        foreach (var wire in frame.Wires)
+        foreach (var group in frame.Wires.GroupBy(w => w.Color))
         {
-            _stroke.Color = ToSkia(wire.Color);
-            canvas.DrawLine(wire.A.X, wire.A.Y, wire.B.X, wire.B.Y, _stroke);
+            var points = new SKPoint[group.Count() * 2];
+            var i = 0;
+            foreach (var wire in group)
+            {
+                points[i++] = new SKPoint(wire.A.X, wire.A.Y);
+                points[i++] = new SKPoint(wire.B.X, wire.B.Y);
+            }
+
+            _stroke.Color = ToSkia(group.Key);
+            canvas.DrawPoints(SKPointMode.Lines, points, _stroke);
         }
 
         // Quantised so zooming out does not record a new picture for every frame.
         var symbolStroke = MathF.Round(Math.Max((float)SchematicFrame.SymbolWidth, pixel) * 4) / 4;
-        foreach (var symbol in frame.Symbols)
+        if (view.Zoom <= SchematicFrame.MaxSpriteZoom)
         {
-            var picture = Picture(symbol.Symbol, symbol.Color, symbolStroke);
-            var matrix = Matrix(symbol.Orientation, symbol.Position);
-            canvas.DrawPicture(picture, in matrix);
+            // Zoomed out, each symbol is a small image drawn once per orientation and zoom step, then copied:
+            // far cheaper than stroking every symbol's paths again.
+            PaintSprites(canvas, frame.Symbols, symbolStroke, SpriteScale(view.Zoom));
+        }
+        else
+        {
+            foreach (var symbol in frame.Symbols)
+            {
+                var picture = Picture(symbol.Symbol, symbol.Color, symbolStroke);
+                var matrix = Matrix(symbol.Orientation, symbol.Position);
+                canvas.DrawPicture(picture, in matrix);
+            }
         }
 
         _stroke.StrokeWidth = Math.Max((float)SchematicFrame.SymbolWidth, pixel);
@@ -70,26 +90,43 @@ internal sealed class SchematicPainter : IDisposable
             }
         }
 
+        // Text too small to read is left out, as in KiCad; it costs more to draw than anything else.
         _stroke.PathEffect = null;
         foreach (var text in frame.Texts)
         {
-            DrawText(canvas, text);
+            if (text.Size * view.Zoom >= SchematicFrame.MinTextPixels)
+            {
+                DrawText(canvas, text);
+            }
         }
 
-        _fill.Color = ToSkia(theme.Junction);
         var radius = Math.Max((float)SchematicFrame.JunctionRadius, 2 * pixel);
-        foreach (var junction in frame.Junctions)
+
+        // Round points: one call, and cheaper than a path of circles.
+        var dots = new SKPoint[frame.Junctions.Count];
+        for (var i = 0; i < dots.Length; i++)
         {
-            canvas.DrawCircle(junction.X, junction.Y, radius, _fill);
+            dots[i] = new SKPoint(frame.Junctions[i].X, frame.Junctions[i].Y);
         }
 
+        _stroke.Color = ToSkia(theme.Junction);
+        _stroke.StrokeWidth = 2 * radius;
+        canvas.DrawPoints(SKPointMode.Points, dots, _stroke);
+
+        // Zoomed out, markers are one-pixel hairlines: as clear at that size, and far cheaper by the thousand.
         _stroke.Color = ToSkia(theme.Marker);
-        _stroke.StrokeWidth = pixel * 1.5f;
+        _stroke.StrokeWidth = view.Zoom <= SchematicFrame.MaxSpriteZoom ? 0 : pixel * 1.5f;
         var size = Math.Max((float)SchematicFrame.MarkerSize, 3 * pixel);
+        var edges = new SKPoint[frame.Markers.Count * 8];
+        var e = 0;
         foreach (var marker in frame.Markers)
         {
-            canvas.DrawRect(marker.X - size, marker.Y - size, 2 * size, 2 * size, _stroke);
+            SKPoint a = new(marker.X - size, marker.Y - size), b = new(marker.X + size, marker.Y - size), c = new(marker.X + size, marker.Y + size), d = new(marker.X - size, marker.Y + size);
+            (edges[e], edges[e + 1], edges[e + 2], edges[e + 3], edges[e + 4], edges[e + 5], edges[e + 6], edges[e + 7]) = (a, b, b, c, c, d, d, a);
+            e += 8;
         }
+
+        canvas.DrawPoints(SKPointMode.Lines, edges, _stroke);
 
         if (frame.Target is { } target)
         {
@@ -112,6 +149,13 @@ internal sealed class SchematicPainter : IDisposable
         }
 
         canvas.Restore();
+
+        if (frame.Stats is { } stats)
+        {
+            _font.Size = 12;
+            _fill.Color = ToSkia(theme.Text);
+            canvas.DrawText(stats, 8, 8 + _font.Size, SKTextAlign.Left, _font, _fill);
+        }
     }
 
     public void Clear()
@@ -122,6 +166,159 @@ internal sealed class SchematicPainter : IDisposable
         }
 
         _pictures.Clear();
+        ClearSprites();
+    }
+
+    private void ClearAtlas()
+    {
+        _atlas?.Image.Dispose();
+        _atlas = null;
+    }
+
+    private void ClearSprites()
+    {
+        ClearAtlas();
+        foreach (var sprite in _sprites.Values)
+        {
+            sprite.Image.Dispose();
+        }
+
+        _sprites.Clear();
+    }
+
+    /// <summary>How many symbol sprites are cached; for tests.</summary>
+    public int SpriteCount => _sprites.Count;
+
+    private static readonly SKSamplingOptions SpriteSampling = new(SKFilterMode.Linear, SKMipmapMode.None);
+
+    /// <summary>The scale sprites are drawn at for <paramref name="zoom"/>: the next quarter power of two up, so a sprite is never enlarged.</summary>
+    internal static float SpriteScale(double zoom) => (float)Math.Pow(2, Math.Ceiling(Math.Log2(zoom) * 4) / 4);
+
+    private Sprite SpriteFor(SymbolDefinition symbol, Color color, float stroke, Orientation orientation, float scale)
+    {
+        if (_sprites.Count > MaxSprites)
+        {
+            ClearSprites();
+        }
+
+        return _sprites.GetOrAdd((symbol, color, stroke, orientation, scale), key =>
+        {
+            var picture = Picture(key.Symbol, key.Color, key.Stroke);
+            var bounds = ToSkia(key.Symbol.BoundsAt(GridPoint.Origin, key.Orientation));
+            bounds.Inflate(key.Stroke * 2, key.Stroke * 2);
+            var width = Math.Max(1, (int)Math.Ceiling(bounds.Width * key.Scale));
+            var height = Math.Max(1, (int)Math.Ceiling(bounds.Height * key.Scale));
+            using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
+            surface.Canvas.Clear(SKColors.Transparent);
+            surface.Canvas.Scale(key.Scale);
+            surface.Canvas.Translate(-bounds.Left, -bounds.Top);
+            var matrix = Matrix(key.Orientation, GridPoint.Origin);
+            surface.Canvas.DrawPicture(picture, in matrix);
+            var image = surface.Snapshot();
+
+            // The image covers whole pixels; the sheet rectangle it is drawn into is grown to match.
+            return new Sprite(image, new SKRect(bounds.Left, bounds.Top, bounds.Left + (width / key.Scale), bounds.Top + (height / key.Scale)));
+        });
+    }
+
+    private sealed record Sprite(SKImage Image, SKRect Bounds);
+
+    /// <summary>The sprites of one zoom step packed into one image, so all symbols are drawn in one call.</summary>
+    private sealed record SpriteAtlas(float Scale, SKImage Image, Dictionary<(SymbolDefinition, Color, float, Orientation), (SKRect Source, SKRect Bounds)> Entries);
+
+    private const int AtlasWidth = 2048;
+    private const int MaxAtlasHeight = 4096;
+
+    private SpriteAtlas? _atlas;
+    private readonly SKPaint _atlasPaint = new();
+
+    private void PaintSprites(SKCanvas canvas, IReadOnlyList<FrameSymbol> symbols, float stroke, float scale)
+    {
+        var atlas = _atlas;
+        if (atlas is null || atlas.Scale != scale || symbols.Any(s => !atlas.Entries.ContainsKey((s.Symbol, s.Color, stroke, s.Orientation))))
+        {
+            var keys = symbols.Select(s => (s.Symbol, s.Color, stroke, s.Orientation)).ToHashSet();
+            if (atlas is not null && atlas.Scale == scale)
+            {
+                keys.UnionWith(atlas.Entries.Keys);
+            }
+
+            atlas?.Image.Dispose();
+            atlas = _atlas = BuildAtlas(keys, scale);
+        }
+
+        if (atlas is null)
+        {
+            // Too many kinds of symbol for one atlas: draw each sprite on its own.
+            foreach (var symbol in symbols)
+            {
+                var sprite = SpriteFor(symbol.Symbol, symbol.Color, stroke, symbol.Orientation, scale);
+                var at = sprite.Bounds;
+                at.Offset(symbol.Position.X, symbol.Position.Y);
+                canvas.DrawImage(sprite.Image, at, SpriteSampling);
+            }
+
+            return;
+        }
+
+        var sources = new SKRect[symbols.Count];
+        var transforms = new SKRotationScaleMatrix[symbols.Count];
+        for (var i = 0; i < symbols.Count; i++)
+        {
+            var symbol = symbols[i];
+            var (source, bounds) = atlas.Entries[(symbol.Symbol, symbol.Color, stroke, symbol.Orientation)];
+            sources[i] = source;
+            transforms[i] = new SKRotationScaleMatrix(1 / scale, 0, symbol.Position.X + bounds.Left, symbol.Position.Y + bounds.Top);
+        }
+
+        canvas.DrawAtlas(atlas.Image, sources, transforms, SpriteSampling, _atlasPaint);
+    }
+
+    private SpriteAtlas? BuildAtlas(IReadOnlyCollection<(SymbolDefinition Symbol, Color Color, float Stroke, Orientation Orientation)> keys, float scale)
+    {
+        // Shelf packing, tallest first; a pixel of space around each sprite keeps filtering from bleeding.
+        var sprites = keys.Select(k => (Key: k, Sprite: SpriteFor(k.Symbol, k.Color, k.Stroke, k.Orientation, scale)))
+            .OrderByDescending(s => s.Sprite.Image.Height)
+            .ToList();
+        var places = new List<(int X, int Y)>(sprites.Count);
+        int x = 1, y = 1, row = 0;
+        foreach (var (_, sprite) in sprites)
+        {
+            if (sprite.Image.Width + 2 > AtlasWidth)
+            {
+                return null;
+            }
+
+            if (x + sprite.Image.Width + 1 > AtlasWidth)
+            {
+                x = 1;
+                y += row + 2;
+                row = 0;
+            }
+
+            places.Add((x, y));
+            x += sprite.Image.Width + 2;
+            row = Math.Max(row, sprite.Image.Height);
+        }
+
+        var height = y + row + 1;
+        if (height > MaxAtlasHeight)
+        {
+            return null;
+        }
+
+        using var surface = SKSurface.Create(new SKImageInfo(AtlasWidth, height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        surface.Canvas.Clear(SKColors.Transparent);
+        var entries = new Dictionary<(SymbolDefinition, Color, float, Orientation), (SKRect, SKRect)>(sprites.Count);
+        for (var i = 0; i < sprites.Count; i++)
+        {
+            var (key, sprite) = sprites[i];
+            var (px, py) = places[i];
+            surface.Canvas.DrawImage(sprite.Image, px, py);
+            entries[key] = (SKRect.Create(px, py, sprite.Image.Width, sprite.Image.Height), sprite.Bounds);
+        }
+
+        return new SpriteAtlas(scale, surface.Snapshot(), entries);
     }
 
     public void Dispose()
@@ -130,6 +327,7 @@ internal sealed class SchematicPainter : IDisposable
         _stroke.Dispose();
         _fill.Dispose();
         _font.Dispose();
+        _atlasPaint.Dispose();
     }
 
     /// <summary>The matrix that places symbol coordinates at <paramref name="position"/> with <paramref name="orientation"/>.</summary>

@@ -109,7 +109,7 @@ public sealed class CommandPaletteTests
         Assert.True(window.SheetViewModel.IsOpen);
         var rows = window.SheetViewModel.Groups.SelectMany(g => g.Rows).ToList();
         Assert.Equal(window.Commands.Registry.All.Select(c => c.Title).Order(), rows.Select(r => r.Title).Order());
-        Assert.Contains(rows, r => r.Title == "Open results…" && r.Shortcuts == Gestures.Display("Ctrl+O"));
+        Assert.Contains(rows, r => r.Title == "Open…" && r.Shortcuts == Gestures.Display("Ctrl+O"));
         window.Close();
     });
 

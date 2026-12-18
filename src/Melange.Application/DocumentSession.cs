@@ -84,6 +84,22 @@ public sealed class DocumentSession
         return (result.Project is null ? null : new DocumentSession(result.Project, System.IO.Path.GetFullPath(projectFile)), result.Diagnostics);
     }
 
+    /// <summary>
+    /// Opens an autosaved copy as the project it was saved from: <see cref="Path"/> is <paramref name="originalPath"/>
+    /// (null for a project never saved) and the session is dirty, so the next save writes the original file.
+    /// </summary>
+    public static (DocumentSession? Session, IReadOnlyList<Diagnostic> Diagnostics) Recover(string autosaveFile, string? originalPath)
+    {
+        var result = ProjectStore.Load(autosaveFile);
+        if (result.Project is null)
+        {
+            return (null, result.Diagnostics);
+        }
+
+        var session = new DocumentSession(result.Project, originalPath is null ? null : System.IO.Path.GetFullPath(originalPath)) { IsDirty = true };
+        return (session, result.Diagnostics);
+    }
+
     /// <summary>The project and its folder, read together.</summary>
     public (Project Project, string? Folder) Snapshot()
     {

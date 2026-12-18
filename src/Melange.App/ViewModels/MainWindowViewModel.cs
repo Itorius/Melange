@@ -9,7 +9,7 @@ using Melange.Results.Decimation;
 
 namespace Melange.App.ViewModels;
 
-/// <summary>The main window: which result is open, and opening another one.</summary>
+/// <summary>The main window: which result is open, and opening another one or a project.</summary>
 public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     private const string AppName = "Melange";
@@ -34,7 +34,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Recently opened results, most recent first.</summary>
+    /// <summary>File pickers.</summary>
+    public IFileDialogs Dialogs => _dialogs;
+
+    /// <summary>
+    /// Opens a project file (<c>.mproj</c>), given by the window; returns why it failed, or null when it opened.
+    /// Without one, project files are opened as results.
+    /// </summary>
+    public Func<string, Task<string?>>? ProjectOpener { get; set; }
+
+    /// <summary>The open project's tab title, for the window title when no result is open.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Title))]
+    public partial string? ProjectTitle { get; set; }
+
+    /// <summary>Recently opened projects and results, most recent first.</summary>
     public ObservableCollection<string> RecentFiles { get; }
 
     public bool HasRecentFiles => RecentFiles.Count > 0;
@@ -58,7 +72,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public bool HasSeveralPlots => PlotViews.Count > 1;
 
-    public string Title => Dataset is null ? AppName : $"{Path.GetFileName(Dataset.Path)} - {AppName}";
+    public string Title => Dataset is not null ? $"{Path.GetFileName(Dataset.Path)} - {AppName}"
+        : ProjectTitle is not null ? $"{ProjectTitle} - {AppName}"
+        : AppName;
 
     public bool HasDataset => Dataset is not null;
 
@@ -82,12 +98,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Opens a result file, replacing the current one. Failures are reported through
-    /// <see cref="ErrorMessage"/>; the current result stays open then.
+    /// Opens a project (through <see cref="ProjectOpener"/>) or a result file, replacing the current one. Failures
+    /// are reported through <see cref="ErrorMessage"/>; what was open stays open then.
     /// </summary>
     public async Task OpenAsync(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
+        if (ProjectOpener is not null && path.EndsWith(Melange.IO.ProjectStore.ProjectExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            await OpenProjectAsync(path).ConfigureAwait(true);
+            return;
+        }
+
         IsBusy = true;
         try
         {
@@ -122,6 +144,34 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             IsBusy = false;
         }
     }
+
+    private async Task OpenProjectAsync(string path)
+    {
+        var error = await ProjectOpener!(path).ConfigureAwait(true);
+        if (error is null)
+        {
+            ErrorMessage = null;
+            UpdateRecentFiles(s => s.AddRecentFile(path));
+        }
+        else if (error.Length > 0)
+        {
+            ErrorMessage = error;
+            if (!File.Exists(path))
+            {
+                UpdateRecentFiles(s => s.RemoveRecentFile(path));
+            }
+        }
+    }
+
+    /// <summary>Records a project file the window saved, as the most recent file.</summary>
+    public void AddRecentFile(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        UpdateRecentFiles(s => s.AddRecentFile(path));
+    }
+
+    /// <summary>Shows a problem with a project file in the error banner.</summary>
+    public void ShowError(string? message) => ErrorMessage = message;
 
     [RelayCommand]
     private Task OpenRecentAsync(string path) => OpenAsync(path);
