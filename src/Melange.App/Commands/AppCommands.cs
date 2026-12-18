@@ -24,10 +24,12 @@ public static class AppCommands
     public const string ShowProblems = "view.showProblems";
     public const string ResetLayout = "view.resetLayout";
     public const string Notifications = "view.notifications";
+    public const string Settings = "app.settings";
 
     public static IReadOnlyList<CommandInfo> All { get; } =
     [
         new(Open, "Open results…", "File", "Ctrl+O", "FolderOpen"),
+        new(Settings, "Settings", "File", "Ctrl+OemComma", "Settings"),
         new(Exit, "Exit", "File", "Ctrl+Q"),
         new(ZoomToFit, "Zoom to fit", "View", "Home", "Scan"),
         new(FrameTime, "Show frame time", "View", "F12"),

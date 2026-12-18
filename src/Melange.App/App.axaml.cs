@@ -30,6 +30,7 @@ public sealed class App : Avalonia.Application
             CommandSettings.Bind(registry, settings);
 
             var window = new MainWindow(registry);
+            window.UseSettings(settings);
             WindowPlacements.Restore(window, settings.Current.Window);
             var viewModel = ActivatorUtilities.CreateInstance<MainWindowViewModel>(services, new StorageFileDialogs(window));
             window.DataContext = viewModel;
