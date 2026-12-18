@@ -156,6 +156,22 @@ closing a pane hides it.
   in JetBrains IDEs) show a pane; View > Reset layout. Controls marked with `Cmd.Id` inside
   panes are wired when they are shown, also in floating windows.
 
+## Title bar
+
+`Melange.App.Shell.TitleBarLayout` says how the top bar works on each platform:
+
+| Platform | Title bar | Menu | Caption buttons |
+|---|---|---|---|
+| Windows | Drawn: the client area extends into it (`ExtendClientAreaToDecorationsHint`, 40 px) | In the title bar, after the app icon | System, in a 140 px inset on the right |
+| macOS | Drawn, 40 px | In the system menu bar, copied from the window's menu by `NativeMenus` | Traffic lights, in a 78 px inset on the left |
+| Linux | Native, since not every window manager lets an app draw one | In the top bar under it | Window manager's |
+
+The top bar also holds the window title (drawn title bars only) and a search box that opens the
+command palette and shows its current shortcut. The bar's background is marked as the title
+bar for hit-testing (`WindowDecorationProperties.ElementRole="TitleBar"`), so it drags the
+window and double-click maximizes; the menu and search box are marked `User` so they get
+clicks. Maximized, the content keeps to `OffScreenMargin`.
+
 ## User settings
 
 `Melange.Application.Settings` holds `UserSettings` (theme, UI scale, window placement, recent
@@ -171,3 +187,4 @@ saves after every `Update`.
 - Fluent plus Melange tokens, not a third-party theme (owner, 2026-12-17).
 - Follow the OS light or dark mode by default (owner, 2026-12-17).
 - Dock.Avalonia docking from the start (owner, 2026-12-17).
+- Drawn title bar on Windows and macOS, native on Linux (owner, 2026-12-17).
