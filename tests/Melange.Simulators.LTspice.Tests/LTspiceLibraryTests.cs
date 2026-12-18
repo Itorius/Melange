@@ -191,9 +191,11 @@ public sealed class LTspiceLibraryTests : IDisposable
         var definition = LTspiceSymbolMapper.MapDefinition(asy, "Transistors/npn-test", log);
         var symbol = LTspiceSymbolMapper.MapSymbol(asy, "Transistors/npn-test", log);
 
-        // Prefix QN is not one letter.
-        Assert.Null(definition);
-        Assert.Contains(log, l => l.Contains("QN", StringComparison.Ordinal));
+        // Prefix QN netlists as a Q element.
+        Assert.NotNull(definition);
+        Assert.Equal("Q", definition.SpicePrefix);
+        Assert.Equal(["C", "B", "E"], definition.Pins.Select(p => p.Name));
+        Assert.Equal("Q1 c b e NPN", definition.Render(Melange.Core.ObjectId.NewId(), "Q1", ["c", "b", "e"], new Dictionary<string, string>()).Text);
         Assert.Contains(log, l => l.Contains("WINDOW 38", StringComparison.Ordinal));
         Assert.Equal(["C", "B", "E"], symbol.Pins.Select(p => p.Name));
         Assert.Single(symbol.Graphics.OfType<SymbolField>());
@@ -235,7 +237,7 @@ public sealed class LTspiceLibraryTests : IDisposable
         await catalog.ScanAsync(TestContext.Current.CancellationToken);
 
         Assert.Empty(catalog.Diagnostics);
-        Assert.Equal(["Misc/odd", "res"], catalog.Parts.Select(p => p.Name));
+        Assert.Equal(["Misc/odd", "res", "Transistors/npn-test"], catalog.Parts.Select(p => p.Name));
         Assert.Equal("Misc", catalog.Parts[0].Category);
         Assert.Equal("A test resistor", catalog.Parts[1].Description);
         Assert.True(File.Exists(Path.Combine(State, LTspiceLibrarySource.CacheFileName)));
