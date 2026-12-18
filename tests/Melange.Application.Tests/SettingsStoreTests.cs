@@ -32,6 +32,7 @@ public sealed class SettingsStoreTests : IDisposable
             UiScale = 1.25,
             Window = new WindowPlacement(10, 20, 1300, 850, IsMaximized: true),
             DockLayout = "{\"panes\":[]}",
+            LTspiceLibraryFolder = Path.Combine(_folder, "lib"),
         };
         settings.KeyBindings["view.commandPalette"] = "Ctrl+Shift+P";
         settings.AddRecentFile(Path.Combine(_folder, "a.raw"));
@@ -46,6 +47,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(settings.RecentFiles, loaded.Settings.RecentFiles);
         Assert.Equal("Ctrl+Shift+P", loaded.Settings.KeyBindings["view.commandPalette"]);
         Assert.Equal(settings.DockLayout, loaded.Settings.DockLayout);
+        Assert.Equal(settings.LTspiceLibraryFolder, loaded.Settings.LTspiceLibraryFolder);
         Assert.Contains("\"theme\": \"dark\"", File.ReadAllText(FilePath), StringComparison.Ordinal);
     }
 
@@ -128,5 +130,14 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(SettingsStore.FileName, Path.GetFileName(path));
         Assert.True(Path.IsPathRooted(path));
         Assert.Contains("elange", path, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_state_folder_is_per_user_and_not_the_settings_file()
+    {
+        var state = AppFolders.State();
+
+        Assert.True(Path.IsPathRooted(state));
+        Assert.NotEqual(Path.GetDirectoryName(SettingsStore.DefaultPath()), state);
     }
 }
