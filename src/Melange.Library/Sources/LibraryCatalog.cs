@@ -19,7 +19,7 @@ public sealed class PartsAddedEventArgs(ILibrarySource source, IReadOnlyList<Par
 /// symbols are loaded on first use, also for parts not listed yet, so a project can open before
 /// scanning finishes. Thread-safe; <see cref="PartsAdded"/> is raised on a background thread.
 /// </summary>
-public sealed class LibraryCatalog : IComponentCatalog
+public sealed class LibraryCatalog : ISymbolCatalog
 {
     private readonly Lock _lock = new();
     private readonly List<ILibrarySource> _sources = [];

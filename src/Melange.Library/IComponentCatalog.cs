@@ -8,6 +8,12 @@ public interface IComponentCatalog
     ComponentDefinition? Find(string reference);
 }
 
+/// <summary>A catalog that also has the symbols of its components, for drawing them.</summary>
+public interface ISymbolCatalog : IComponentCatalog
+{
+    Symbols.SymbolDefinition? FindSymbol(string reference);
+}
+
 /// <summary>A catalog over a fixed set of definitions, such as <see cref="BasicLibrary"/>.</summary>
 public sealed class ComponentCatalog : IComponentCatalog
 {

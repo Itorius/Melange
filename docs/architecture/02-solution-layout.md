@@ -58,7 +58,7 @@ flowchart BT
     IO --> Schematic & Library & Analysis
     FormatsLT[Formats.LTspice] --> Core
     Import --> IO & FormatsLT
-    Controls --> Schematic & Results
+    Controls --> Schematic & Library & Results
     Application --> Simulation & IO & Import
     App --> Controls & Application
     Cli --> Application

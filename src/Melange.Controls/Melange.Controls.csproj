@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Melange.Core\Melange.Core.csproj" />
+    <ProjectReference Include="..\Melange.Schematic\Melange.Schematic.csproj" />
+    <ProjectReference Include="..\Melange.Library\Melange.Library.csproj" />
     <ProjectReference Include="..\Melange.Results\Melange.Results.csproj" />
   </ItemGroup>
 
