@@ -1,9 +1,19 @@
 name: CI
 
+# Windows only: it is the primary target, and Windows minutes already count 2x
+# against the Actions quota. Docs-only changes skip CI entirely.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'LICENSE'
   pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'LICENSE'
   workflow_dispatch:
 
 permissions:
@@ -11,7 +21,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 env:
   DOTNET_NOLOGO: true
@@ -21,10 +31,12 @@ jobs:
   build:
     name: Build and test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
-      fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        # Kept as a one-entry matrix so the check name stays
+        # "Build and test (windows-latest)", which branch protection requires.
+        os: [windows-latest]
 
     steps:
       - uses: actions/checkout@v7
