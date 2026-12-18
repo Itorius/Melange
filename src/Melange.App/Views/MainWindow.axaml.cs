@@ -6,7 +6,11 @@ using CommunityToolkit.Mvvm.Input;
 using Melange.App.Commands;
 using Melange.Application.Commands;
 using Avalonia.Platform.Storage;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Melange.App.Services;
 using Melange.App.ViewModels;
+using Melange.App.Shell;
 using Melange.App.Workbench;
 
 namespace Melange.App.Views;
@@ -19,8 +23,15 @@ public sealed partial class MainWindow : Window, ICommandHost
     }
 
     public MainWindow(CommandRegistry registry)
+        : this(registry, TitleBarLayout.Current)
     {
+    }
+
+    public MainWindow(CommandRegistry registry, TitleBarLayout titleBar)
+    {
+        ArgumentNullException.ThrowIfNull(titleBar);
         InitializeComponent();
+        TitleBarLayout = titleBar;
         ConfirmUnsaved = AskUnsavedAsync;
         ConfirmRecover = AskRecoverAsync;
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
@@ -70,6 +81,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         SheetViewModel = new ShortcutSheetViewModel(Commands);
         Sheet.DataContext = SheetViewModel;
         Commands.Handle(AppCommands.ShortcutSheet, new RelayCommand(SheetViewModel.Open));
+        SettingsPage = WatchScale(new SettingsViewModel(registry));
         Workbench = new WorkbenchController(PaneContext);
         DockHost.Layout = Workbench.Layout;
         Workbench.PropertyChanged += (_, e) =>
@@ -96,6 +108,15 @@ public sealed partial class MainWindow : Window, ICommandHost
         }
 
         Commands.Handle(AppCommands.ResetLayout, new RelayCommand(Workbench.ResetLayout));
+        Commands.Handle(AppCommands.Notifications, new RelayCommand(ShowNotificationList));
+        Commands.Handle(AppCommands.Settings, new RelayCommand(() => Workbench.Show(WorkbenchIds.Settings)));
+
+        // Info and success toasts leave by themselves.
+        var expiry = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        expiry.Tick += (_, _) => ViewModel?.Notifications.ExpireDue();
+        Opened += (_, _) => expiry.Start();
+        Closed += (_, _) => expiry.Stop();
+
         _undo = new RelayCommand(Editor.Undo, () => Editor.CanUndo);
         _redo = new RelayCommand(Editor.Redo, () => Editor.CanRedo);
         Commands.Handle(AppCommands.Undo, _undo);
@@ -113,6 +134,9 @@ public sealed partial class MainWindow : Window, ICommandHost
         };
         UpdateRail();
         Commands.Wire(this);
+        ApplyTitleBar();
+        registry.Changed += (_, _) => UpdateSearchShortcut();
+        UpdateSearchShortcut();
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Bubble);
     }
 
@@ -131,6 +155,12 @@ public sealed partial class MainWindow : Window, ICommandHost
         [WorkbenchIds.Project] = new("Folder", "No project open", "Projects with schematics and simulation setups come in a later version."),
         [WorkbenchIds.Log] = new("Terminal", "No output", "Simulator output is shown here while a simulation runs."),
     };
+
+    /// <summary>How the top bar works on this platform.</summary>
+    public TitleBarLayout TitleBarLayout { get; }
+
+    /// <summary>The settings page; <see cref="UseSettings"/> gives it the settings to save to.</summary>
+    public SettingsViewModel SettingsPage { get; private set; }
 
     private readonly RelayCommand? _undo;
     private readonly RelayCommand? _redo;
@@ -162,6 +192,7 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     private object? PaneContext(string id) => id switch
     {
+        WorkbenchIds.Settings => SettingsPage,
         WorkbenchIds.SchematicDocument => Editor,
         WorkbenchIds.Library => LibraryPane,
         WorkbenchIds.Inspector => Inspector,
@@ -226,6 +257,73 @@ public sealed partial class MainWindow : Window, ICommandHost
         Workbench.Show(WorkbenchIds.Library);
         WhenShown<LibraryPane>(pane => pane.FocusSearch());
     }
+
+    /// <summary>Saves the settings page's choices to <paramref name="settings"/> and applies its interface size.</summary>
+    public void UseSettings(SettingsService settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings));
+        Workbench.RefreshContexts();
+        ApplyScale();
+    }
+
+    private SettingsViewModel WatchScale(SettingsViewModel page)
+    {
+        page.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.UiScale) && page == SettingsPage)
+            {
+                ApplyScale();
+            }
+        };
+        return page;
+    }
+
+    private void ApplyScale()
+    {
+        var scale = SettingsPage.UiScale;
+        ScaleRoot.LayoutTransform = scale == 1.0 ? null : new ScaleTransform(scale, scale);
+    }
+
+    private void ApplyTitleBar()
+    {
+        var layout = TitleBarLayout;
+        TitleBar.Height = layout.Height;
+        TitleBarGrid.ColumnDefinitions[0].Width = new GridLength(layout.LeftInset);
+        TitleBarGrid.ColumnDefinitions[5].Width = new GridLength(layout.RightInset);
+        ExtendClientAreaToDecorationsHint = layout.IsDrawn;
+        ExtendClientAreaTitleBarHeightHint = layout.IsDrawn ? layout.Height : -1;
+
+        // A native title bar shows the icon and title already; on macOS the traffic lights take their place.
+        TitleIcon.IsVisible = layout.IsDrawn && layout.LeftInset == 0;
+        TitleText.IsVisible = layout.IsDrawn;
+
+        if (layout.HasNativeMenu)
+        {
+            MainMenu.IsVisible = false;
+            NativeMenu.SetMenu(this, NativeMenus.FromMenu(MainMenu, RecentItems));
+        }
+    }
+
+    private IEnumerable<NativeMenuItemBase>? RecentItems(MenuItem item) =>
+        item != RecentMenu ? null
+        : ViewModel is { } viewModel ? viewModel.RecentFiles.Select(path => new NativeMenuItem(path) { Command = viewModel.OpenRecentCommand, CommandParameter = path }).ToList()
+        : [];
+
+    private void UpdateSearchShortcut() =>
+        SearchShortcut.Text = Commands.Registry.PrimaryShortcut(AppCommands.CommandPalette) is { } shortcut ? Gestures.Display(shortcut) : string.Empty;
+
+    private void ShowNotificationList()
+    {
+        if (NotificationsButton.Flyout is { IsOpen: false } flyout)
+        {
+            flyout.ShowAt(NotificationsButton);
+        }
+    }
+
+    private void OnNotificationListOpened(object? sender, EventArgs e) => ViewModel?.Notifications.MarkAllRead();
+
+    private void OnClearNotifications(object? sender, RoutedEventArgs e) => ViewModel?.Notifications.Clear();
 
     private void UpdateRail()
     {

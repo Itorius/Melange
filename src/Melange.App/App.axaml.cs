@@ -31,10 +31,15 @@ public sealed class App : Avalonia.Application
             CommandSettings.Bind(registry, settings);
 
             var window = new MainWindow(registry);
+            window.UseSettings(settings);
             WindowPlacements.Restore(window, settings.Current.Window);
             var viewModel = ActivatorUtilities.CreateInstance<MainWindowViewModel>(services, new StorageFileDialogs(window));
             window.DataContext = viewModel;
-            window.Workbench.Restore(settings.Current.DockLayout);
+            if (!window.Workbench.Restore(settings.Current.DockLayout) && window.Workbench.RestoreWarning is { } warning)
+            {
+                viewModel.Notifications.Warning("Window layout reset", warning);
+            }
+
             window.Closing += (_, _) => settings.Update(s =>
             {
                 s.Window = WindowPlacements.Capture(window, s.Window);

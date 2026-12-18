@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Melange.App.Services;
 using Melange.Application;
+using Melange.Application.Notifications;
 using Melange.Application.Settings;
 using Melange.Results;
 using Melange.Results.Decimation;
@@ -17,22 +18,50 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly SimulatorRegistry _simulators;
     private readonly IFileDialogs _dialogs;
     private readonly SettingsService? _settings;
+    private Notification? _openError;
 
     /// <param name="simulators">The simulator backends that read results.</param>
     /// <param name="dialogs">File pickers.</param>
     /// <param name="settings">Where recent files are kept; none in tests that do not need them.</param>
-    public MainWindowViewModel(SimulatorRegistry simulators, IFileDialogs dialogs, SettingsService? settings = null)
+    /// <param name="notifications">Where errors and warnings go; a new one when not given.</param>
+    public MainWindowViewModel(SimulatorRegistry simulators, IFileDialogs dialogs, SettingsService? settings = null, NotificationCenter? notifications = null)
     {
         _simulators = simulators;
         _dialogs = dialogs;
         _settings = settings;
+        Notifications = notifications ?? new NotificationCenter();
+        Notifications.UnreadCountChanged += (_, _) => OnPropertyChanged(nameof(UnreadNotifications));
         RecentFiles = [.. settings?.Current.RecentFiles ?? []];
         if (settings is not null)
         {
-            ErrorMessage = settings.LoadWarning;
-            settings.SaveFailed += (_, message) => ErrorMessage = message;
+            if (settings.LoadWarning is { } warning)
+            {
+                ErrorMessage = warning;
+                Notifications.Warning("Settings were reset", warning);
+            }
+
+            settings.SaveFailed += (_, message) =>
+            {
+                ErrorMessage = message;
+                Notifications.Error("Settings not saved", message);
+            };
         }
     }
+
+    /// <summary>Errors, warnings and results to tell the user about.</summary>
+    public NotificationCenter Notifications { get; }
+
+    /// <summary>Notifications the user has not looked at in the list yet.</summary>
+    public int UnreadNotifications => Notifications.UnreadCount;
+
+    /// <summary>One line for the status bar: what is open, or what is going on.</summary>
+    public string StatusText =>
+        IsBusy ? "Opening…"
+        : Dataset is null ? "Ready"
+        : SelectedPlot is null ? Path.GetFileName(Dataset.Path)
+        : $"{Path.GetFileName(Dataset.Path)} · {SelectedPlot.Name} · {Count(SelectedPlot.Plot.Vectors.Count, "vector")}";
+
+    private static string Count(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
 
     /// <summary>File pickers.</summary>
     public IFileDialogs Dialogs => _dialogs;
@@ -54,7 +83,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool HasRecentFiles => RecentFiles.Count > 0;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Title), nameof(HasDataset))]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(HasDataset), nameof(StatusText))]
     public partial Dataset? Dataset { get; private set; }
 
     /// <summary>What went wrong with the last open; null when nothing did.</summary>
@@ -62,12 +91,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public partial string? ErrorMessage { get; private set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
     public partial bool IsBusy { get; private set; }
 
     /// <summary>One per analysis in the open result.</summary>
     public ObservableCollection<PlotViewModel> PlotViews { get; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
     public partial PlotViewModel? SelectedPlot { get; set; }
 
     public bool HasSeveralPlots => PlotViews.Count > 1;
@@ -128,12 +159,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             SelectedPlot = PlotViews.FirstOrDefault();
             SelectedPlot?.PlotDefault();
 
-            ErrorMessage = null;
+            ShowError(null);
             UpdateRecentFiles(s => s.AddRecentFile(path));
         }
         catch (Exception e) when (e is RawFormatException or IOException or UnauthorizedAccessException)
         {
-            ErrorMessage = $"Could not open {Path.GetFileName(path)}: {e.Message}";
+            ShowError($"Could not open {Path.GetFileName(path)}: {e.Message}");
             if (e is FileNotFoundException or DirectoryNotFoundException)
             {
                 UpdateRecentFiles(s => s.RemoveRecentFile(path));
@@ -150,12 +181,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var error = await ProjectOpener!(path).ConfigureAwait(true);
         if (error is null)
         {
-            ErrorMessage = null;
+            ShowError(null);
             UpdateRecentFiles(s => s.AddRecentFile(path));
         }
         else if (error.Length > 0)
         {
-            ErrorMessage = error;
+            ShowError(error);
             if (!File.Exists(path))
             {
                 UpdateRecentFiles(s => s.RemoveRecentFile(path));
@@ -170,14 +201,43 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         UpdateRecentFiles(s => s.AddRecentFile(path));
     }
 
-    /// <summary>Shows a problem with a project file in the error banner.</summary>
-    public void ShowError(string? message) => ErrorMessage = message;
+    /// <summary>
+    /// Reports a failed open or save as an error notification, replacing the previous one; null withdraws it.
+    /// A message of the form "title: detail" is shown as a title with the detail below it.
+    /// </summary>
+    public void ShowError(string? message)
+    {
+        ErrorMessage = message;
+        if (_openError is not null)
+        {
+            Notifications.Withdraw(_openError);
+            _openError = null;
+        }
+
+        if (message is null)
+        {
+            return;
+        }
+
+        var split = message.IndexOf(": ", StringComparison.Ordinal);
+        _openError = split > 0 ? Notifications.Error(message[..split], message[(split + 2)..]) : Notifications.Error(message);
+    }
 
     [RelayCommand]
     private Task OpenRecentAsync(string path) => OpenAsync(path);
 
     [RelayCommand]
-    private void DismissError() => ErrorMessage = null;
+    private void DismissError()
+    {
+        ErrorMessage = null;
+        if (_openError is not null)
+        {
+            Notifications.Dismiss(_openError);
+        }
+    }
+
+    [RelayCommand]
+    private void DismissNotification(Notification notification) => Notifications.Dismiss(notification);
 
     private void UpdateRecentFiles(Action<UserSettings> change)
     {

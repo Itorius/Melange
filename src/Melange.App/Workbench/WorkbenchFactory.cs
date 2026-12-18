@@ -29,6 +29,7 @@ public sealed class WorkbenchFactory(Func<string, object?> contexts) : Factory
         var problems = Pane(WorkbenchIds.Problems, "Problems");
         var document = new Document { Id = WorkbenchIds.ResultsDocument, Title = "Results", CanClose = false, CanFloat = true };
         var schematic = new Document { Id = WorkbenchIds.SchematicDocument, Title = "Schematic", CanClose = false, CanFloat = true };
+        var settings = new Document { Id = WorkbenchIds.Settings, Title = "Settings", CanClose = true, CanFloat = true };
 
         var left = new ToolDock
         {
@@ -44,7 +45,7 @@ public sealed class WorkbenchFactory(Func<string, object?> contexts) : Factory
             IsCollapsable = false,
             CanCreateDocument = false,
             ActiveDockable = document,
-            VisibleDockables = CreateList<IDockable>(document, schematic),
+            VisibleDockables = CreateList<IDockable>(document, schematic, settings),
         };
         var bottom = new ToolDock
         {
@@ -95,6 +96,7 @@ public sealed class WorkbenchFactory(Func<string, object?> contexts) : Factory
     {
         // Closing a pane hides it; View > the pane brings it back where it was.
         HideToolsOnClose = true;
+        HideDocumentsOnClose = true;
         ContextLocator = WorkbenchIds.Dockables.ToDictionary(id => id, id => (Func<object?>)(() => Contexts(id)));
         HostWindowLocator = new Dictionary<string, Func<IHostWindow?>>
         {

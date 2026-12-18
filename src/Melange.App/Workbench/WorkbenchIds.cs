@@ -18,11 +18,12 @@ public static class WorkbenchIds
     public const string Log = "Log";
     public const string Problems = "Problems";
     public const string ResultsDocument = "ResultsDocument";
+    public const string Settings = "Settings";
     public const string SchematicDocument = "SchematicDocument";
 
     /// <summary>The panes of the left dock, which the activity rail switches between.</summary>
     public static IReadOnlyList<string> LeftTools { get; } = [Results, Project, Library];
 
     /// <summary>Every pane and document a layout must have, visible or hidden.</summary>
-    public static IReadOnlyList<string> Dockables { get; } = [Results, Project, Library, Inspector, Log, Problems, ResultsDocument, SchematicDocument];
+    public static IReadOnlyList<string> Dockables { get; } = [Results, Project, Library, Inspector, Log, Problems, ResultsDocument, SchematicDocument, Settings];
 }
