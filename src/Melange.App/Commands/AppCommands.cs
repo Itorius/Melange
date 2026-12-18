@@ -8,7 +8,10 @@ namespace Melange.App.Commands;
 /// </summary>
 public static class AppCommands
 {
+    public const string New = "file.new";
     public const string Open = "file.open";
+    public const string Save = "file.save";
+    public const string SaveAs = "file.saveAs";
     public const string Exit = "file.exit";
     public const string ZoomToFit = "view.zoomToFit";
     public const string FrameTime = "view.frameTime";
@@ -23,12 +26,20 @@ public static class AppCommands
     public const string ShowLog = "view.showLog";
     public const string ShowProblems = "view.showProblems";
     public const string ResetLayout = "view.resetLayout";
+    public const string Undo = "edit.undo";
+    public const string Redo = "edit.redo";
+    public const string PlacePart = "schematic.placePart";
+    public const string RepeatPlacement = "schematic.repeatPlacement";
+    public const string Inspect = "schematic.inspect";
     public const string Notifications = "view.notifications";
     public const string Settings = "app.settings";
 
     public static IReadOnlyList<CommandInfo> All { get; } =
     [
-        new(Open, "Open results…", "File", "Ctrl+O", "FolderOpen"),
+        new(New, "New project", "File", "Ctrl+N", "FilePlus"),
+        new(Open, "Open…", "File", "Ctrl+O", "FolderOpen"),
+        new(Save, "Save project", "File", "Ctrl+S", "Save"),
+        new(SaveAs, "Save project as…", "File", "Ctrl+Shift+S"),
         new(Settings, "Settings", "File", "Ctrl+OemComma", "Settings"),
         new(Exit, "Exit", "File", "Ctrl+Q"),
         new(ZoomToFit, "Zoom to fit", "View", "Home", "Scan"),
@@ -47,6 +58,12 @@ public static class AppCommands
         new(ShowProblems, "Show Problems", "View", "Alt+D6", "TriangleExclamationPoint"),
         new(ResetLayout, "Reset layout", "View"),
         new(Notifications, "Notifications", "View", icon: "Bell"),
+
+        new(Undo, "Undo", "Edit", "Ctrl+Z", "Undo2"),
+        new(Redo, "Redo", "Edit", ["Ctrl+Y", "Ctrl+Shift+Z"], "Redo2"),
+        new(PlacePart, "Place part…", "Schematic", "A", "BookOpen"),
+        new(RepeatPlacement, "Repeat last placement", "Schematic", "Insert"),
+        new(Inspect, "Edit properties", "Schematic", "E", "Info"),
     ];
 
     /// <summary>A registry with every app command.</summary>

@@ -3,6 +3,9 @@ namespace Melange.App.Services;
 /// <summary>File pickers, behind an interface so view models can be tested without a window.</summary>
 public interface IFileDialogs
 {
-    /// <summary>Asks for a result file to open; null when the user cancels.</summary>
+    /// <summary>Asks for a project or result file to open; null when the user cancels.</summary>
     Task<string?> PickResultFileAsync();
+
+    /// <summary>Asks where to save a project, suggesting <paramref name="suggestedName"/>; null when the user cancels.</summary>
+    Task<string?> PickProjectSaveFileAsync(string suggestedName) => Task.FromResult<string?>(null);
 }

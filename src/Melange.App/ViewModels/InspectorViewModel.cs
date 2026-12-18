@@ -1,0 +1,250 @@
+using System.Collections.ObjectModel;
+using System.Text.RegularExpressions;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Melange.Core;
+using Melange.Core.Units;
+using Melange.Library;
+using Melange.Schematic;
+using Melange.Schematic.Editing;
+
+namespace Melange.App.ViewModels;
+
+/// <summary>
+/// One parameter in the Inspector. <see cref="Text"/> is what is typed; <see cref="Interpreted"/> says how Melange
+/// reads it while typing (<c>1M</c> is 1 MΩ, <c>1m</c> is 1 mΩ). <see cref="Commit"/> makes the change, one undo step.
+/// </summary>
+public sealed partial class ParameterRowViewModel : ObservableObject
+{
+    private readonly Action<string, string?> _commit;
+    private string _committed;
+
+    public ParameterRowViewModel(ParameterDefinition parameter, string? value, IReadOnlyList<string> modelChoices, Action<string, string?> commit)
+    {
+        Parameter = parameter;
+        _commit = commit;
+        _committed = value ?? "";
+        ModelChoices = modelChoices;
+        Text = _committed;
+    }
+
+    public ParameterDefinition Parameter { get; }
+
+    public string Name => Parameter.Name;
+
+    public string Label => Parameter.Unit is { } unit ? $"{Parameter.Name} ({unit.Symbol})" : Parameter.Name;
+
+    public string Description => Parameter.Description ?? "";
+
+    /// <summary>Models to pick from, for a <c>model</c> parameter; empty otherwise.</summary>
+    public IReadOnlyList<string> ModelChoices { get; }
+
+    public bool IsModel => string.Equals(Parameter.Name, "model", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsPlain => !IsModel;
+
+    [ObservableProperty]
+    public partial string Text { get; set; }
+
+    [ObservableProperty]
+    public partial string Interpreted { get; private set; } = "";
+
+    [ObservableProperty]
+    public partial bool HasError { get; private set; }
+
+    /// <summary>Applies the typed text if it changed; empty text clears the value (the default applies).</summary>
+    public void Commit()
+    {
+        var text = (Text ?? "").Trim();
+        if (text == _committed)
+        {
+            return;
+        }
+
+        _committed = text;
+        _commit(Parameter.Name, text.Length == 0 ? null : text);
+    }
+
+    partial void OnTextChanged(string value) => (Interpreted, HasError) = Interpret(Parameter, value);
+
+    /// <summary>How a typed value reads, and whether it is invalid.</summary>
+    public static (string Text, bool Error) Interpret(ParameterDefinition parameter, string? text)
+    {
+        ArgumentNullException.ThrowIfNull(parameter);
+        var value = (text ?? "").Trim();
+        if (value.Length == 0)
+        {
+            return (parameter.Default is { } d ? $"Default: {d}" : parameter.Required ? "Required" : "", parameter.Required && parameter.Default is null);
+        }
+
+        switch (parameter.Kind)
+        {
+            case ParameterKind.Number:
+            case ParameterKind.SourceValue when !value.Contains('(', StringComparison.Ordinal):
+                if (!EngineeringNotation.TryParse(value, ScaleRules.Melange, out var number, out var diagnostic))
+                {
+                    return (diagnostic?.Message ?? "Not a number", true);
+                }
+
+                if (number.IsExpression)
+                {
+                    return ("Expression", false);
+                }
+
+                var shown = $"= {EngineeringNotation.FormatDisplay(number.Number, parameter.Unit)}";
+                return diagnostic is null ? (shown, false) : ($"{shown}. {diagnostic.Message}", true);
+            case ParameterKind.SourceValue:
+                return ("Waveform", false);
+            default:
+                return ("", false);
+        }
+    }
+}
+
+/// <summary>
+/// The Inspector pane, driven by the editor's selection: one part shows its designator and parameters, with a model
+/// picker for semiconductors; several objects show how many there are.
+/// </summary>
+public sealed partial class InspectorViewModel : ObservableObject
+{
+    /// <summary>The <c>.model</c> type each basic semiconductor takes.</summary>
+    private static readonly Dictionary<string, string> ModelTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["melange-basic:diode"] = "D",
+        ["melange-basic:npn"] = "NPN",
+        ["melange-basic:pnp"] = "PNP",
+        ["melange-basic:nmos"] = "NMOS",
+        ["melange-basic:pmos"] = "PMOS",
+    };
+
+    private readonly SchematicEditorViewModel _editor;
+    private ComponentInstance? _shown;
+
+    /// <param name="editor">The editor whose selection is shown.</param>
+    /// <param name="libraryModels">Model names for a device type from installed libraries (LTspice's), if any.</param>
+    public InspectorViewModel(SchematicEditorViewModel editor, Func<string, IReadOnlyList<string>>? libraryModels = null)
+    {
+        _editor = editor ?? throw new ArgumentNullException(nameof(editor));
+        LibraryModels = libraryModels;
+        editor.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(SchematicEditorViewModel.Selection) or nameof(SchematicEditorViewModel.Sheet))
+            {
+                Refresh();
+            }
+        };
+        Refresh();
+    }
+
+    /// <summary>Model names for a device type from installed libraries, such as LTspice's standard models.</summary>
+    public Func<string, IReadOnlyList<string>>? LibraryModels { get; set; }
+
+    [ObservableProperty]
+    public partial ComponentInstance? Component { get; private set; }
+
+    [ObservableProperty]
+    public partial string Title { get; private set; } = "";
+
+    [ObservableProperty]
+    public partial string Summary { get; private set; } = "";
+
+    [ObservableProperty]
+    public partial string Designator { get; set; } = "";
+
+    public bool HasComponent => Component is not null;
+
+    public ObservableCollection<ParameterRowViewModel> Parameters { get; } = [];
+
+    /// <summary>Renames the part when the designator changed; one undo step.</summary>
+    public void CommitDesignator()
+    {
+        if (Component is { } component && _editor.Sheet is { } sheet && Designator.Trim() is { Length: > 0 } name && name != component.Designator)
+        {
+            _editor.Apply(new SetDesignator(sheet.Id, component.Id, name));
+        }
+
+        Designator = Component?.Designator ?? "";
+    }
+
+    /// <summary>The models a part of this definition can use: <c>.model</c> directives on the sheet first, then libraries.</summary>
+    public IReadOnlyList<string> ModelsFor(ComponentRef definition)
+    {
+        if (!ModelTypes.TryGetValue(definition.ToString(), out var type))
+        {
+            return [];
+        }
+
+        var fromSheet = _editor.Sheet is { } sheet ? ModelDirectives(sheet, type) : [];
+        var fromLibraries = LibraryModels?.Invoke(type) ?? [];
+        return [.. fromSheet.Concat([type]).Concat(fromLibraries).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>The names of <c>.model NAME TYPE</c> lines in the sheet's directives whose type is <paramref name="type"/>.</summary>
+    public static IEnumerable<string> ModelDirectives(Sheet sheet, string type)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        foreach (var directive in sheet.Directives)
+        {
+            foreach (Match match in ModelLine().Matches(directive.Text))
+            {
+                if (string.Equals(match.Groups["type"].Value, type, StringComparison.OrdinalIgnoreCase))
+                {
+                    yield return match.Groups["name"].Value;
+                }
+            }
+        }
+    }
+
+    [GeneratedRegex(@"^\s*\.model\s+(?<name>\S+)\s+(?<type>[A-Za-z]+)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    private static partial Regex ModelLine();
+
+    private void Refresh()
+    {
+        var sheet = _editor.Sheet;
+        var selected = sheet is null ? [] : _editor.Selection.Where(sheet.Objects.ContainsKey).ToList();
+        var component = selected.Count == 1 ? sheet!.Objects[selected[0]] as ComponentInstance : null;
+        Summary = selected.Count switch
+        {
+            0 => "Nothing selected",
+            1 when component is null => $"A {sheet!.Objects[selected[0]].Describe()} is selected",
+            1 => "",
+            _ => $"{selected.Count} items selected",
+        };
+
+        if (ReferenceEquals(component, _shown))
+        {
+            return;
+        }
+
+        _shown = component;
+        Component = component;
+        Parameters.Clear();
+        if (component is null)
+        {
+            Title = "";
+            Designator = "";
+            OnPropertyChanged(nameof(HasComponent));
+            return;
+        }
+
+        var definition = _editor.Library.Find(component.Definition.ToString());
+        Title = definition?.Description ?? component.Definition.ToString();
+        Designator = component.Designator;
+        var models = ModelsFor(component.Definition);
+        foreach (var parameter in definition?.Parameters ?? [])
+        {
+            component.Properties.TryGetValue(parameter.Name, out var value);
+            var choices = string.Equals(parameter.Name, "model", StringComparison.OrdinalIgnoreCase) ? models : [];
+            Parameters.Add(new ParameterRowViewModel(parameter, value, choices, (name, text) => SetParameter(component.Id, name, text)));
+        }
+
+        OnPropertyChanged(nameof(HasComponent));
+    }
+
+    private void SetParameter(ObjectId id, string name, string? value)
+    {
+        if (_editor.Sheet is { } sheet)
+        {
+            _editor.Apply(new SetProperty(sheet.Id, id, name, value));
+        }
+    }
+}

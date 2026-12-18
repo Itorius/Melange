@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
 using Melange.App.Commands;
 using Melange.Application.Commands;
@@ -31,12 +32,38 @@ public sealed partial class MainWindow : Window, ICommandHost
         ArgumentNullException.ThrowIfNull(titleBar);
         InitializeComponent();
         TitleBarLayout = titleBar;
+        ConfirmUnsaved = AskUnsavedAsync;
+        ConfirmRecover = AskRecoverAsync;
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
 
         Commands = new CommandRouter(registry);
+        Editor = new SchematicEditorViewModel(Melange.Library.Sources.LibraryCatalog.CreateBasic());
+        LibraryPane = new LibraryPaneViewModel(Editor);
+        Inspector = new InspectorViewModel(Editor);
+        Problems = new ProblemsViewModel(Editor);
+        Editor.InspectRequested += (_, _) => FocusInspector();
+        Editor.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(SchematicEditorViewModel.CanUndo) or nameof(SchematicEditorViewModel.CanRedo))
+            {
+                _undo?.NotifyCanExecuteChanged();
+                _redo?.NotifyCanExecuteChanged();
+            }
+            else if (e.PropertyName == nameof(SchematicEditorViewModel.Tool) && Editor.Tool is not null)
+            {
+                // Placing from the Library pane: show the schematic and give it the keyboard.
+                Workbench?.Show(WorkbenchIds.SchematicDocument);
+                Avalonia.Threading.Dispatcher.UIThread.Post(
+                    () => this.GetVisualDescendants().OfType<SchematicEditorView>().FirstOrDefault()?.SchematicCanvas.Focus(),
+                    Avalonia.Threading.DispatcherPriority.Loaded);
+            }
+        };
         Commands.Handle(AppCommands.Open, new RelayCommand(() => ViewModel?.OpenCommand.Execute(null)));
-        Commands.Handle(AppCommands.Exit, new RelayCommand(Close));
+        Commands.Handle(AppCommands.Exit, new RelayCommand(() => _ = RequestCloseAsync()));
+        Commands.Handle(AppCommands.New, new RelayCommand(() => _ = NewProjectAsync()));
+        Commands.Handle(AppCommands.Save, new RelayCommand(() => _ = SaveProjectAsync()));
+        Commands.Handle(AppCommands.SaveAs, new RelayCommand(() => _ = SaveProjectAsAsync()));
         Commands.Handle(AppCommands.ZoomToFit, new RelayCommand(() => ViewModel?.RequestZoomToFit(), () => ViewModel?.SelectedPlot?.HasScale == true));
         Commands.Handle(AppCommands.FrameTime, new RelayCommand(() => ViewModel!.ShowFrameTime = !ViewModel.ShowFrameTime, () => ViewModel is not null));
         Commands.Handle(AppCommands.ToggleCursors, new RelayCommand(
@@ -66,7 +93,15 @@ public sealed partial class MainWindow : Window, ICommandHost
 
             UpdateRail();
         };
-        DataContextChanged += (_, _) => Workbench.RefreshContexts();
+        DataContextChanged += (_, _) =>
+        {
+            Workbench.RefreshContexts();
+            if (ViewModel is { } viewModel)
+            {
+                viewModel.ProjectOpener = OpenProjectAsync;
+            }
+        };
+        InitializeProjects();
         foreach (var (command, pane) in PaneCommands)
         {
             Commands.Handle(command, new RelayCommand(() => Workbench.Show(pane)));
@@ -81,6 +116,22 @@ public sealed partial class MainWindow : Window, ICommandHost
         expiry.Tick += (_, _) => ViewModel?.Notifications.ExpireDue();
         Opened += (_, _) => expiry.Start();
         Closed += (_, _) => expiry.Stop();
+
+        _undo = new RelayCommand(Editor.Undo, () => Editor.CanUndo);
+        _redo = new RelayCommand(Editor.Redo, () => Editor.CanRedo);
+        Commands.Handle(AppCommands.Undo, _undo);
+        Commands.Handle(AppCommands.Redo, _redo);
+        Commands.Handle(AppCommands.PlacePart, new RelayCommand(FocusLibrarySearch));
+        Commands.Handle(AppCommands.RepeatPlacement, new RelayCommand(() => Editor.RepeatPlacement()));
+        _inspect = new RelayCommand(FocusInspector, () => Inspector.HasComponent);
+        Commands.Handle(AppCommands.Inspect, _inspect);
+        Inspector.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(InspectorViewModel.HasComponent))
+            {
+                _inspect?.NotifyCanExecuteChanged();
+            }
+        };
         UpdateRail();
         Commands.Wire(this);
         ApplyTitleBar();
@@ -102,10 +153,7 @@ public sealed partial class MainWindow : Window, ICommandHost
     private static readonly Dictionary<string, EmptyStateViewModel> EmptyStates = new(StringComparer.Ordinal)
     {
         [WorkbenchIds.Project] = new("Folder", "No project open", "Projects with schematics and simulation setups come in a later version."),
-        [WorkbenchIds.Library] = new("BookOpen", "No libraries yet", "Component libraries will be listed here."),
-        [WorkbenchIds.Inspector] = new("Info", "Nothing selected", "Select a component or a trace to see its properties."),
         [WorkbenchIds.Log] = new("Terminal", "No output", "Simulator output is shown here while a simulation runs."),
-        [WorkbenchIds.Problems] = new("TriangleExclamationPoint", "No problems", "Errors and warnings from the last simulation are listed here."),
     };
 
     /// <summary>How the top bar works on this platform.</summary>
@@ -113,6 +161,22 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     /// <summary>The settings page; <see cref="UseSettings"/> gives it the settings to save to.</summary>
     public SettingsViewModel SettingsPage { get; private set; }
+
+    private readonly RelayCommand? _undo;
+    private readonly RelayCommand? _redo;
+    private readonly RelayCommand? _inspect;
+
+    /// <summary>The schematic document.</summary>
+    public SchematicEditorViewModel Editor { get; }
+
+    /// <summary>The Inspector pane.</summary>
+    public InspectorViewModel Inspector { get; }
+
+    /// <summary>The Problems pane.</summary>
+    public ProblemsViewModel Problems { get; }
+
+    /// <summary>The Library pane.</summary>
+    public LibraryPaneViewModel LibraryPane { get; }
 
     /// <summary>The panes and their layout.</summary>
     public WorkbenchController Workbench { get; }
@@ -126,10 +190,73 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
 
-    private object? PaneContext(string id) =>
-        id == WorkbenchIds.Settings ? SettingsPage
-        : EmptyStates.TryGetValue(id, out var state) ? state
-        : DataContext;
+    private object? PaneContext(string id) => id switch
+    {
+        WorkbenchIds.Settings => SettingsPage,
+        WorkbenchIds.SchematicDocument => Editor,
+        WorkbenchIds.Library => LibraryPane,
+        WorkbenchIds.Inspector => Inspector,
+        WorkbenchIds.Problems => Problems,
+        _ => EmptyStates.TryGetValue(id, out var state) ? state : DataContext,
+    };
+
+    /// <summary>
+    /// Adds an installed library (LTspice's) to the Library pane and its models to the Inspector's model picker,
+    /// then scans it in the background; its parts stream into the pane.
+    /// </summary>
+    public Task AddLibraryAsync(Melange.Library.Sources.ILibrarySource source, Func<string, IReadOnlyList<string>>? models = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        Editor.Library.Add(source);
+        if (models is not null)
+        {
+            var previous = Inspector.LibraryModels;
+            Inspector.LibraryModels = type => [.. (previous?.Invoke(type) ?? []), .. models(type)];
+        }
+
+        Editor.LibraryChanged();
+        return ScanAsync();
+
+        async Task ScanAsync()
+        {
+            await Task.Run(() => Editor.Library.ScanAsync()).ConfigureAwait(true);
+            Editor.LibraryChanged();
+        }
+    }
+
+    /// <summary>Shows the Inspector with the keyboard in its first field.</summary>
+    private void FocusInspector()
+    {
+        Workbench.Show(WorkbenchIds.Inspector);
+        WhenShown<InspectorPane>(pane => pane.FocusFirstField());
+    }
+
+    /// <summary>Runs <paramref name="action"/> on the pane now if it is shown, else once Dock has built it.</summary>
+    private void WhenShown<T>(Action<T> action)
+        where T : Control
+    {
+        T? Find() => this.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.IsEffectivelyVisible);
+        if (Find() is { } shown)
+        {
+            action(shown);
+            return;
+        }
+
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (Find() is { } later)
+            {
+                action(later);
+            }
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
+    /// <summary>Shows the Library pane with the keyboard in its search box.</summary>
+    private void FocusLibrarySearch()
+    {
+        Workbench.Show(WorkbenchIds.Library);
+        WhenShown<LibraryPane>(pane => pane.FocusSearch());
+    }
 
     /// <summary>Saves the settings page's choices to <paramref name="settings"/> and applies its interface size.</summary>
     public void UseSettings(SettingsService settings)

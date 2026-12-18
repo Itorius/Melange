@@ -1,0 +1,795 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Data;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Rendering.SceneGraph;
+using Avalonia.Skia;
+using Melange.Core;
+using Melange.Core.Geometry;
+using Melange.Library;
+using Melange.Library.Symbols;
+using TextAlignment = Melange.Library.Symbols.TextAlignment;
+using Melange.Schematic;
+using Melange.Schematic.Connectivity;
+using Melange.Schematic.Editing;
+using Melange.Controls.Schematic.Tools;
+using Melange.Schematic.Spatial;
+
+namespace Melange.Controls.Schematic;
+
+/// <summary>
+/// Draws one schematic sheet on an infinite canvas: grid, symbols, wires, junction dots, labels,
+/// text and directives, with pan and zoom (docs/architecture/01-ui-framework.md). The whole visible
+/// area is one custom Skia draw operation, as in <c>WaveformPlot</c>; there is no Avalonia
+/// control per object. A <see cref="SpatialIndex"/> culls what is off screen and is kept in step
+/// with each new <see cref="Sheet"/> snapshot. Colours come from the schematic theme tokens.
+/// </summary>
+public sealed class SchematicCanvas : Control
+{
+    public const int SnapStep = 16;
+
+    public static readonly StyledProperty<Sheet?> SheetProperty =
+        AvaloniaProperty.Register<SchematicCanvas, Sheet?>(nameof(Sheet));
+
+    public static readonly StyledProperty<ISymbolCatalog?> LibraryProperty =
+        AvaloniaProperty.Register<SchematicCanvas, ISymbolCatalog?>(nameof(Library));
+
+    public static readonly StyledProperty<IReadOnlySet<ObjectId>> SelectionProperty =
+        AvaloniaProperty.Register<SchematicCanvas, IReadOnlySet<ObjectId>>(nameof(Selection), new HashSet<ObjectId>(), defaultBindingMode: BindingMode.TwoWay);
+
+    public static readonly StyledProperty<IReadOnlySet<ObjectId>> HighlightProperty =
+        AvaloniaProperty.Register<SchematicCanvas, IReadOnlySet<ObjectId>>(nameof(Highlight), new HashSet<ObjectId>());
+
+    public static readonly StyledProperty<bool> ShowFrameTimeProperty =
+        AvaloniaProperty.Register<SchematicCanvas, bool>(nameof(ShowFrameTime));
+
+    public static readonly StyledProperty<SchematicTool?> ToolProperty =
+        AvaloniaProperty.Register<SchematicCanvas, SchematicTool?>(nameof(Tool), defaultBindingMode: BindingMode.TwoWay);
+
+    public static readonly DirectProperty<SchematicCanvas, string> ToolHintProperty =
+        AvaloniaProperty.RegisterDirect<SchematicCanvas, string>(nameof(ToolHint), c => c.ToolHint);
+
+    public static readonly DirectProperty<SchematicCanvas, SheetView> ViewProperty =
+        AvaloniaProperty.RegisterDirect<SchematicCanvas, SheetView>(nameof(View), c => c.View, (c, v) => c.View = v);
+
+    public static readonly DirectProperty<SchematicCanvas, GridPoint?> PointerPositionProperty =
+        AvaloniaProperty.RegisterDirect<SchematicCanvas, GridPoint?>(nameof(PointerPosition), c => c.PointerPosition);
+
+    private readonly SchematicPainter _painter = new();
+    private readonly FrameStats _stats = new();
+    private SpatialIndex? _index;
+    private SheetMarkers _markers = SheetMarkers.Empty;
+    private SchematicTheme? _theme;
+    private SheetView _view = SheetView.Default;
+    private GridPoint? _pointerPosition;
+    private Point? _panFrom;
+    private bool _spaceHeld;
+    private bool _spacePanned;
+    private Sheet? _preview;
+    private SelectionBox? _selectionBox;
+    private GridPoint? _target;
+    private SchematicTool _activeTool;
+    private string _toolHint = string.Empty;
+    private readonly ToolHost _host;
+
+    static SchematicCanvas()
+    {
+        FocusableProperty.OverrideDefaultValue<SchematicCanvas>(true);
+        ClipToBoundsProperty.OverrideDefaultValue<SchematicCanvas>(true);
+        AffectsRender<SchematicCanvas>(SheetProperty, LibraryProperty, SelectionProperty, HighlightProperty, ShowFrameTimeProperty, ViewProperty);
+    }
+
+    public SchematicCanvas()
+    {
+        _host = new ToolHost(this);
+        _activeTool = SelectTool;
+        SelectTool.HintChanged += OnToolHintChanged;
+        SelectTool.Activate(_host);
+        _toolHint = SelectTool.Hint;
+    }
+
+    /// <summary>
+    /// Raised when a tool makes an edit. The owner applies it to the document and passes the new sheet back
+    /// through <see cref="Sheet"/>; the canvas never changes the document itself.
+    /// </summary>
+    public event EventHandler<SchematicEditEventArgs>? EditRequested;
+
+    /// <summary>The sheet shown; a new snapshot updates only what changed.</summary>
+    public Sheet? Sheet
+    {
+        get => GetValue(SheetProperty);
+        set => SetValue(SheetProperty, value);
+    }
+
+    /// <summary>Where symbols and definitions come from; components without a symbol are drawn as dashed boxes.</summary>
+    public ISymbolCatalog? Library
+    {
+        get => GetValue(LibraryProperty);
+        set => SetValue(LibraryProperty, value);
+    }
+
+    /// <summary>The selected objects, drawn in the selection colour; the select tool changes it.</summary>
+    public IReadOnlySet<ObjectId> Selection
+    {
+        get => GetValue(SelectionProperty);
+        set => SetValue(SelectionProperty, value);
+    }
+
+    /// <summary>Objects drawn in the highlight colour, such as the wires and labels of the selected net.</summary>
+    public IReadOnlySet<ObjectId> Highlight
+    {
+        get => GetValue(HighlightProperty);
+        set => SetValue(HighlightProperty, value);
+    }
+
+    /// <summary>Whether the canvas shows how long each frame took to prepare and paint (F12).</summary>
+    public bool ShowFrameTime
+    {
+        get => GetValue(ShowFrameTimeProperty);
+        set => SetValue(ShowFrameTimeProperty, value);
+    }
+
+    /// <summary>The active tool; null means <see cref="SelectTool"/>. Esc in an idle tool sets it back to null.</summary>
+    public SchematicTool? Tool
+    {
+        get => GetValue(ToolProperty);
+        set => SetValue(ToolProperty, value);
+    }
+
+    /// <summary>The tool used when <see cref="Tool"/> is null.</summary>
+    public SelectTool SelectTool { get; } = new();
+
+    /// <summary>W.</summary>
+    public WireTool WireTool { get; } = new();
+
+    /// <summary>L.</summary>
+    public NetLabelTool NetLabelTool { get; } = new();
+
+    /// <summary>P.</summary>
+    public GroundTool GroundTool { get; } = new();
+
+    /// <summary>T.</summary>
+    public TextTool TextTool { get; } = new();
+
+    /// <summary>S.</summary>
+    public DirectiveTool DirectiveTool { get; } = new();
+
+    /// <summary>
+    /// Asks for the text of a label, comment or directive. Null (the default) shows a small text box at the pointer.
+    /// </summary>
+    public Func<TextRequest, Task<string?>>? TextPrompt { get; set; }
+
+    /// <summary>Where copy, cut and paste go; by default a clipboard shared by every canvas in this process.</summary>
+    public ISchematicClipboard Clipboard { get; set; } = SharedClipboard;
+
+    private static readonly MemoryClipboard SharedClipboard = new();
+
+    /// <summary>The connection point ringed under the pointer, if any.</summary>
+    public GridPoint? Target => _target;
+
+    /// <summary>The tool handling input now.</summary>
+    public SchematicTool ActiveTool => _activeTool;
+
+    /// <summary>What the mouse and keys do in the active tool, for the status bar.</summary>
+    public string ToolHint
+    {
+        get => _toolHint;
+        private set => SetAndRaise(ToolHintProperty, ref _toolHint, value);
+    }
+
+    /// <summary>The sheet as drawn: a tool's preview while it has one, otherwise <see cref="Sheet"/>.</summary>
+    public Sheet? DisplayedSheet => _preview ?? Sheet;
+
+    /// <summary>The selection rectangle being dragged out, if any.</summary>
+    public SelectionBox? SelectionBox => _selectionBox;
+
+    public SheetView View
+    {
+        get => _view;
+        set => SetAndRaise(ViewProperty, ref _view, value);
+    }
+
+    /// <summary>The grid point under the pointer, snapped to the grid; null when the pointer is outside.</summary>
+    public GridPoint? PointerPosition
+    {
+        get => _pointerPosition;
+        private set => SetAndRaise(PointerPositionProperty, ref _pointerPosition, value);
+    }
+
+    /// <summary>The sheet colours for the current theme variant; looked up once per variant.</summary>
+    public SchematicTheme Colours => _theme ??= SchematicTheme.Resolve(this, ActualThemeVariant);
+
+    /// <summary>The spatial index of the current sheet, for hit testing by tools.</summary>
+    public SpatialIndex? Index => _index;
+
+    /// <summary>The bounds of everything on the sheet, or null when it is empty.</summary>
+    public GridRect? SheetBounds
+    {
+        get
+        {
+            if (_index is null || _index.Count == 0)
+            {
+                return null;
+            }
+
+            GridRect? bounds = null;
+            foreach (var id in _index.Sheet.Objects.Keys)
+            {
+                var shape = _index.ShapeOf(id)!.Value.Bounds;
+                bounds = bounds is { } b ? b.Union(shape) : shape;
+            }
+
+            return bounds;
+        }
+    }
+
+    /// <summary>
+    /// Brings <paramref name="ids"/> into view: centred at the current zoom when they fit, otherwise zoomed out to fit.
+    /// </summary>
+    public void Reveal(IEnumerable<ObjectId> ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        if (_index is null)
+        {
+            return;
+        }
+
+        GridRect? bounds = null;
+        foreach (var id in ids)
+        {
+            if (_index.ShapeOf(id) is { } shape)
+            {
+                bounds = bounds is { } b ? b.Union(shape.Bounds) : shape.Bounds;
+            }
+        }
+
+        if (bounds is not { } target)
+        {
+            return;
+        }
+
+        var size = Bounds.Size;
+        var margin = 2 * SnapStep;
+        if ((target.Width + (2 * margin)) * View.Zoom > size.Width || (target.Height + (2 * margin)) * View.Zoom > size.Height)
+        {
+            View = SheetView.Fit(target.Inflate(margin), size);
+            return;
+        }
+
+        var centre = new Point((target.Min.X + target.Max.X) / 2.0, (target.Min.Y + target.Max.Y) / 2.0);
+        View = View with { Origin = new Point(centre.X - (size.Width / 2 / View.Zoom), centre.Y - (size.Height / 2 / View.Zoom)) };
+    }
+
+    /// <summary>Redraws after the <see cref="Library"/> gained parts: components may now have a symbol, or pins.</summary>
+    public void RefreshLibrary()
+    {
+        UpdateIndex(rebuild: true);
+        InvalidateVisual();
+    }
+
+    /// <summary>Shows the whole sheet (the Home command).</summary>
+    public void ZoomToFit()
+    {
+        View = SheetBounds is { } bounds ? SheetView.Fit(bounds.Inflate(SnapStep), Bounds.Size) : SheetView.Default;
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        var started = Stopwatch.GetTimestamp();
+        var frame = BuildFrame(Bounds.Size);
+        _stats.Prepared(Stopwatch.GetElapsedTime(started));
+        if (ShowFrameTime)
+        {
+            frame = frame with { Stats = _stats.Text() };
+        }
+
+        context.Custom(new DrawOperation(new Rect(Bounds.Size), frame, _painter, _stats));
+    }
+
+    /// <summary>What the render thread will paint for the current sheet, view and size.</summary>
+    internal SchematicFrame BuildFrame(Size size)
+    {
+        var theme = Colours;
+        var view = View;
+        var wires = new List<FrameWire>();
+        var symbols = new List<FrameSymbol>();
+        var placeholders = new List<FramePlaceholder>();
+        var texts = new List<FrameText>();
+        if (_index is null)
+        {
+            return new SchematicFrame(size, view, theme, SchematicFrame.GridStepFor(view.Zoom, SnapStep), wires, symbols, placeholders, texts, [], []) { SelectionBox = _selectionBox, Target = _target };
+        }
+
+        var selection = Selection;
+        var highlight = Highlight;
+        var sheet = _index.Sheet;
+
+        // Text can stick out of an object's bounds a little; take a margin so it is not cut off at the edge.
+        var visible = view.Visible(size).Inflate(8 * SnapStep);
+        foreach (var id in _index.Visible(visible))
+        {
+            var selected = selection.Contains(id);
+            var lit = highlight.Contains(id);
+            switch (sheet.Objects[id])
+            {
+                case Wire wire:
+                    wires.Add(new FrameWire(wire.A, wire.B, selected ? theme.Selection : lit ? theme.Highlight : theme.Wire));
+                    break;
+                case ComponentInstance component:
+                    AddComponent(component, selected, theme, symbols, placeholders, texts);
+                    break;
+                case NetLabel label:
+                    texts.Add(new FrameText(label.Anchor + new GridPoint(4, -8), label.Name, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : lit ? theme.Highlight : theme.Label));
+                    break;
+                case Port port:
+                    texts.Add(new FrameText(port.Anchor + new GridPoint(4, -8), port.Name, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : lit ? theme.Highlight : theme.Label));
+                    break;
+                case TextItem text:
+                    texts.Add(new FrameText(text.Anchor, text.Text, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : theme.Text));
+                    break;
+                case Directive directive:
+                    texts.Add(new FrameText(directive.Anchor, directive.Text, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : theme.Directive));
+                    break;
+            }
+        }
+
+        var junctions = _markers.Junctions.Where(visible.Contains).ToList();
+        var markers = _markers.DanglingEnds.Concat(_markers.UnconnectedPins).Where(visible.Contains).ToList();
+        return new SchematicFrame(size, view, theme, SchematicFrame.GridStepFor(view.Zoom, SnapStep), wires, symbols, placeholders, texts, junctions, markers)
+        {
+            SelectionBox = _selectionBox,
+            Target = _target,
+        };
+    }
+
+    private void AddComponent(ComponentInstance component, bool selected, SchematicTheme theme, List<FrameSymbol> symbols, List<FramePlaceholder> placeholders, List<FrameText> texts)
+    {
+        var colour = selected ? theme.Selection : theme.Body;
+        var reference = component.Definition.ToString();
+        if (Library?.FindSymbol(reference) is not { } symbol)
+        {
+            var pins = Library?.Find(reference)?.Pins.Select(p => component.Orientation.Apply(p.Position) + component.Position).ToList() ?? [];
+            placeholders.Add(new FramePlaceholder(_index!.ShapeOf(component.Id)!.Value.Bounds, colour, pins));
+            texts.Add(new FrameText(component.Position + new GridPoint(SnapStep + 4, 0), component.Designator, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : theme.Text));
+            return;
+        }
+
+        symbols.Add(new FrameSymbol(symbol, component.Position, component.Orientation, colour));
+        var definition = Library.Find(reference);
+        foreach (var primitive in symbol.Graphics)
+        {
+            var (anchor, text, alignment, vertical, size) = primitive switch
+            {
+                SymbolField f => (f.Anchor, FieldText(component, definition, f.Field), f.Alignment, f.Vertical, f.Size),
+                SymbolText t => (t.Anchor, t.Text, t.Alignment, t.Vertical, t.Size),
+                _ => (default, null, default, false, 0),
+            };
+
+            if (string.IsNullOrEmpty(text))
+            {
+                continue;
+            }
+
+            var (turned, nowVertical) = TextPlacement.Resolve(alignment, vertical, component.Orientation);
+            var textColour = selected ? theme.Selection : primitive is SymbolField ? theme.Text : colour;
+            texts.Add(new FrameText(component.Orientation.Apply(anchor) + component.Position, text, turned, nowVertical, size, textColour));
+        }
+    }
+
+    private static string? FieldText(ComponentInstance component, ComponentDefinition? definition, string field) =>
+        field.Equals(SymbolField.Designator, StringComparison.OrdinalIgnoreCase)
+            ? component.Designator
+            : component.Properties.TryGetValue(field, out var value) && !string.IsNullOrWhiteSpace(value)
+                ? value
+                : definition?.FindParameter(field)?.Default;
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == ThemeVariantScope.ActualThemeVariantProperty)
+        {
+            _theme = null;
+            InvalidateVisual();
+        }
+        else if (change.Property == SheetProperty)
+        {
+            UpdateIndex(rebuild: false);
+        }
+        else if (change.Property == LibraryProperty)
+        {
+            UpdateIndex(rebuild: true);
+        }
+        else if (change.Property == ToolProperty)
+        {
+            ActivateTool(change.GetNewValue<SchematicTool?>() ?? SelectTool);
+        }
+    }
+
+    private void ActivateTool(SchematicTool tool)
+    {
+        if (ReferenceEquals(tool, _activeTool))
+        {
+            return;
+        }
+
+        _activeTool.HintChanged -= OnToolHintChanged;
+        _activeTool.Deactivate();
+        _activeTool = tool;
+        tool.HintChanged += OnToolHintChanged;
+        tool.Activate(_host);
+        ToolHint = tool.Hint;
+    }
+
+    private void OnToolHintChanged(object? sender, EventArgs e) => ToolHint = _activeTool.Hint;
+
+    private void SetPreview(Sheet? preview)
+    {
+        if (ReferenceEquals(preview, _preview))
+        {
+            return;
+        }
+
+        _preview = preview;
+        UpdateIndex(rebuild: false);
+        InvalidateVisual();
+    }
+
+    private void UpdateIndex(bool rebuild)
+    {
+        var sheet = DisplayedSheet;
+        if (sheet is null)
+        {
+            _index = null;
+            _markers = SheetMarkers.Empty;
+            return;
+        }
+
+        if (_index is null || rebuild)
+        {
+            _index = new SpatialIndex(sheet, new SheetGeometry(ComponentBounds));
+        }
+        else
+        {
+            _index.Update(sheet);
+        }
+
+        _markers = SheetMarkers.Compute(sheet, new SymbolPins(this));
+    }
+
+    /// <summary>The symbol's bounds; without a symbol, a box around the definition's pins (the placeholder).</summary>
+    private GridRect? ComponentBounds(ComponentInstance component)
+    {
+        var reference = component.Definition.ToString();
+        if (Library?.FindSymbol(reference) is { } symbol)
+        {
+            return symbol.BoundsAt(component.Position, component.Orientation);
+        }
+
+        if (Library?.Find(reference) is not { Pins.Length: > 0 } definition)
+        {
+            return null;
+        }
+
+        var bounds = new GridRect(component.Position, component.Position);
+        foreach (var pin in definition.Pins)
+        {
+            var point = component.Orientation.Apply(pin.Position) + component.Position;
+            bounds = bounds.Union(new GridRect(point, point));
+        }
+
+        return bounds.Inflate(SnapStep / 2);
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        var position = e.GetPosition(this);
+        View = View.ZoomAround(position, Math.Pow(1.2, e.Delta.Y));
+        PointerPosition = View.Snap(position, SnapStep);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        Focus();
+        var point = e.GetCurrentPoint(this);
+        if (point.Properties.IsMiddleButtonPressed || (_spaceHeld && point.Properties.IsLeftButtonPressed))
+        {
+            _spacePanned |= _spaceHeld;
+            _panFrom = point.Position;
+            e.Pointer.Capture(this);
+            e.Handled = true;
+        }
+        else if (point.Properties.IsLeftButtonPressed)
+        {
+            e.Pointer.Capture(this);
+            _activeTool.PointerPressed(ToolPointerAt(point.Position, e.KeyModifiers));
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>A screen point as the tools see it: in sheet units, with a hit tolerance of a few pixels.</summary>
+    internal ToolPointer ToolPointerAt(Point screen, KeyModifiers modifiers)
+    {
+        var view = View;
+        var sheet = view.ToSheet(screen);
+        return new ToolPointer(
+            new GridPoint((int)Math.Round(sheet.X), (int)Math.Round(sheet.Y)),
+            view.Snap(screen, SnapStep),
+            modifiers,
+            Math.Max(1, (int)Math.Ceiling(HitTolerancePixels / view.Zoom)));
+    }
+
+    /// <summary>How close, in pixels, the pointer must be to an object to hit it.</summary>
+    public const double HitTolerancePixels = 4;
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        var position = e.GetPosition(this);
+        PointerPosition = View.Snap(position, SnapStep);
+        if (_panFrom is { } from)
+        {
+            View = View.Pan(position - from);
+            _panFrom = position;
+            e.Handled = true;
+        }
+        else
+        {
+            _activeTool.PointerMoved(ToolPointerAt(position, e.KeyModifiers));
+        }
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (_panFrom is not null)
+        {
+            _panFrom = null;
+            e.Pointer.Capture(null);
+            e.Handled = true;
+        }
+        else if (e.InitialPressMouseButton == MouseButton.Left)
+        {
+            e.Pointer.Capture(null);
+            _activeTool.PointerReleased(ToolPointerAt(e.GetPosition(this), e.KeyModifiers));
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        _panFrom = null;
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        PointerPosition = null;
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Key == Key.Space)
+        {
+            // Space+drag pans; Space pressed and let go without a drag goes to the tool (rotate).
+            if (!_spaceHeld)
+            {
+                _spacePanned = false;
+            }
+
+            _spaceHeld = true;
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
+        {
+            _activeTool.Escape();
+            e.Handled = true;
+        }
+        else if (!e.Handled && _activeTool.KeyDown(e.Key, e.KeyModifiers))
+        {
+            e.Handled = true;
+        }
+        else if (!e.Handled && e.KeyModifiers == KeyModifiers.None && ToolForKey(e.Key) is { } tool)
+        {
+            SetCurrentValue(ToolProperty, tool);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>The tool a single key switches to (W, L, P, T, S), as in KiCad and LTspice.</summary>
+    private SchematicTool? ToolForKey(Key key) => key switch
+    {
+        Key.W => WireTool,
+        Key.L => NetLabelTool,
+        Key.P => GroundTool,
+        Key.T => TextTool,
+        Key.S => DirectiveTool,
+        _ => null,
+    };
+
+    private Task<string?> ShowTextPrompt(TextRequest request)
+    {
+        var result = new TaskCompletionSource<string?>();
+        var box = new TextBox
+        {
+            Text = request.Initial,
+            AcceptsReturn = request.Multiline,
+            MinWidth = 220,
+            MinHeight = request.Multiline ? 64 : double.NaN,
+        };
+        var hint = request.Multiline ? "Ctrl+Enter to place, Esc to cancel" : "Enter to place, Esc to cancel";
+        var flyout = new Flyout
+        {
+            Placement = PlacementMode.Pointer,
+            Content = new StackPanel
+            {
+                Spacing = 4,
+                Orientation = Avalonia.Layout.Orientation.Vertical,
+                Children = { new TextBlock { Text = request.Title }, box, new TextBlock { Text = hint, Opacity = 0.7 } },
+            },
+        };
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter && (!request.Multiline || e.KeyModifiers.HasFlag(KeyModifiers.Control)))
+            {
+                result.TrySetResult(box.Text);
+                flyout.Hide();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                flyout.Hide();
+                e.Handled = true;
+            }
+        };
+        flyout.Opened += (_, _) =>
+        {
+            box.Focus();
+            box.SelectAll();
+        };
+        flyout.Closed += (_, _) =>
+        {
+            result.TrySetResult(null);
+            Focus();
+        };
+        flyout.ShowAt(this, showAtPointer: true);
+        return result.Task;
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+        if (e.Key == Key.Space)
+        {
+            _spaceHeld = false;
+            if (!_spacePanned)
+            {
+                _activeTool.KeyDown(Key.Space, e.KeyModifiers);
+            }
+
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>What tools see of the canvas.</summary>
+    private sealed class ToolHost(SchematicCanvas canvas) : ISchematicToolHost
+    {
+        private readonly SymbolPins _pins = new(canvas);
+
+        public Sheet? Sheet => canvas.Sheet;
+
+        public SpatialIndex? Index => canvas._index;
+
+        public IPinResolver Pins => _pins;
+
+        public IReadOnlySet<ObjectId> Selection
+        {
+            get => canvas.Selection;
+            set => canvas.SetCurrentValue(SelectionProperty, value);
+        }
+
+        public Sheet? Preview
+        {
+            get => canvas._preview;
+            set => canvas.SetPreview(value);
+        }
+
+        public SelectionBox? SelectionBox
+        {
+            get => canvas._selectionBox;
+            set
+            {
+                if (canvas._selectionBox != value)
+                {
+                    canvas._selectionBox = value;
+                    canvas.InvalidateVisual();
+                }
+            }
+        }
+
+        public GridPoint? Target
+        {
+            get => canvas._target;
+            set
+            {
+                if (canvas._target != value)
+                {
+                    canvas._target = value;
+                    canvas.InvalidateVisual();
+                }
+            }
+        }
+
+        public ISchematicClipboard Clipboard => canvas.Clipboard;
+
+        public IComponentCatalog? Library => canvas.Library;
+
+        public Task<string?> RequestTextAsync(TextRequest request) => (canvas.TextPrompt ?? canvas.ShowTextPrompt)(request);
+
+        public void Execute(SchematicEdit edit) => canvas.EditRequested?.Invoke(canvas, new SchematicEditEventArgs(edit));
+
+        public void EndTool() => canvas.SetCurrentValue(ToolProperty, null);
+    }
+
+    /// <summary>
+    /// Pins from the symbols, for junction dots, unconnected-pin markers and tools; a component without a symbol
+    /// uses its definition's pins, so wires still connect to its placeholder.
+    /// </summary>
+    private sealed class SymbolPins(SchematicCanvas canvas) : IPinResolver
+    {
+        private readonly ConditionalWeakTable<SymbolDefinition, ResolvedPins> _cache = new();
+
+        public ResolvedPins? Resolve(ComponentInstance component)
+        {
+            var reference = component.Definition.ToString();
+            if (canvas.Library?.FindSymbol(reference) is { } symbol)
+            {
+                return _cache.GetValue(symbol, s => new ResolvedPins([.. s.Pins.Select(p => new ResolvedPin(p.Name, p.Position))]));
+            }
+
+            return canvas.Library?.Find(reference) is { } definition
+                ? new ResolvedPins([.. definition.Pins.Select(p => new ResolvedPin(p.Name, p.Position))])
+                : null;
+        }
+    }
+
+    private sealed class DrawOperation(Rect bounds, SchematicFrame frame, SchematicPainter painter, FrameStats stats) : ICustomDrawOperation
+    {
+        public Rect Bounds => bounds;
+
+        public bool HitTest(Point p) => bounds.Contains(p);
+
+        public bool Equals(ICustomDrawOperation? other) => ReferenceEquals(this, other);
+
+        public void Render(ImmediateDrawingContext context)
+        {
+            // Without Skia (a headless test with stub drawing) there is nothing to draw on.
+            if (context.TryGetFeature<ISkiaSharpApiLeaseFeature>() is not { } feature)
+            {
+                return;
+            }
+
+            var started = Stopwatch.GetTimestamp();
+            using var lease = feature.Lease();
+            painter.Paint(lease.SkCanvas, frame);
+            stats.Painted(Stopwatch.GetElapsedTime(started));
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+}
+
+/// <summary>An edit a tool asks the document owner to make.</summary>
+public sealed class SchematicEditEventArgs(SchematicEdit edit) : EventArgs
+{
+    public SchematicEdit Edit { get; } = edit;
+}

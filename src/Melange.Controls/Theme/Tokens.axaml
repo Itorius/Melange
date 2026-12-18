@@ -26,6 +26,18 @@
       <Color x:Key="MelangePlotAxisColor">#6B625A</Color>
       <Color x:Key="MelangePlotCursorColor">#1C1917</Color>
       <Color x:Key="MelangePlotSelectionColor">#33C2410C</Color>
+      <Color x:Key="MelangeSchematicBackgroundColor">#FFFFFF</Color>
+      <Color x:Key="MelangeSchematicGridColor">#C9C0B6</Color>
+      <Color x:Key="MelangeSchematicWireColor">#1F5FA8</Color>
+      <Color x:Key="MelangeSchematicJunctionColor">#1F5FA8</Color>
+      <Color x:Key="MelangeSchematicBodyColor">#8A3410</Color>
+      <Color x:Key="MelangeSchematicPinColor">#6B625A</Color>
+      <Color x:Key="MelangeSchematicLabelColor">#157A3A</Color>
+      <Color x:Key="MelangeSchematicTextColor">#1C1917</Color>
+      <Color x:Key="MelangeSchematicDirectiveColor">#6D28D9</Color>
+      <Color x:Key="MelangeSchematicSelectionColor">#C2410C</Color>
+      <Color x:Key="MelangeSchematicHighlightColor">#B45309</Color>
+      <Color x:Key="MelangeSchematicMarkerColor">#B91C1C</Color>
       <Color x:Key="MelangeScrimColor">#401C1917</Color>
       <!-- Brushes sit in each theme dictionary so a window or panel with its own theme variant gets its own colours. -->
       <SolidColorBrush x:Key="MelangeBackgroundBrush" Color="{DynamicResource MelangeBackgroundColor}" />
@@ -47,6 +59,18 @@
       <SolidColorBrush x:Key="MelangePlotAxisBrush" Color="{DynamicResource MelangePlotAxisColor}" />
       <SolidColorBrush x:Key="MelangePlotCursorBrush" Color="{DynamicResource MelangePlotCursorColor}" />
       <SolidColorBrush x:Key="MelangePlotSelectionBrush" Color="{DynamicResource MelangePlotSelectionColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicBackgroundBrush" Color="{DynamicResource MelangeSchematicBackgroundColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicGridBrush" Color="{DynamicResource MelangeSchematicGridColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicWireBrush" Color="{DynamicResource MelangeSchematicWireColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicJunctionBrush" Color="{DynamicResource MelangeSchematicJunctionColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicBodyBrush" Color="{DynamicResource MelangeSchematicBodyColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicPinBrush" Color="{DynamicResource MelangeSchematicPinColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicLabelBrush" Color="{DynamicResource MelangeSchematicLabelColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicTextBrush" Color="{DynamicResource MelangeSchematicTextColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicDirectiveBrush" Color="{DynamicResource MelangeSchematicDirectiveColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicSelectionBrush" Color="{DynamicResource MelangeSchematicSelectionColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicHighlightBrush" Color="{DynamicResource MelangeSchematicHighlightColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicMarkerBrush" Color="{DynamicResource MelangeSchematicMarkerColor}" />
       <SolidColorBrush x:Key="MelangeScrimBrush" Color="{DynamicResource MelangeScrimColor}" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
@@ -69,6 +93,18 @@
       <Color x:Key="MelangePlotAxisColor">#A39A92</Color>
       <Color x:Key="MelangePlotCursorColor">#EDE8E3</Color>
       <Color x:Key="MelangePlotSelectionColor">#40F2681C</Color>
+      <Color x:Key="MelangeSchematicBackgroundColor">#1E1B18</Color>
+      <Color x:Key="MelangeSchematicGridColor">#4A433D</Color>
+      <Color x:Key="MelangeSchematicWireColor">#60A5FA</Color>
+      <Color x:Key="MelangeSchematicJunctionColor">#60A5FA</Color>
+      <Color x:Key="MelangeSchematicBodyColor">#F2A97E</Color>
+      <Color x:Key="MelangeSchematicPinColor">#A39A92</Color>
+      <Color x:Key="MelangeSchematicLabelColor">#4ADE80</Color>
+      <Color x:Key="MelangeSchematicTextColor">#EDE8E3</Color>
+      <Color x:Key="MelangeSchematicDirectiveColor">#C4B5FD</Color>
+      <Color x:Key="MelangeSchematicSelectionColor">#F2681C</Color>
+      <Color x:Key="MelangeSchematicHighlightColor">#FBBF24</Color>
+      <Color x:Key="MelangeSchematicMarkerColor">#F87171</Color>
       <Color x:Key="MelangeScrimColor">#80000000</Color>
       <SolidColorBrush x:Key="MelangeBackgroundBrush" Color="{DynamicResource MelangeBackgroundColor}" />
       <SolidColorBrush x:Key="MelangeSurfaceBrush" Color="{DynamicResource MelangeSurfaceColor}" />
@@ -89,6 +125,18 @@
       <SolidColorBrush x:Key="MelangePlotAxisBrush" Color="{DynamicResource MelangePlotAxisColor}" />
       <SolidColorBrush x:Key="MelangePlotCursorBrush" Color="{DynamicResource MelangePlotCursorColor}" />
       <SolidColorBrush x:Key="MelangePlotSelectionBrush" Color="{DynamicResource MelangePlotSelectionColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicBackgroundBrush" Color="{DynamicResource MelangeSchematicBackgroundColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicGridBrush" Color="{DynamicResource MelangeSchematicGridColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicWireBrush" Color="{DynamicResource MelangeSchematicWireColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicJunctionBrush" Color="{DynamicResource MelangeSchematicJunctionColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicBodyBrush" Color="{DynamicResource MelangeSchematicBodyColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicPinBrush" Color="{DynamicResource MelangeSchematicPinColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicLabelBrush" Color="{DynamicResource MelangeSchematicLabelColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicTextBrush" Color="{DynamicResource MelangeSchematicTextColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicDirectiveBrush" Color="{DynamicResource MelangeSchematicDirectiveColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicSelectionBrush" Color="{DynamicResource MelangeSchematicSelectionColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicHighlightBrush" Color="{DynamicResource MelangeSchematicHighlightColor}" />
+      <SolidColorBrush x:Key="MelangeSchematicMarkerBrush" Color="{DynamicResource MelangeSchematicMarkerColor}" />
       <SolidColorBrush x:Key="MelangeScrimBrush" Color="{DynamicResource MelangeScrimColor}" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>

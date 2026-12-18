@@ -1,0 +1,39 @@
+<!-- The Library pane: search, the matching parts with their library, a symbol preview, and Place. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Melange.App.ViewModels"
+             xmlns:sch="using:Melange.Controls.Schematic"
+             x:Class="Melange.App.Views.LibraryPane"
+             x:DataType="vm:LibraryPaneViewModel">
+  <DockPanel Margin="8">
+    <TextBox x:Name="SearchBox" DockPanel.Dock="Top" PlaceholderText="Search parts" Text="{Binding Query}" Margin="0,0,0,8" />
+    <Border DockPanel.Dock="Bottom" Height="140" Margin="0,8,0,0" CornerRadius="4" ClipToBounds="True"
+            BorderThickness="1" BorderBrush="{DynamicResource MelangeBorderBrush}">
+      <Grid>
+        <sch:SchematicCanvas x:Name="PreviewCanvas" Sheet="{Binding Preview}" Library="{Binding Catalog}" IsHitTestVisible="False" Focusable="False" />
+        <Button x:Name="PlaceButton" Content="Place" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="6"
+                Click="OnPlace" IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      </Grid>
+    </Border>
+    <Grid>
+      <ListBox x:Name="PartList" ItemsSource="{Binding Parts}" SelectedItem="{Binding Selected}" DoubleTapped="OnPlace">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:LibraryPartItem">
+            <Grid ColumnDefinitions="*,Auto" ToolTip.Tip="{Binding Description}">
+              <StackPanel>
+                <TextBlock Text="{Binding Name}" />
+                <TextBlock Text="{Binding Description}" Classes="muted" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <Border Grid.Column="1" VerticalAlignment="Top" Padding="4,1" CornerRadius="3" Margin="6,0,0,0"
+                      Background="{DynamicResource MelangeSurfaceRaisedBrush}">
+                <TextBlock Text="{Binding SourceName}" Classes="muted" FontSize="11" />
+              </Border>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock Text="No parts match." Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 IsVisible="{Binding IsEmpty}" />
+    </Grid>
+  </DockPanel>
+</UserControl>

@@ -55,7 +55,7 @@ public sealed class TitleBarTests
         var menu = NativeMenu.GetMenu(window)!;
         Assert.Equal(["File", "View", "Help"], menu.Items.OfType<NativeMenuItem>().Select(i => i.Header));
         var file = menu.Items.OfType<NativeMenuItem>().First().Menu!.Items.OfType<NativeMenuItem>().ToList();
-        var open = file.Single(i => i.Header == "Open results...");
+        var open = file.Single(i => i.Header == "Open...");
         Assert.Equal(Gestures.ToKeyGesture("Ctrl+O"), open.Gesture);
         Assert.Same(window.Commands.CommandFor(AppCommands.Open), open.Command);
         Assert.NotNull(file.Single(i => i.Header == "Open recent").Menu);
@@ -126,7 +126,7 @@ public sealed class TitleBarTests
 
         using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
         Screenshots.Save(frame, $"titlebar-{variantName.ToLowerInvariant()}");
-        Assert.Equal("Melange", window.Named<TextBlock>("TitleText").Text);
+        Assert.Equal("Untitled - Melange", window.Named<TextBlock>("TitleText").Text);
         window.Close();
     });
 }

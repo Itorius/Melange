@@ -5,6 +5,7 @@ using Melange.App.Services;
 using Melange.App.ViewModels;
 using Melange.App.Views;
 using Melange.Application;
+using Melange.Application.Autosave;
 using Melange.Application.Commands;
 using Melange.Application.Settings;
 using Melange.Simulation;
@@ -45,13 +46,24 @@ public sealed class App : Avalonia.Application
                 s.DockLayout = window.Workbench.Save();
             });
             desktop.MainWindow = window;
+
+            // Copies of changed projects every two minutes; after a crash, they are offered back at the next start.
+            window.Autosave = new AutosaveStore(AppFolders.State());
+            window.Opened += OfferRecovery;
+            async void OfferRecovery(object? sender, EventArgs e)
+            {
+                window.Opened -= OfferRecovery;
+                await window.OfferRecoveryAsync().ConfigureAwait(true);
+            }
+
+            _ = InstalledLibraries.AddAsync(window, services.GetRequiredService<HostEnvironment>(), settings.Current);
             desktop.Exit += (_, _) =>
             {
                 viewModel.Dispose();
                 services.Dispose();
             };
 
-            // "Melange run.raw" opens the file at start.
+            // "Melange run.raw" or "Melange rc.mproj" opens the file at start.
             if (desktop.Args is [var path, ..])
             {
                 _ = viewModel.OpenAsync(path);

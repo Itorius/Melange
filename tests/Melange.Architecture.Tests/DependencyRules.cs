@@ -31,7 +31,7 @@ public static class DependencyRules
         ["Melange.IO"] = ["Melange.Core", "Melange.Schematic", "Melange.Library", "Melange.Analysis"],
         ["Melange.IO.Import"] = ["Melange.Core", "Melange.IO", "Melange.Schematic", "Melange.Library", "Melange.Analysis", "Melange.Formats.*"],
         ["Melange.Application"] = [.. Domain, "Melange.IO", "Melange.IO.Import"],
-        ["Melange.Controls"] = ["Melange.Core", "Melange.Schematic", "Melange.Results"],
+        ["Melange.Controls"] = ["Melange.Core", "Melange.Schematic", "Melange.Library", "Melange.Results"],
         // Front ends call Application for every use case; as composition roots they may also
         // reference simulator backends, to register them.
         ["Melange.App"] = ["Melange.Application", "Melange.Controls", "Melange.Simulators.*"],

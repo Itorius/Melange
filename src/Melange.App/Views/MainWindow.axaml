@@ -102,7 +102,8 @@
         <Menu x:Name="MainMenu" Grid.Column="2" VerticalAlignment="Center" Background="Transparent"
                 chrome:WindowDecorationProperties.ElementRole="User">
           <MenuItem Header="_File">
-            <MenuItem Header="_Open results..." cmd:Cmd.Id="file.open" />
+            <MenuItem Header="_New project" cmd:Cmd.Id="file.new" />
+            <MenuItem Header="_Open..." cmd:Cmd.Id="file.open" />
             <MenuItem Header="Open _recent" x:Name="RecentMenu" ItemsSource="{Binding RecentFiles}" IsEnabled="{Binding HasRecentFiles}">
               <MenuItem.Styles>
                 <Style Selector="MenuItem#RecentMenu > MenuItem" x:DataType="x:String">
@@ -116,6 +117,9 @@
                 </DataTemplate>
               </MenuItem.ItemTemplate>
             </MenuItem>
+            <Separator />
+            <MenuItem Header="_Save project" cmd:Cmd.Id="file.save" />
+            <MenuItem Header="Save project _as..." cmd:Cmd.Id="file.saveAs" />
             <Separator />
             <MenuItem Header="_Settings..." cmd:Cmd.Id="app.settings" />
             <Separator />

@@ -1,0 +1,44 @@
+<!-- The Inspector: the selected part's designator and parameters, with how each typed value reads. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Melange.App.ViewModels"
+             x:Class="Melange.App.Views.InspectorPane"
+             x:DataType="vm:InspectorViewModel">
+  <Grid Margin="10">
+    <TextBlock Text="{Binding Summary}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
+               TextWrapping="Wrap" IsVisible="{Binding !HasComponent}" />
+    <ScrollViewer IsVisible="{Binding HasComponent}">
+      <StackPanel Spacing="10">
+        <TextBlock Text="{Binding Title}" Classes="subheading" TextWrapping="Wrap" />
+        <StackPanel Spacing="2">
+          <TextBlock Text="Designator" Classes="muted" />
+          <TextBox x:Name="DesignatorBox" Text="{Binding Designator}" />
+        </StackPanel>
+        <ItemsControl x:Name="ParameterList" ItemsSource="{Binding Parameters}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Spacing="10" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ParameterRowViewModel">
+              <StackPanel Spacing="2" ToolTip.Tip="{Binding Description}">
+                <TextBlock Text="{Binding Label}" Classes="muted" />
+                <TextBox Classes="parameter" Text="{Binding Text}" IsVisible="{Binding IsPlain}" />
+                <AutoCompleteBox Classes="parameter" Text="{Binding Text}" ItemsSource="{Binding ModelChoices}"
+                                 FilterMode="ContainsOrdinal" MinimumPrefixLength="0" IsVisible="{Binding IsModel}" />
+                <TextBlock Text="{Binding Interpreted}" Classes="muted" FontSize="11" TextWrapping="Wrap"
+                           Classes.error="{Binding HasError}" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+  <UserControl.Styles>
+    <Style Selector="TextBlock.error">
+      <Setter Property="Foreground" Value="{DynamicResource MelangeErrorBrush}" />
+    </Style>
+  </UserControl.Styles>
+</UserControl>

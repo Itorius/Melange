@@ -42,7 +42,7 @@
         <Button x:Name="StartOpen" Classes="accent" cmd:Cmd.Id="file.open" HorizontalAlignment="Left" Padding="14,6">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <mc:Icon Data="{StaticResource Icon.FolderOpen}" />
-            <TextBlock Text="Open results…" />
+            <TextBlock Text="Open…" />
           </StackPanel>
         </Button>
         <StackPanel Spacing="4" IsVisible="{Binding HasRecentFiles}">

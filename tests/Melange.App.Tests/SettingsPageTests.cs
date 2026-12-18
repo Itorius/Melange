@@ -94,7 +94,7 @@ public sealed class SettingsPageTests
         page.Record("Ctrl+Q");
 
         Assert.Equal("Also used by Exit", Row(page, AppCommands.Open).Conflict);
-        Assert.Equal("Also used by Open results…", Row(page, AppCommands.Exit).Conflict);
+        Assert.Equal("Also used by Open…", Row(page, AppCommands.Exit).Conflict);
 
         page.ResetShortcutCommand.Execute(Row(page, AppCommands.Open));
         Assert.False(Row(page, AppCommands.Open).HasConflict);
