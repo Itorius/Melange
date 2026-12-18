@@ -1,0 +1,98 @@
+<!-- The settings page: appearance and keyboard shortcuts. Changes apply and save at once. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Melange.App.ViewModels"
+             xmlns:mc="using:Melange.Controls"
+             x:Class="Melange.App.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="{DynamicResource MelangeFontSizeSubheading}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,8,0,4" />
+    </Style>
+    <Style Selector="Button.shortcut">
+      <Setter Property="MinWidth" Value="150" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="FontFamily" Value="{DynamicResource MelangeMonoFont}" />
+    </Style>
+    <Style Selector="Button.shortcut.recording">
+      <Setter Property="BorderBrush" Value="{DynamicResource MelangeAccentBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Button.shortcut.unset">
+      <Setter Property="Foreground" Value="{DynamicResource MelangeTextMutedBrush}" />
+    </Style>
+    <Style Selector="Button.row-action">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="6" />
+    </Style>
+    <Style Selector="Button.row-action:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.row-action:disabled">
+      <Setter Property="Opacity" Value="0.3" />
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer Background="{DynamicResource MelangeSurfaceBrush}">
+    <StackPanel Margin="32,24" MaxWidth="760" HorizontalAlignment="Left" Spacing="12">
+      <TextBlock Classes="heading" Text="Settings" />
+
+      <TextBlock Classes="section" Text="Appearance" />
+      <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto" RowSpacing="12">
+        <TextBlock Text="Theme" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="1" x:Name="ThemePicker" Width="200" ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding Converter={x:Static vm:SettingsConverters.ThemeName}}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <TextBlock Grid.Row="1" Text="Interface size" VerticalAlignment="Center" />
+        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="12">
+          <Slider x:Name="ScaleSlider" Width="200" Minimum="{Binding MinUiScale}" Maximum="{Binding MaxUiScale}"
+                  SmallChange="0.05" LargeChange="0.1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding UiScale}" />
+          <TextBlock Text="{Binding UiScalePercent}" Classes="mono" VerticalAlignment="Center" />
+        </StackPanel>
+      </Grid>
+
+      <DockPanel Margin="0,16,0,0">
+        <Button DockPanel.Dock="Right" x:Name="ResetAll" Content="Reset all shortcuts" Command="{Binding ResetAllShortcutsCommand}"
+                IsEnabled="{Binding HasOverrides}" />
+        <TextBlock Classes="section" Text="Keyboard shortcuts" VerticalAlignment="Center" />
+      </DockPanel>
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="Click a shortcut, then press the keys you want. Esc cancels. A shortcut used by two commands is marked; the one listed first wins until you change one of them." />
+      <TextBox x:Name="ShortcutFilter" PlaceholderText="Filter commands" Text="{Binding Filter}" Width="320" HorizontalAlignment="Left" />
+      <ItemsControl x:Name="ShortcutList" ItemsSource="{Binding Shortcuts}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:ShortcutRowViewModel">
+            <Grid ColumnDefinitions="90,*,Auto,Auto,Auto" Margin="0,2" MinHeight="{DynamicResource MelangeListRowHeight}">
+              <TextBlock Text="{Binding Category}" Classes="caption" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <TextBlock Text="{Binding Title}" />
+                <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasConflict}">
+                  <mc:Icon Data="{StaticResource Icon.TriangleExclamationPoint}" Width="12" Height="12" Foreground="{DynamicResource MelangeWarningBrush}" />
+                  <TextBlock Text="{Binding Conflict}" Classes="caption" Foreground="{DynamicResource MelangeWarningBrush}" />
+                </StackPanel>
+              </StackPanel>
+              <Button Grid.Column="2" Classes="shortcut" Classes.recording="{Binding IsRecording}" Classes.unset="{Binding !IsSet}"
+                      Content="{Binding ShortcutText}" Command="{Binding Page.StartRecordingCommand}" CommandParameter="{Binding}"
+                      ToolTip.Tip="Click, then press the new shortcut" />
+              <Button Grid.Column="3" Classes="row-action" Command="{Binding Page.ClearShortcutCommand}" CommandParameter="{Binding}"
+                      IsEnabled="{Binding IsSet}" ToolTip.Tip="Remove the shortcut">
+                <mc:Icon Data="{StaticResource Icon.X}" Width="14" Height="14" />
+              </Button>
+              <Button Grid.Column="4" Classes="row-action" Command="{Binding Page.ResetShortcutCommand}" CommandParameter="{Binding}"
+                      IsEnabled="{Binding IsOverridden}" ToolTip.Tip="Back to the default">
+                <mc:Icon Data="{StaticResource Icon.RotateCw}" Width="14" Height="14" />
+              </Button>
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

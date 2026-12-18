@@ -1,0 +1,193 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
+using Avalonia.VisualTree;
+using Melange.App.Commands;
+using Melange.App.Services;
+using Melange.App.ViewModels;
+using Melange.App.Views;
+using Melange.App.Workbench;
+using Melange.Application.Commands;
+using Melange.Application.Settings;
+
+namespace Melange.App.Tests;
+
+public sealed class SettingsPageTests
+{
+    private static SettingsService TempSettings() =>
+        new(new SettingsStore(Path.Combine(Path.GetTempPath(), $"melange-{Guid.NewGuid():N}", "settings.json")));
+
+    private static (SettingsViewModel Page, CommandRegistry Registry, SettingsService Settings) Page()
+    {
+        var registry = AppCommands.CreateRegistry();
+        var settings = TempSettings();
+        CommandSettings.Bind(registry, settings);
+        return (new SettingsViewModel(registry, settings), registry, settings);
+    }
+
+    private static ShortcutRowViewModel Row(SettingsViewModel page, string id) => page.Shortcuts.Single(r => r.Id == id);
+
+    [Fact]
+    public void Theme_and_interface_size_are_saved_at_once()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"melange-{Guid.NewGuid():N}", "settings.json");
+        var settings = new SettingsService(new SettingsStore(path));
+        var page = new SettingsViewModel(AppCommands.CreateRegistry(), settings);
+        Assert.Equal(ThemePreference.System, page.Theme);
+        Assert.Equal("100 %", page.UiScalePercent);
+
+        page.Theme = ThemePreference.Dark;
+        page.UiScale = 1.25;
+
+        Assert.Equal(ThemePreference.Dark, settings.Current.Theme);
+        Assert.Equal(1.25, settings.Current.UiScale);
+        Assert.Equal("125 %", page.UiScalePercent);
+        var reloaded = new SettingsViewModel(AppCommands.CreateRegistry(), new SettingsService(new SettingsStore(path)));
+        Assert.Equal(ThemePreference.Dark, reloaded.Theme);
+        Assert.Equal(1.25, reloaded.UiScale);
+    }
+
+    [Theory]
+    [InlineData(3.0, 1.5)]
+    [InlineData(0.5, 0.9)]
+    public void The_interface_size_stays_in_range(double asked, double kept)
+    {
+        var (page, _, settings) = Page();
+
+        page.UiScale = asked;
+
+        Assert.Equal(kept, page.UiScale);
+        Assert.Equal(kept, settings.Current.UiScale);
+    }
+
+    [Fact]
+    public void A_recorded_key_becomes_the_shortcut_and_is_saved()
+    {
+        var (page, registry, settings) = Page();
+        var open = Row(page, AppCommands.Open);
+
+        page.StartRecordingCommand.Execute(open);
+        Assert.True(open.IsRecording);
+        Assert.Equal("Press a key…", open.ShortcutText);
+        Assert.False(page.Record(null));
+        Assert.True(page.IsRecording);
+
+        Assert.True(page.Record("Ctrl+Shift+O"));
+
+        Assert.False(page.IsRecording);
+        Assert.Equal("Ctrl+Shift+O", registry.PrimaryShortcut(AppCommands.Open));
+        Assert.Equal(Gestures.Display("Ctrl+Shift+O"), open.ShortcutText);
+        Assert.True(open.IsOverridden);
+        Assert.True(page.HasOverrides);
+        Assert.Equal("Ctrl+Shift+O", settings.Current.KeyBindings[AppCommands.Open]);
+    }
+
+    [Fact]
+    public void A_shortcut_used_twice_is_marked_on_both_commands()
+    {
+        var (page, _, _) = Page();
+
+        page.StartRecordingCommand.Execute(Row(page, AppCommands.Open));
+        page.Record("Ctrl+Q");
+
+        Assert.Equal("Also used by Exit", Row(page, AppCommands.Open).Conflict);
+        Assert.Equal("Also used by Open results…", Row(page, AppCommands.Exit).Conflict);
+
+        page.ResetShortcutCommand.Execute(Row(page, AppCommands.Open));
+        Assert.False(Row(page, AppCommands.Open).HasConflict);
+        Assert.False(Row(page, AppCommands.Exit).HasConflict);
+        Assert.Equal(Gestures.Display("Ctrl+O"), Row(page, AppCommands.Open).ShortcutText);
+    }
+
+    [Fact]
+    public void Shortcuts_can_be_removed_and_all_reset()
+    {
+        var (page, registry, settings) = Page();
+
+        page.ClearShortcutCommand.Execute(Row(page, AppCommands.ZoomToFit));
+        Assert.Equal("Not set", Row(page, AppCommands.ZoomToFit).ShortcutText);
+        Assert.False(Row(page, AppCommands.ZoomToFit).IsSet);
+        page.StartRecordingCommand.Execute(Row(page, AppCommands.Exit));
+        page.CancelRecordingCommand.Execute(null);
+        Assert.False(page.IsRecording);
+        Assert.Equal(Gestures.Display("Ctrl+Q"), Row(page, AppCommands.Exit).ShortcutText);
+
+        page.ResetAllShortcutsCommand.Execute(null);
+
+        Assert.Empty(registry.Overrides);
+        Assert.Empty(settings.Current.KeyBindings);
+        Assert.False(page.HasOverrides);
+        Assert.Equal(Gestures.Display("Home"), Row(page, AppCommands.ZoomToFit).ShortcutText);
+    }
+
+    [Fact]
+    public void The_filter_matches_titles_categories_and_keys()
+    {
+        var (page, registry, _) = Page();
+
+        page.Filter = "cursor";
+        Assert.Equal([AppCommands.ToggleCursors], page.Shortcuts.Select(r => r.Id));
+
+        page.Filter = "help";
+        Assert.Equal([AppCommands.ShortcutSheet], page.Shortcuts.Select(r => r.Id));
+
+        page.Filter = "";
+        Assert.Equal(registry.All.Count, page.Shortcuts.Count);
+    }
+
+    [Fact]
+    public Task The_page_opens_as_a_tab_and_records_keys_before_the_window_runs_them() => Headless.RunAsync(() =>
+    {
+        var window = new MainWindow();
+        var settings = TempSettings();
+        CommandSettings.Bind(window.Commands.Registry, settings);
+        window.UseSettings(settings);
+        window.Show();
+
+        Assert.True(window.Commands.Execute(AppCommands.Settings));
+        window.Settle();
+        Assert.True(window.Workbench.IsVisible(WorkbenchIds.Settings));
+        var view = window.GetVisualDescendants().OfType<SettingsView>().Single();
+        Assert.Same(window.SettingsPage, view.DataContext);
+
+        // Record a new shortcut for Zoom to fit: the page takes the key before the window runs it.
+        var row = window.SettingsPage.Shortcuts.Single(r => r.Id == AppCommands.ZoomToFit);
+        window.SettingsPage.StartRecordingCommand.Execute(row);
+        view.Named<TextBox>("ShortcutFilter").Focus();
+        // Ctrl+Shift+P (Cmd+Shift+P on macOS) would open the palette.
+        var primary = Gestures.IsMacOS ? RawInputModifiers.Meta : RawInputModifiers.Control;
+        window.KeyPressQwerty(PhysicalKey.P, primary | RawInputModifiers.Shift);
+        Assert.False(window.PaletteViewModel.IsOpen);
+        Assert.Equal(Shortcut.Normalize("Ctrl+Shift+P"), window.Commands.Registry.PrimaryShortcut(AppCommands.ZoomToFit));
+        Assert.NotNull(row.Conflict);
+
+        window.SettingsPage.UiScale = 1.25;
+        var scale = Assert.IsType<ScaleTransform>(window.Named<LayoutTransformControl>("ScaleRoot").LayoutTransform);
+        Assert.Equal(1.25, scale.ScaleX);
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public Task Settings_page(string variantName) => Headless.RunAsync(() =>
+    {
+        var window = new MainWindow { Width = 1200, Height = 760, RequestedThemeVariant = variantName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark };
+        var settings = TempSettings();
+        CommandSettings.Bind(window.Commands.Registry, settings);
+        window.UseSettings(settings);
+        window.Show();
+        window.Commands.Execute(AppCommands.Settings);
+        var page = window.SettingsPage;
+        page.StartRecordingCommand.Execute(page.Shortcuts.Single(r => r.Id == AppCommands.Open));
+        page.Record("Ctrl+Q");
+        window.Settle();
+
+        using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
+        Screenshots.Save(frame, $"settings-{variantName.ToLowerInvariant()}");
+        window.Close();
+    });
+}

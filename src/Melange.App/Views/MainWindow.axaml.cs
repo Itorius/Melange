@@ -5,7 +5,9 @@ using CommunityToolkit.Mvvm.Input;
 using Melange.App.Commands;
 using Melange.Application.Commands;
 using Avalonia.Platform.Storage;
+using Avalonia.Media;
 using Avalonia.Threading;
+using Melange.App.Services;
 using Melange.App.ViewModels;
 using Melange.App.Shell;
 using Melange.App.Workbench;
@@ -52,6 +54,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         SheetViewModel = new ShortcutSheetViewModel(Commands);
         Sheet.DataContext = SheetViewModel;
         Commands.Handle(AppCommands.ShortcutSheet, new RelayCommand(SheetViewModel.Open));
+        SettingsPage = WatchScale(new SettingsViewModel(registry));
         Workbench = new WorkbenchController(PaneContext);
         DockHost.Layout = Workbench.Layout;
         Workbench.PropertyChanged += (_, e) =>
@@ -71,6 +74,7 @@ public sealed partial class MainWindow : Window, ICommandHost
 
         Commands.Handle(AppCommands.ResetLayout, new RelayCommand(Workbench.ResetLayout));
         Commands.Handle(AppCommands.Notifications, new RelayCommand(ShowNotificationList));
+        Commands.Handle(AppCommands.Settings, new RelayCommand(() => Workbench.Show(WorkbenchIds.Settings)));
 
         // Info and success toasts leave by themselves.
         var expiry = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -107,6 +111,9 @@ public sealed partial class MainWindow : Window, ICommandHost
     /// <summary>How the top bar works on this platform.</summary>
     public TitleBarLayout TitleBarLayout { get; }
 
+    /// <summary>The settings page; <see cref="UseSettings"/> gives it the settings to save to.</summary>
+    public SettingsViewModel SettingsPage { get; private set; }
+
     /// <summary>The panes and their layout.</summary>
     public WorkbenchController Workbench { get; }
 
@@ -119,7 +126,37 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
 
-    private object? PaneContext(string id) => EmptyStates.TryGetValue(id, out var state) ? state : DataContext;
+    private object? PaneContext(string id) =>
+        id == WorkbenchIds.Settings ? SettingsPage
+        : EmptyStates.TryGetValue(id, out var state) ? state
+        : DataContext;
+
+    /// <summary>Saves the settings page's choices to <paramref name="settings"/> and applies its interface size.</summary>
+    public void UseSettings(SettingsService settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings));
+        Workbench.RefreshContexts();
+        ApplyScale();
+    }
+
+    private SettingsViewModel WatchScale(SettingsViewModel page)
+    {
+        page.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.UiScale) && page == SettingsPage)
+            {
+                ApplyScale();
+            }
+        };
+        return page;
+    }
+
+    private void ApplyScale()
+    {
+        var scale = SettingsPage.UiScale;
+        ScaleRoot.LayoutTransform = scale == 1.0 ? null : new ScaleTransform(scale, scale);
+    }
 
     private void ApplyTitleBar()
     {

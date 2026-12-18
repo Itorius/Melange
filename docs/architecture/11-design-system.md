@@ -184,6 +184,20 @@ clicks. Maximized, the content keeps to `OffScreenMargin`.
 - The **start page** fills the results document while nothing is open: Open results, the
   recent files, and how to drop a file or search commands.
 
+## Settings page
+
+File > Settings (Ctrl+, , also the gear at the bottom of the activity rail) opens the settings
+as a document tab (`WorkbenchIds.Settings`; closing it hides it). Every change applies at once
+and is saved; there is no OK button.
+
+- **Theme:** follow the system, light or dark.
+- **Interface size:** 90 % to 150 % in 5 % steps, applied live by a `LayoutTransformControl`
+  around the window's content.
+- **Keyboard shortcuts:** every registered command with its shortcuts, filterable. Click a
+  shortcut and press the new keys (Esc cancels); the page takes the keys before the window can
+  run them. A shortcut used by two commands is marked on both, naming the other. Each row can be
+  cleared or reset, and Reset all shortcuts drops every override.
+
 ## User settings
 
 `Melange.Application.Settings` holds `UserSettings` (theme, UI scale, window placement, recent
