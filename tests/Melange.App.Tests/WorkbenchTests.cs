@@ -1,0 +1,169 @@
+using Avalonia.Controls;
+using Avalonia.VisualTree;
+using Dock.Model.Core;
+using Melange.App.Commands;
+using Melange.App.Views;
+using Melange.App.Workbench;
+
+namespace Melange.App.Tests;
+
+public sealed class WorkbenchTests
+{
+    private static WorkbenchController Controller() => new(id => id);
+
+    [Fact]
+    public Task The_default_layout_shows_results_and_hides_log_and_problems() => Headless.RunAsync(() =>
+    {
+        var workbench = Controller();
+
+        Assert.Equal(WorkbenchIds.Results, workbench.ActiveLeftTool);
+        Assert.True(workbench.IsVisible(WorkbenchIds.ResultsDocument));
+        Assert.True(workbench.IsVisible(WorkbenchIds.Inspector));
+        Assert.False(workbench.IsVisible(WorkbenchIds.Log));
+        Assert.False(workbench.IsVisible(WorkbenchIds.Problems));
+        Assert.All(WorkbenchIds.Dockables, id => Assert.Equal(id, workbench.Find(id)!.Context));
+    });
+
+    [Fact]
+    public Task Showing_a_hidden_pane_puts_it_back_in_its_dock() => Headless.RunAsync(() =>
+    {
+        var workbench = Controller();
+
+        workbench.Show(WorkbenchIds.Log);
+
+        var log = workbench.Find(WorkbenchIds.Log)!;
+        Assert.True(workbench.IsVisible(WorkbenchIds.Log));
+        Assert.Equal(WorkbenchIds.BottomDock, log.Owner!.Id);
+        Assert.Same(log, ((IDock)log.Owner).ActiveDockable);
+
+        workbench.Hide(WorkbenchIds.Log);
+        Assert.False(workbench.IsVisible(WorkbenchIds.Log));
+    });
+
+    [Fact]
+    public Task Closing_a_pane_hides_it_so_it_can_come_back() => Headless.RunAsync(() =>
+    {
+        var workbench = Controller();
+        var inspector = workbench.Find(WorkbenchIds.Inspector)!;
+
+        workbench.Factory.CloseDockable(inspector);
+
+        Assert.False(workbench.IsVisible(WorkbenchIds.Inspector));
+        workbench.Show(WorkbenchIds.Inspector);
+        Assert.Equal(WorkbenchIds.RightDock, inspector.Owner!.Id);
+    });
+
+    [Fact]
+    public Task The_left_pane_follows_the_shown_tool() => Headless.RunAsync(() =>
+    {
+        var workbench = Controller();
+        var changes = new List<string?>();
+        workbench.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(WorkbenchController.ActiveLeftTool))
+            {
+                changes.Add(workbench.ActiveLeftTool);
+            }
+        };
+
+        workbench.Show(WorkbenchIds.Library);
+        Assert.Equal(WorkbenchIds.Library, workbench.ActiveLeftTool);
+        Assert.Contains(WorkbenchIds.Library, changes);
+
+        foreach (var id in WorkbenchIds.LeftTools)
+        {
+            workbench.Hide(id);
+        }
+
+        Assert.Null(workbench.ActiveLeftTool);
+    });
+
+    [Fact]
+    public Task A_saved_layout_comes_back_with_its_floating_pane() => Headless.RunAsync(() =>
+    {
+        var workbench = Controller();
+        workbench.Show(WorkbenchIds.Problems);
+        workbench.Show(WorkbenchIds.Project);
+        workbench.Factory.FloatDockable(workbench.Find(WorkbenchIds.Inspector)!);
+        Assert.Single(workbench.Layout.Windows!);
+        var saved = workbench.Save();
+        workbench.ResetLayout();
+        Assert.Empty(workbench.Layout.Windows ?? []);
+
+        var restored = Controller();
+        Assert.True(restored.Restore(saved), restored.RestoreWarning);
+
+        Assert.Null(restored.RestoreWarning);
+        Assert.Equal(WorkbenchIds.Project, restored.ActiveLeftTool);
+        Assert.True(restored.IsVisible(WorkbenchIds.Problems));
+        Assert.False(restored.IsVisible(WorkbenchIds.Log));
+        var window = Assert.Single(restored.Layout.Windows!);
+        Assert.NotNull(restored.Factory.FindDockable(window.Layout!, d => d.Id == WorkbenchIds.Inspector));
+        Assert.All(WorkbenchIds.Dockables, id => Assert.Equal(id, restored.Find(id)!.Context));
+        restored.ResetLayout();
+    });
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("{\"version\":0,\"layout\":{}}")]
+    [InlineData("{\"version\":1}")]
+    public Task A_layout_that_cannot_be_used_leaves_the_default(string saved) => Headless.RunAsync(() =>
+    {
+        var workbench = Controller();
+        var layout = workbench.Layout;
+
+        Assert.False(workbench.Restore(saved));
+
+        Assert.NotNull(workbench.RestoreWarning);
+        Assert.Same(layout, workbench.Layout);
+    });
+
+    [Fact]
+    public Task A_layout_missing_a_pane_leaves_the_default() => Headless.RunAsync(() =>
+    {
+        var other = Controller();
+        other.Factory.RemoveDockable(other.Find(WorkbenchIds.Library)!, collapse: true);
+        var workbench = Controller();
+
+        Assert.False(workbench.Restore(other.Save()));
+
+        Assert.Contains("incomplete", workbench.RestoreWarning, StringComparison.Ordinal);
+        Assert.True(workbench.IsVisible(WorkbenchIds.Library));
+    });
+
+    [Fact]
+    public Task No_saved_layout_is_no_warning() => Headless.RunAsync(() =>
+    {
+        var workbench = Controller();
+
+        Assert.False(workbench.Restore(null));
+        Assert.Null(workbench.RestoreWarning);
+    });
+
+    [Fact]
+    public Task The_view_menu_and_the_rail_show_panes_in_the_window() => Headless.RunAsync(() =>
+    {
+        var window = new MainWindow();
+        window.Show();
+        window.Settle();
+        Assert.Contains("active", window.Named<Button>("RailResults").Classes);
+
+        Assert.True(window.Commands.Execute(AppCommands.ShowLog));
+        window.Named<Button>("RailProject").Command!.Execute(null);
+        window.Settle();
+
+        Assert.True(window.Workbench.IsVisible(WorkbenchIds.Log));
+        Assert.Contains("active", window.Named<Button>("RailProject").Classes);
+        Assert.DoesNotContain("active", window.Named<Button>("RailResults").Classes);
+        var shown = window.GetVisualDescendants().OfType<EmptyStateView>()
+            .Where(v => v.IsEffectivelyVisible).Select(v => ((EmptyStateViewModel)v.DataContext!).Title).ToList();
+        Assert.Contains("No output", shown);
+        Assert.Contains("No project open", shown);
+
+        Assert.True(window.Commands.Execute(AppCommands.ResetLayout));
+        window.Settle();
+        Assert.False(window.Workbench.IsVisible(WorkbenchIds.Log));
+        Assert.Contains("active", window.Named<Button>("RailResults").Classes);
+        window.Close();
+    });
+}
