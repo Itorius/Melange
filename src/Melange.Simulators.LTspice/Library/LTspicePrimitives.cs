@@ -16,15 +16,19 @@ namespace Melange.Simulators.LTspice.Library;
 /// </summary>
 public sealed class LTspicePrimitives : ILibrarySource
 {
-    // Name, SPICE prefix, then each pin as (name, x, y) in SPICE order, as in LTspice's lib/sym/*.asy.
-    private static readonly (string Name, char Prefix, (string Pin, int X, int Y)[] Pins)[] Parts =
+    // Name, Prefix and Value attributes, then each pin as (name, x, y) in SPICE order, as in LTspice's lib/sym/*.asy.
+    private static readonly (string Name, string Prefix, string? Value, (string Pin, int X, int Y)[] Pins)[] Parts =
     [
-        ("res", 'R', [("A", 16, 16), ("B", 16, 96)]),
-        ("cap", 'C', [("A", 16, 0), ("B", 16, 64)]),
-        ("ind", 'L', [("A", 16, 16), ("B", 16, 96)]),
-        ("voltage", 'V', [("+", 0, 16), ("-", 0, 96)]),
-        ("current", 'I', [("+", 0, 0), ("-", 0, 80)]),
-        ("diode", 'D', [("+", 16, 0), ("-", 16, 64)]),
+        ("res", "R", null, [("A", 16, 16), ("B", 16, 96)]),
+        ("cap", "C", null, [("A", 16, 0), ("B", 16, 64)]),
+        ("ind", "L", null, [("A", 16, 16), ("B", 16, 96)]),
+        ("voltage", "V", null, [("+", 0, 16), ("-", 0, 96)]),
+        ("current", "I", null, [("+", 0, 0), ("-", 0, 80)]),
+        ("diode", "D", "D", [("+", 16, 0), ("-", 16, 64)]),
+        ("npn", "QN", "NPN", [("C", 64, 0), ("B", 0, 48), ("E", 64, 96)]),
+        ("pnp", "QP", "PNP", [("C", 64, 0), ("B", 0, 48), ("E", 64, 96)]),
+        ("nmos", "MN", "NMOS", [("D", 48, 0), ("G", 0, 80), ("S", 48, 96)]),
+        ("pmos", "MP", "PMOS", [("D", 48, 0), ("G", 0, 80), ("S", 48, 96)]),
     ];
 
     public string Id => LTspiceSymbolMapper.SourceId;
@@ -51,10 +55,15 @@ public sealed class LTspicePrimitives : ILibrarySource
     public SymbolDefinition? LoadSymbol(string name) => null;
 
     /// <summary>A minimal <c>.asy</c> with only the attributes the mapper reads for a definition.</summary>
-    private static string Asy((string Name, char Prefix, (string Pin, int X, int Y)[] Pins) part)
+    private static string Asy((string Name, string Prefix, string? Value, (string Pin, int X, int Y)[] Pins) part)
     {
         var text = new StringBuilder("Version 4\nSymbolType CELL\n");
         text.Append(CultureInfo.InvariantCulture, $"SYMATTR Prefix {part.Prefix}\n");
+        if (part.Value is not null)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"SYMATTR Value {part.Value}\n");
+        }
+
         for (var i = 0; i < part.Pins.Length; i++)
         {
             var (pin, x, y) = part.Pins[i];
