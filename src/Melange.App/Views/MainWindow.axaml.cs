@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using Melange.App.Commands;
 using Melange.Application.Commands;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Melange.App.ViewModels;
 using Melange.App.Shell;
 using Melange.App.Workbench;
@@ -69,6 +70,13 @@ public sealed partial class MainWindow : Window, ICommandHost
         }
 
         Commands.Handle(AppCommands.ResetLayout, new RelayCommand(Workbench.ResetLayout));
+        Commands.Handle(AppCommands.Notifications, new RelayCommand(ShowNotificationList));
+
+        // Info and success toasts leave by themselves.
+        var expiry = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        expiry.Tick += (_, _) => ViewModel?.Notifications.ExpireDue();
+        Opened += (_, _) => expiry.Start();
+        Closed += (_, _) => expiry.Stop();
         UpdateRail();
         Commands.Wire(this);
         ApplyTitleBar();
@@ -140,6 +148,18 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     private void UpdateSearchShortcut() =>
         SearchShortcut.Text = Commands.Registry.PrimaryShortcut(AppCommands.CommandPalette) is { } shortcut ? Gestures.Display(shortcut) : string.Empty;
+
+    private void ShowNotificationList()
+    {
+        if (NotificationsButton.Flyout is { IsOpen: false } flyout)
+        {
+            flyout.ShowAt(NotificationsButton);
+        }
+    }
+
+    private void OnNotificationListOpened(object? sender, EventArgs e) => ViewModel?.Notifications.MarkAllRead();
+
+    private void OnClearNotifications(object? sender, RoutedEventArgs e) => ViewModel?.Notifications.Clear();
 
     private void UpdateRail()
     {

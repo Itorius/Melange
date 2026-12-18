@@ -8,6 +8,7 @@ using Melange.App.Services;
 using Melange.App.ViewModels;
 using Melange.App.Views;
 using Melange.Application;
+using Melange.Application.Settings;
 using Melange.Controls.Plotting;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -68,6 +69,32 @@ public sealed class ScreenshotTests
         Screenshots.Save(frame, $"empty-{variantName.ToLowerInvariant()}");
 
         Assert.Equal(Token("MelangeBackgroundColor", variant), PixelAt(frame, 2, window.Bounds.Height - 2));
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public Task Start_page_with_a_toast(string variantName) => Headless.RunAsync(() =>
+    {
+        var variant = variantName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
+        var window = new MainWindow { Width = 1200, Height = 760, RequestedThemeVariant = variant };
+        using var services = App.ConfigureServices();
+        var settings = new SettingsService(new SettingsStore(Path.Combine(Path.GetTempPath(), $"melange-{Guid.NewGuid():N}", "settings.json")));
+        settings.Update(s =>
+        {
+            s.AddRecentFile(Fixtures.LTspice("ac.raw"));
+            s.AddRecentFile(Fixtures.LTspice("tran.raw"));
+        });
+        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window), settings);
+        vm.Notifications.Error("Could not open tran.net", "No installed simulator backend recognises this file.");
+        vm.Notifications.Success("Settings saved");
+        window.DataContext = vm;
+        window.Show();
+        window.Settle();
+
+        using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
+        Screenshots.Save(frame, $"start-{variantName.ToLowerInvariant()}");
         window.Close();
     });
 

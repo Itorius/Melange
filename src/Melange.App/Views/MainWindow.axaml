@@ -5,6 +5,7 @@
         xmlns:cmd="using:Melange.App.Commands"
         xmlns:views="using:Melange.App.Views"
         xmlns:chrome="using:Avalonia.Controls.Chrome"
+        xmlns:n="using:Melange.Application.Notifications"
         x:Class="Melange.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding Title}"
@@ -29,7 +30,59 @@
       <Setter Property="BorderBrush" Value="{DynamicResource MelangeBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
+    <!-- Toasts and the notification list. -->
+    <Style Selector="Border.toast">
+      <Setter Property="Background" Value="{DynamicResource MelangeSurfaceRaisedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MelangeBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource MelangePanelCornerRadius}" />
+      <Setter Property="Padding" Value="12,10,6,10" />
+      <Setter Property="BoxShadow" Value="{DynamicResource MelangePopupShadow}" />
+    </Style>
+    <Style Selector="Button.toast-close">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="4" />
+      <Setter Property="Margin" Value="8,0,0,0" />
+    </Style>
+    <Style Selector="Button.icon.status">
+      <Setter Property="Width" Value="28" />
+      <Setter Property="Height" Value="22" />
+    </Style>
+    <Style Selector="Border.badge">
+      <Setter Property="Background" Value="{DynamicResource MelangeAccentBrush}" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="MinWidth" Value="12" />
+      <Setter Property="Height" Value="12" />
+      <Setter Property="Padding" Value="3,0" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Margin" Value="0,-4,-8,0" />
+    </Style>
+    <Style Selector="Border.badge > TextBlock">
+      <Setter Property="FontSize" Value="9" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource MelangeOnAccentBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
   </Window.Styles>
+
+  <Window.Resources>
+    <!-- A notification's severity as an icon in its colour. -->
+    <DataTemplate x:Key="SeverityIcon" x:DataType="n:Notification">
+      <Panel Width="16" Height="16">
+        <mc:Icon Data="{StaticResource Icon.Info}" Foreground="{DynamicResource MelangeInfoBrush}"
+                 IsVisible="{Binding Severity, Converter={x:Static vm:NotificationConverters.Is}, ConverterParameter={x:Static n:NotificationSeverity.Info}}" />
+        <mc:Icon Data="{StaticResource Icon.CircleCheck}" Foreground="{DynamicResource MelangeSuccessBrush}"
+                 IsVisible="{Binding Severity, Converter={x:Static vm:NotificationConverters.Is}, ConverterParameter={x:Static n:NotificationSeverity.Success}}" />
+        <mc:Icon Data="{StaticResource Icon.TriangleExclamationPoint}" Foreground="{DynamicResource MelangeWarningBrush}"
+                 IsVisible="{Binding Severity, Converter={x:Static vm:NotificationConverters.Is}, ConverterParameter={x:Static n:NotificationSeverity.Warning}}" />
+        <mc:Icon Data="{StaticResource Icon.CircleX}" Foreground="{DynamicResource MelangeErrorBrush}"
+                 IsVisible="{Binding Severity, Converter={x:Static vm:NotificationConverters.Is}, ConverterParameter={x:Static n:NotificationSeverity.Error}}" />
+      </Panel>
+    </DataTemplate>
+  </Window.Resources>
 
   <!-- Maximized with a drawn title bar, part of the window lies off screen; keep content on it. -->
   <Panel Margin="{Binding $parent[Window].OffScreenMargin}">
@@ -102,12 +155,48 @@
       </Grid>
     </Border>
 
-    <Border x:Name="ErrorBanner" DockPanel.Dock="Top" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"
-            Background="{DynamicResource MelangeErrorSubtleBrush}" Padding="12,8">
+    <!-- Status bar: what is open or going on, and the notifications bell. -->
+    <Border x:Name="StatusBar" DockPanel.Dock="Bottom" Height="26" Padding="10,0,4,0"
+            Background="{DynamicResource MelangeBackgroundBrush}" BorderBrush="{DynamicResource MelangeBorderBrush}" BorderThickness="0,1,0,0">
       <DockPanel>
-        <Button DockPanel.Dock="Right" Content="Dismiss" Command="{Binding DismissErrorCommand}" />
-        <mc:Icon DockPanel.Dock="Left" Data="{StaticResource Icon.CircleX}" Foreground="{DynamicResource MelangeErrorBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
-        <TextBlock x:Name="ErrorText" Text="{Binding ErrorMessage}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button DockPanel.Dock="Right" x:Name="NotificationsButton" Classes="icon status" cmd:Cmd.Id="view.notifications">
+          <Button.Flyout>
+            <Flyout Placement="TopEdgeAlignedRight" Opened="OnNotificationListOpened">
+              <DockPanel Width="360" MaxHeight="420">
+                <DockPanel DockPanel.Dock="Top" Margin="4,0,0,8">
+                  <Button DockPanel.Dock="Right" Content="Clear" x:Name="ClearNotifications" Padding="8,2" Click="OnClearNotifications" />
+                  <TextBlock Text="Notifications" Classes="subheading" VerticalAlignment="Center" />
+                </DockPanel>
+                <Panel>
+                  <TextBlock Text="Nothing to report." Classes="muted" Margin="4,8" IsVisible="{Binding Notifications.History.Count, Converter={x:Static vm:NotificationConverters.IsZero}}" />
+                  <ScrollViewer>
+                    <ItemsControl x:Name="NotificationList" ItemsSource="{Binding Notifications.History}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="n:Notification">
+                          <DockPanel Margin="4,6">
+                            <ContentControl DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource SeverityIcon}" Margin="0,1,10,0" VerticalAlignment="Top" />
+                            <TextBlock DockPanel.Dock="Right" Classes="caption" Margin="8,2,0,0" Text="{Binding Time, Converter={x:Static vm:NotificationConverters.LocalTime}}" />
+                            <StackPanel Spacing="2">
+                              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                              <TextBlock Text="{Binding Message}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            </StackPanel>
+                          </DockPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </Panel>
+              </DockPanel>
+            </Flyout>
+          </Button.Flyout>
+          <Panel>
+            <mc:Icon Data="{StaticResource Icon.Bell}" Width="14" Height="14" />
+            <Border x:Name="UnreadBadge" Classes="badge" IsVisible="{Binding UnreadNotifications, Converter={x:Static vm:NotificationConverters.IsPositive}, FallbackValue=False}">
+              <TextBlock Text="{Binding UnreadNotifications, Converter={x:Static vm:NotificationConverters.Badge}}" />
+            </Border>
+          </Panel>
+        </Button>
+        <TextBlock x:Name="StatusText" Text="{Binding StatusText, FallbackValue=''}" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
       </DockPanel>
     </Border>
 
@@ -129,6 +218,33 @@
 
     <DockControl x:Name="DockHost" InitializeFactory="False" InitializeLayout="False" />
   </DockPanel>
+
+  <!-- Toasts: the newest notifications, bottom right above the status bar. -->
+  <ItemsControl x:Name="Toasts" ItemsSource="{Binding Notifications.Toasts, FallbackValue={x:Null}}"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,12,38" Width="380">
+    <ItemsControl.ItemsPanel>
+      <ItemsPanelTemplate>
+        <StackPanel Spacing="8" />
+      </ItemsPanelTemplate>
+    </ItemsControl.ItemsPanel>
+    <ItemsControl.ItemTemplate>
+      <DataTemplate x:DataType="n:Notification">
+        <Border Classes="toast">
+          <DockPanel>
+            <ContentControl DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource SeverityIcon}" Margin="0,1,10,0" VerticalAlignment="Top" />
+            <Button DockPanel.Dock="Right" Classes="toast-close" VerticalAlignment="Top" ToolTip.Tip="Dismiss"
+                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).DismissNotificationCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+              <mc:Icon Data="{StaticResource Icon.X}" Width="14" Height="14" />
+            </Button>
+            <StackPanel Spacing="2">
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Message}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
+      </DataTemplate>
+    </ItemsControl.ItemTemplate>
+  </ItemsControl>
 
   <!-- Overlays: the command palette and the shortcut sheet. -->
   <views:CommandPalette x:Name="Palette" />
