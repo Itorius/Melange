@@ -6,6 +6,7 @@ using Melange.App.Commands;
 using Melange.Application.Commands;
 using Avalonia.Platform.Storage;
 using Melange.App.ViewModels;
+using Melange.App.Shell;
 using Melange.App.Workbench;
 
 namespace Melange.App.Views;
@@ -18,8 +19,15 @@ public sealed partial class MainWindow : Window, ICommandHost
     }
 
     public MainWindow(CommandRegistry registry)
+        : this(registry, TitleBarLayout.Current)
     {
+    }
+
+    public MainWindow(CommandRegistry registry, TitleBarLayout titleBar)
+    {
+        ArgumentNullException.ThrowIfNull(titleBar);
         InitializeComponent();
+        TitleBarLayout = titleBar;
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
 
@@ -63,6 +71,9 @@ public sealed partial class MainWindow : Window, ICommandHost
         Commands.Handle(AppCommands.ResetLayout, new RelayCommand(Workbench.ResetLayout));
         UpdateRail();
         Commands.Wire(this);
+        ApplyTitleBar();
+        registry.Changed += (_, _) => UpdateSearchShortcut();
+        UpdateSearchShortcut();
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Bubble);
     }
 
@@ -85,6 +96,9 @@ public sealed partial class MainWindow : Window, ICommandHost
         [WorkbenchIds.Problems] = new("TriangleExclamationPoint", "No problems", "Errors and warnings from the last simulation are listed here."),
     };
 
+    /// <summary>How the top bar works on this platform.</summary>
+    public TitleBarLayout TitleBarLayout { get; }
+
     /// <summary>The panes and their layout.</summary>
     public WorkbenchController Workbench { get; }
 
@@ -98,6 +112,34 @@ public sealed partial class MainWindow : Window, ICommandHost
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
 
     private object? PaneContext(string id) => EmptyStates.TryGetValue(id, out var state) ? state : DataContext;
+
+    private void ApplyTitleBar()
+    {
+        var layout = TitleBarLayout;
+        TitleBar.Height = layout.Height;
+        TitleBarGrid.ColumnDefinitions[0].Width = new GridLength(layout.LeftInset);
+        TitleBarGrid.ColumnDefinitions[5].Width = new GridLength(layout.RightInset);
+        ExtendClientAreaToDecorationsHint = layout.IsDrawn;
+        ExtendClientAreaTitleBarHeightHint = layout.IsDrawn ? layout.Height : -1;
+
+        // A native title bar shows the icon and title already; on macOS the traffic lights take their place.
+        TitleIcon.IsVisible = layout.IsDrawn && layout.LeftInset == 0;
+        TitleText.IsVisible = layout.IsDrawn;
+
+        if (layout.HasNativeMenu)
+        {
+            MainMenu.IsVisible = false;
+            NativeMenu.SetMenu(this, NativeMenus.FromMenu(MainMenu, RecentItems));
+        }
+    }
+
+    private IEnumerable<NativeMenuItemBase>? RecentItems(MenuItem item) =>
+        item != RecentMenu ? null
+        : ViewModel is { } viewModel ? viewModel.RecentFiles.Select(path => new NativeMenuItem(path) { Command = viewModel.OpenRecentCommand, CommandParameter = path }).ToList()
+        : [];
+
+    private void UpdateSearchShortcut() =>
+        SearchShortcut.Text = Commands.Registry.PrimaryShortcut(AppCommands.CommandPalette) is { } shortcut ? Gestures.Display(shortcut) : string.Empty;
 
     private void UpdateRail()
     {
