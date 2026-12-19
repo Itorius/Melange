@@ -10,6 +10,17 @@ using Melange.Simulation;
 
 namespace Melange.App.ViewModels;
 
+/// <summary>A run that ended. A handler that keeps the results (the results view) sets <see cref="KeepsDataset"/>.</summary>
+public sealed class RunFinishedEventArgs(string profile, RunResult result) : EventArgs
+{
+    public string Profile { get; } = profile;
+
+    public RunResult Result { get; } = result;
+
+    /// <summary>Set by the handler that takes the dataset and disposes it later; otherwise it is closed after the event.</summary>
+    public bool KeepsDataset { get; set; }
+}
+
 /// <summary>A simulator to run, and where it is installed; no installation when it was not found.</summary>
 public sealed record SimulatorChoice(ISimulatorBackend Backend, SimulatorInstallation? Installation);
 
@@ -51,8 +62,8 @@ public sealed partial class RunViewModel : ObservableObject
     /// <summary>Raised on the UI thread just before a run begins, with what runs on what ("Transient on LTspice").</summary>
     public event EventHandler<string>? RunStarted;
 
-    /// <summary>Raised on the UI thread when a run ends, before its results are closed.</summary>
-    public event EventHandler<RunResult>? RunFinished;
+    /// <summary>Raised on the UI thread when a run ends; its results are closed afterwards unless a handler keeps them.</summary>
+    public event EventHandler<RunFinishedEventArgs>? RunFinished;
 
     /// <summary>The last run, for tests; null before the first.</summary>
     public Task? LastRun { get; private set; }
@@ -144,10 +155,18 @@ public sealed partial class RunViewModel : ObservableObject
                 return;
             }
 
-            using (result.Dataset)
+            Tell(profile.Name, result);
+            var finished = new RunFinishedEventArgs(profile.Name, result);
+            try
             {
-                Tell(profile.Name, result);
-                RunFinished?.Invoke(this, result);
+                RunFinished?.Invoke(this, finished);
+            }
+            finally
+            {
+                if (!finished.KeepsDataset)
+                {
+                    result.Dataset?.Dispose();
+                }
             }
         }
         finally

@@ -31,6 +31,7 @@ public sealed class WorkbenchFactory(Func<string, object?> contexts) : Factory
         var document = new Document { Id = WorkbenchIds.ResultsDocument, Title = "Results", CanClose = false, CanFloat = true };
         var schematic = new Document { Id = WorkbenchIds.SchematicDocument, Title = "Schematic", CanClose = false, CanFloat = true };
         var settings = new Document { Id = WorkbenchIds.Settings, Title = "Settings", CanClose = true, CanFloat = true };
+        var simulationResults = new Document { Id = WorkbenchIds.SimulationResults, Title = "Simulation results", CanClose = true, CanFloat = true };
 
         var left = new ToolDock
         {
@@ -48,6 +49,23 @@ public sealed class WorkbenchFactory(Func<string, object?> contexts) : Factory
             ActiveDockable = document,
             VisibleDockables = CreateList<IDockable>(document, schematic, settings),
         };
+        // Simulation results open beside the schematic, so the circuit and its waveforms are seen together.
+        var side = new DocumentDock
+        {
+            Id = WorkbenchIds.SideDocuments,
+            Proportion = 0.45,
+            IsCollapsable = false,
+            CanCreateDocument = false,
+            ActiveDockable = simulationResults,
+            VisibleDockables = CreateList<IDockable>(simulationResults),
+        };
+        var editors = new ProportionalDock
+        {
+            Id = WorkbenchIds.Editors,
+            Orientation = Orientation.Horizontal,
+            IsCollapsable = false,
+            VisibleDockables = CreateList<IDockable>(documents, new ProportionalDockSplitter(), side),
+        };
         var bottom = new ToolDock
         {
             Id = WorkbenchIds.BottomDock,
@@ -61,7 +79,7 @@ public sealed class WorkbenchFactory(Func<string, object?> contexts) : Factory
             Id = WorkbenchIds.Centre,
             Orientation = Orientation.Vertical,
             IsCollapsable = false,
-            VisibleDockables = CreateList<IDockable>(documents, new ProportionalDockSplitter(), bottom),
+            VisibleDockables = CreateList<IDockable>(editors, new ProportionalDockSplitter(), bottom),
         };
         var right = new ToolDock
         {

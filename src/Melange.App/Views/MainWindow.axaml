@@ -137,6 +137,7 @@
             <MenuItem Header="L_ibrary" cmd:Cmd.Id="view.showLibrary" />
             <MenuItem Header="_Inspector" cmd:Cmd.Id="view.showInspector" />
             <MenuItem Header="Si_mulation" cmd:Cmd.Id="view.showSimulation" />
+            <MenuItem Header="Simulation res_ults" cmd:Cmd.Id="view.showSimulationResults" />
             <MenuItem Header="L_og" cmd:Cmd.Id="view.showLog" />
             <MenuItem Header="Pro_blems" cmd:Cmd.Id="view.showProblems" />
             <MenuItem Header="Reset _layout" cmd:Cmd.Id="view.resetLayout" />

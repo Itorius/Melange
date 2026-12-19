@@ -26,5 +26,5 @@ public sealed partial class ResultsView : UserControl
         };
     }
 
-    private void OnZoomToFitRequested(object? sender, EventArgs e) => Plot.AutoScale();
+    private void OnZoomToFitRequested(object? sender, EventArgs e) => PlotView.AutoScale();
 }
