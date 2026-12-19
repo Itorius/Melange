@@ -10,7 +10,12 @@ public sealed partial class VectorItemViewModel(ResultVector vector, Action<Vect
 {
     public ResultVector Vector { get; } = vector;
 
+    /// <summary>The simulator's name for the vector, such as <c>V(n001)</c>; what layouts and lookups use.</summary>
     public string Name => Vector.Name;
+
+    /// <summary>The name shown: the simulator's, or one in the user's net and part names (<c>V(Vin+)</c>).</summary>
+    [ObservableProperty]
+    public partial string DisplayName { get; set; } = vector.Name;
 
     public string Unit => Vector.Unit;
 

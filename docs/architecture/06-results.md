@@ -110,9 +110,12 @@ Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backen
 - Plot window with multiple stacked panes sharing an X axis; drag traces between panes.
 - AC plots: magnitude (dB) + phase on dual Y axes, or Nyquist; log frequency axis.
 - Stepped results: one colour per step, a step selector, legend with parameter values.
-- **Cross-probing**: clicking a net in the schematic adds `V(net)`; clicking a part
-  adds its current; hovering a trace highlights the net in the schematic (via the
-  source map).
+- **Cross-probing** (built in M4): Alt+click in the select tool, or any click with the
+  probe tool (B; P is ground), on a wire, label or port plots `V(net)`; on a part, its
+  current (`I(R1)`, or a subcircuit's first pin current `Ix(X1:...)`). Pointing at a
+  trace, its legend entry or its vector lights its net (or part) on the schematic. The
+  run's source map links the two, and vectors are shown in the user's names (`I(load)`
+  for the netlist's `I(Rload)`), while the saved layout keeps the simulator's names.
 - Plot layouts (which traces, panes, axis ranges) are saved per simulation profile
   so re-running a simulation refreshes the same view.
 - Export: CSV of visible traces, PNG/SVG of plots.

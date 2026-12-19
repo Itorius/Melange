@@ -101,6 +101,9 @@ public sealed class SchematicCanvas : Control
     /// </summary>
     public event EventHandler<SchematicEditEventArgs>? EditRequested;
 
+    /// <summary>Raised when a tool probes an object (cross-probing): plot its net's voltage or its current.</summary>
+    public event EventHandler<ObjectId>? ProbeRequested;
+
     /// <summary>The sheet shown; a new snapshot updates only what changed.</summary>
     public Sheet? Sheet
     {
@@ -160,6 +163,9 @@ public sealed class SchematicCanvas : Control
 
     /// <summary>P.</summary>
     public GroundTool GroundTool { get; } = new();
+
+    /// <summary>Plots what is clicked (B); Alt+click in the select tool does the same.</summary>
+    public ProbeTool ProbeTool { get; } = new();
 
     /// <summary>T.</summary>
     public TextTool TextTool { get; } = new();
@@ -329,7 +335,7 @@ public sealed class SchematicCanvas : Control
                     wires.Add(new FrameWire(wire.A, wire.B, selected ? theme.Selection : lit ? theme.Highlight : theme.Wire));
                     break;
                 case ComponentInstance component:
-                    AddComponent(component, selected, theme, symbols, placeholders, texts);
+                    AddComponent(component, selected, lit, theme, symbols, placeholders, texts);
                     break;
                 case NetLabel label:
                     texts.Add(new FrameText(label.Anchor + new GridPoint(4, -8), label.Name, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : lit ? theme.Highlight : theme.Label));
@@ -369,9 +375,10 @@ public sealed class SchematicCanvas : Control
         };
     }
 
-    private void AddComponent(ComponentInstance component, bool selected, SchematicTheme theme, List<FrameSymbol> symbols, List<FramePlaceholder> placeholders, List<FrameText> texts)
+    private void AddComponent(ComponentInstance component, bool selected, bool lit, SchematicTheme theme, List<FrameSymbol> symbols, List<FramePlaceholder> placeholders, List<FrameText> texts)
     {
-        var colour = selected ? theme.Selection : theme.Body;
+        // A lit part is one whose current is pointed at in the results.
+        var colour = selected ? theme.Selection : lit ? theme.Highlight : theme.Body;
         var reference = component.Definition.ToString();
         if (Library?.FindSymbol(reference) is not { } symbol)
         {
@@ -627,7 +634,7 @@ public sealed class SchematicCanvas : Control
         }
     }
 
-    /// <summary>The tool a single key switches to (W, L, P, T, S), as in KiCad and LTspice.</summary>
+    /// <summary>The tool a single key switches to (W, L, P, T, S, and B to probe), as in KiCad and LTspice.</summary>
     private SchematicTool? ToolForKey(Key key) => key switch
     {
         Key.W => WireTool,
@@ -635,6 +642,7 @@ public sealed class SchematicCanvas : Control
         Key.P => GroundTool,
         Key.T => TextTool,
         Key.S => DirectiveTool,
+        Key.B => ProbeTool,
         _ => null,
     };
 
@@ -758,6 +766,8 @@ public sealed class SchematicCanvas : Control
         public Task<string?> RequestTextAsync(TextRequest request) => (canvas.TextPrompt ?? canvas.ShowTextPrompt)(request);
 
         public void Execute(SchematicEdit edit) => canvas.EditRequested?.Invoke(canvas, new SchematicEditEventArgs(edit));
+
+        public void Probe(ObjectId id) => canvas.ProbeRequested?.Invoke(canvas, id);
 
         public void EndTool() => canvas.SetCurrentValue(ToolProperty, null);
     }

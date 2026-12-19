@@ -65,6 +65,10 @@ public sealed class WaveformPlot : Control
     public static readonly DirectProperty<WaveformPlot, CursorReadout?> ReadoutProperty =
         AvaloniaProperty.RegisterDirect<WaveformPlot, CursorReadout?>(nameof(Readout), p => p.Readout);
 
+    /// <summary>The trace under the pointer (within a few pixels of its line); null for none.</summary>
+    public static readonly DirectProperty<WaveformPlot, PlotTrace?> HoveredTraceProperty =
+        AvaloniaProperty.RegisterDirect<WaveformPlot, PlotTrace?>(nameof(HoveredTrace), p => p.HoveredTrace);
+
     /// <summary>Shows how long the last frame took to prepare and paint, and the frame rate (for checking performance).</summary>
     /// <summary>
     /// Whether the plot handles Home (autoscale) and C (cursors) itself. A host with its own
@@ -203,6 +207,73 @@ public sealed class WaveformPlot : Control
     {
         get => _readout;
         private set => SetAndRaise(ReadoutProperty, ref _readout, value);
+    }
+
+    private PlotTrace? _hoveredTrace;
+
+    public PlotTrace? HoveredTrace
+    {
+        get => _hoveredTrace;
+        private set => SetAndRaise(HoveredTraceProperty, ref _hoveredTrace, value);
+    }
+
+    /// <summary>How near the pointer must be to a line to hover its trace, in pixels.</summary>
+    private const double TraceGrab = 6;
+
+    /// <summary>The trace whose line passes nearest <paramref name="position"/>, within a few pixels; null for none.</summary>
+    public PlotTrace? TraceAt(Point position)
+    {
+        var area = PlotArea;
+        if (Traces is not { Count: > 0 } traces || !area.Contains(position))
+        {
+            return null;
+        }
+
+        var x = XMap(area);
+        var at = x.FromPixel(position.X);
+        PlotTrace? best = null;
+        var bestDistance = TraceGrab;
+        foreach (var trace in traces)
+        {
+            var i = TraceLookup.NearestSample(trace.Source, trace.Start, trace.Count, at);
+            if (i < 0)
+            {
+                continue;
+            }
+
+            var y = YMap(area, trace.Axis);
+            var point = Pixel(i);
+            var distance = Distance(position, point, point);
+            if (i > trace.Start)
+            {
+                distance = Math.Min(distance, Distance(position, Pixel(i - 1), point));
+            }
+
+            if (i < trace.Start + trace.Count - 1)
+            {
+                distance = Math.Min(distance, Distance(position, point, Pixel(i + 1)));
+            }
+
+            if (distance <= bestDistance)
+            {
+                (best, bestDistance) = (trace, distance);
+            }
+
+            Point Pixel(int index) => new(x.ToPixel(trace.Source.X(index)), y.ToPixel(trace.Source.Y(index)));
+        }
+
+        return best;
+    }
+
+    /// <summary>The distance from <paramref name="p"/> to the segment <paramref name="a"/>-<paramref name="b"/>; infinite for NaN.</summary>
+    private static double Distance(Point p, Point a, Point b)
+    {
+        var (dx, dy) = (b.X - a.X, b.Y - a.Y);
+        var length = (dx * dx) + (dy * dy);
+        var t = length == 0 ? 0 : Math.Clamp((((p.X - a.X) * dx) + ((p.Y - a.Y) * dy)) / length, 0, 1);
+        var (cx, cy) = (a.X + (t * dx) - p.X, a.Y + (t * dy) - p.Y);
+        var d = Math.Sqrt((cx * cx) + (cy * cy));
+        return double.IsNaN(d) ? double.PositiveInfinity : d;
     }
 
     /// <summary>The trace the cursors use: <see cref="CursorTrace"/> if it is plotted, else the first.</summary>
@@ -391,6 +462,11 @@ public sealed class WaveformPlot : Control
 
         if (change.Property == TracesProperty)
         {
+            if (HoveredTrace is { } hovered && Traces?.Contains(hovered) != true)
+            {
+                HoveredTrace = null;
+            }
+
             if (_viewIsUsers)
             {
                 InvalidateVisual();
@@ -473,8 +549,15 @@ public sealed class WaveformPlot : Control
                 break;
             default:
                 Cursor = CursorAt(position) is null ? Cursor.Default : new Cursor(StandardCursorType.SizeWestEast);
+                HoveredTrace = TraceAt(position);
                 break;
         }
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        HoveredTrace = null;
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)

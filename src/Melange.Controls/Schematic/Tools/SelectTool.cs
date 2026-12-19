@@ -74,6 +74,18 @@ public sealed class SelectTool : SchematicTool
         _lastSnapped = pointer.Snapped;
         var hits = Host.Index.HitTest(pointer.Position, pointer.Tolerance);
         _pressedOn = hits.Count > 0 ? hits[0] : null;
+        if (pointer.Alt)
+        {
+            // Alt+click probes, as in LTspice: the net's voltage or the part's current is plotted. The selection stays.
+            if (_pressedOn is { } probed)
+            {
+                Host.Probe(probed);
+            }
+
+            _state = State.Idle;
+            return;
+        }
+
         if (_pressedOn is not { } hit)
         {
             _state = State.PressedEmpty;
