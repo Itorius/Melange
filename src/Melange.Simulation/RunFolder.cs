@@ -127,7 +127,8 @@ public sealed class RunFolder
                 String(root, "netlist") is { } netlist ? Absolute(netlist) : null,
                 root.TryGetProperty("raw", out var raw) && raw.ValueKind == JsonValueKind.Array
                     ? [.. raw.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.String).Select(r => Absolute(r.GetString()!))]
-                    : []);
+                    : [],
+                String(root, "log") is { } log ? Absolute(log) : null);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or FormatException or InvalidOperationException)
         {
@@ -185,6 +186,7 @@ public sealed class RunFolder
 /// <param name="SnapshotHash">Identifies the netlist that ran.</param>
 /// <param name="Netlist">The netlist file, when recorded.</param>
 /// <param name="Raw">The result files.</param>
+/// <param name="Log">The simulator's log file, when it wrote one.</param>
 public sealed record RunInfo(
     string Folder,
     string Profile,
@@ -196,4 +198,5 @@ public sealed record RunInfo(
     string? Message,
     string? SnapshotHash,
     string? Netlist,
-    IReadOnlyList<string> Raw);
+    IReadOnlyList<string> Raw,
+    string? Log = null);
