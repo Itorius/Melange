@@ -96,7 +96,7 @@ public sealed class MainWindowTests
         // Errors stay put; the close button takes the toast away but keeps it in the list.
         vm.Notifications.ExpireDue();
         Assert.Single(vm.Notifications.Toasts);
-        window.Named<ItemsControl>("Toasts").GetVisualDescendants().OfType<Button>().Single().Command!.Execute(toast);
+        window.Named<ItemsControl>("Toasts").GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("toast-close")).Command!.Execute(toast);
         Assert.Empty(vm.Notifications.Toasts);
         Assert.Single(vm.Notifications.History);
 

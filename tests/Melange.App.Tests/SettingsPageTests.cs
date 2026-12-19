@@ -50,6 +50,21 @@ public sealed class SettingsPageTests
         Assert.Equal(1.25, reloaded.UiScale);
     }
 
+    [Fact]
+    public void The_LTspice_location_is_saved_and_empty_means_find_it()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"melange-{Guid.NewGuid():N}", "settings.json");
+        var settings = new SettingsService(new SettingsStore(path));
+        var page = new SettingsViewModel(AppCommands.CreateRegistry(), settings);
+        Assert.Equal("", page.LTspiceExecutable);
+
+        page.LTspiceExecutable = @" D:\Tools\LTspice\LTspice.exe ";
+        Assert.Equal(@"D:\Tools\LTspice\LTspice.exe", new SettingsService(new SettingsStore(path)).Current.LTspiceExecutable);
+
+        page.LTspiceExecutable = "";
+        Assert.Null(settings.Current.LTspiceExecutable);
+    }
+
     [Theory]
     [InlineData(3.0, 1.5)]
     [InlineData(0.5, 0.9)]
