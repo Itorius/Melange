@@ -17,4 +17,14 @@ public sealed record Notification(NotificationSeverity Severity, string Title, s
 {
     /// <summary>Whether it goes away by itself after <see cref="NotificationCenter.ToastDuration"/>.</summary>
     public bool ExpiresByItself => Severity is NotificationSeverity.Info or NotificationSeverity.Success;
+
+    /// <summary>A command the notification offers as a button, such as opening the settings; null for none.</summary>
+    public NotificationAction? Action { get; init; }
+
+    public bool HasAction => Action is not null;
 }
+
+/// <summary>A button on a notification that runs an app command.</summary>
+/// <param name="Label">The button's text, such as "Open settings".</param>
+/// <param name="CommandId">The command it runs, such as <c>app.settings</c>.</param>
+public sealed record NotificationAction(string Label, string CommandId);

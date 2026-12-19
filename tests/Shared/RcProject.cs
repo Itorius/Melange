@@ -1,11 +1,12 @@
 using Melange.Analysis;
+using Melange.Application;
 using Melange.Core;
 using Melange.Core.Geometry;
 using Melange.Core.Units;
 using Melange.IO;
 using Melange.Schematic;
 
-namespace Melange.Application.Tests;
+namespace Melange.Testing;
 
 internal static class RcProject
 {

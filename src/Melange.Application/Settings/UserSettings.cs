@@ -45,6 +45,9 @@ public sealed class UserSettings
     /// </summary>
     public string? LTspiceLibraryFolder { get; set; }
 
+    /// <summary>The LTspice program to run when it is not where Melange looks for it; null to find it.</summary>
+    public string? LTspiceExecutable { get; set; }
+
     /// <summary>The saved dock layout, opaque to everything but the workbench; null for the default.</summary>
     public string? DockLayout { get; set; }
 

@@ -34,6 +34,8 @@ public static class AppCommands
     public const string Inspect = "schematic.inspect";
     public const string Notifications = "view.notifications";
     public const string Settings = "app.settings";
+    public const string Run = "simulation.run";
+    public const string CancelRun = "simulation.cancel";
 
     public static IReadOnlyList<CommandInfo> All { get; } =
     [
@@ -66,6 +68,8 @@ public static class AppCommands
         new(PlacePart, "Place part…", "Schematic", "A", "BookOpen"),
         new(RepeatPlacement, "Repeat last placement", "Schematic", "Insert"),
         new(Inspect, "Edit properties", "Schematic", "E", "Info"),
+        new(Run, "Run simulation", "Simulation", "F5", "Play"),
+        new(CancelRun, "Cancel simulation", "Simulation", "Shift+F5", "Square"),
     ];
 
     /// <summary>A registry with every app command.</summary>

@@ -33,10 +33,10 @@ public sealed class NotificationCenter(TimeProvider time)
     /// <summary>Raised when <see cref="UnreadCount"/> changes.</summary>
     public event EventHandler? UnreadCountChanged;
 
-    public Notification Post(NotificationSeverity severity, string title, string? message = null)
+    public Notification Post(NotificationSeverity severity, string title, string? message = null, NotificationAction? action = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
-        var notification = new Notification(severity, title, message, _time.GetUtcNow());
+        var notification = new Notification(severity, title, message, _time.GetUtcNow()) { Action = action };
         Toasts.Add(notification);
         History.Insert(0, notification);
         while (History.Count > HistoryLimit)

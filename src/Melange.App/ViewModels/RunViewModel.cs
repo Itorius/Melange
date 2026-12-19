@@ -1,0 +1,207 @@
+using System.Globalization;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Melange.App.Commands;
+using Melange.Application;
+using Melange.Application.Notifications;
+using Melange.Core.Diagnostics;
+using Melange.Simulation;
+
+namespace Melange.App.ViewModels;
+
+/// <summary>A simulator to run, and where it is installed; no installation when it was not found.</summary>
+public sealed record SimulatorChoice(ISimulatorBackend Backend, SimulatorInstallation? Installation);
+
+/// <summary>
+/// Run and Cancel for the editor (M4): runs the picked profile of what is on screen, shows the run in the status bar
+/// and says how it ended in a notification. One run at a time.
+/// </summary>
+public sealed partial class RunViewModel : ObservableObject
+{
+    private readonly SchematicEditorViewModel _editor;
+    private readonly Func<CancellationToken, Task<SimulatorChoice>> _locate;
+    private readonly TimeProvider _time;
+    private readonly DispatcherTimer _clock;
+    private bool _starting;
+
+    /// <param name="editor">The document whose picked profile runs.</param>
+    /// <param name="runs">Runs one simulation at a time.</param>
+    /// <param name="locate">Finds the simulator to run, each time Run is used (settings may have changed).</param>
+    /// <param name="time">The clock for the elapsed time.</param>
+    public RunViewModel(SchematicEditorViewModel editor, RunController runs, Func<CancellationToken, Task<SimulatorChoice>> locate, TimeProvider? time = null)
+    {
+        _editor = editor ?? throw new ArgumentNullException(nameof(editor));
+        Runs = runs ?? throw new ArgumentNullException(nameof(runs));
+        _locate = locate ?? throw new ArgumentNullException(nameof(locate));
+        _time = time ?? TimeProvider.System;
+        _clock = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _clock.Tick += (_, _) => OnPropertyChanged(nameof(Status));
+        runs.StateChanged += (_, _) => Dispatcher.UIThread.Post(Update);
+    }
+
+    public RunController Runs { get; }
+
+    /// <summary>Where errors and outcomes are told; the window's, set when it has one.</summary>
+    public NotificationCenter? Notifications { get; set; }
+
+    /// <summary>Saves an untitled project (Save As), since runs are kept in the project folder; false when not saved.</summary>
+    public Func<Task<bool>>? SaveProject { get; set; }
+
+    /// <summary>Raised on the UI thread when a run ends, before its results are closed.</summary>
+    public event EventHandler<RunResult>? RunFinished;
+
+    /// <summary>The last run, for tests; null before the first.</summary>
+    public Task? LastRun { get; private set; }
+
+    public bool IsRunning => Runs.IsRunning || _starting;
+
+    /// <summary>The run in one line for the status bar, such as "Running Transient on LTspice · 3.2 s · 45 %".</summary>
+    public string Status => Runs.Current is { } run ? Describe(run, _time.GetUtcNow()) : _starting ? "Starting…" : "";
+
+    /// <summary>How far along the run is, 0 to 100; 0 when the simulator does not say.</summary>
+    public double Percent => Runs.Current?.Fraction is { } f ? Math.Clamp(f, 0, 1) * 100 : 0;
+
+    /// <summary>Whether the simulator does not say how far along it is.</summary>
+    public bool IsIndeterminate => Runs.Current?.Fraction is null;
+
+    public static string Describe(RunProgress run, DateTimeOffset now)
+    {
+        var elapsed = (now - run.Started).TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture);
+        var text = run.IsCancelling
+            ? $"Cancelling {run.Profile}… · {elapsed} s"
+            : $"Running {run.Profile} on {run.Simulator} · {elapsed} s";
+        if (!run.IsCancelling && run.Fraction is { } fraction)
+        {
+            text += $" · {Math.Round(Math.Clamp(fraction, 0, 1) * 100):0} %";
+        }
+
+        return text;
+    }
+
+    private bool CanRun() => !IsRunning;
+
+    /// <summary>Runs the picked profile; does nothing while a run is going on.</summary>
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private Task RunAsync()
+    {
+        if (IsRunning)
+        {
+            return Task.CompletedTask;
+        }
+
+        LastRun = RunCoreAsync();
+        return LastRun;
+    }
+
+    private async Task RunCoreAsync()
+    {
+        var session = _editor.Session;
+        if (session.ActiveProfile is not { } profile)
+        {
+            Notifications?.Post(
+                NotificationSeverity.Warning,
+                "Nothing to run",
+                "Add a simulation profile in the Simulation pane first.",
+                new NotificationAction("Show Simulation", AppCommands.ShowSimulation));
+            return;
+        }
+
+        SetStarting(true);
+        try
+        {
+            if (session.Path is null && !(SaveProject is { } save && await save().ConfigureAwait(true)))
+            {
+                return;
+            }
+
+            var choice = await _locate(CancellationToken.None).ConfigureAwait(true);
+            if (choice.Installation is null)
+            {
+                Notifications?.Post(
+                    NotificationSeverity.Error,
+                    $"{choice.Backend.DisplayName} was not found",
+                    $"Install {choice.Backend.DisplayName}, or set where it is in Settings.",
+                    new NotificationAction("Open settings", AppCommands.Settings));
+                return;
+            }
+
+            // The session may have been replaced by Save As; the run takes its snapshot now, before the first await.
+            var run = Runs.RunAsync(_editor.Session, profile.Name, choice.Backend, choice.Installation);
+            SetStarting(false);
+            RunResult result;
+            try
+            {
+                result = await run.ConfigureAwait(true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                Notifications?.Error($"{profile.Name} could not run", e.Message);
+                return;
+            }
+
+            using (result.Dataset)
+            {
+                Tell(profile.Name, result);
+                RunFinished?.Invoke(this, result);
+            }
+        }
+        finally
+        {
+            SetStarting(false);
+            Update();
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(IsRunning))]
+    private void Cancel() => Runs.Cancel();
+
+    private void Tell(string profile, RunResult result)
+    {
+        var outcome = result.Outcome;
+        switch (outcome.Status)
+        {
+            case RunStatus.Succeeded:
+                var warnings = result.Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Warning);
+                Notifications?.Success(
+                    $"{profile} finished",
+                    $"{outcome.Duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s{(warnings > 0 ? $", {warnings} warning{(warnings == 1 ? "" : "s")}" : "")}");
+                break;
+            case RunStatus.Cancelled:
+                Notifications?.Info($"{profile} cancelled");
+                break;
+            default:
+                var error = result.Diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error)?.Message ?? outcome.Message;
+                Notifications?.Error($"{profile} failed", error);
+                break;
+        }
+    }
+
+    private void SetStarting(bool starting)
+    {
+        if (_starting != starting)
+        {
+            _starting = starting;
+            Update();
+        }
+    }
+
+    private void Update()
+    {
+        if (IsRunning)
+        {
+            _clock.Start();
+        }
+        else
+        {
+            _clock.Stop();
+        }
+
+        OnPropertyChanged(nameof(IsRunning));
+        OnPropertyChanged(nameof(Status));
+        OnPropertyChanged(nameof(Percent));
+        OnPropertyChanged(nameof(IsIndeterminate));
+        RunCommand.NotifyCanExecuteChanged();
+        CancelCommand.NotifyCanExecuteChanged();
+    }
+}

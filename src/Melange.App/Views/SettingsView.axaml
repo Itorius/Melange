@@ -58,6 +58,15 @@
         </StackPanel>
       </Grid>
 
+      <TextBlock Classes="section" Text="Simulators" Margin="0,16,0,4" />
+      <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto" RowSpacing="4">
+        <TextBlock Text="LTspice" VerticalAlignment="Center" />
+        <TextBox Grid.Column="1" x:Name="LTspicePath" Text="{Binding LTspiceExecutable, UpdateSourceTrigger=LostFocus}"
+                 PlaceholderText="Found where it is installed" />
+        <TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" TextWrapping="Wrap"
+                   Text="The LTspice program or its folder, when Melange does not find it. Used by Run (F5)." />
+      </Grid>
+
       <DockPanel Margin="0,16,0,0">
         <Button DockPanel.Dock="Right" x:Name="ResetAll" Content="Reset all shortcuts" Command="{Binding ResetAllShortcutsCommand}"
                 IsEnabled="{Binding HasOverrides}" />
