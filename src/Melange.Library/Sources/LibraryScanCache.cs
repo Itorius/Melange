@@ -12,7 +12,8 @@ namespace Melange.Library.Sources;
 public sealed class LibraryScanCache
 {
     public const string Format = "melange.library-cache";
-    public const int Version = 1;
+    // 2: LTspice symbols with two-letter prefixes (QN, MP, ...) became parts; older caches list them as none.
+    public const int Version = 2;
 
     private readonly string _path;
     private readonly string _sourceId;

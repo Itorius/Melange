@@ -156,6 +156,48 @@ closing a pane hides it.
   in JetBrains IDEs) show a pane; View > Reset layout. Controls marked with `Cmd.Id` inside
   panes are wired when they are shown, also in floating windows.
 
+## Title bar
+
+`Melange.App.Shell.TitleBarLayout` says how the top bar works on each platform:
+
+| Platform | Title bar | Menu | Caption buttons |
+|---|---|---|---|
+| Windows | Drawn: the client area extends into it (`ExtendClientAreaToDecorationsHint`, 40 px) | In the title bar, after the app icon | System, in a 140 px inset on the right |
+| macOS | Drawn, 40 px | In the system menu bar, copied from the window's menu by `NativeMenus` | Traffic lights, in a 78 px inset on the left |
+| Linux | Native, since not every window manager lets an app draw one | In the top bar under it | Window manager's |
+
+The top bar also holds the window title (drawn title bars only) and a search box that opens the
+command palette and shows its current shortcut. The bar's background is marked as the title
+bar for hit-testing (`WindowDecorationProperties.ElementRole="TitleBar"`), so it drags the
+window and double-click maximizes; the menu and search box are marked `User` so they get
+clicks. Maximized, the content keeps to `OffScreenMargin`.
+
+## Status bar, notifications and start page
+
+- The **status bar** at the bottom says what is open (file, analysis, vector count) or what is
+  going on, and holds the notifications bell with an unread badge.
+- **Notifications** go through `Melange.Application.Notifications.NotificationCenter`
+  (framework-free, with a `TimeProvider` for tests). Toasts show bottom right above the status
+  bar; info and success leave after six seconds, warnings and errors stay until dismissed. The
+  bell's list keeps the latest 50. When what an error reported no longer holds (a later open
+  succeeds), it is withdrawn. Notifications replace the old error banner.
+- The **start page** fills the results document while nothing is open: Open results, the
+  recent files, and how to drop a file or search commands.
+
+## Settings page
+
+File > Settings (Ctrl+, , also the gear at the bottom of the activity rail) opens the settings
+as a document tab (`WorkbenchIds.Settings`; closing it hides it). Every change applies at once
+and is saved; there is no OK button.
+
+- **Theme:** follow the system, light or dark.
+- **Interface size:** 90 % to 150 % in 5 % steps, applied live by a `LayoutTransformControl`
+  around the window's content.
+- **Keyboard shortcuts:** every registered command with its shortcuts, filterable. Click a
+  shortcut and press the new keys (Esc cancels); the page takes the keys before the window can
+  run them. A shortcut used by two commands is marked on both, naming the other. Each row can be
+  cleared or reset, and Reset all shortcuts drops every override.
+
 ## User settings
 
 `Melange.Application.Settings` holds `UserSettings` (theme, UI scale, window placement, recent
@@ -171,3 +213,4 @@ saves after every `Update`.
 - Fluent plus Melange tokens, not a third-party theme (owner, 2026-12-17).
 - Follow the OS light or dark mode by default (owner, 2026-12-17).
 - Dock.Avalonia docking from the start (owner, 2026-12-17).
+- Drawn title bar on Windows and macOS, native on Linux (owner, 2026-12-17).

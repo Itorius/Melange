@@ -25,6 +25,26 @@ public sealed class LTspicePrimitivesTests
         Assert.Null(source.LoadSymbol(name));
     }
 
+    [Theory]
+    [InlineData("npn", "Q1 c b e NPN", "C", 64, 0, "B", 0, 48, "E", 64, 96)]
+    [InlineData("pnp", "Q1 c b e PNP", "C", 64, 0, "B", 0, 48, "E", 64, 96)]
+    [InlineData("nmos", "M1 c b e NMOS", "D", 48, 0, "G", 0, 80, "S", 48, 96)]
+    [InlineData("pmos", "M1 c b e PMOS", "D", 48, 0, "G", 0, 80, "S", 48, 96)]
+    public void Transistors_have_LTspice_pins_and_a_default_model(string name, string line, string pin1, int x1, int y1, string pin2, int x2, int y2, string pin3, int x3, int y3)
+    {
+        var source = new LTspicePrimitives();
+
+        var definition = source.LoadDefinition(name)!;
+
+        Assert.Equal(line[..1], definition.SpicePrefix);
+        Assert.Equal(
+            [(pin1, new GridPoint(x1, y1)), (pin2, new GridPoint(x2, y2)), (pin3, new GridPoint(x3, y3))],
+            definition.Pins.Select(p => (p.Name, p.Position)));
+        var designator = line[..2];
+        Assert.Equal(line, definition.Render(Melange.Core.ObjectId.NewId(), designator, ["c", "b", "e"], new Dictionary<string, string>()).Text);
+        Assert.Null(source.LoadSymbol(name));
+    }
+
     [Fact]
     public void It_lists_nothing_and_knows_only_its_parts()
     {
@@ -32,6 +52,6 @@ public sealed class LTspicePrimitivesTests
 
         Assert.Empty(source.ImmediateParts!);
         Assert.Null(source.LoadDefinition("Opamps/LT1001"));
-        Assert.Equal(6, LTspicePrimitives.Names.Count);
+        Assert.Equal(10, LTspicePrimitives.Names.Count);
     }
 }

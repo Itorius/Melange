@@ -26,6 +26,7 @@ public sealed class WorkbenchViewLocator : IDataTemplate
         {
             WorkbenchIds.Results => new ResultsPanel(),
             WorkbenchIds.ResultsDocument => new ResultsView(),
+            WorkbenchIds.Settings => new SettingsView(),
             WorkbenchIds.SchematicDocument => new SchematicEditorView(),
             WorkbenchIds.Library => new LibraryPane(),
             WorkbenchIds.Inspector => new InspectorPane(),

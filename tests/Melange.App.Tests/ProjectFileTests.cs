@@ -150,6 +150,13 @@ public sealed class ProjectFileTests : IDisposable
         await viewModel.OpenAsync(bad);
         Assert.StartsWith("Could not open bad.mproj", viewModel.ErrorMessage, StringComparison.Ordinal);
         Assert.Equal(file, window.Editor.Session.Path);
+
+        // The failure is a toast, with what went wrong below its title; opening the good one again takes it away.
+        var toast = Assert.Single(viewModel.Notifications.Toasts);
+        Assert.Equal("Could not open bad.mproj", toast.Title);
+        Assert.False(string.IsNullOrEmpty(toast.Message));
+        await viewModel.OpenAsync(file);
+        Assert.Empty(viewModel.Notifications.Toasts);
         window.Close();
     });
 
