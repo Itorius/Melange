@@ -87,6 +87,7 @@ public static class ProjectStore
             Profiles = content.Profiles,
             PreferredSimulator = content.PreferredSimulator,
             ActiveProfile = content.ActiveProfile,
+            PlotLayouts = content.PlotLayouts,
             SheetPaths = paths.ToImmutable(),
             Preserved = preserved,
             IsReadOnly = readOnly,
@@ -134,6 +135,8 @@ public static class ProjectStore
             false)
         {
             ActiveProfile = project.ActiveProfile,
+            // Layouts of removed profiles are kept for undo, not saved.
+            PlotLayouts = project.PlotLayouts.RemoveRange(project.PlotLayouts.Keys.Where(k => project.FindProfile(k) is null)),
         };
         writes.Add((projectFile, ProjectSerializer.Write(content)));
         WriteAll(writes);

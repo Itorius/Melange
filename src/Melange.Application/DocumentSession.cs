@@ -172,6 +172,20 @@ public sealed class DocumentSession
             : throw new EditException($"There is no profile named '{name}'."));
     }
 
+    /// <summary>How a profile's results were last plotted; null when they have not been.</summary>
+    public PlotLayout? PlotLayoutOf(string profileName) =>
+        Project.FindProfile(profileName) is { } profile ? Project.PlotLayouts.GetValueOrDefault(profile.Name) : null;
+
+    /// <summary>Remembers how a profile's results are plotted. Not an undo step; saved with the project.</summary>
+    public void SetPlotLayout(string profileName, PlotLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(profileName);
+        ArgumentNullException.ThrowIfNull(layout);
+        ChangeProject(p => p.FindProfile(profileName) is not { } profile || Equals(p.PlotLayouts.GetValueOrDefault(profile.Name), layout)
+            ? p
+            : p with { PlotLayouts = p.PlotLayouts.Remove(profile.Name).Add(profile.Name, layout) });
+    }
+
     private T Change<T>(Func<T> action)
     {
         Project before, after;
@@ -189,6 +203,7 @@ public sealed class DocumentSession
                     Schematic = state.Schematic,
                     Profiles = state.Profiles,
                     ActiveProfile = FollowActive(_project, state.Profiles),
+                    PlotLayouts = FollowLayouts(_project, state.Profiles),
                 };
                 IsDirty = true;
             }
@@ -218,6 +233,37 @@ public sealed class DocumentSession
 
         var index = project.Profiles.FindIndex(p => string.Equals(p.Name, active, StringComparison.OrdinalIgnoreCase));
         return index >= 0 && profiles.Count == project.Profiles.Count ? profiles[index].Name : null;
+    }
+
+    /// <summary>
+    /// The plot layouts after the profiles change: a renamed profile keeps its layout. A removed profile's layout stays
+    /// (an undo brings the profile back with it) but is not saved.
+    /// </summary>
+    private static System.Collections.Immutable.ImmutableDictionary<string, PlotLayout> FollowLayouts(Project project, System.Collections.Immutable.ImmutableList<SimulationProfile> profiles)
+    {
+        var layouts = project.PlotLayouts;
+        if (layouts.IsEmpty)
+        {
+            return layouts;
+        }
+
+        if (profiles.Count != project.Profiles.Count)
+        {
+            return layouts;
+        }
+
+        var result = layouts;
+        for (var i = 0; i < profiles.Count; i++)
+        {
+            var before = project.Profiles[i].Name;
+            var after = profiles[i].Name;
+            if (!string.Equals(before, after, StringComparison.OrdinalIgnoreCase) && layouts.TryGetValue(before, out var layout))
+            {
+                result = result.Remove(before).SetItem(after, layout);
+            }
+        }
+
+        return result;
     }
 
     private void Notify(Project before, Project after, bool wasClean)

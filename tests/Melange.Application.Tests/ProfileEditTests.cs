@@ -2,6 +2,7 @@ using Melange.Analysis;
 using Melange.Core;
 using Melange.Core.Geometry;
 using Melange.Core.Units;
+using Melange.IO;
 using Melange.Schematic;
 using Melange.Schematic.Editing;
 
@@ -110,6 +111,32 @@ public sealed class ProfileEditTests : IDisposable
         session.Execute(new RemoveProfile("Loop gain"));
         Assert.Equal("Transient", session.ActiveProfile!.Name);
         Assert.Throws<EditException>(() => session.SetActiveProfile("Nope"));
+    }
+
+    [Fact]
+    public void Plot_layouts_are_saved_follow_renames_and_go_with_their_profile()
+    {
+        var (session, _) = RcProject.Create(_folder);
+        session.Execute(new AddProfile(Bode));
+        var layout = new PlotLayout("AC Analysis", ["V(out)", "I(R1)"], XLogarithmic: true);
+
+        session.SetPlotLayout("bode", layout);
+        Assert.True(session.IsDirty);
+        Assert.Equal(layout, session.PlotLayoutOf("Bode"));
+        Assert.Null(session.PlotLayoutOf("Transient"));
+
+        session.Save();
+        var (reopened, _) = DocumentSession.Open(session.Path!);
+        Assert.Equal(layout, reopened!.PlotLayoutOf("Bode"));
+
+        session.Execute(new UpdateProfile("Bode", Bode with { Name = "Loop gain" }));
+        Assert.Equal(layout, session.PlotLayoutOf("Loop gain"));
+        session.Execute(new RemoveProfile("Loop gain"));
+        Assert.Null(session.PlotLayoutOf("Loop gain"));
+        session.Save();
+        Assert.DoesNotContain("Loop gain", File.ReadAllText(session.Path!), StringComparison.Ordinal);
+        session.Undo();
+        Assert.Equal(layout, session.PlotLayoutOf("Loop gain"));
     }
 
     [Fact]

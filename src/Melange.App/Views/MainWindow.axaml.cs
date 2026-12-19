@@ -125,15 +125,21 @@ public sealed partial class MainWindow : Window, ICommandHost
             Run.Notifications = ViewModel?.Notifications;
         };
         // A run shows its output, as an IDE does for a build, and its errors on the parts they are about.
+        RunResults = new RunResultsViewModel(Editor, Run);
         Run.RunStarted += (_, _) =>
         {
             Editor.RunDiagnostics = [];
             Workbench.Show(WorkbenchIds.Log);
         };
-        Run.RunFinished += (_, result) =>
+        Run.RunFinished += (_, e) =>
         {
-            Editor.RunDiagnostics = result.Diagnostics;
-            if (result.Diagnostics.Any(d => d.IsError))
+            Editor.RunDiagnostics = e.Result.Diagnostics;
+            if (e.Result.Dataset is not null)
+            {
+                Workbench.Show(WorkbenchIds.SimulationResults);
+            }
+
+            if (e.Result.Diagnostics.Any(d => d.IsError))
             {
                 Workbench.Show(WorkbenchIds.Problems);
             }
@@ -186,6 +192,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         (AppCommands.ShowLog, WorkbenchIds.Log),
         (AppCommands.ShowProblems, WorkbenchIds.Problems),
         (AppCommands.ShowSimulation, WorkbenchIds.Simulation),
+        (AppCommands.ShowSimulationResults, WorkbenchIds.SimulationResults),
     ];
 
     private static readonly Dictionary<string, EmptyStateViewModel> EmptyStates = new(StringComparer.Ordinal)
@@ -214,6 +221,9 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     /// <summary>Run and Cancel, and the run shown in the status bar.</summary>
     public RunViewModel Run { get; }
+
+    /// <summary>The simulation results beside the schematic.</summary>
+    public RunResultsViewModel RunResults { get; }
 
     /// <summary>The Log pane: the simulator's output and the run history.</summary>
     public LogPaneViewModel Log { get; }
@@ -247,6 +257,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         WorkbenchIds.Inspector => Inspector,
         WorkbenchIds.Simulation => Simulation,
         WorkbenchIds.Log => Log,
+        WorkbenchIds.SimulationResults => RunResults,
         WorkbenchIds.Problems => Problems,
         _ => EmptyStates.TryGetValue(id, out var state) ? state : DataContext,
     };

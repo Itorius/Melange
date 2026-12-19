@@ -18,6 +18,9 @@ public sealed record ProjectFileContent(
 {
     /// <summary>The profile picked to run, by name.</summary>
     public string? ActiveProfile { get; init; }
+
+    /// <summary>How each profile's results were last plotted.</summary>
+    public ImmutableDictionary<string, PlotLayout> PlotLayouts { get; init; } = ImmutableDictionary.Create<string, PlotLayout>(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>Reads and writes <c>.mproj</c> files. Quantities are written in SPICE notation (<c>1m</c>, <c>10meg</c>).</summary>
@@ -26,7 +29,7 @@ public static class ProjectSerializer
     public const string Format = "melange.project";
     public const int Version = 1;
 
-    private static readonly HashSet<string> RootKeys = ["format", "version", "name", "sheets", "profiles", "activeProfile", "simulator"];
+    private static readonly HashSet<string> RootKeys = ["format", "version", "name", "sheets", "profiles", "activeProfile", "plotLayouts", "simulator"];
     private static readonly HashSet<string> ProfileKeys = ["name", "analysis", "options", "saves", "sweeps", "measurements", "compressWaveforms"];
 
     private static readonly Dictionary<string, AcSweepType> Sweeps = new()
@@ -65,6 +68,35 @@ public static class ProjectSerializer
             if (content.ActiveProfile is not null)
             {
                 writer.WriteString("activeProfile", content.ActiveProfile);
+            }
+
+            if (!content.PlotLayouts.IsEmpty)
+            {
+                writer.WriteStartObject("plotLayouts");
+                foreach (var (profile, layout) in content.PlotLayouts.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase))
+                {
+                    writer.WriteStartObject(profile);
+                    if (layout.Plot is not null)
+                    {
+                        writer.WriteString("plot", layout.Plot);
+                    }
+
+                    writer.WriteStartArray("vectors");
+                    foreach (var vector in layout.Vectors)
+                    {
+                        writer.WriteStringValue(vector);
+                    }
+
+                    writer.WriteEndArray();
+                    if (layout.XLogarithmic)
+                    {
+                        writer.WriteBoolean("logX", true);
+                    }
+
+                    writer.WriteEndObject();
+                }
+
+                writer.WriteEndObject();
             }
 
             if (content.PreferredSimulator is not null)
@@ -136,7 +168,33 @@ public static class ProjectSerializer
             newer)
         {
             ActiveProfile = JsonFile.OptionalString(root, "activeProfile", "$"),
+            PlotLayouts = ReadPlotLayouts(root),
         };
+    }
+
+    /// <summary>The plot layouts; view state, so entries that cannot be read are left out rather than refused.</summary>
+    private static ImmutableDictionary<string, PlotLayout> ReadPlotLayouts(JsonObject root)
+    {
+        var layouts = ImmutableDictionary.CreateBuilder<string, PlotLayout>(StringComparer.OrdinalIgnoreCase);
+        if (root["plotLayouts"] is not JsonObject plots)
+        {
+            return layouts.ToImmutable();
+        }
+
+        foreach (var (profile, node) in plots)
+        {
+            if (node is not JsonObject layout || layout["vectors"] is not JsonArray vectors)
+            {
+                continue;
+            }
+
+            var names = vectors.Select(v => v is JsonValue value && value.TryGetValue<string>(out var name) ? name : null).OfType<string>().ToImmutableArray();
+            var plot = layout["plot"] is JsonValue p && p.TryGetValue<string>(out var plotName) ? plotName : null;
+            var logX = layout["logX"] is JsonValue l && l.TryGetValue<bool>(out var log) && log;
+            layouts[profile] = new PlotLayout(plot, names, logX);
+        }
+
+        return layouts.ToImmutable();
     }
 
     /// <summary>The <see cref="PreservedJson"/> key of a profile; names ignore case.</summary>
