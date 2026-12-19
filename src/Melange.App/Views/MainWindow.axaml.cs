@@ -52,6 +52,14 @@ public sealed partial class MainWindow : Window, ICommandHost
             SaveProject = SaveProjectAsync,
         };
         RunStatus.DataContext = Run;
+        Log = new LogPaneViewModel(Editor, Run)
+        {
+            OpenFile = OpenWithSystemAsync,
+            RevealFolder = OpenWithSystemAsync,
+            OpenResults = path => ViewModel?.OpenAsync(path) ?? Task.CompletedTask,
+            ConfirmDelete = async run => await ChoiceDialog.AskAsync(this, "Melange", $"Delete the run of {run.Profile} from {run.Started}?", $"Its netlist, log and results ({run.Size}) are removed from the project folder.", "Delete", "Cancel").ConfigureAwait(true) == 0,
+            ReportError = (title, message) => ViewModel?.Notifications.Error(title, message),
+        };
         Commands.Handle(AppCommands.Run, Run.RunCommand);
         Commands.Handle(AppCommands.CancelRun, Run.CancelCommand);
         Problems = new ProblemsViewModel(Editor);
@@ -116,6 +124,8 @@ public sealed partial class MainWindow : Window, ICommandHost
 
             Run.Notifications = ViewModel?.Notifications;
         };
+        // A run shows its output, as an IDE does for a build.
+        Run.RunStarted += (_, _) => Workbench.Show(WorkbenchIds.Log);
         InitializeProjects();
         foreach (var (command, pane) in PaneCommands)
         {
@@ -169,7 +179,6 @@ public sealed partial class MainWindow : Window, ICommandHost
     private static readonly Dictionary<string, EmptyStateViewModel> EmptyStates = new(StringComparer.Ordinal)
     {
         [WorkbenchIds.Project] = new("Folder", "No project open", "Projects with schematics and simulation setups come in a later version."),
-        [WorkbenchIds.Log] = new("Terminal", "No output", "Simulator output is shown here while a simulation runs."),
     };
 
     /// <summary>How the top bar works on this platform.</summary>
@@ -193,6 +202,9 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     /// <summary>Run and Cancel, and the run shown in the status bar.</summary>
     public RunViewModel Run { get; }
+
+    /// <summary>The Log pane: the simulator's output and the run history.</summary>
+    public LogPaneViewModel Log { get; }
 
     /// <summary>Finds the simulator Run uses; LTspice, where the settings say or where it is installed.</summary>
     public Func<CancellationToken, Task<SimulatorChoice>> LocateSimulator { get; set; }
@@ -222,6 +234,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         WorkbenchIds.Library => LibraryPane,
         WorkbenchIds.Inspector => Inspector,
         WorkbenchIds.Simulation => Simulation,
+        WorkbenchIds.Log => Log,
         WorkbenchIds.Problems => Problems,
         _ => EmptyStates.TryGetValue(id, out var state) ? state : DataContext,
     };
@@ -307,6 +320,18 @@ public sealed partial class MainWindow : Window, ICommandHost
                 return new SimulatorChoice(backend, found.FirstOrDefault());
             },
             cancellationToken);
+    }
+
+    /// <summary>Opens a file or folder with the program the system picks (the netlist, a run folder).</summary>
+    private async Task OpenWithSystemAsync(string path)
+    {
+        var launched = Directory.Exists(path)
+            ? await Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(path)).ConfigureAwait(true)
+            : await Launcher.LaunchFileInfoAsync(new FileInfo(path)).ConfigureAwait(true);
+        if (!launched)
+        {
+            ViewModel?.Notifications.Error("Could not open it", path);
+        }
     }
 
     /// <summary>Runs the toast's offered command and takes the toast away.</summary>
