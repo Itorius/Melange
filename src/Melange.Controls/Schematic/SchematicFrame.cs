@@ -17,6 +17,9 @@ internal sealed record FramePlaceholder(GridRect Bounds, Color Color, IReadOnlyL
 
 internal sealed record FrameWire(GridPoint A, GridPoint B, Color Color);
 
+/// <summary>A problem badge at the top right of a part: an error or a warning the Problems pane lists.</summary>
+internal sealed record FrameBadge(GridPoint At, Color Color);
+
 /// <summary>
 /// Everything one frame of the canvas draws, computed on the UI thread from the visible objects
 /// and painted on the render thread. Immutable once built.
@@ -35,6 +38,14 @@ internal sealed record SchematicFrame(
 {
     /// <summary>The selection rectangle being dragged out, drawn over everything.</summary>
     public Tools.SelectionBox? SelectionBox { get; init; }
+
+    /// <summary>Problem badges on parts with errors or warnings.</summary>
+    public IReadOnlyList<FrameBadge> Badges { get; init; } = [];
+
+    /// <summary>A badge's radius in base units; on screen never smaller than <see cref="MinBadgePixels"/>.</summary>
+    public const double BadgeRadius = 7;
+
+    public const double MinBadgePixels = 6;
 
     /// <summary>The connection point the next click will make, ringed in the highlight colour.</summary>
     public GridPoint? Target { get; init; }
