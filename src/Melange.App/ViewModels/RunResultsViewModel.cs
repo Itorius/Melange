@@ -93,8 +93,15 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
 
     /// <summary>The picked profile's results; null before it has run in this session.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasResults), nameof(Plots), nameof(HasSeveralPlots), nameof(Title))]
+    [NotifyPropertyChangedFor(nameof(HasResults), nameof(Plots), nameof(HasSeveralPlots), nameof(Title), nameof(Measurements), nameof(HasMeasurements))]
     public partial ProfileResults? Current { get; private set; }
+
+    /// <summary>The run's measurements (<c>.meas</c>), a row per measurement and step.</summary>
+    public IReadOnlyList<MeasurementRow> Measurements => Current is { } results
+        ? MeasurementRow.From(results.Dataset.Measurements, results.Plots.FirstOrDefault(p => p.HasScale)?.Plot)
+        : [];
+
+    public bool HasMeasurements => Current?.Dataset.Measurements.Count > 0;
 
     public bool HasResults => Current is not null;
 

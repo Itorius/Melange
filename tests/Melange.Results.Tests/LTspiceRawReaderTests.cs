@@ -112,6 +112,10 @@ public class LTspiceRawReaderTests
         var vout = plot.Find("V(out)")!;
         var peaks = plot.Steps.Select(s => vout.ToArray(s.Start, s.Count).Max()).ToList();
         Assert.Equal(log.Measurements.Where(m => m.Name == "vmax").Select(m => m.Value!.Value), peaks, (a, b) => Math.Abs(a - b) < 1e-6);
+
+        // The dataset carries the measurements, with steps counted from 0 like the plot's.
+        Assert.Equal([0, 1, 2], data.Measurements.Select(m => m.Step!.Value));
+        Assert.Equal(peaks, data.Measurements.Select(m => m.Value!.Value), (a, b) => Math.Abs(a - b) < 1e-6);
     }
 
     [Fact]

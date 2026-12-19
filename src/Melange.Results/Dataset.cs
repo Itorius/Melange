@@ -169,7 +169,23 @@ public sealed class Dataset(string path, string title, IReadOnlyList<Plot> plots
     /// <summary>Values read from the file so far (for checking that opening stays lazy).</summary>
     public long DataReads => dataReads?.Invoke() ?? 0;
 
+    /// <summary>The run's measurements (<c>.meas</c>), in the order the simulator reported them; empty when none.</summary>
+    public IReadOnlyList<MeasuredValue> Measurements { get; init; } = [];
+
     public void Dispose() => resource?.Dispose();
+}
+
+/// <summary>The result of one measurement (<c>.meas</c>), for one step of a stepped run.</summary>
+/// <param name="Name">The measurement's name.</param>
+/// <param name="Step">The step's index (from 0) in a stepped run; null when not stepped.</param>
+/// <param name="Value">The value; for a complex (AC) value its magnitude in dB. Null when the measurement failed.</param>
+/// <param name="At">Where it was taken (the crossing found, or the point asked for); null when not reported.</param>
+/// <param name="Phase">For a complex value, its phase in degrees; null for a real value.</param>
+public sealed record MeasuredValue(string Name, int? Step, double? Value, double? At = null, double? Phase = null)
+{
+    public bool Failed => Value is null;
+
+    public bool IsComplex => Phase is not null;
 }
 
 /// <summary>A result file could not be read.</summary>

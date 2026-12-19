@@ -8,6 +8,7 @@ using Melange.App.Workbench;
 using Melange.Application;
 using Melange.Application.Notifications;
 using Melange.Controls.Plotting;
+using Melange.Results;
 using Melange.Schematic;
 using Melange.Schematic.Editing;
 
@@ -25,11 +26,11 @@ public sealed class RunResultsTests : IDisposable
         }
     }
 
-    private static MainWindow Window()
+    private static MainWindow Window(IReadOnlyList<MeasuredValue>? measurements = null)
     {
         var window = new MainWindow { Width = 1400, Height = 800 };
         window.DataContext = new MainWindowViewModel(new SimulatorRegistry([]), new StorageFileDialogs(window), notifications: new NotificationCenter());
-        window.LocateSimulator = _ => Task.FromResult(new SimulatorChoice(new FakeBackend { WithCurrent = true }, FakeBackend.Installation));
+        window.LocateSimulator = _ => Task.FromResult(new SimulatorChoice(new FakeBackend { WithCurrent = true, Measurements = measurements ?? [] }, FakeBackend.Installation));
         window.Show();
         return window;
     }
@@ -107,4 +108,50 @@ public sealed class RunResultsTests : IDisposable
         Assert.Equal(["I(R1)"], Legend(reopened));
         reopened.Close();
     });
+
+    [Fact]
+    public Task Measurements_are_listed_beside_the_plot() => Headless.RunAsync(async () =>
+    {
+        var window = Window([new MeasuredValue("rise", null, 2.197e-3), new MeasuredValue("t50", null, 0.5, At: 7.03e-4), new MeasuredValue("never", null, null)]);
+        var (session, _) = RcProject.Create(_folder);
+        Assert.Null(await window.OpenProjectAsync(session.Path!));
+        Assert.False(window.RunResults.HasMeasurements);
+
+        await RunAsync(window);
+
+        Assert.True(window.RunResults.HasMeasurements);
+        var panel = window.GetVisualDescendants().OfType<Avalonia.Controls.Border>().Single(b => b.Name == "MeasurementPanel");
+        Assert.True(panel.IsEffectivelyVisible);
+        Assert.Equal(
+            [new MeasurementRow("rise", "", "2.197m", "", false), new MeasurementRow("t50", "", "500m", "at 703µs", false), new MeasurementRow("never", "", "Failed", "", true)],
+            window.RunResults.Measurements);
+        using (var frame = (WriteableBitmap)window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(frame, "measurements-beside-plot");
+        }
+
+        window.Close();
+    });
+
+    [Fact]
+    public void Stepped_measurements_are_labelled_with_their_step_values_and_AC_values_in_dB()
+    {
+        var steps = new[] { 500.0, 1000 }.Select((r, i) => new StepRange(i, i * 2, 2, new Dictionary<string, double> { ["Rv"] = r })).ToList();
+        var frequency = new ResultVector("frequency", VectorKind.Frequency, new FakeBackend.Storage([1, 10, 1, 10]));
+        var plot = new Plot("AC Analysis", AnalysisKind.Ac, frequency, [], steps, true, true);
+
+        var rows = MeasurementRow.From(
+        [
+            new MeasuredValue("gain", 1, -6.99, 1000, -63.43),
+            new MeasuredValue("corner", 0, -3.01, 318.3, -45),
+            new MeasuredValue("gain", 0, -0.04, 1000, -5.71),
+        ], plot);
+
+        Assert.Equal(
+        [
+            new MeasurementRow("gain", "Rv=500", "-0.04 dB, -5.7°", "at 1kHz", false),
+            new MeasurementRow("gain", "Rv=1k", "-6.99 dB, -63.4°", "at 1kHz", false),
+            new MeasurementRow("corner", "Rv=500", "-3.01 dB, -45°", "at 318.3Hz", false),
+        ], rows);
+    }
 }
