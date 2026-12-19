@@ -1,0 +1,196 @@
+<!--
+  The Simulation pane: the project's profiles, and the picked one's analysis, sweeps and measurements as forms.
+  Typed fields apply on Enter or when the keyboard leaves them (Esc puts them back); choices apply at once.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Melange.App.ViewModels"
+             xmlns:mc="using:Melange.Controls"
+             x:Class="Melange.App.Views.SimulationPane"
+             x:DataType="vm:SimulationPaneViewModel">
+  <UserControl.Resources>
+    <!-- One field of a form: a label, then a text box, a list or a check box, and for typed fields how the text reads. -->
+    <DataTemplate x:Key="FieldTemplate" x:DataType="vm:FieldViewModel">
+      <StackPanel Spacing="2" ToolTip.Tip="{Binding Hint}">
+        <TextBlock Text="{Binding Label}" Classes="muted" IsVisible="{Binding !IsToggle}" />
+        <TextBox Classes="field" Text="{Binding Text}" IsVisible="{Binding IsTyped}" PlaceholderText="{Binding Hint}" />
+        <ComboBox Classes="field" ItemsSource="{Binding Choices}" SelectedItem="{Binding Text}" IsVisible="{Binding IsChoice}"
+                  HorizontalAlignment="Stretch" />
+        <CheckBox Classes="field" Content="{Binding Label}" IsChecked="{Binding IsChecked}" IsVisible="{Binding IsToggle}" />
+        <TextBlock Text="{Binding Interpreted}" Classes="muted" FontSize="11" TextWrapping="Wrap"
+                   Classes.error="{Binding HasError}" IsVisible="{Binding Interpreted, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="TextBlock.error">
+      <Setter Property="Foreground" Value="{DynamicResource MelangeErrorBrush}" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.row-action">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="6" />
+    </Style>
+    <Style Selector="Button.row-action:disabled">
+      <Setter Property="Opacity" Value="0.3" />
+    </Style>
+    <Style Selector="Border.card">
+      <Setter Property="BorderBrush" Value="{DynamicResource MelangeBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="8" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel Margin="10">
+    <!-- The picked profile, and adding, copying and deleting profiles. -->
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,0,0,10">
+      <ComboBox x:Name="ProfilePicker" ItemsSource="{Binding Profiles}" SelectedItem="{Binding ActiveProfile}"
+                HorizontalAlignment="Stretch" PlaceholderText="No profiles" ToolTip.Tip="The profile Run runs" />
+      <Button Grid.Column="1" Classes="row-action" ToolTip.Tip="New profile" Margin="4,0,0,0">
+        <mc:Icon Data="{StaticResource Icon.Plus}" Width="14" Height="14" />
+        <Button.Flyout>
+          <MenuFlyout>
+            <MenuItem Header="Transient" Command="{Binding AddProfileCommand}" CommandParameter="Transient" />
+            <MenuItem Header="AC" Command="{Binding AddProfileCommand}" CommandParameter="AC" />
+            <MenuItem Header="DC sweep" Command="{Binding AddProfileCommand}" CommandParameter="DC sweep" />
+            <MenuItem Header="Operating point" Command="{Binding AddProfileCommand}" CommandParameter="Operating point" />
+          </MenuFlyout>
+        </Button.Flyout>
+      </Button>
+      <Button Grid.Column="2" Classes="row-action" ToolTip.Tip="Duplicate profile" Command="{Binding DuplicateProfileCommand}"
+              IsEnabled="{Binding HasProfile}">
+        <mc:Icon Data="{StaticResource Icon.Copy}" Width="14" Height="14" />
+      </Button>
+      <Button Grid.Column="3" Classes="row-action" ToolTip.Tip="Delete profile" Command="{Binding DeleteProfileCommand}"
+              IsEnabled="{Binding HasProfile}">
+        <mc:Icon Data="{StaticResource Icon.Trash}" Width="14" Height="14" />
+      </Button>
+    </Grid>
+
+    <StackPanel DockPanel.Dock="Bottom" Spacing="2">
+      <TextBlock Text="{Binding Error}" Classes="error" TextWrapping="Wrap"
+                 IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    </StackPanel>
+
+    <Grid>
+      <StackPanel IsVisible="{Binding HasNoProfile}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+        <TextBlock Text="No simulation profiles yet." Classes="muted" HorizontalAlignment="Center" />
+        <Button x:Name="AddTransientButton" Content="Add a transient profile" Command="{Binding AddProfileCommand}"
+                CommandParameter="Transient" HorizontalAlignment="Center" />
+      </StackPanel>
+
+      <ScrollViewer IsVisible="{Binding HasProfile}">
+        <StackPanel Spacing="12" Margin="0,0,14,0">
+          <ContentControl Content="{Binding Name}" ContentTemplate="{StaticResource FieldTemplate}" />
+
+          <!-- The analysis. -->
+          <StackPanel Spacing="8">
+            <TextBlock Text="Analysis" Classes="section" />
+            <ComboBox x:Name="AnalysisType" ItemsSource="{x:Static vm:SimulationPaneViewModel.AnalysisTypes}"
+                      SelectedItem="{Binding Analysis.Type, FallbackValue={x:Null}}" HorizontalAlignment="Stretch" />
+            <ItemsControl ItemsSource="{Binding Analysis.Fields, FallbackValue={x:Null}}" ItemTemplate="{StaticResource FieldTemplate}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Spacing="8" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
+            <ContentControl Content="{Binding Compress}" ContentTemplate="{StaticResource FieldTemplate}" />
+          </StackPanel>
+
+          <!-- Stepped parameters and sources (.step), at most three. -->
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Sweeps" Classes="section" />
+              <Button Grid.Column="1" Classes="row-action" ToolTip.Tip="Add a sweep" Command="{Binding AddSweepCommand}"
+                      IsEnabled="{Binding CanAddSweep}">
+                <mc:Icon Data="{StaticResource Icon.Plus}" Width="14" Height="14" />
+              </Button>
+            </Grid>
+            <TextBlock Text="Each run is repeated for every value; up to three sweeps nest." Classes="caption" TextWrapping="Wrap"
+                       IsVisible="{Binding !Sweeps.Count}" />
+            <ItemsControl ItemsSource="{Binding Sweeps}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Spacing="8" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SweepFormViewModel">
+                  <Border Classes="card">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <ItemsControl ItemsSource="{Binding Fields}" ItemTemplate="{StaticResource FieldTemplate}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <StackPanel Spacing="8" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                      </ItemsControl>
+                      <Button Grid.Column="1" Classes="row-action" VerticalAlignment="Top" Margin="4,0,0,0" ToolTip.Tip="Remove the sweep"
+                              Command="{Binding $parent[UserControl].((vm:SimulationPaneViewModel)DataContext).RemoveSweepCommand}"
+                              CommandParameter="{Binding}">
+                        <mc:Icon Data="{StaticResource Icon.X}" Width="14" Height="14" />
+                      </Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <!-- Measurements (.meas), read back after each run. -->
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Measurements" Classes="section" />
+              <Button Grid.Column="1" Classes="row-action" ToolTip.Tip="Add a measurement" Command="{Binding AddMeasurementCommand}">
+                <mc:Icon Data="{StaticResource Icon.Plus}" Width="14" Height="14" />
+              </Button>
+            </Grid>
+            <TextBlock Text="Values worked out after each run, such as a signal's average or the time between two crossings."
+                       Classes="caption" TextWrapping="Wrap" IsVisible="{Binding !Measurements.Count}" />
+            <ItemsControl ItemsSource="{Binding Measurements}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Spacing="8" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:MeasurementFormViewModel">
+                  <Border Classes="card">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <ItemsControl ItemsSource="{Binding Fields}" ItemTemplate="{StaticResource FieldTemplate}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <StackPanel Spacing="8" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                      </ItemsControl>
+                      <Button Grid.Column="1" Classes="row-action" VerticalAlignment="Top" Margin="4,0,0,0" ToolTip.Tip="Remove the measurement"
+                              Command="{Binding $parent[UserControl].((vm:SimulationPaneViewModel)DataContext).RemoveMeasurementCommand}"
+                              CommandParameter="{Binding}">
+                        <mc:Icon Data="{StaticResource Icon.X}" Width="14" Height="14" />
+                      </Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <ItemsControl ItemsSource="{Binding Problems}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Text="{Binding}" Classes="error" TextWrapping="Wrap" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </DockPanel>
+</UserControl>

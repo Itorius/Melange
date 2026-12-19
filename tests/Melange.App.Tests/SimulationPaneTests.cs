@@ -1,0 +1,190 @@
+using Avalonia.Controls;
+using Avalonia.VisualTree;
+using Melange.Analysis;
+using Melange.App.Commands;
+using Melange.App.ViewModels;
+using Melange.App.Views;
+using Melange.App.Workbench;
+using Melange.Library.Sources;
+
+namespace Melange.App.Tests;
+
+public sealed class SimulationPaneTests
+{
+    private static (SchematicEditorViewModel Editor, SimulationPaneViewModel Pane) NewPane()
+    {
+        var editor = new SchematicEditorViewModel(LibraryCatalog.CreateBasic());
+        return (editor, new SimulationPaneViewModel(editor));
+    }
+
+    private static FieldViewModel Field(FormViewModel form, string label) => form.Fields.Single(f => f.Label.StartsWith(label, StringComparison.Ordinal));
+
+    private static void Type(FieldViewModel field, string text)
+    {
+        field.Text = text;
+        field.Commit();
+    }
+
+    [Fact]
+    public void A_new_project_has_no_profile_until_one_is_added()
+    {
+        var (editor, pane) = NewPane();
+        Assert.True(pane.HasNoProfile);
+        Assert.Empty(pane.Profiles);
+
+        pane.AddProfileCommand.Execute(AnalysisFormViewModel.TranType);
+
+        var profile = Assert.Single(editor.Session.Project.Profiles);
+        Assert.IsType<Tran>(profile.Analysis);
+        Assert.Equal(profile.Name, pane.ActiveProfile);
+        Assert.Equal(profile.Name, editor.Session.ActiveProfile?.Name);
+        Assert.True(pane.HasProfile);
+        Assert.Equal("Transient", pane.Analysis!.Type);
+    }
+
+    [Fact]
+    public void A_typed_setting_is_one_undo_step_and_undo_shows_the_old_value()
+    {
+        var (editor, pane) = NewPane();
+        pane.AddProfileCommand.Execute(AnalysisFormViewModel.TranType);
+
+        Type(Field(pane.Analysis!, "Stop time"), "5m");
+        Type(Field(pane.Analysis!, "Largest step"), "1u");
+
+        var tran = Assert.IsType<Tran>(editor.Session.ActiveProfile!.Analysis);
+        Assert.Equal(5e-3, tran.Stop.Value, 12);
+        Assert.Equal(1e-6, tran.MaxStep!.Value.Value, 12);
+
+        editor.Undo();
+        tran = Assert.IsType<Tran>(editor.Session.ActiveProfile!.Analysis);
+        Assert.Equal(10e-3, tran.Stop.Value, 12);
+        Assert.Null(tran.MaxStep);
+        Assert.Equal("10m", Field(pane.Analysis!, "Stop time").Text);
+    }
+
+    [Fact]
+    public void A_bad_value_is_flagged_and_not_applied()
+    {
+        var (editor, pane) = NewPane();
+        pane.AddProfileCommand.Execute(AnalysisFormViewModel.TranType);
+        var before = editor.Session.ActiveProfile;
+
+        var stop = Field(pane.Analysis!, "Stop time");
+        Type(stop, "soon");
+
+        Assert.True(stop.HasError);
+        Assert.Same(before, editor.Session.ActiveProfile);
+
+        stop.Revert();
+        Assert.False(stop.HasError);
+        Assert.Equal("10m", stop.Text);
+    }
+
+    [Fact]
+    public void Changing_the_analysis_type_reshapes_the_form()
+    {
+        var (editor, pane) = NewPane();
+        pane.AddProfileCommand.Execute(AnalysisFormViewModel.TranType);
+
+        pane.Analysis!.Type = AnalysisFormViewModel.AcType;
+
+        Assert.IsType<Ac>(editor.Session.ActiveProfile!.Analysis);
+        Assert.Contains(pane.Analysis.Fields, f => f.Label.StartsWith("Stop frequency", StringComparison.Ordinal));
+        Type(Field(pane.Analysis, "Stop frequency"), "10M");
+        Assert.Equal(10e6, Assert.IsType<Ac>(editor.Session.ActiveProfile!.Analysis).Stop.Value, 3);
+    }
+
+    [Fact]
+    public void Sweeps_and_measurements_are_forms_too()
+    {
+        var (editor, pane) = NewPane();
+        pane.AddProfileCommand.Execute(AnalysisFormViewModel.TranType);
+
+        pane.AddSweepCommand.Execute(null);
+        pane.AddMeasurementCommand.Execute(null);
+        var sweep = Assert.Single(pane.Sweeps);
+        var measurement = Assert.Single(pane.Measurements);
+        Assert.Single(editor.Session.ActiveProfile!.Sweeps);
+        Assert.Single(editor.Session.ActiveProfile!.Measurements);
+
+        Type(Field(sweep, "Name"), "Rload");
+        Type(Field(sweep, "List"), "1k 10k 100k");
+        var stepped = Assert.Single(editor.Session.ActiveProfile!.Sweeps);
+        Assert.Equal("Rload", stepped.Target);
+        Assert.Equal([1e3, 10e3, 100e3], stepped.Values);
+
+        Field(measurement, "Measure").Text = MeasurementFormViewModel.ValueWhen;
+        Assert.Contains(measurement.Fields, f => f.Label.StartsWith("When", StringComparison.Ordinal));
+        Assert.IsType<ValueWhenMeasurement>(Assert.Single(editor.Session.ActiveProfile!.Measurements));
+
+        pane.RemoveSweepCommand.Execute(sweep);
+        Assert.Empty(editor.Session.ActiveProfile!.Sweeps);
+        Assert.Empty(pane.Sweeps);
+
+        editor.Undo();
+        Assert.Single(pane.Sweeps);
+        Assert.Equal("Rload", Field(pane.Sweeps[0], "Name").Text);
+    }
+
+    [Fact]
+    public void Renaming_duplicating_and_deleting_keep_the_picked_profile_sensible()
+    {
+        var (editor, pane) = NewPane();
+        pane.AddProfileCommand.Execute(AnalysisFormViewModel.TranType);
+
+        Type(pane.Name!, "Step response");
+        Assert.Null(pane.Error);
+        Assert.False(pane.Name!.HasError, pane.Name.Interpreted);
+        Assert.Equal("Step response", pane.ActiveProfile);
+        Assert.Equal(["Step response"], pane.Profiles);
+
+        pane.DuplicateProfileCommand.Execute(null);
+        Assert.Equal(["Step response", "Step response copy"], pane.Profiles);
+        Assert.Equal("Step response copy", pane.ActiveProfile);
+
+        pane.ActiveProfile = "Step response";
+        Assert.Equal("Step response", editor.Session.ActiveProfile!.Name);
+
+        pane.DeleteProfileCommand.Execute(null);
+        Assert.Equal(["Step response copy"], pane.Profiles);
+        Assert.Equal("Step response copy", pane.ActiveProfile);
+    }
+
+    [Fact]
+    public void Two_measurements_with_one_name_are_a_problem()
+    {
+        var (_, pane) = NewPane();
+        pane.AddProfileCommand.Execute(AnalysisFormViewModel.TranType);
+        pane.AddMeasurementCommand.Execute(null);
+        pane.AddMeasurementCommand.Execute(null);
+
+        Type(Field(pane.Measurements[1], "Name"), "m1");
+
+        Assert.NotEmpty(pane.Problems);
+    }
+
+    [Fact]
+    public Task The_show_command_opens_the_pane_and_the_title_bar_picks_the_profile() => Headless.RunAsync(() =>
+    {
+        var window = new MainWindow { Width = 1280, Height = 800 };
+        window.Show();
+        window.Simulation.AddProfileCommand.Execute(AnalysisFormViewModel.TranType);
+        window.Simulation.AddProfileCommand.Execute(AnalysisFormViewModel.AcType);
+        window.Settle();
+
+        Assert.True(window.Commands.Execute(AppCommands.ShowSimulation));
+        window.Settle();
+        Assert.True(window.Workbench.IsVisible(WorkbenchIds.Simulation));
+        var pane = window.GetVisualDescendants().OfType<SimulationPane>().FirstOrDefault(p => p.IsEffectivelyVisible);
+        Assert.NotNull(pane);
+        Assert.Contains(pane.GetVisualDescendants().OfType<TextBox>(), box => box.Text == "1M" && box.IsEffectivelyVisible);
+
+        var picker = window.FindControl<ComboBox>("TitleProfilePicker")!;
+        Assert.True(picker.IsEffectivelyVisible);
+        picker.SelectedItem = window.Simulation.Profiles[0];
+        window.Settle();
+        Assert.Equal(window.Simulation.Profiles[0], window.Editor.Session.ActiveProfile!.Name);
+        Assert.Contains(pane.GetVisualDescendants().OfType<TextBox>(), box => box.Text == "10m" && box.IsEffectivelyVisible);
+        window.Close();
+    });
+}

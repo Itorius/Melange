@@ -136,6 +136,7 @@
             <MenuItem Header="_Project" cmd:Cmd.Id="view.showProject" />
             <MenuItem Header="L_ibrary" cmd:Cmd.Id="view.showLibrary" />
             <MenuItem Header="_Inspector" cmd:Cmd.Id="view.showInspector" />
+            <MenuItem Header="Si_mulation" cmd:Cmd.Id="view.showSimulation" />
             <MenuItem Header="L_og" cmd:Cmd.Id="view.showLog" />
             <MenuItem Header="Pro_blems" cmd:Cmd.Id="view.showProblems" />
             <MenuItem Header="Reset _layout" cmd:Cmd.Id="view.resetLayout" />
@@ -151,8 +152,13 @@
         </Menu>
         <TextBlock x:Name="TitleText" Grid.Column="3" Text="{Binding $parent[Window].Title}" Classes="muted" VerticalAlignment="Center" HorizontalAlignment="Center"
                    TextTrimming="CharacterEllipsis" Margin="12,0" IsHitTestVisible="False" />
+        <!-- The simulation profile Run runs; its DataContext is the Simulation pane's, set in code. -->
+        <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+        <ComboBox x:Name="TitleProfilePicker" x:DataType="vm:SimulationPaneViewModel" ItemsSource="{Binding Profiles}"
+                  SelectedItem="{Binding ActiveProfile}" PlaceholderText="No profile" MinWidth="140" VerticalAlignment="Center"
+                  IsVisible="{Binding HasProfile}" ToolTip.Tip="Simulation profile" chrome:WindowDecorationProperties.ElementRole="User" />
         <!-- Looks like a search box; opens the command palette. -->
-        <Button x:Name="SearchBox" Grid.Column="4" Classes="search" cmd:Cmd.Id="view.commandPalette" VerticalAlignment="Center" Margin="8,0"
+        <Button x:Name="SearchBox" Classes="search" cmd:Cmd.Id="view.commandPalette" VerticalAlignment="Center" Margin="8,0"
                 chrome:WindowDecorationProperties.ElementRole="User">
           <DockPanel>
             <TextBlock x:Name="SearchShortcut" DockPanel.Dock="Right" Classes="caption mono" VerticalAlignment="Center" Margin="16,0,0,0" />
@@ -160,6 +166,7 @@
             <TextBlock Text="Search commands" Classes="muted" VerticalAlignment="Center" />
           </DockPanel>
         </Button>
+        </StackPanel>
       </Grid>
     </Border>
 
