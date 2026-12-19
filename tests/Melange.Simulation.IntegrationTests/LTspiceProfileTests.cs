@@ -131,7 +131,7 @@ public sealed class LTspiceProfileTests : IDisposable
             Measurements =
             [
                 new ValueAtMeasurement("gain", "V(out)", 1000),
-                new ValueWhenMeasurement("corner", "frequency", new Crossing("mag(V(out))", 1 / Math.Sqrt(2), CrossingEdge.Fall)),
+                new ValueWhenMeasurement("corner", "V(out)", new Crossing("mag(V(out))", 1 / Math.Sqrt(2), CrossingEdge.Fall)),
             ],
         };
         var (result, log) = await RunAsync(Project(profile), "AC");
@@ -143,15 +143,24 @@ public sealed class LTspiceProfileTests : IDisposable
 
         var gain = log.Measurements.Where(m => m.Name.Equals("gain", StringComparison.OrdinalIgnoreCase)).OrderBy(m => m.Step).ToList();
         Assert.Equal(Resistances.Length, gain.Count);
-        Assert.All(gain, m => Assert.False(m.Failed, m.Text));
+        Assert.All(gain, m => Assert.True(m.IsComplex, m.Text));
 
-        // The corner of an RC low-pass is 1 / (2 pi R C).
+        // |H| = 1 / sqrt(1 + (w R C)^2) at 1 kHz.
+        for (var i = 0; i < Resistances.Length; i++)
+        {
+            var wrc = 2 * Math.PI * 1000 * Resistances[i] * 1e-6;
+            Assert.Equal(-10 * Math.Log10(1 + (wrc * wrc)), gain[i].Value!.Value, 1);
+        }
+
+        // The corner of an RC low-pass is 1 / (2 pi R C), where the gain is -3 dB and the phase -45 degrees.
         var corner = log.Measurements.Where(m => m.Name.Equals("corner", StringComparison.OrdinalIgnoreCase)).OrderBy(m => m.Step).ToList();
         Assert.Equal(Resistances.Length, corner.Count);
         for (var i = 0; i < Resistances.Length; i++)
         {
             var expected = 1 / (2 * Math.PI * Resistances[i] * 1e-6);
-            Assert.InRange(corner[i].Value!.Value, expected * 0.97, expected * 1.03);
+            Assert.InRange(corner[i].At!.Value, expected * 0.97, expected * 1.03);
+            Assert.Equal(-3.01, corner[i].Value!.Value, 1);
+            Assert.Equal(-45, corner[i].Phase!.Value, 0);
         }
     }
 }

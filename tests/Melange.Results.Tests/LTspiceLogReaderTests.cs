@@ -12,7 +12,10 @@ public class LTspiceLogReaderTests
 
         Assert.Equal(3, log.Measurements.Count);
         Assert.Equal(0.99386292696, log.Measurements.Single(m => m.Name == "vmax").Value);
-        Assert.Equal(7.03359638176e-05, log.Measurements.Single(m => m.Name == "t50").Value); // the AT value
+        var t50 = log.Measurements.Single(m => m.Name == "t50");
+        Assert.Equal(0.5, t50.Value);
+        Assert.Equal(7.03359638176e-05, t50.At);
+        Assert.False(t50.IsComplex);
         Assert.True(log.Measurements.Single(m => m.Name == "never").Failed);
         Assert.Empty(log.Errors);
         Assert.Equal(TimeSpan.FromSeconds(0.027), log.Elapsed);
@@ -27,6 +30,58 @@ public class LTspiceLogReaderTests
         Assert.Equal([1, 2, 3], log.Measurements.Select(m => m.Step!.Value));
         Assert.Equal([0.868460893631, 0.633392989635, 0.393729895353], log.Measurements.Select(m => m.Value!.Value));
         Assert.All(log.Measurements, m => Assert.Equal("vmax", m.Name));
+    }
+
+    [Fact]
+    public void AC_measurements_are_read_as_dB_and_phase()
+    {
+        var log = LTspiceLogReader.Parse("""
+            gain: V(out)=(-6.98970004336dB,-63.4349488229°) at 1000
+            corner: V(out)=(-3.0103dB,-45°) AT 159.154943092
+            cart: V(out)=(0.5,-0.5)
+
+            Measurement: gain
+              step	V(out)	at
+                 1	(-0.0424dB,-5.71°)	1000
+                 2	(-6.9897dB,-63.43Â°)	1000
+
+            """);
+
+        var gain = log.Measurements.Where(m => m.Name == "gain").ToList();
+        Assert.Equal(3, gain.Count);
+        Assert.Equal(-6.98970004336, gain[0].Value);
+        Assert.Equal(-63.4349488229, gain[0].Phase);
+        Assert.Equal(1000, gain[0].At);
+        Assert.True(gain[0].IsComplex);
+        Assert.Equal([1, 2], gain.Skip(1).Select(m => m.Step!.Value));
+        Assert.Equal([-0.0424, -6.9897], gain.Skip(1).Select(m => m.Value!.Value));
+        Assert.Equal([-5.71, -63.43], gain.Skip(1).Select(m => m.Phase!.Value));
+        Assert.All(gain.Skip(1), m => Assert.Equal(1000, m.At));
+
+        var corner = log.Measurements.Single(m => m.Name == "corner");
+        Assert.Equal(159.154943092, corner.At);
+        Assert.Equal(-45, corner.Phase);
+
+        var cart = log.Measurements.Single(m => m.Name == "cart");
+        Assert.Equal(20 * Math.Log10(Math.Sqrt(0.5)), cart.Value!.Value, 9);
+        Assert.Equal(-45, cart.Phase!.Value, 9);
+        Assert.Null(cart.At);
+    }
+
+    [Fact]
+    public void A_stepped_AC_log_from_LTspice_26()
+    {
+        var log = LTspiceLogReader.Read(Fixtures.LTspice("ac-stepped.log"));
+
+        Assert.Equal([500.0, 1000, 2000], log.Steps.Select(s => s["rv"]));
+        var gain = log.Measurements.Where(m => m.Name == "gain").ToList();
+        Assert.Equal([-10.3621373824, -16.0722352658, -22.0116125864], gain.Select(m => m.Value!.Value));
+        Assert.Equal([-72.3432128486, -80.956938921, -85.4501346909], gain.Select(m => m.Phase!.Value));
+        Assert.All(gain, m => Assert.Equal(1000, m.At));
+
+        // FIND frequency gives the frequency as a complex number (dB of it); the crossing is in the at column.
+        var corner = log.Measurements.Where(m => m.Name == "corner").ToList();
+        Assert.Equal([318.311249402, 159.155470201, 79.5776074907], corner.Select(m => m.At!.Value));
     }
 
     [Fact]

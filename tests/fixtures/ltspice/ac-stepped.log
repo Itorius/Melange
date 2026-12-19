@@ -1,0 +1,31 @@
+LTspice 26.2.1 for Windows
+Circuit: C:\Temp\netlist.net
+Start Time: Sat Dec 19 17:05:04 2026
+Options:plotwinsize=0
+
+.step rv=500
+.OP point found by inspection.
+
+.step rv=1000
+.OP point found by inspection.
+
+.step rv=2000
+.OP point found by inspection.
+
+Files loaded:
+C:\Temp\netlist.net
+
+
+Measurement: gain
+  step	V(out)	at
+     1	(-10.3621373824dB,-72.3432128486°)	1000
+     2	(-16.0722352658dB,-80.956938921°)	1000
+     3	(-22.0116125864dB,-85.4501346909°)	1000
+
+Measurement: corner
+  step	frequency	at
+     1	(50.0570397449dB,0°)	318.311249402
+     2	(44.0364313998dB,0°)	159.155470201
+     3	(38.0158175579dB,0°)	79.5776074907
+
+Total elapsed time: 0.096 seconds.

@@ -103,7 +103,10 @@ Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backen
   frequency, integral, FFT of a trace (FFT through MathNet.Numerics or a small
   dedicated implementation; windowing options).
 - **`.meas` results** reported by the simulator are parsed from its log and shown in
-  a table next to the plots.
+  a table under the plot beside the schematic (built in M4): a row per measurement and
+  step, steps labelled with their `.step` values. `Dataset.Measurements` carries them
+  (`MeasuredValue`: the value, where it was taken, and for AC values dB and phase, as
+  LTspice prints `(-3.01dB,-45°)`).
 
 ## Viewer UX (target)
 

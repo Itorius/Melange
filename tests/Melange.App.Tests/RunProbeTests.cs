@@ -152,4 +152,54 @@ public sealed class RunProbeTests : IDisposable
         Assert.Equal(["I(Rload)"], window.RunResults.SelectedPlot.Vectors.Select(v => v.Name));
         window.Close();
     });
+
+    [Fact]
+    public Task Draw_run_and_probe_in_one_window() => Headless.RunAsync(async () =>
+    {
+        // M4 is done when an RC filter is drawn, run and probed in one window. The parts come from the RC sample;
+        // the wire from R1 to C1 is drawn with the wire tool, the run starts with F5 and the probe is an Alt+click.
+        var window = Window();
+        Assert.True(await window.NewProjectAsync());
+        window.Workbench.Show(WorkbenchIds.SchematicDocument);
+        window.Settle();
+        var (rc, _) = RcProject.Create(Path.Combine(_folder, "source"));
+        // The sample sits off the 16 grid the tools snap to (x = 100, 200); move it onto the grid, without the out wire.
+        static GridPoint OnGrid(GridPoint p) => new(p.X / 16 * 16, p.Y);
+        var parts = rc.Schematic.Sheets[0].Objects.Values.Where(o => o is not Wire w || w.A != new GridPoint(100, 64)).Select(o => o switch
+        {
+            ComponentInstance c => c with { Position = OnGrid(c.Position) },
+            Wire w => w with { A = OnGrid(w.A), B = OnGrid(w.B) },
+            NetLabel l => l with { Anchor = OnGrid(l.Anchor) },
+            _ => o,
+        }).ToList();
+        window.Editor.Apply(new Melange.Schematic.Editing.AddObjects(window.Editor.Sheet!.Id, [.. parts]));
+        window.Editor.Session.Execute(new AddProfile(rc.Project.Profiles[0]));
+        window.Editor.Session.Save(Path.Combine(_folder, "drawn", "drawn.mproj"));
+        window.Settle();
+
+        Canvas(window).Focus();
+        window.KeyPressQwerty(PhysicalKey.W, RawInputModifiers.None);
+        Assert.IsType<WireTool>(Canvas(window).ActiveTool);
+        Click(window, new GridPoint(96, 64));
+        Assert.True(((WireTool)Canvas(window).ActiveTool).IsDrawing, window.Editor.Error ?? "not drawing");
+        Click(window, new GridPoint(192, 64));
+        Assert.False(((WireTool)Canvas(window).ActiveTool).IsDrawing);
+        var drawn = Assert.Single(window.Editor.Sheet!.Objects.Values.OfType<Wire>(), w => w.Segment.Contains(new GridPoint(144, 64)));
+        Assert.Equal("out", window.Editor.Checks!.NetOf(drawn.Id)!.Name);
+        window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        window.Settle();
+
+        window.KeyPressQwerty(PhysicalKey.F5, RawInputModifiers.None);
+        await window.Run.LastRun!;
+        await LoadedAsync(window);
+        Assert.Equal(["V(out)"], Legend(window));
+        window.RunResults.SelectedPlot!.Find("V(out)")!.IsPlotted = false;
+        await LoadedAsync(window);
+
+        Click(window, new GridPoint(144, 64), RawInputModifiers.Alt);
+        await LoadedAsync(window);
+        Assert.Equal(["V(out)"], Legend(window));
+        Assert.Null(window.Editor.Error);
+        window.Close();
+    });
 }
