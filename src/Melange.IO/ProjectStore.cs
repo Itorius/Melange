@@ -86,6 +86,7 @@ public static class ProjectStore
             Schematic = document,
             Profiles = content.Profiles,
             PreferredSimulator = content.PreferredSimulator,
+            ActiveProfile = content.ActiveProfile,
             SheetPaths = paths.ToImmutable(),
             Preserved = preserved,
             IsReadOnly = readOnly,
@@ -130,7 +131,10 @@ public static class ProjectStore
             project.Profiles,
             project.PreferredSimulator,
             project.Preserved,
-            false);
+            false)
+        {
+            ActiveProfile = project.ActiveProfile,
+        };
         writes.Add((projectFile, ProjectSerializer.Write(content)));
         WriteAll(writes);
 

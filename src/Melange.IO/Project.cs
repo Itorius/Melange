@@ -15,6 +15,9 @@ public sealed record Project(string Name)
 
     public ImmutableList<SimulationProfile> Profiles { get; init; } = [];
 
+    /// <summary>The profile picked to run, by name; null (or a name no profile has) means the first.</summary>
+    public string? ActiveProfile { get; init; }
+
     /// <summary>The simulator to use when the user does not pick one, such as <c>ltspice</c>.</summary>
     public string? PreferredSimulator { get; init; }
 
