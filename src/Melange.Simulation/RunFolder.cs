@@ -101,6 +101,58 @@ public sealed class RunFolder
         System.IO.File.WriteAllText(File(RunInfoFile), Encoding.UTF8.GetString(stream.ToArray()) + "\n");
     }
 
+    /// <summary>Reads <c>run.json</c>; null when it is missing or cannot be read (a run that never finished, or a newer format).</summary>
+    public RunInfo? ReadRunInfo()
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(System.IO.File.ReadAllBytes(File(RunInfoFile)));
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || String(root, "format") != "melange.run" || !root.TryGetProperty("version", out var version) || version.GetInt32() != 1)
+            {
+                return null;
+            }
+
+            var simulator = root.TryGetProperty("simulator", out var s) && s.ValueKind == JsonValueKind.Object ? s : default;
+            return new RunInfo(
+                Path,
+                String(root, "profile") ?? "",
+                simulator.ValueKind == JsonValueKind.Object ? String(simulator, "id") ?? "" : "",
+                simulator.ValueKind == JsonValueKind.Object ? String(simulator, "version") : null,
+                DateTimeOffset.Parse(String(root, "started") ?? "", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                TimeSpan.FromSeconds(root.TryGetProperty("durationSeconds", out var d) && d.ValueKind == JsonValueKind.Number ? d.GetDouble() : 0),
+                Enum.TryParse<RunStatus>(String(root, "outcome"), ignoreCase: true, out var status) ? status : RunStatus.Failed,
+                String(root, "message"),
+                String(root, "snapshotHash"),
+                String(root, "netlist") is { } netlist ? Absolute(netlist) : null,
+                root.TryGetProperty("raw", out var raw) && raw.ValueKind == JsonValueKind.Array
+                    ? [.. raw.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.String).Select(r => Absolute(r.GetString()!))]
+                    : []);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or FormatException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Bytes taken by every file in the folder.</summary>
+    public long SizeInBytes()
+    {
+        try
+        {
+            return new DirectoryInfo(Path).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+    }
+
+    private static string? String(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private string Absolute(string relative) => System.IO.Path.GetFullPath(System.IO.Path.Combine(Path, relative));
+
     private string Relative(string file) => System.IO.Path.GetRelativePath(Path, file).Replace('\\', '/');
 
     private static string Slug(string text)
@@ -120,3 +172,28 @@ public sealed class RunFolder
         return slug.Length == 0 ? "run" : slug[..Math.Min(slug.Length, 40)];
     }
 }
+
+/// <summary>What <c>run.json</c> says about a finished run.</summary>
+/// <param name="Folder">The run folder.</param>
+/// <param name="Profile">The profile that ran.</param>
+/// <param name="SimulatorId">The simulator, such as <c>ltspice</c>.</param>
+/// <param name="SimulatorVersion">Its version, when known.</param>
+/// <param name="Started">When the run started.</param>
+/// <param name="Duration">How long it took.</param>
+/// <param name="Status">How it ended.</param>
+/// <param name="Message">Why it failed, or other notes from the simulator.</param>
+/// <param name="SnapshotHash">Identifies the netlist that ran.</param>
+/// <param name="Netlist">The netlist file, when recorded.</param>
+/// <param name="Raw">The result files.</param>
+public sealed record RunInfo(
+    string Folder,
+    string Profile,
+    string SimulatorId,
+    string? SimulatorVersion,
+    DateTimeOffset Started,
+    TimeSpan Duration,
+    RunStatus Status,
+    string? Message,
+    string? SnapshotHash,
+    string? Netlist,
+    IReadOnlyList<string> Raw);
