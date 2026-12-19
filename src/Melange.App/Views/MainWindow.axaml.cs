@@ -294,6 +294,12 @@ public sealed partial class MainWindow : Window, ICommandHost
         ExtendClientAreaToDecorationsHint = layout.IsDrawn;
         ExtendClientAreaTitleBarHeightHint = layout.IsDrawn ? layout.Height : -1;
 
+        // The top bar draws the title itself (TitleText, centred). Avalonia's drawn decorations would draw it again at
+        // the top left, over the icon and the menu, so they keep only the caption buttons.
+        Avalonia.Controls.Chrome.WindowDrawnDecorations.SetTitleBarDecorations(this, layout.IsDrawn
+            ? Avalonia.Controls.Chrome.TitleBarDecorations.All & ~Avalonia.Controls.Chrome.TitleBarDecorations.Title
+            : Avalonia.Controls.Chrome.TitleBarDecorations.All);
+
         // A native title bar shows the icon and title already; on macOS the traffic lights take their place.
         TitleIcon.IsVisible = layout.IsDrawn && layout.LeftInset == 0;
         TitleText.IsVisible = layout.IsDrawn;
