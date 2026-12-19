@@ -293,12 +293,17 @@ public sealed partial class MainWindow : Window, ICommandHost
         TitleBarGrid.ColumnDefinitions[5].Width = new GridLength(layout.RightInset);
         ExtendClientAreaToDecorationsHint = layout.IsDrawn;
         ExtendClientAreaTitleBarHeightHint = layout.IsDrawn ? layout.Height : -1;
-
-        // The top bar draws the title itself (TitleText, centred). Avalonia's drawn decorations would draw it again at
-        // the top left, over the icon and the menu, so they keep only the caption buttons.
-        Avalonia.Controls.Chrome.WindowDrawnDecorations.SetTitleBarDecorations(this, layout.IsDrawn
-            ? Avalonia.Controls.Chrome.TitleBarDecorations.All & ~Avalonia.Controls.Chrome.TitleBarDecorations.Title
-            : Avalonia.Controls.Chrome.TitleBarDecorations.All);
+        if (layout.IsDrawn && OperatingSystem.IsWindows())
+        {
+            // Windows would draw the title and icon of its own caption over the menu; the top bar draws them itself.
+            Opened += (_, _) =>
+            {
+                if (OperatingSystem.IsWindows() && TryGetPlatformHandle() is { HandleDescriptor: "HWND" } handle)
+                {
+                    WindowsCaption.HideTitleAndIcon(handle.Handle);
+                }
+            };
+        }
 
         // A native title bar shows the icon and title already; on macOS the traffic lights take their place.
         TitleIcon.IsVisible = layout.IsDrawn && layout.LeftInset == 0;

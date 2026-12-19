@@ -34,10 +34,6 @@ public sealed class TitleBarTests
         Assert.True(window.Named<Menu>("MainMenu").IsEffectivelyVisible);
         Assert.True(window.Named<Image>("TitleIcon").IsEffectivelyVisible);
         Assert.True(window.Named<TextBlock>("TitleText").IsEffectivelyVisible);
-        // The title is drawn once, by the top bar; the system's drawn decorations keep only their buttons.
-        var decorations = Avalonia.Controls.Chrome.WindowDrawnDecorations.GetTitleBarDecorations(window);
-        Assert.False(decorations.HasFlag(Avalonia.Controls.Chrome.TitleBarDecorations.Title));
-        Assert.True(decorations.HasFlag(Avalonia.Controls.Chrome.TitleBarDecorations.CloseButton));
         // Room on the right for the system's minimize, maximize and close buttons.
         var search = window.Named<Button>("SearchBox");
         Assert.True(search.TranslatePoint(new(search.Bounds.Width, 0), bar)!.Value.X <= bar.Bounds.Width - 140);
