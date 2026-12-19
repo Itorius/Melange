@@ -1,0 +1,13 @@
+* Stepped divider
+R1 in out 1k
+R2 out 0 {Rload}
+V1 in 0 10
+.op
+.step param Rload list 1k 2.2k 4.7k
+.step V1 5 15 5
+.step dec param unused 1 100 2
+.meas OP vout FIND V(out)
+.meas OP iload FIND I(R2)
+.options plotwinsize=0
+.param Rload=2k
+.end

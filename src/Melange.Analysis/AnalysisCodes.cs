@@ -19,4 +19,15 @@ public static class AnalysisCodes
     public const string ProfileAnalysis = "profile.analysis";
     public const string ProfileOption = "profile.option";
     public const string ProfileSave = "profile.save";
+    public const string ProfileSweeps = "profile.sweeps";
+    public const string MeasurementName = "analysis.meas.name";
+    public const string MeasurementVector = "analysis.meas.vector";
+    public const string MeasurementValue = "analysis.meas.value";
+    public const string MeasurementAnalysis = "analysis.meas.analysis";
+    public const string SweepTarget = "analysis.sweep.target";
+    public const string SweepSpacing = "analysis.sweep.spacing";
+    public const string SweepRange = "analysis.sweep.range";
+    public const string SweepIncrement = "analysis.sweep.increment";
+    public const string SweepValues = "analysis.sweep.values";
+    public const string SweepRuns = "analysis.sweep.runs";
 }

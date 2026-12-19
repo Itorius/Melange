@@ -23,7 +23,7 @@ public static class ProjectSerializer
     public const int Version = 1;
 
     private static readonly HashSet<string> RootKeys = ["format", "version", "name", "sheets", "profiles", "simulator"];
-    private static readonly HashSet<string> ProfileKeys = ["name", "analysis", "options", "saves", "compressWaveforms"];
+    private static readonly HashSet<string> ProfileKeys = ["name", "analysis", "options", "saves", "sweeps", "measurements", "compressWaveforms"];
 
     private static readonly Dictionary<string, AcSweepType> Sweeps = new()
     {
@@ -187,6 +187,30 @@ public static class ProjectSerializer
         }
 
         writer.WriteEndArray();
+
+        // Written only when used, so files from before sweeps and measurements re-save unchanged.
+        if (!profile.Sweeps.IsEmpty)
+        {
+            writer.WriteStartArray("sweeps");
+            foreach (var sweep in profile.Sweeps)
+            {
+                WriteSweep(writer, sweep);
+            }
+
+            writer.WriteEndArray();
+        }
+
+        if (!profile.Measurements.IsEmpty)
+        {
+            writer.WriteStartArray("measurements");
+            foreach (var measurement in profile.Measurements)
+            {
+                WriteMeasurement(writer, measurement);
+            }
+
+            writer.WriteEndArray();
+        }
+
         writer.WriteBoolean("compressWaveforms", profile.CompressWaveforms);
         JsonFile.WritePreserved(writer, preserved);
         writer.WriteEndObject();
@@ -257,12 +281,215 @@ public static class ProjectSerializer
                 throw new InvalidFileException("'saves' must be an array.", $"{path}.saves");
         }
 
+        var sweeps = ImmutableArray.CreateBuilder<ParameterSweep>();
+        foreach (var (sweep, sweepPath) in JsonFile.Objects(json, "sweeps", path))
+        {
+            sweeps.Add(ReadSweep(sweep, sweepPath));
+        }
+
         return new SimulationProfile(name, analysis)
         {
             Options = options.ToImmutable(),
             Saves = saves.ToImmutable(),
+            Sweeps = sweeps.ToImmutable(),
+            Measurements = [.. JsonFile.Objects(json, "measurements", path).Select(m => ReadMeasurement(m.Item, m.Path))],
             CompressWaveforms = JsonFile.OptionalBool(json, "compressWaveforms", path),
         };
+    }
+
+    private static readonly Dictionary<string, SweepTargetKind> SweepTargets = new(StringComparer.Ordinal)
+    {
+        ["param"] = SweepTargetKind.Parameter,
+        ["source"] = SweepTargetKind.Source,
+    };
+
+    private static readonly Dictionary<string, SweepSpacing> SweepSpacings = new(StringComparer.Ordinal)
+    {
+        ["lin"] = SweepSpacing.Linear,
+        ["dec"] = SweepSpacing.Decade,
+        ["oct"] = SweepSpacing.Octave,
+        ["list"] = SweepSpacing.List,
+    };
+
+    private static void WriteSweep(Utf8JsonWriter writer, ParameterSweep sweep)
+    {
+        writer.WriteStartObject();
+        writer.WriteString(SweepTargets.Single(t => t.Value == sweep.Kind).Key, sweep.Target);
+        writer.WriteString("spacing", SweepSpacings.Single(s => s.Value == sweep.Spacing).Key);
+        switch (sweep.Spacing)
+        {
+            case SweepSpacing.List:
+                writer.WriteStartArray("values");
+                foreach (var value in sweep.Values)
+                {
+                    writer.WriteStringValue(Spice(value));
+                }
+
+                writer.WriteEndArray();
+                break;
+            case SweepSpacing.Linear:
+                writer.WriteString("start", Spice(sweep.Start));
+                writer.WriteString("stop", Spice(sweep.Stop));
+                writer.WriteString("increment", Spice(sweep.Increment));
+                break;
+            default:
+                writer.WriteString("start", Spice(sweep.Start));
+                writer.WriteString("stop", Spice(sweep.Stop));
+                writer.WriteNumber("points", sweep.PointsPerInterval);
+                break;
+        }
+
+        writer.WriteEndObject();
+    }
+
+    private static ParameterSweep ReadSweep(JsonObject json, string path)
+    {
+        var targets = SweepTargets.Where(t => json.ContainsKey(t.Key)).ToList();
+        if (targets.Count != 1)
+        {
+            throw new InvalidFileException("A sweep needs exactly one of 'param' or 'source'.", path);
+        }
+
+        var (key, kind) = targets[0];
+        var target = JsonFile.RequireString(json, key, path);
+        var spacing = JsonFile.ParseEnum(JsonFile.RequireString(json, "spacing", path), SweepSpacings, $"{path}.spacing");
+        return spacing switch
+        {
+            SweepSpacing.List => ParameterSweep.List(kind, target, Strings(json, "values", path, "A sweep value").Select((v, i) => ParseNumber(v, $"{path}.values[{i}]"))),
+            SweepSpacing.Linear => ParameterSweep.Linear(kind, target, Number(json, "start", path), Number(json, "stop", path), Number(json, "increment", path)),
+            _ => ParameterSweep.Logarithmic(kind, target, spacing, Number(json, "start", path), Number(json, "stop", path), JsonFile.RequireInt(json, "points", path)),
+        };
+    }
+
+    private static readonly Dictionary<string, RangeStatistic> Statistics = new(StringComparer.Ordinal)
+    {
+        ["avg"] = RangeStatistic.Average,
+        ["rms"] = RangeStatistic.Rms,
+        ["min"] = RangeStatistic.Min,
+        ["max"] = RangeStatistic.Max,
+        ["pp"] = RangeStatistic.PeakToPeak,
+        ["integ"] = RangeStatistic.Integral,
+    };
+
+    private static readonly Dictionary<string, CrossingEdge> Edges = new(StringComparer.Ordinal)
+    {
+        ["rise"] = CrossingEdge.Rise,
+        ["fall"] = CrossingEdge.Fall,
+        ["cross"] = CrossingEdge.Cross,
+    };
+
+    private static void WriteMeasurement(Utf8JsonWriter writer, Measurement measurement)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("name", measurement.Name);
+        switch (measurement)
+        {
+            case RangeMeasurement range:
+                writer.WriteString("type", Statistics.Single(s => s.Value == range.Statistic).Key);
+                writer.WriteString("vector", range.Vector);
+                WriteOptional(writer, "from", range.From);
+                WriteOptional(writer, "to", range.To);
+                break;
+            case ValueAtMeasurement at:
+                writer.WriteString("type", "find");
+                writer.WriteString("vector", at.Vector);
+                WriteOptional(writer, "at", at.At);
+                break;
+            case ValueWhenMeasurement valueWhen:
+                writer.WriteString("type", "find");
+                writer.WriteString("vector", valueWhen.Vector);
+                WriteCrossing(writer, "when", valueWhen.When);
+                break;
+            case IntervalMeasurement interval:
+                writer.WriteString("type", "interval");
+                WriteCrossing(writer, "trig", interval.Trigger);
+                WriteCrossing(writer, "targ", interval.Target);
+                break;
+            default:
+                throw new NotSupportedException($"Cannot save measurement {measurement.GetType().Name}.");
+        }
+
+        writer.WriteEndObject();
+    }
+
+    private static void WriteCrossing(Utf8JsonWriter writer, string name, Crossing crossing)
+    {
+        writer.WriteStartObject(name);
+        writer.WriteString("vector", crossing.Vector);
+        writer.WriteString("level", Spice(crossing.Level));
+        writer.WriteString("edge", Edges.Single(e => e.Value == crossing.Edge).Key);
+        if (crossing.Occurrence is { } occurrence)
+        {
+            writer.WriteNumber("occurrence", occurrence);
+        }
+        else
+        {
+            writer.WriteString("occurrence", "last");
+        }
+
+        writer.WriteEndObject();
+    }
+
+    private static Measurement ReadMeasurement(JsonObject json, string path)
+    {
+        var name = JsonFile.RequireString(json, "name", path);
+        var type = JsonFile.RequireString(json, "type", path);
+        if (Statistics.TryGetValue(type, out var statistic))
+        {
+            return new RangeMeasurement(name, statistic, JsonFile.RequireString(json, "vector", path), OptionalNumber(json, "from", path), OptionalNumber(json, "to", path));
+        }
+
+        return type switch
+        {
+            "find" when json.ContainsKey("when") && json.ContainsKey("at") => throw new InvalidFileException("A 'find' measurement has either 'at' or 'when', not both.", path),
+            "find" when json["when"] is not null => new ValueWhenMeasurement(name, JsonFile.RequireString(json, "vector", path), ReadCrossing(json, "when", path)),
+            "find" => new ValueAtMeasurement(name, JsonFile.RequireString(json, "vector", path), OptionalNumber(json, "at", path)),
+            "interval" => new IntervalMeasurement(name, ReadCrossing(json, "trig", path), ReadCrossing(json, "targ", path)),
+            _ => throw new InvalidFileException($"'{type}' is not a known measurement type.", $"{path}.type"),
+        };
+    }
+
+    private static Crossing ReadCrossing(JsonObject json, string name, string path)
+    {
+        var itemPath = $"{path}.{name}";
+        var crossing = json[name] as JsonObject ?? throw new InvalidFileException($"'{name}' must be an object.", itemPath);
+        int? occurrence = crossing["occurrence"] switch
+        {
+            null => 1,
+            JsonValue v when v.TryGetValue<string>(out var text) && text == "last" => null,
+            JsonValue v when v.TryGetValue<int>(out var n) => n,
+            _ => throw new InvalidFileException("'occurrence' must be a whole number or \"last\".", $"{itemPath}.occurrence"),
+        };
+        return new Crossing(
+            JsonFile.RequireString(crossing, "vector", itemPath),
+            Number(crossing, "level", itemPath),
+            JsonFile.ParseEnum(JsonFile.RequireString(crossing, "edge", itemPath), Edges, $"{itemPath}.edge"),
+            occurrence);
+    }
+
+    private static double? OptionalNumber(JsonObject obj, string name, string path) =>
+        obj[name] is null ? null : Number(obj, name, path);
+
+    /// <summary>An optional array of strings; absent is empty.</summary>
+    private static ImmutableArray<string> Strings(JsonObject json, string name, string path, string what)
+    {
+        switch (json[name])
+        {
+            case null:
+                return [];
+            case JsonArray array:
+                var items = ImmutableArray.CreateBuilder<string>(array.Count);
+                for (var i = 0; i < array.Count; i++)
+                {
+                    items.Add(array[i] is JsonValue v && v.TryGetValue<string>(out var text)
+                        ? text
+                        : throw new InvalidFileException($"{what} must be a string.", $"{path}.{name}[{i}]"));
+                }
+
+                return items.MoveToImmutable();
+            default:
+                throw new InvalidFileException($"'{name}' must be an array.", $"{path}.{name}");
+        }
     }
 
     private static string Spice(double value) => EngineeringNotation.FormatSpice(value);
@@ -275,13 +502,13 @@ public static class ProjectSerializer
         }
     }
 
-    private static double Number(JsonObject obj, string name, string path)
-    {
-        var text = JsonFile.RequireString(obj, name, path);
-        return EngineeringNotation.TryParseNumber(text, out var number, out var diagnostic)
+    private static double Number(JsonObject obj, string name, string path) =>
+        ParseNumber(JsonFile.RequireString(obj, name, path), $"{path}.{name}");
+
+    private static double ParseNumber(string text, string path) =>
+        EngineeringNotation.TryParseNumber(text, out var number, out var diagnostic)
             ? number
-            : throw new InvalidFileException($"'{text}' is not a number: {diagnostic!.Message}", $"{path}.{name}");
-    }
+            : throw new InvalidFileException($"'{text}' is not a number: {diagnostic!.Message}", path);
 
     private static Time? OptionalTime(JsonObject obj, string name, string path) =>
         obj[name] is null ? null : new Time(Number(obj, name, path));
