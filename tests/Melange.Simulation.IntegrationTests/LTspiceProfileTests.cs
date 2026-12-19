@@ -1,0 +1,157 @@
+using Melange.Analysis;
+using Melange.Application;
+using Melange.Core;
+using Melange.Core.Geometry;
+using Melange.Core.Units;
+using Melange.IO;
+using Melange.Library;
+using Melange.Results;
+using Melange.Results.LTspice;
+using Melange.Schematic;
+using Melange.Simulators.LTspice;
+
+namespace Melange.Simulation.IntegrationTests;
+
+/// <summary>
+/// M4 end to end with the installed LTspice (#114): an RC filter drawn in Melange, run through its transient and AC
+/// profiles with a .step sweep and .meas measurements, as the editor runs them. Skipped where LTspice is not installed.
+/// </summary>
+[Trait("Requires", "ltspice")]
+public sealed class LTspiceProfileTests : IDisposable
+{
+    private static readonly double[] Resistances = [500, 1000, 2000];
+
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "melange-integration", Guid.NewGuid().ToString("N"));
+    private readonly LTspiceBackend _backend = new();
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_folder))
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+    }
+
+    /// <summary>V1 in-0 (a pulse, AC 1), R1 {Rv} in-out, C1 1u out-0, with .param Rv=1k on the sheet.</summary>
+    private DocumentSession Project(params SimulationProfile[] profiles)
+    {
+        static ComponentInstance Part(string kind, string designator, int x, int y, params (string, string)[] properties) =>
+            new(ObjectId.NewId(), ComponentRef.Parse($"melange-basic:{kind}"), designator, new GridPoint(x, y)) { Properties = PropertyBag.Create(properties) };
+
+        var sheet = new Sheet(ObjectId.NewId(), "Main").With(
+        [
+            Part("voltage", "V1", 0, 0, ("value", "PULSE(0 1 0 1n 1n 5m 10m)"), ("ac", "1")),
+            Part("resistor", "R1", 100, 0, ("value", "{Rv}")),
+            Part("capacitor", "C1", 200, 64, ("value", "1u")),
+            Part("ground", "G1", 0, 64),
+            Part("ground", "G2", 200, 128),
+            new Wire(ObjectId.NewId(), new GridPoint(0, 0), new GridPoint(100, 0)),
+            new Wire(ObjectId.NewId(), new GridPoint(100, 64), new GridPoint(200, 64)),
+            new NetLabel(ObjectId.NewId(), new GridPoint(200, 64), "out"),
+            new Directive(ObjectId.NewId(), new GridPoint(0, 200), ".param Rv=1k"),
+        ]);
+
+        var session = DocumentSession.New(new Project("rc") { Schematic = SchematicDocument.Empty.AddSheet(sheet), Profiles = [.. profiles] });
+        session.Save(Path.Combine(_folder, "rc.mproj"));
+        return session;
+    }
+
+    private async Task<(RunResult Result, Melange.Results.LTspice.LTspiceLog Log)> RunAsync(DocumentSession session, string profile)
+    {
+        var installation = (await _backend.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
+        Assert.SkipWhen(installation is null, "LTspice is not installed.");
+
+        var service = new SimulationService(new NetlistService(ComponentCatalog.Basic));
+        var result = await service.RunAsync(session, profile, _backend, installation!, new SimulationRunOptions(TimeSpan.FromMinutes(2)), cancellationToken: TestContext.Current.CancellationToken);
+        TestContext.Current.TestOutputHelper?.WriteLine(result.Netlist.Artifact.Text);
+        foreach (var diagnostic in result.Diagnostics)
+        {
+            TestContext.Current.TestOutputHelper?.WriteLine($"{diagnostic.Severity}: {diagnostic.Message}");
+        }
+
+        Assert.True(result.Outcome.Succeeded, result.Outcome.Message);
+        Assert.DoesNotContain(result.Diagnostics, d => d.IsError);
+        Assert.NotNull(result.Dataset);
+        var log = LTspiceLogReader.Read(result.Files!.Log!);
+        foreach (var measurement in log.Measurements)
+        {
+            TestContext.Current.TestOutputHelper?.WriteLine($"meas {measurement.Name} step {measurement.Step}: {measurement.Value} ({measurement.Text})");
+        }
+
+        return (result, log);
+    }
+
+    private static ParameterSweep Sweep => ParameterSweep.List(SweepTargetKind.Parameter, "Rv", Resistances);
+
+    /// <summary>The steps of the plot carry the swept values, in order.</summary>
+    private static void AssertSteps(Plot plot)
+    {
+        Assert.True(plot.IsStepped);
+        Assert.Equal(Resistances, plot.Steps.Select(s => s.Parameters.Single(p => p.Key.Equals("Rv", StringComparison.OrdinalIgnoreCase)).Value));
+    }
+
+    [Fact]
+    public async Task Stepped_transient_measures_the_rise_time_of_each_step()
+    {
+        var profile = new SimulationProfile("Transient", new Tran(new Time(5e-3)))
+        {
+            Sweeps = [Sweep],
+            Measurements =
+            [
+                new IntervalMeasurement("rise", new Crossing("V(out)", 0.1, CrossingEdge.Rise), new Crossing("V(out)", 0.9, CrossingEdge.Rise)),
+                new RangeMeasurement("vavg", RangeStatistic.Average, "V(out)"),
+                new ValueAtMeasurement("vend", "V(out)", 4e-3),
+            ],
+        };
+        var (result, log) = await RunAsync(Project(profile), "Transient");
+
+        using var dataset = result.Dataset!;
+        AssertSteps(dataset.Plots.Single(p => p.Scale is not null));
+
+        // 10 % to 90 % of an RC step is RC ln 9.
+        var rise = log.Measurements.Where(m => m.Name.Equals("rise", StringComparison.OrdinalIgnoreCase)).OrderBy(m => m.Step).ToList();
+        Assert.Equal(Resistances.Length, rise.Count);
+        for (var i = 0; i < Resistances.Length; i++)
+        {
+            Assert.InRange(rise[i].Value!.Value, Resistances[i] * 1e-6 * Math.Log(9) * 0.97, Resistances[i] * 1e-6 * Math.Log(9) * 1.03);
+        }
+
+        Assert.Equal(Resistances.Length, log.Measurements.Count(m => m.Name.Equals("vavg", StringComparison.OrdinalIgnoreCase) && !m.Failed));
+        var end = log.Measurements.Where(m => m.Name.Equals("vend", StringComparison.OrdinalIgnoreCase)).OrderBy(m => m.Step).Select(m => m.Value!.Value).ToList();
+        Assert.Equal(1 - Math.Exp(-4e-3 / 500e-6), end[0], 2);
+        Assert.True(end[0] > end[1] && end[1] > end[2]);
+    }
+
+    [Fact]
+    public async Task Stepped_AC_measures_the_gain_and_the_corner_of_each_step()
+    {
+        var profile = new SimulationProfile("AC", new Ac(AcSweepType.Decade, 50, new Frequency(1), new Frequency(1e5)))
+        {
+            Sweeps = [Sweep],
+            Measurements =
+            [
+                new ValueAtMeasurement("gain", "V(out)", 1000),
+                new ValueWhenMeasurement("corner", "frequency", new Crossing("mag(V(out))", 1 / Math.Sqrt(2), CrossingEdge.Fall)),
+            ],
+        };
+        var (result, log) = await RunAsync(Project(profile), "AC");
+
+        using var dataset = result.Dataset!;
+        var plot = dataset.Plots.Single(p => p.Scale is not null);
+        Assert.True(plot.IsComplex);
+        AssertSteps(plot);
+
+        var gain = log.Measurements.Where(m => m.Name.Equals("gain", StringComparison.OrdinalIgnoreCase)).OrderBy(m => m.Step).ToList();
+        Assert.Equal(Resistances.Length, gain.Count);
+        Assert.All(gain, m => Assert.False(m.Failed, m.Text));
+
+        // The corner of an RC low-pass is 1 / (2 pi R C).
+        var corner = log.Measurements.Where(m => m.Name.Equals("corner", StringComparison.OrdinalIgnoreCase)).OrderBy(m => m.Step).ToList();
+        Assert.Equal(Resistances.Length, corner.Count);
+        for (var i = 0; i < Resistances.Length; i++)
+        {
+            var expected = 1 / (2 * Math.PI * Resistances[i] * 1e-6);
+            Assert.InRange(corner[i].Value!.Value, expected * 0.97, expected * 1.03);
+        }
+    }
+}
