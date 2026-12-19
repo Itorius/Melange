@@ -98,6 +98,29 @@ public sealed class ScreenshotTests
         window.Close();
     });
 
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public Task Simulation_pane(string variantName) => Headless.RunAsync(() =>
+    {
+        var variant = variantName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
+        var window = new MainWindow { Width = 1200, Height = 760, RequestedThemeVariant = variant };
+        using var services = App.ConfigureServices();
+        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        window.DataContext = vm;
+        window.Show();
+        window.Simulation.AddProfileCommand.Execute(AnalysisFormViewModel.TranType);
+        window.Simulation.AddSweepCommand.Execute(null);
+        window.Simulation.AddMeasurementCommand.Execute(null);
+        window.Commands.Execute(Commands.AppCommands.ShowSimulation);
+        window.Settle();
+
+        using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
+        Screenshots.Save(frame, $"simulation-{variantName.ToLowerInvariant()}");
+        Assert.Equal(Token("MelangeBackgroundColor", variant), PixelAt(frame, 2, window.Bounds.Height - 2));
+        window.Close();
+    });
+
     private static Color Token(string key, ThemeVariant variant)
     {
         Assert.True(Avalonia.Application.Current!.TryGetResource(key, variant, out var value));

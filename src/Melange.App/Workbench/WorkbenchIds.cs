@@ -15,6 +15,7 @@ public static class WorkbenchIds
     public const string Project = "Project";
     public const string Library = "Library";
     public const string Inspector = "Inspector";
+    public const string Simulation = "Simulation";
     public const string Log = "Log";
     public const string Problems = "Problems";
     public const string ResultsDocument = "ResultsDocument";
@@ -25,5 +26,5 @@ public static class WorkbenchIds
     public static IReadOnlyList<string> LeftTools { get; } = [Results, Project, Library];
 
     /// <summary>Every pane and document a layout must have, visible or hidden.</summary>
-    public static IReadOnlyList<string> Dockables { get; } = [Results, Project, Library, Inspector, Log, Problems, ResultsDocument, SchematicDocument, Settings];
+    public static IReadOnlyList<string> Dockables { get; } = [Results, Project, Library, Inspector, Simulation, Log, Problems, ResultsDocument, SchematicDocument, Settings];
 }
