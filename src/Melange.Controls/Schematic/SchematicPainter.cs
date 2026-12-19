@@ -128,6 +128,20 @@ internal sealed class SchematicPainter : IDisposable
 
         canvas.DrawPoints(SKPointMode.Lines, edges, _stroke);
 
+        // Problem badges: a filled disc with an exclamation mark, over the part's top right corner.
+        var badgeRadius = Math.Max((float)SchematicFrame.BadgeRadius, (float)SchematicFrame.MinBadgePixels * pixel);
+        foreach (var badge in frame.Badges)
+        {
+            _fill.Color = ToSkia(badge.Color);
+            canvas.DrawCircle(badge.At.X, badge.At.Y, badgeRadius, _fill);
+            _stroke.Color = ToSkia(theme.Background);
+            _stroke.StrokeWidth = badgeRadius * 0.28f;
+            _stroke.StrokeCap = SKStrokeCap.Round;
+            canvas.DrawLine(badge.At.X, badge.At.Y - (badgeRadius * 0.5f), badge.At.X, badge.At.Y + (badgeRadius * 0.1f), _stroke);
+            canvas.DrawPoint(badge.At.X, badge.At.Y + (badgeRadius * 0.5f), _stroke);
+            _stroke.StrokeCap = SKStrokeCap.Butt;
+        }
+
         if (frame.Target is { } target)
         {
             _stroke.Color = ToSkia(theme.Highlight);

@@ -124,8 +124,20 @@ public sealed partial class MainWindow : Window, ICommandHost
 
             Run.Notifications = ViewModel?.Notifications;
         };
-        // A run shows its output, as an IDE does for a build.
-        Run.RunStarted += (_, _) => Workbench.Show(WorkbenchIds.Log);
+        // A run shows its output, as an IDE does for a build, and its errors on the parts they are about.
+        Run.RunStarted += (_, _) =>
+        {
+            Editor.RunDiagnostics = [];
+            Workbench.Show(WorkbenchIds.Log);
+        };
+        Run.RunFinished += (_, result) =>
+        {
+            Editor.RunDiagnostics = result.Diagnostics;
+            if (result.Diagnostics.Any(d => d.IsError))
+            {
+                Workbench.Show(WorkbenchIds.Problems);
+            }
+        };
         InitializeProjects();
         foreach (var (command, pane) in PaneCommands)
         {

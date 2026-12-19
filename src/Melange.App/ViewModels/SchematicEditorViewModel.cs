@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Melange.Application;
 using Melange.Controls.Schematic.Tools;
 using Melange.Core;
+using Melange.Core.Diagnostics;
 using Melange.IO;
 using Melange.Library.Sources;
 using Melange.Netlist;
@@ -49,6 +50,7 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
         Tool = null;
         Selection = new HashSet<ObjectId>();
         Error = null;
+        RunDiagnostics = [];
         OnPropertyChanged(nameof(Session));
         Refresh();
     }
@@ -88,7 +90,36 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
 
     /// <summary>The live checks of the current document (Problems pane), with its connectivity.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProblemMarks))]
     public partial CheckResult? Checks { get; private set; }
+
+    /// <summary>What the simulator (and the netlist made for it) said in the last run; cleared by the next run.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProblemMarks))]
+    public partial IReadOnlyList<Diagnostic> RunDiagnostics { get; set; } = [];
+
+    /// <summary>The objects to badge on the canvas: true for an error, false for a warning.</summary>
+    public IReadOnlyDictionary<ObjectId, bool> ProblemMarks
+    {
+        get
+        {
+            var marks = new Dictionary<ObjectId, bool>();
+            foreach (var diagnostic in (Checks?.Diagnostics ?? []).Concat(RunDiagnostics))
+            {
+                if (diagnostic.Severity is not (DiagnosticSeverity.Error or DiagnosticSeverity.Warning))
+                {
+                    continue;
+                }
+
+                foreach (var id in diagnostic.Objects)
+                {
+                    marks[id] = marks.GetValueOrDefault(id) || diagnostic.IsError;
+                }
+            }
+
+            return marks;
+        }
+    }
 
     /// <summary>The objects of the net the selected wire or label is on, drawn highlighted; empty for none.</summary>
     [ObservableProperty]
@@ -119,6 +150,9 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     /// <summary>The last edit that could not be made, for the status line; null when the last edit worked.</summary>
     [ObservableProperty]
     public partial string? Error { get; private set; }
+
+    /// <summary>Shows why something could not be done in the status line.</summary>
+    public void ShowError(string message) => Error = message;
 
     public bool CanUndo => Session.UndoLabel is not null;
 
