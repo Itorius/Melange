@@ -1,20 +1,24 @@
 using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Melange.Core;
 using Melange.IO;
+using Melange.Netlist;
 using Melange.Results;
 using Melange.Results.Decimation;
+using Melange.Schematic;
 
 namespace Melange.App.ViewModels;
 
 /// <summary>The results of one profile's last run: its analyses as plots, and the dataset they read from.</summary>
 public sealed class ProfileResults : IDisposable
 {
-    public ProfileResults(string profile, Dataset dataset, DateTimeOffset finished)
+    public ProfileResults(string profile, Dataset dataset, DateTimeOffset finished, SourceMap? sourceMap = null)
     {
         Profile = profile;
         Dataset = dataset;
         Finished = finished;
+        SourceMap = sourceMap ?? SourceMap.Empty;
         var pyramids = new PyramidCache();
         Plots = [.. dataset.Plots.Select(p => new PlotViewModel(p, pyramids))];
     }
@@ -24,6 +28,9 @@ public sealed class ProfileResults : IDisposable
     public Dataset Dataset { get; }
 
     public DateTimeOffset Finished { get; }
+
+    /// <summary>How the run's netlist maps back to the schematic: its nodes to nets, its elements to parts.</summary>
+    public SourceMap SourceMap { get; }
 
     public IReadOnlyList<PlotViewModel> Plots { get; }
 
@@ -52,11 +59,22 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
             if (e.Result.Dataset is { } dataset)
             {
                 e.KeepsDataset = true;
-                Show(e.Profile, dataset);
+                Show(e.Profile, dataset, e.Result.Netlist.Artifact.SourceMap);
             }
             else
             {
                 UpdateStale();
+            }
+        };
+        editor.ProbeRequested += (_, id) =>
+        {
+            if (Probe(id) is { } why)
+            {
+                editor.ShowError(why);
+            }
+            else
+            {
+                editor.ClearError();
             }
         };
         editor.PropertyChanged += (_, e) =>
@@ -102,12 +120,23 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
     /// <summary>Raised when the plot should fit its traces: results of another profile were shown.</summary>
     public event EventHandler? FitRequested;
 
-    /// <summary>Shows new results of a profile, plotted like the ones they replace.</summary>
-    public void Show(string profile, Dataset dataset)
+    /// <summary>Raised when something was probed on the schematic and its trace plotted; the window shows the results.</summary>
+    public event EventHandler? Probed;
+
+    /// <summary>
+    /// Shows new results of a profile, plotted like the ones they replace. With the run's source map, vectors are
+    /// named after the user's nets and parts, and the schematic can be probed.
+    /// </summary>
+    public void Show(string profile, Dataset dataset, SourceMap? sourceMap = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(dataset);
-        var results = new ProfileResults(profile, dataset, DateTimeOffset.Now);
+        var results = new ProfileResults(profile, dataset, DateTimeOffset.Now, sourceMap);
+        foreach (var plot in results.Plots)
+        {
+            plot.Rename(name => DisplayNameOf(results.SourceMap, name));
+        }
+
         _results.Remove(profile, out var old);
         _results[profile] = results;
 
@@ -174,7 +203,10 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
         if (_watched is not null)
         {
             _watched.PropertyChanged -= OnPlotChanged;
+            _watched.HoveredVector = null;
         }
+
+        _editor.TraceHighlight = null;
 
         _watched = value;
         if (value is not null)
@@ -190,6 +222,135 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
         {
             SaveLayout();
         }
+        else if (e.PropertyName == nameof(PlotViewModel.HoveredVector))
+        {
+            _editor.TraceHighlight = sender is PlotViewModel { HoveredVector: { } name } ? ObjectsOf(name) : null;
+        }
+    }
+
+    /// <summary>
+    /// Plots what <paramref name="id"/> carries in the shown results (cross-probing): a wire, label or port plots its
+    /// net's voltage, a part its current.
+    /// </summary>
+    /// <returns>Why nothing could be plotted, for the status line; null when a trace was plotted.</returns>
+    public string? Probe(ObjectId id)
+    {
+        if (Current is not { } results)
+        {
+            return Profile is { } profile ? $"Run {profile} first (F5), then probe." : "Add a simulation profile and run it first, then probe.";
+        }
+
+        var plot = SelectedPlot is { HasScale: true } selected ? selected : results.Plots.FirstOrDefault(p => p.HasScale);
+        if (plot is null)
+        {
+            return $"{results.Profile} has no curves to plot; probe a transient, AC or DC sweep.";
+        }
+
+        var map = results.SourceMap;
+        string? vector;
+        switch (_editor.Sheet?.Find(id))
+        {
+            case Wire or NetLabel or Port:
+                if (_editor.Checks?.NetOf(id) is not { } net)
+                {
+                    return null;
+                }
+
+                if (net.IsGround)
+                {
+                    return "That is ground: 0 V by definition.";
+                }
+
+                var node = map.Nodes.Values.FirstOrDefault(n => n.Net == net.Key)?.Node ?? net.Name;
+                vector = plot.Find($"V({node})")?.Name;
+                if (vector is null)
+                {
+                    return $"These results have no voltage for {net.Name}. Run again (F5) to include it.";
+                }
+
+                break;
+            case ComponentInstance component:
+                var element = map.Elements.FirstOrDefault(e => e.Value == id).Key;
+                if (element is null)
+                {
+                    return _editor.Checks?.Connectivity.NetsOf(id) is { Length: > 0 } nets && nets.All(n => n.IsGround)
+                        ? "That is ground: 0 V by definition."
+                        : $"{component.Designator} was not in the netlist of this run. Run again (F5).";
+                }
+
+                // A subcircuit has a current per pin (Ix(X1:OUT)); its first pin stands for it.
+                vector = plot.Find($"I({element})")?.Name
+                    ?? plot.Vectors.FirstOrDefault(v => v.Name.StartsWith($"Ix({element}:", StringComparison.OrdinalIgnoreCase))?.Name;
+                if (vector is null)
+                {
+                    return $"These results have no current for {component.Designator}.";
+                }
+
+                break;
+            default:
+                return null;
+        }
+
+        SelectedPlot = plot;
+        plot.Find(vector)!.IsPlotted = true;
+        Probed?.Invoke(this, EventArgs.Empty);
+        return null;
+    }
+
+    /// <summary>The schematic objects a vector is about: its net's wires and labels, or its part; null for none.</summary>
+    public IReadOnlySet<ObjectId>? ObjectsOf(string vector)
+    {
+        if (Current is not { } results || Split(vector) is not (var kind, var inner))
+        {
+            return null;
+        }
+
+        var map = results.SourceMap;
+        if (kind.Equals("V", StringComparison.OrdinalIgnoreCase))
+        {
+            if (map.NodeOf(inner) is not { } node || _editor.Checks?.Connectivity.FindNet(node.Net) is not { } net)
+            {
+                return null;
+            }
+
+            // A net of pins alone has no wires to light; light its parts instead.
+            return net.Objects.Length > 0 ? net.Objects.ToHashSet() : net.Pins.Select(p => p.Component).ToHashSet();
+        }
+
+        return kind.StartsWith('I') && map.ComponentOf(inner.Split(':')[0]) is { } part && _editor.Sheet?.Find(part) is not null
+            ? new HashSet<ObjectId> { part }
+            : null;
+    }
+
+    /// <summary>A vector's name in the user's names: <c>V(n001)</c> as <c>V(Vin+)</c>, <c>I(R_1)</c> as <c>I(1)</c>; null to keep it.</summary>
+    private string? DisplayNameOf(SourceMap map, string vector)
+    {
+        if (Split(vector) is not (var kind, var inner))
+        {
+            return null;
+        }
+
+        if (kind.Equals("V", StringComparison.OrdinalIgnoreCase))
+        {
+            return map.NodeOf(inner) is { } node && !string.Equals(node.DisplayName, node.Node, StringComparison.Ordinal)
+                ? $"{kind}({node.DisplayName})"
+                : null;
+        }
+
+        var parts = inner.Split(':', 2);
+        return kind.StartsWith('I') && map.ComponentOf(parts[0]) is { } id && _editor.Sheet?.Find(id) is ComponentInstance component &&
+            !string.Equals(component.Designator, parts[0], StringComparison.OrdinalIgnoreCase)
+            ? $"{kind}({component.Designator}{(parts.Length > 1 ? ":" + parts[1] : "")})"
+            : null;
+    }
+
+    /// <summary><c>V(out)</c> as ("V", "out"); null for a name of another shape.</summary>
+    private static (string Kind, string Inner)? Split(string vector)
+    {
+        var open = vector.IndexOf('(', StringComparison.Ordinal);
+        return open > 0 && vector.EndsWith(')') && vector.IndexOf(',', StringComparison.Ordinal) < 0
+            ? (vector[..open], vector[(open + 1)..^1])
+            : null;
     }
 
     /// <summary>Remembers the shown traces in the project, so the next run and the next session plot them again.</summary>
@@ -227,6 +388,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
 
     private void Clear()
     {
+        _editor.TraceHighlight = null;
         Current = null;
         SelectedPlot = null;
         foreach (var results in _results.Values)

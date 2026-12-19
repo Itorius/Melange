@@ -19,7 +19,7 @@
                          Sheet="{Binding Sheet}"
                          Library="{Binding Library}"
                          Selection="{Binding Selection, Mode=TwoWay}"
-                         Highlight="{Binding HighlightedNet}"
+                         Highlight="{Binding Highlight}"
                          Problems="{Binding ProblemMarks}"
                          ShowFrameTime="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ShowFrameTime, FallbackValue=False}"
                          Tool="{Binding Tool, Mode=TwoWay}" />

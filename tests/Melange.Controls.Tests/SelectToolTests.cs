@@ -42,6 +42,35 @@ public class SelectToolTests
     }
 
     [Fact]
+    public void Alt_click_probes_what_is_under_it_and_keeps_the_selection()
+    {
+        Click(2, 30);
+        Click(96, 65, KeyModifiers.Alt);
+        Click(2, 30, KeyModifiers.Alt);
+        Click(500, 500, KeyModifiers.Alt);
+
+        Assert.Equal([_wire.Id, _part.Id], _host.Probes);
+        Assert.Equal([_part.Id], _host.Selection);
+        Assert.Empty(_host.Edits);
+    }
+
+    [Fact]
+    public void The_probe_tool_probes_each_click()
+    {
+        var probe = new ProbeTool();
+        probe.Activate(_host);
+        Assert.Equal(ProbeTool.Help, probe.Hint);
+
+        probe.PointerPressed(At(96, 65));
+        probe.PointerReleased(At(96, 65));
+        probe.PointerPressed(At(500, 500));
+        probe.PointerPressed(At(2, 30));
+
+        Assert.Equal([_wire.Id, _part.Id], _host.Probes);
+        Assert.Empty(_host.Edits);
+    }
+
+    [Fact]
     public void A_click_selects_what_is_under_it_and_a_click_on_the_sheet_clears()
     {
         Click(2, 30);

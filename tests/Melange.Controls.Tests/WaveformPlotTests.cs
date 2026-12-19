@@ -134,6 +134,34 @@ public class WaveformPlotTests
         plot.AutoScale();
         return (window, plot);
     }
+    [Fact]
+    public Task The_trace_under_the_pointer_is_hovered() => Headless.RunAsync(() =>
+    {
+        // Two flat lines, and the pointer moving from one to the other, then off the plot.
+        var x = Enumerable.Range(0, 101).Select(i => i / 100.0).ToArray();
+        var low = Traces.Make(x, [.. x.Select(_ => 0.25)], Colors.Red);
+        var high = new PlotTrace("V(in)", Colors.Blue, Traces.Make(x, [.. x.Select(_ => 0.75)]).Pyramid);
+        var (window, plot) = Show(low);
+        plot.Traces = [low, high];
+        plot.SetView(new AxisRange(0, 1), new AxisRange(0, 1));
+        var area = plot.PlotArea;
+        var mapX = new AxisMapping(plot.XRange, area.Left, area.Right);
+        var mapY = new AxisMapping(plot.YRange, area.Bottom, area.Top);
+
+        window.MouseMove(new Point(mapX.ToPixel(0.5), mapY.ToPixel(0.25) + 3));
+        Assert.Same(low, plot.HoveredTrace);
+        window.MouseMove(new Point(mapX.ToPixel(0.3), mapY.ToPixel(0.75) - 2));
+        Assert.Same(high, plot.HoveredTrace);
+        window.MouseMove(new Point(mapX.ToPixel(0.3), mapY.ToPixel(0.5)));
+        Assert.Null(plot.HoveredTrace);
+
+        window.MouseMove(new Point(mapX.ToPixel(0.5), mapY.ToPixel(0.25)));
+        Assert.Same(low, plot.HoveredTrace);
+        plot.Traces = [high];
+        Assert.Null(plot.HoveredTrace);
+        window.Close();
+    });
+
 
     private static WriteableBitmap Capture(Window window) =>
         window.CaptureRenderedFrame() as WriteableBitmap ?? throw new InvalidOperationException("No frame was rendered.");

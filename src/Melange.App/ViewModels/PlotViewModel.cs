@@ -74,6 +74,10 @@ public sealed partial class PlotViewModel : ObservableObject
     [ObservableProperty]
     public partial string Filter { get; set; } = "";
 
+    /// <summary>The vector whose trace or legend entry is under the pointer (its <see cref="VectorItemViewModel.Name"/>); null for none.</summary>
+    [ObservableProperty]
+    public partial string? HoveredVector { get; set; }
+
     /// <summary>A logarithmic x axis; on by default for log sweeps (AC by decade or octave).</summary>
     [ObservableProperty]
     public partial bool XLogarithmic { get; set; }
@@ -102,6 +106,16 @@ public sealed partial class PlotViewModel : ObservableObject
 
     public VectorItemViewModel? Find(string name) =>
         _all.FirstOrDefault(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Shows the vectors under the names <paramref name="displayName"/> gives (null keeps a name); before plotting, so the traces carry them.</summary>
+    public void Rename(Func<string, string?> displayName)
+    {
+        ArgumentNullException.ThrowIfNull(displayName);
+        foreach (var item in _all)
+        {
+            item.DisplayName = displayName(item.Name) ?? item.Name;
+        }
+    }
 
     /// <summary>Plots the output node when the result has one: <c>V(out)</c>.</summary>
     public void PlotDefault()
@@ -132,7 +146,8 @@ public sealed partial class PlotViewModel : ObservableObject
     partial void OnFilterChanged(string value)
     {
         Vectors.Clear();
-        foreach (var item in _all.Where(v => v.Name.Contains(value.Trim(), StringComparison.OrdinalIgnoreCase)))
+        var text = value.Trim();
+        foreach (var item in _all.Where(v => v.Name.Contains(text, StringComparison.OrdinalIgnoreCase) || v.DisplayName.Contains(text, StringComparison.OrdinalIgnoreCase)))
         {
             Vectors.Add(item);
         }
@@ -182,13 +197,13 @@ public sealed partial class PlotViewModel : ObservableObject
                 catch (Exception e) when (e is IOException or RawFormatException or ObjectDisposedException or UnauthorizedAccessException)
                 {
                     // Plot the others, and say which one is missing.
-                    failure = $"Could not read {item.Name}: {e.Message}";
+                    failure = $"Could not read {item.DisplayName}: {e.Message}";
                     continue;
                 }
 
                 // Steps are drawn separately so the end of one run is not joined to the start of the next.
-                var runs = steps?.Select(s => (s.Step, Color: bySteps ? s.Color : item.Color, Label: $"{item.Name} {s.Label}"))
-                    ?? Plot.Steps.Select(s => (Step: s, item.Color, Label: item.Name));
+                var runs = steps?.Select(s => (s.Step, Color: bySteps ? s.Color : item.Color, Label: $"{item.DisplayName} {s.Label}"))
+                    ?? Plot.Steps.Select(s => (Step: s, item.Color, Label: item.DisplayName));
                 foreach (var (step, color, label) in runs)
                 {
                     // AC: magnitude in dB on the left, phase dashed on the right, like LTspice's Bode view.

@@ -68,6 +68,11 @@ internal sealed class FakeToolHost : ISchematicToolHost
 
     public void EndTool() => Ended++;
 
+    /// <summary>The objects probed, in order.</summary>
+    public List<ObjectId> Probes { get; } = [];
+
+    public void Probe(ObjectId id) => Probes.Add(id);
+
     public Task<string?> RequestTextAsync(TextRequest request)
     {
         Requests.Add(request);
