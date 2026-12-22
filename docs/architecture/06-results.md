@@ -94,10 +94,14 @@ Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backen
 
 ## Expressions and measurements
 
-- **Trace expressions**: `V(out)-V(in)`, `V(out)/I(R1)`, `db(V(out))`, `ph(...)`,
-  `d(...)` (derivative), `integ(...)`, `abs`, `sqrt`, arithmetic. A small parser
-  produces an AST which is evaluated vectorised over spans, with results cached per
-  dataset. The syntax should be close to LTspice's, since users know it.
+- **Trace expressions** (`Melange.Results.Expressions`): `V(out)-V(in)`, `V(a,b)`,
+  `V(out)/I(R1)`, `db(V(out))`, `ph(...)`, `d(...)` (derivative over the x axis), `integ(...)`
+  (running integral), `abs`, `sqrt`, arithmetic with `^`, values such as `4k7`. As in LTspice,
+  `log` is the natural logarithm and `log10` the decimal one. A small parser produces a tree
+  that evaluates any range of points when it is read, so an expression is a `ResultVector` like
+  any other: opening stays lazy and decimation, cursors and steps work unchanged. AC results stay
+  complex until a function such as `mag` or `db` makes them real; units follow the operands
+  (`V*A` is W) where they are clear.
 - **Cursors**: two cursors per plot pane, with readouts of value, delta, slope and 1/dt.
 - **Measurements over a range**: average, RMS, min/max, peak-to-peak, rise/fall time,
   frequency, integral, FFT of a trace (FFT through MathNet.Numerics or a small
