@@ -103,6 +103,13 @@ Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backen
   complex until a function such as `mag` or `db` makes them real; units follow the operands
   (`V*A` is W) where they are clear.
 - **Cursors**: two cursors per plot pane, with readouts of value, delta, slope and 1/dt.
+- **Frequency response** (`Melange.Results.Measurements.FrequencyResponse`, built in M7): with
+  the cursors on an AC trace, the readout also lists -3 dB bandwidth, unity-gain frequency, phase
+  margin and gain margin, a row per step. The bandwidth is relative to the low-frequency gain
+  when the gain is flat there, to the high-frequency gain for a high-pass, else to the peak. The
+  margins compare the phase at the lowest frequency with what the gain's slope there implies, so
+  loops with integrators and loop gains measured inverted come out right; the panel says when it
+  turned the phase. A number that does not exist in the sweep is a dash.
 - **Measurements over a range**: average, RMS, min/max, peak-to-peak, rise/fall time,
   frequency, integral, FFT of a trace (FFT through MathNet.Numerics or a small
   dedicated implementation; windowing options).
