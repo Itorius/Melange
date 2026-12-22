@@ -102,7 +102,36 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusText))]
+    [NotifyPropertyChangedFor(nameof(SelectedAnalysis))]
     public partial PlotViewModel? SelectedPlot { get; set; }
+
+    /// <summary>The one of <see cref="PlotViews"/> that is shown, as itself or as its spectrum.</summary>
+    public PlotViewModel? SelectedAnalysis
+    {
+        get => SelectedPlot?.Waveform;
+        set
+        {
+            if (value is not null && !ReferenceEquals(value, SelectedAnalysis))
+            {
+                SelectedPlot = value;
+            }
+        }
+    }
+
+    partial void OnSelectedPlotChanged(PlotViewModel? oldValue, PlotViewModel? newValue)
+    {
+        if (oldValue is not null)
+        {
+            oldValue.Replaced -= OnPlotReplaced;
+        }
+
+        if (newValue is not null)
+        {
+            newValue.Replaced += OnPlotReplaced;
+        }
+    }
+
+    private void OnPlotReplaced(object? sender, PlotViewModel other) => SelectedPlot = other;
 
     public bool HasSeveralPlots => PlotViews.Count > 1;
 

@@ -103,7 +103,7 @@ public sealed class ProjectStoreTests : IDisposable
     public void Plot_layouts_round_trip_and_unreadable_ones_are_dropped()
     {
         var profile = Samples.Profiles().First().Name;
-        var layout = new PlotLayout("Transient Analysis", ["V(out)", "V(out)*2"], XLogarithmic: true) { Expressions = ["V(out)*2", "db(V(out))"], StackedAxes = false };
+        var layout = new PlotLayout("Transient Analysis", ["V(out)", "V(out)*2"], XLogarithmic: true) { Expressions = ["V(out)*2", "db(V(out))"], StackedAxes = false, Spectrum = new SpectrumLayout("FlatTop", Start: 1e-3, Fundamental: 1e3) };
         ProjectStore.Save(Sample() with { PlotLayouts = Sample().PlotLayouts.Add(profile, layout).Add("Gone", layout) }, ProjectFile);
 
         var loaded = ProjectStore.Load(ProjectFile).Project!;

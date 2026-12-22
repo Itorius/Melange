@@ -1,9 +1,11 @@
 # Lucide icons vendored into src/Melange.Controls/Theme/Icons.axaml.
 # One name per line; regenerate with lucide.py (see README.md).
 activity
+audio-lines
 bell
 book-open
 cable
+chart-area
 chart-line
 chevron-down
 chevron-left
@@ -24,6 +26,7 @@ file-plus
 folder
 folder-open
 funnel
+git-compare
 grid-3x3
 info
 keyboard

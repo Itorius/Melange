@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
              xmlns:plot="using:Melange.Controls.Plotting"
+             xmlns:views="using:Melange.App.Views"
              xmlns:mc="using:Melange.Controls"
              xmlns:cmd="using:Melange.App.Commands"
              x:Class="Melange.App.Views.PlotView"
@@ -23,6 +24,70 @@
   </UserControl.Styles>
   <Panel>
     <DockPanel IsVisible="{Binding HasScale, FallbackValue=False}" Background="{DynamicResource MelangePlotBackgroundBrush}">
+      <!-- How the spectrum is taken. -->
+      <StackPanel DockPanel.Dock="Top" x:Name="SpectrumPanel" Margin="18,6,18,0" IsVisible="{Binding IsSpectrum, FallbackValue=False}">
+        <ItemsControl ItemsSource="{Binding SpectrumForm.Fields, FallbackValue={x:Null}}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:FieldViewModel">
+              <views:FieldView Width="124" Margin="0,0,10,4" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding SpectrumForm.Problem, FallbackValue={x:Null}, StringFormat='{}{0} The whole run is shown.'}" Foreground="{DynamicResource MelangeWarningBrush}"
+                   IsVisible="{Binding SpectrumForm.Problem, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
+      </StackPanel>
+      <!-- The distortion of the picked trace, a row per step. -->
+      <Border DockPanel.Dock="Bottom" x:Name="DistortionPanel" Margin="18,4,18,8" Padding="8,6" CornerRadius="4"
+              Background="{DynamicResource MelangeSurfaceRaisedBrush}" IsVisible="{Binding DistortionRows.Count, FallbackValue=False}">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
+            <TextBlock Text="Distortion of" Classes="muted" VerticalAlignment="Center" />
+            <ComboBox x:Name="DistortionTraceSelector" MinWidth="140" ItemsSource="{Binding Legend}" SelectedItem="{Binding DistortionItem}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:VectorItemViewModel">
+                  <TextBlock Text="{Binding DisplayName}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+          <ScrollViewer MaxHeight="140">
+            <ItemsControl x:Name="DistortionTable" ItemsSource="{Binding DistortionRows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:DistortionRow">
+                  <WrapPanel Margin="0,1">
+                    <TextBlock Text="{Binding Step}" IsVisible="{Binding Step, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" MinWidth="70" Margin="0,0,16,0" />
+                    <StackPanel MinWidth="130" Margin="0,0,16,4">
+                      <TextBlock Text="THD" Classes="muted" />
+                      <TextBlock Text="{Binding Thd}" Classes="mono" />
+                    </StackPanel>
+                    <StackPanel MinWidth="80" Margin="0,0,16,4">
+                      <TextBlock Text="Fundamental" Classes="muted" />
+                      <TextBlock Text="{Binding Fundamental}" Classes="mono" />
+                    </StackPanel>
+                    <StackPanel MinWidth="90" Margin="0,0,16,4">
+                      <TextBlock Text="Level" Classes="muted" />
+                      <TextBlock Text="{Binding Level}" Classes="mono" />
+                    </StackPanel>
+                    <StackPanel MinWidth="60" Margin="0,0,16,4">
+                      <TextBlock Text="DC" Classes="muted" />
+                      <TextBlock Text="{Binding Mean}" Classes="mono" />
+                    </StackPanel>
+                    <StackPanel IsVisible="{Binding Harmonics, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                      <TextBlock Text="Harmonics, relative to the fundamental" Classes="muted" />
+                      <TextBlock Text="{Binding Harmonics}" Classes="mono" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </WrapPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
       <!-- Cursor readout: under the plot while the cursors are shown. -->
       <Border DockPanel.Dock="Bottom" x:Name="ReadoutPanel" Margin="72,4,18,8" Padding="8,6" CornerRadius="4"
               Background="{DynamicResource MelangeSurfaceRaisedBrush}"
@@ -157,6 +222,10 @@
             <ToggleButton Classes="icon" x:Name="StackedToggle" IsVisible="{Binding HasPhase, FallbackValue=False}"
                           IsChecked="{Binding StackedAxes, FallbackValue=False}" cmd:Cmd.Id="plot.toggleBodePanes">
               <mc:Icon Data="{StaticResource Icon.Rows2}" />
+            </ToggleButton>
+            <ToggleButton Classes="icon" x:Name="SpectrumToggle" IsVisible="{Binding CanShowSpectrum, FallbackValue=False}"
+                          IsChecked="{Binding IsSpectrum, FallbackValue=False}" cmd:Cmd.Id="plot.toggleSpectrum">
+              <mc:Icon Data="{StaticResource Icon.AudioLines}" />
             </ToggleButton>
             <ToggleButton Classes="icon" x:Name="CursorsToggle"
                           IsChecked="{Binding ShowCursors, FallbackValue=False}" cmd:Cmd.Id="plot.toggleCursors">
