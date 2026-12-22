@@ -51,6 +51,17 @@ NetlistDocument
 
 `origin` on every node is the `ObjectId` (and sheet path) that produced it.
 
+### Sheets used as blocks
+
+- One `.subckt <name> <nodes> params: <defaults>` per sheet, after the top-level elements,
+  and an `X` line per block with only the values given on that block.
+- Directives that concern the whole simulation (`.options`, `.save`, `.meas`, analyses, ...) are
+  written at the top level, because LTspice rejects them inside a `.subckt`. Others
+  (`.model`, `.param`, `.ic`, ...) stay in the block.
+- Nets with a global label are listed in `.global`.
+- A `.subckt` line cannot join two of its nodes, or join one to ground or a global net. When a
+  sheet does that, the netlister asks for the same connection outside the block.
+
 ## Analysis model (`Melange.Analysis`)
 
 A **simulation profile** is a named, saved configuration: one primary analysis plus
@@ -109,14 +120,19 @@ The mapping is recorded in the source map so the UI always shows the user's name
 
 ```text
 SourceMap
-  Lines      : line number   -> origin (ObjectId, sheet path)
-  Elements   : spice name    -> component ObjectId
-  Nodes      : spice node    -> net (sheet path, net id, display name)
+  Lines      : line number   -> origin (object, sheet)
+  Elements   : spice path    -> component, block path, display name
+  Nodes      : spice path    -> net, block path, display name
 ```
+
+A path is `X1:X2:R1`: block names, then the name inside, which is also how LTspice names
+vectors. A sheet used twice appears once per block. The map also works the other way, from a block path
+and a net or component to its name; a net at a port maps to the node outside, since
+the simulator has no other.
 
 Used to (a) turn simulator errors like `line 14: unknown model 2N3904X` into a
 diagnostic on the right component, and (b) translate result vectors `V(n003)`,
-`I(R1)`, `V(x1.out)` back to schematic nets and parts for cross-probing and for
+`I(R1)`, `V(x1:out)` back to schematic nets and parts for cross-probing and for
 user-facing trace names.
 
 ## Decisions

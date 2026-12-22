@@ -71,7 +71,7 @@ public sealed class LTspiceDialect : INetlistDialect
             }
         }
 
-        foreach (var directive in document.RawDirectives)
+        foreach (var directive in document.RawDirectives.Concat(document.Subcircuits.SelectMany(s => s.RawDirectives)))
         {
             foreach (var line in directive.Text.ReplaceLineEndings("\n").Split('\n').Select(l => l.Trim()))
             {
@@ -100,22 +100,25 @@ public sealed class LTspiceDialect : INetlistDialect
         var text = new NetlistTextBuilder();
         text.Line("* " + OneLine(document.Title));
 
-        foreach (var element in document.Elements)
-        {
-            var line = element.Definition.Render(element.Origin.Object, element.Name, element.Nodes, element.Properties, DialectId);
+        WriteElements(document.Elements);
 
-            // Value problems were reported by elaboration; only what depends on the dialect is new here.
-            diagnostics.AddRange(line.Diagnostics.Where(d => d.Code == LibraryCodes.UnusedParameter));
-            if (line.Text is not null)
+        // Sheets used as blocks: one .subckt each, however many blocks use it.
+        foreach (var subcircuit in document.Subcircuits)
+        {
+            text.Line(string.Join(' ', [".subckt", subcircuit.Name, .. subcircuit.Ports])
+                + (subcircuit.Parameters.IsEmpty ? "" : " params: " + string.Join(' ', subcircuit.Parameters.Select(p => $"{p.Name}={p.Default}"))));
+            WriteElements(subcircuit.Elements);
+            foreach (var directive in subcircuit.RawDirectives)
             {
-                text.Line(line.Text, element.Origin);
+                text.Line(directive.Text, directive.Origin);
             }
-            else
-            {
-                // Never drop a part silently: mark the gap in the text and make the artifact an error.
-                text.Line($"* {element.Name} not written: {string.Join(" ", line.Diagnostics.Select(d => d.Message))}".ReplaceLineEndings(" "), element.Origin);
-                diagnostics.Add(Diagnostic.Error(ElementNotWrittenCode, $"{element.Designator} could not be written to the netlist.").For(element.Origin.Object));
-            }
+
+            text.Line($".ends {subcircuit.Name}");
+        }
+
+        if (!document.GlobalNodes.IsEmpty)
+        {
+            text.Line(".global " + string.Join(' ', document.GlobalNodes));
         }
 
         if (AnalysisLine(document, document.Profile.Analysis) is { } analysis)
@@ -159,6 +162,27 @@ public sealed class LTspiceDialect : INetlistDialect
         text.Line(".end");
 
         return new NetlistArtifact(text.Text, ".net", document.SourceMap.WithLines(text.Origins), diagnostics.ToList());
+
+        void WriteElements(IEnumerable<NetlistElement> elements)
+        {
+            foreach (var element in elements)
+            {
+                var line = element.Definition.Render(element.Origin.Object, element.Name, element.Nodes, element.Properties, DialectId);
+
+                // Value problems were reported by elaboration; only what depends on the dialect is new here.
+                diagnostics.AddRange(line.Diagnostics.Where(d => d.Code == LibraryCodes.UnusedParameter));
+                if (line.Text is not null)
+                {
+                    text.Line(line.Text, element.Origin);
+                }
+                else
+                {
+                    // Never drop a part silently: mark the gap in the text and make the artifact an error.
+                    text.Line($"* {element.Name} not written: {string.Join(" ", line.Diagnostics.Select(d => d.Message))}".ReplaceLineEndings(" "), element.Origin);
+                    diagnostics.Add(Diagnostic.Error(ElementNotWrittenCode, $"{element.Designator} could not be written to the netlist.").For(element.Origin.Object));
+                }
+            }
+        }
     }
 
     /// <summary>The element a user name refers to: its netlist name or its designator.</summary>

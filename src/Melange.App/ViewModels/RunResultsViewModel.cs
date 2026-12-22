@@ -279,7 +279,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
 
                 break;
             case ComponentInstance component:
-                var element = map.Elements.FirstOrDefault(e => e.Value == id).Key;
+                var element = map.Elements.Values.FirstOrDefault(e => e.Component == id)?.Element;
                 if (element is null)
                 {
                     return _editor.Checks?.Connectivity.NetsOf(id) is { Length: > 0 } nets && nets.All(n => n.IsGround)

@@ -11,5 +11,6 @@ public static class NetlistCodes
     public const string RenamedNode = "netlist.renamed-node";
     public const string RenamedElement = "netlist.renamed-element";
     public const string UnresolvedPin = "netlist.unresolved-pin";
+    public const string PortsShorted = "netlist.ports-shorted";
     public const string DirectiveUsesRenamedName = "netlist.directive-renamed-name";
 }

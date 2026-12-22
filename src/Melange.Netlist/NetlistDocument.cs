@@ -24,7 +24,11 @@ public sealed record NetlistElement(
     ComponentDefinition Definition,
     ImmutableArray<string> Nodes,
     IReadOnlyDictionary<string, string> Properties,
-    Origin Origin);
+    Origin Origin)
+{
+    /// <summary>For a block, the sheet it stands for.</summary>
+    public ObjectId? BlockSheet { get; init; }
+}
 
 /// <summary>Text copied into the netlist as written (a directive placed on a sheet).</summary>
 /// <param name="Text">One or more lines.</param>
@@ -32,13 +36,35 @@ public sealed record NetlistElement(
 public sealed record RawDirective(string Text, Origin Origin);
 
 /// <summary>
+/// A sheet used as a block. Every block of the sheet is an <c>X</c> element that refers to it, however often it is used.
+/// </summary>
+/// <param name="Name">The <c>.subckt</c> name, already made legal and unique.</param>
+/// <param name="Sheet">The sheet.</param>
+/// <param name="Ports">The node inside the block each pin connects to, in the order of the block's pins. A sheet without ports has one
+/// unused node, because a subcircuit needs one.</param>
+/// <param name="Parameters">The parameters each block can set, with the sheet's own values.</param>
+public sealed record NetlistSubcircuit(string Name, ObjectId Sheet, ImmutableArray<string> Ports, ImmutableArray<BlockParameter> Parameters)
+{
+    public ImmutableArray<NetlistElement> Elements { get; init; } = [];
+
+    /// <summary>The sheet's directives that apply inside the block only, such as <c>.model</c>.</summary>
+    public ImmutableArray<RawDirective> RawDirectives { get; init; } = [];
+}
+
+/// <summary>
 /// The simulator-neutral netlist (docs/architecture/04-netlisting.md, "Netlist IR"). Dialect
-/// writers print it. Subcircuits, models, includes, sweeps and measurements join it with the
+/// writers print it. Models, includes, sweeps and measurements join it with the
 /// features that need them.
 /// </summary>
 public sealed record NetlistDocument(string Title, SimulationProfile Profile)
 {
     public ImmutableArray<NetlistElement> Elements { get; init; } = [];
+
+    /// <summary>The sheets used as blocks, each once, in the order they are first used.</summary>
+    public ImmutableArray<NetlistSubcircuit> Subcircuits { get; init; } = [];
+
+    /// <summary>Nodes with the same meaning at the top level and inside every block, besides node 0.</summary>
+    public ImmutableArray<string> GlobalNodes { get; init; } = [];
 
     public ImmutableArray<RawDirective> RawDirectives { get; init; } = [];
 
