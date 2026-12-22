@@ -88,6 +88,17 @@ public static class ProjectSerializer
                     }
 
                     writer.WriteEndArray();
+                    if (!layout.Expressions.IsEmpty)
+                    {
+                        writer.WriteStartArray("expressions");
+                        foreach (var expression in layout.Expressions)
+                        {
+                            writer.WriteStringValue(expression);
+                        }
+
+                        writer.WriteEndArray();
+                    }
+
                     if (layout.XLogarithmic)
                     {
                         writer.WriteBoolean("logX", true);
@@ -188,13 +199,15 @@ public static class ProjectSerializer
                 continue;
             }
 
-            var names = vectors.Select(v => v is JsonValue value && value.TryGetValue<string>(out var name) ? name : null).OfType<string>().ToImmutableArray();
             var plot = layout["plot"] is JsonValue p && p.TryGetValue<string>(out var plotName) ? plotName : null;
             var logX = layout["logX"] is JsonValue l && l.TryGetValue<bool>(out var log) && log;
-            layouts[profile] = new PlotLayout(plot, names, logX);
+            layouts[profile] = new PlotLayout(plot, Strings(vectors), logX) { Expressions = layout["expressions"] is JsonArray expressions ? Strings(expressions) : [] };
         }
 
         return layouts.ToImmutable();
+
+        static ImmutableArray<string> Strings(JsonArray items) =>
+            [.. items.Select(v => v is JsonValue value && value.TryGetValue<string>(out var text) ? text : null).OfType<string>()];
     }
 
     /// <summary>The <see cref="PreservedJson"/> key of a profile; names ignore case.</summary>

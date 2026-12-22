@@ -208,4 +208,88 @@ public sealed class PlotViewModelTests
         Assert.Equal(["V(out)"], vm.Traces.Select(t => t.Name));
         Assert.StartsWith("Could not read V(in)", vm.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task An_expression_is_plotted_edited_and_removed()
+    {
+        using var data = LTspiceRawReader.Open(Fixtures.LTspice("tran.raw"));
+        var vm = new PlotViewModel(data.Plots[0], new PyramidCache());
+        vm.Rename(name => name == "V(in)" ? "V(Vin+)" : null);
+
+        vm.ExpressionText = "V(Vin+)-V(out)";
+        vm.SubmitExpressionCommand.Execute(null);
+        await vm.Loaded;
+        Assert.Equal(["V(Vin+)-V(out)"], vm.Traces.Select(t => t.Name));
+        Assert.Equal("V", vm.YUnit);
+        Assert.Equal("", vm.ExpressionText);
+        Assert.True(vm.Vectors[0].IsExpression);
+        Assert.Equal(["V(in)", "V(out)"], vm.Vectors[0].References);
+        var colour = vm.Legend[0].Color;
+
+        // A mistake keeps the text and plots nothing new.
+        vm.ExpressionText = "V(nope)*2";
+        vm.SubmitExpressionCommand.Execute(null);
+        Assert.Equal("These results have no V(nope).", vm.ExpressionProblem);
+        Assert.Equal("V(nope)*2", vm.ExpressionText);
+        Assert.Single(vm.Legend);
+        vm.CancelExpressionCommand.Execute(null);
+        Assert.Null(vm.ExpressionProblem);
+
+        // Editing replaces it in place, with its colour.
+        vm.PlotDefault();
+        vm.EditExpressionCommand.Execute(vm.Vectors[0]);
+        Assert.Equal("V(Vin+)-V(out)", vm.ExpressionText);
+        vm.ExpressionText = "(V(Vin+)-V(out))*I(R1)";
+        vm.SubmitExpressionCommand.Execute(null);
+        await vm.Loaded;
+        Assert.Equal(["(V(Vin+)-V(out))*I(R1)", "V(out)"], vm.Legend.Select(v => v.Name));
+        Assert.Equal(colour, vm.Legend[0].Color);
+        Assert.Equal(["(V(Vin+)-V(out))*I(R1)"], vm.Expressions);
+
+        // A plain vector is not made into an expression.
+        vm.ExpressionText = "v(OUT)";
+        vm.SubmitExpressionCommand.Execute(null);
+        Assert.Single(vm.Expressions);
+        Assert.Equal(2, vm.Legend.Count);
+
+        vm.RemoveExpressionCommand.Execute(vm.Vectors[0]);
+        await vm.Loaded;
+        Assert.Empty(vm.Expressions);
+        Assert.Equal(["V(out)"], vm.Traces.Select(t => t.Name));
+    }
+
+    [Fact]
+    public async Task An_expression_these_results_cannot_evaluate_is_kept_and_marked()
+    {
+        using var data = LTspiceRawReader.Open(Fixtures.LTspice("tran.raw"));
+        var vm = new PlotViewModel(data.Plots[0], new PyramidCache());
+        vm.RestoreExpressions(["V(gone)*2", "V(out)*2", "V(out)*2"]);
+        vm.Find("V(gone)*2")!.IsPlotted = true;
+        vm.Find("V(out)*2")!.IsPlotted = true;
+        await vm.Loaded;
+
+        Assert.Equal(["V(gone)*2", "V(out)*2"], vm.Expressions);
+        Assert.Equal("These results have no V(gone).", vm.Find("V(gone)*2")!.Problem);
+        Assert.False(vm.Find("V(out)*2")!.HasProblem);
+        Assert.Equal(2, vm.Traces.Count);
+    }
+
+    [Fact]
+    public async Task An_ac_ratio_is_plotted_in_db_with_its_phase_and_db_itself_as_a_plain_trace()
+    {
+        using var data = LTspiceRawReader.Open(Fixtures.LTspice("ac.raw"));
+        var vm = new PlotViewModel(data.Plots[0], new PyramidCache());
+        vm.ExpressionText = "V(out)/V(in)";
+        vm.SubmitExpressionCommand.Execute(null);
+        await vm.Loaded;
+        Assert.Equal(2, vm.Traces.Count);
+        Assert.Equal(("dB", "°"), (vm.YUnit, vm.Y2Unit));
+
+        vm.RemoveExpressionCommand.Execute(vm.Vectors[0]);
+        vm.ExpressionText = "db(V(out)/V(in))";
+        vm.SubmitExpressionCommand.Execute(null);
+        await vm.Loaded;
+        Assert.Single(vm.Traces);
+        Assert.Equal(("dB", ""), (vm.YUnit, vm.Y2Unit));
+    }
 }

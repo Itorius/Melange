@@ -41,20 +41,15 @@
     <Panel>
       <TextBlock Text="Run the profile (F5) to see its results here." Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
                  IsVisible="{Binding !HasResults}" />
-      <Grid ColumnDefinitions="150,4,*" IsVisible="{Binding HasResults}">
+      <Grid ColumnDefinitions="170,4,*" IsVisible="{Binding HasResults}">
         <DockPanel Margin="8,0,0,8" IsVisible="{Binding SelectedPlot.HasScale, FallbackValue=False}">
+          <views:ExpressionBox DockPanel.Dock="Top" Margin="0,0,0,6" DataContext="{Binding SelectedPlot}" IsVisible="{Binding HasScale, FallbackValue=False}" />
           <TextBox DockPanel.Dock="Top" x:Name="RunVectorFilter" Margin="0,0,0,6" PlaceholderText="Filter vectors"
                    Text="{Binding SelectedPlot.Filter, FallbackValue=''}" />
           <ListBox x:Name="RunVectorList" ItemsSource="{Binding SelectedPlot.Vectors, FallbackValue={x:Null}}" SelectionMode="Single">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:VectorItemViewModel">
-                <DockPanel>
-                  <Border DockPanel.Dock="Right" Width="14" Height="3" Margin="8,0,0,0" VerticalAlignment="Center"
-                          Background="{Binding Brush}" IsVisible="{Binding IsPlotted}" />
-                  <CheckBox IsChecked="{Binding IsPlotted}">
-                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
-                  </CheckBox>
-                </DockPanel>
+                <views:VectorItem />
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
