@@ -188,6 +188,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
                 plot.XLogarithmic = layout.XLogarithmic;
             }
 
+            plot.RestoreExpressions(layout.Expressions);
             foreach (var name in layout.Vectors)
             {
                 if (plot.Find(name) is { } vector)
@@ -203,7 +204,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
     }
 
     private static PlotLayout? LayoutOf(ProfileResults results, PlotViewModel? plot) =>
-        plot is null ? null : new PlotLayout(plot.Name, [.. plot.Legend.Select(v => v.Name)], plot.XLogarithmic);
+        plot is null ? null : new PlotLayout(plot.Name, [.. plot.Legend.Select(v => v.Name)], plot.XLogarithmic) { Expressions = [.. plot.Expressions] };
 
     partial void OnSelectedPlotChanged(PlotViewModel? value)
     {
@@ -225,13 +226,13 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
 
     private void OnPlotChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(PlotViewModel.Traces) or nameof(PlotViewModel.XLogarithmic))
+        if (e.PropertyName is nameof(PlotViewModel.Traces) or nameof(PlotViewModel.XLogarithmic) or nameof(PlotViewModel.Expressions))
         {
             SaveLayout();
         }
         else if (e.PropertyName == nameof(PlotViewModel.HoveredVector))
         {
-            _editor.TraceHighlight = sender is PlotViewModel { HoveredVector: { } name } ? ObjectsOf(name) : null;
+            _editor.TraceHighlight = sender is PlotViewModel { HoveredVector: { } name } plot ? ObjectsOf(plot.Find(name)?.References ?? [name]) : null;
         }
     }
 
@@ -302,6 +303,13 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
         plot.Find(vector)!.IsPlotted = true;
         Probed?.Invoke(this, EventArgs.Empty);
         return null;
+    }
+
+    /// <summary>The schematic objects several vectors are about (those of an expression); null for none.</summary>
+    private HashSet<ObjectId>? ObjectsOf(IReadOnlyList<string> vectors)
+    {
+        var objects = vectors.SelectMany(v => ObjectsOf(v) ?? (IEnumerable<ObjectId>)[]).ToHashSet();
+        return objects.Count > 0 ? objects : null;
     }
 
     /// <summary>The schematic objects a vector is about: its net's wires and labels, or its part; null for none.</summary>

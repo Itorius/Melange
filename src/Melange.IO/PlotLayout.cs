@@ -11,8 +11,15 @@ namespace Melange.IO;
 /// <param name="XLogarithmic">Whether the x axis is logarithmic.</param>
 public sealed record PlotLayout(string? Plot, ImmutableArray<string> Vectors, bool XLogarithmic = false)
 {
-    public bool Equals(PlotLayout? other) =>
-        other is not null && Plot == other.Plot && XLogarithmic == other.XLogarithmic && Vectors.SequenceEqual(other.Vectors);
+    /// <summary>
+    /// The trace expressions the user added, as written, in order; the plotted ones are in <see cref="Vectors"/> too
+    /// (by their text).
+    /// </summary>
+    public ImmutableArray<string> Expressions { get; init; } = [];
 
-    public override int GetHashCode() => HashCode.Combine(Plot, XLogarithmic, Vectors.Length);
+    public bool Equals(PlotLayout? other) =>
+        other is not null && Plot == other.Plot && XLogarithmic == other.XLogarithmic && Vectors.SequenceEqual(other.Vectors) &&
+        Expressions.SequenceEqual(other.Expressions);
+
+    public override int GetHashCode() => HashCode.Combine(Plot, XLogarithmic, Vectors.Length, Expressions.Length);
 }

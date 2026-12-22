@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
@@ -154,4 +155,56 @@ public sealed class RunResultsTests : IDisposable
             new MeasurementRow("corner", "Rv=500", "-3.01 dB, -45°", "at 318.3Hz", false),
         ], rows);
     }
+
+    [Fact]
+    public Task An_expression_typed_in_the_box_survives_a_rerun_and_a_reopen() => Headless.RunAsync(async () =>
+    {
+        var window = Window();
+        var (session, _) = RcProject.Create(_folder);
+        Assert.Null(await window.OpenProjectAsync(session.Path!));
+        await RunAsync(window);
+
+        var view = window.GetVisualDescendants().OfType<RunResultsView>().Single();
+        var box = view.GetVisualDescendants().OfType<ExpressionBox>().Single();
+        box.FocusText();
+        window.KeyTextInput("V(out)*I(R1)");
+        window.KeyPressQwerty(Avalonia.Input.PhysicalKey.Enter, Avalonia.Input.RawInputModifiers.None);
+        await window.RunResults.SelectedPlot!.Loaded;
+        window.Settle();
+        Assert.Equal(["V(out)", "V(out)*I(R1)"], Legend(window));
+
+        // Its row has buttons to edit and remove it while the pointer is on it.
+        var row = view.GetVisualDescendants().OfType<VectorItem>().First(i => i.DataContext is VectorItemViewModel { IsExpression: true });
+        var remove = row.GetVisualDescendants().OfType<Avalonia.Controls.Button>().Single(b => b.Name == "RemoveExpression");
+        Assert.False(remove.IsEffectivelyVisible);
+        window.MouseMove(row.TranslatePoint(new Avalonia.Point(20, 10), window)!.Value, Avalonia.Input.RawInputModifiers.None);
+        window.Settle();
+        Assert.True(remove.IsEffectivelyVisible);
+
+        using (var frame = (WriteableBitmap)window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(frame, "expressions");
+        }
+
+        // Its hover lights what it is made of: the net's objects and the part.
+        window.RunResults.SelectedPlot.HoveredVector = "V(out)*I(R1)";
+        var part = window.Editor.Sheet!.Components.Single(c => c.Designator == "R1");
+        Assert.Contains(part.Id, window.Editor.TraceHighlight!);
+        Assert.True(window.Editor.TraceHighlight!.Count > 1);
+        window.RunResults.SelectedPlot.HoveredVector = null;
+
+        await RunAsync(window);
+        Assert.Equal(["V(out)", "V(out)*I(R1)"], Legend(window));
+
+        // Kept when it is not plotted, too.
+        window.RunResults.SelectedPlot!.Find("V(out)*I(R1)")!.IsPlotted = false;
+        await window.RunResults.SelectedPlot.Loaded;
+        window.Editor.Session.Save();
+        var (reopened, _) = DocumentSession.Open(session.Path!);
+        var layout = reopened!.PlotLayoutOf("Transient")!;
+        Assert.Equal(["V(out)"], layout.Vectors);
+        Assert.Equal(["V(out)*I(R1)"], layout.Expressions);
+
+        window.Close();
+    });
 }

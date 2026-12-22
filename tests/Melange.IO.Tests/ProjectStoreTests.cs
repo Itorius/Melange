@@ -103,7 +103,7 @@ public sealed class ProjectStoreTests : IDisposable
     public void Plot_layouts_round_trip_and_unreadable_ones_are_dropped()
     {
         var profile = Samples.Profiles().First().Name;
-        var layout = new PlotLayout("Transient Analysis", ["V(out)", "I(R1)"], XLogarithmic: true);
+        var layout = new PlotLayout("Transient Analysis", ["V(out)", "V(out)*2"], XLogarithmic: true) { Expressions = ["V(out)*2", "db(V(out))"] };
         ProjectStore.Save(Sample() with { PlotLayouts = Sample().PlotLayouts.Add(profile, layout).Add("Gone", layout) }, ProjectFile);
 
         var loaded = ProjectStore.Load(ProjectFile).Project!;
@@ -113,6 +113,7 @@ public sealed class ProjectStoreTests : IDisposable
         var json = JsonNode.Parse(File.ReadAllText(ProjectFile))!.AsObject();
         json["plotLayouts"]!["Broken"] = 42;
         json["plotLayouts"]![profile]!["vectors"]!.AsArray().Add(7);
+        json["plotLayouts"]![profile]!["expressions"]!.AsArray().Add(7);
         File.WriteAllText(ProjectFile, json.ToJsonString());
 
         var result = ProjectStore.Load(ProjectFile);
