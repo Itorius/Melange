@@ -65,6 +65,18 @@ public sealed class SettingsPageTests
         Assert.Null(settings.Current.LTspiceExecutable);
     }
 
+    [Fact]
+    public void Plotting_during_a_run_is_on_until_turned_off()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"melange-{Guid.NewGuid():N}", "settings.json");
+        var page = new SettingsViewModel(AppCommands.CreateRegistry(), new SettingsService(new SettingsStore(path)));
+        Assert.True(page.PlotDuringRuns);
+
+        page.PlotDuringRuns = false;
+
+        Assert.False(new SettingsService(new SettingsStore(path)).Current.PlotDuringRuns);
+    }
+
     [Theory]
     [InlineData(3.0, 1.5)]
     [InlineData(0.5, 0.9)]

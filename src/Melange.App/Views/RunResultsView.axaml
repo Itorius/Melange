@@ -44,6 +44,13 @@
           <TextBlock Text="Out of date" VerticalAlignment="Center" />
         </StackPanel>
       </Border>
+      <Border DockPanel.Dock="Right" x:Name="UnfinishedMarker" Classes="stale" Margin="8,0" IsVisible="{Binding IsUnfinished}"
+              ToolTip.Tip="The run was cancelled or failed, so these results stop before the end.">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <mc:Icon Data="{StaticResource Icon.TriangleExclamationPoint}" Width="14" Height="14" Foreground="{DynamicResource MelangeWarningBrush}" />
+          <TextBlock Text="Unfinished" VerticalAlignment="Center" />
+        </StackPanel>
+      </Border>
       <TextBlock x:Name="RunResultsTitle" Text="{Binding Title}" Classes="subheading" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
     </DockPanel>
 

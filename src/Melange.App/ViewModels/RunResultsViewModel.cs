@@ -13,6 +13,18 @@ using Melange.Schematic.Hierarchy;
 
 namespace Melange.App.ViewModels;
 
+/// <summary>How much of a run its results show.</summary>
+public enum ResultsState
+{
+    Complete,
+
+    /// <summary>The run goes on and there is more to come.</summary>
+    Running,
+
+    /// <summary>The run was cancelled or failed; the results stop where it did.</summary>
+    Unfinished,
+}
+
 /// <summary>The results of one profile's last run: its analyses as plots, and the dataset they read from.</summary>
 public sealed class ProfileResults : IDisposable
 {
@@ -27,6 +39,8 @@ public sealed class ProfileResults : IDisposable
     }
 
     public string Profile { get; }
+
+    public ResultsState State { get; internal set; }
 
     public Dataset Dataset { get; }
 
@@ -62,13 +76,15 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
             if (e.Result.Dataset is { } dataset)
             {
                 e.KeepsDataset = true;
-                Show(e.Profile, dataset, e.Result.Netlist.Artifact.SourceMap, e.Result.Netlist.Artifact.Tolerance);
+                Show(e.Profile, dataset, e.Result.Netlist.Artifact.SourceMap, e.Result.Netlist.Artifact.Tolerance, e.Result.IsPartial ? ResultsState.Unfinished : ResultsState.Complete);
             }
             else
             {
                 UpdateStale();
             }
         };
+        run.RunLive += (_, e) => OnLive(e);
+        run.RunEnded += (_, _) => EndLive();
         editor.ProbeRequested += (_, id) =>
         {
             if (Probe(id) is { } why)
@@ -96,7 +112,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
 
     /// <summary>The picked profile's results; null before it has run in this session.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasResults), nameof(Plots), nameof(HasSeveralPlots), nameof(Title), nameof(Measurements), nameof(HasMeasurements), nameof(Spreads), nameof(HasSpreads), nameof(CanCompare))]
+    [NotifyPropertyChangedFor(nameof(HasResults), nameof(Plots), nameof(HasSeveralPlots), nameof(Title), nameof(Measurements), nameof(HasMeasurements), nameof(Spreads), nameof(HasSpreads), nameof(CanCompare), nameof(IsLive), nameof(IsUnfinished))]
     public partial ProfileResults? Current { get; private set; }
 
     /// <summary>The run's measurements (<c>.meas</c>), a row per measurement and step.</summary>
@@ -136,7 +152,8 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
 
     /// <summary>Which profile and when, such as "Transient, 14:02".</summary>
     public string Title => Current is { } results
-        ? $"{results.Profile}, {results.Finished.ToLocalTime().ToString("t", CultureInfo.CurrentCulture)}"
+        ? results.State == ResultsState.Running ? $"{results.Profile}, running"
+            : $"{results.Profile}, {results.Finished.ToLocalTime().ToString("t", CultureInfo.CurrentCulture)}"
         : _editor.Session.ActiveProfile is { } profile ? $"{profile.Name}: not run yet" : "No simulation profile";
 
     /// <summary>The circuit or the profile changed since these results were made.</summary>
@@ -156,11 +173,16 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
     /// Shows new results of a profile, plotted like the ones they replace. With the run's source map, vectors are
     /// named after the user's nets and parts, and the schematic can be probed.
     /// </summary>
-    public void Show(string profile, Dataset dataset, SourceMap? sourceMap = null, ToleranceRuns? tolerance = null)
+    public void Show(string profile, Dataset dataset, SourceMap? sourceMap = null, ToleranceRuns? tolerance = null, ResultsState state = ResultsState.Complete, (double From, double To)? xRange = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(dataset);
-        var results = new ProfileResults(profile, dataset, DateTimeOffset.Now, sourceMap, tolerance);
+        var results = new ProfileResults(profile, dataset, DateTimeOffset.Now, sourceMap, tolerance) { State = state };
+        if (state == ResultsState.Running)
+        {
+            results.Plots[0].Follow(xRange);
+        }
+
         foreach (var plot in results.Plots)
         {
             plot.Rename(name => DisplayNameOf(results.SourceMap, name, plot.Plot.Kind == AnalysisKind.Noise));
@@ -171,6 +193,11 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
 
         var layout = _editor.Session.PlotLayoutOf(profile) ?? (old is null ? null : LayoutOf(SelectedPlotOf(old)));
         Restore(results, layout);
+        if (old?.State == ResultsState.Running)
+        {
+            ContinueLive(old, results);
+        }
+
         if (string.Equals(profile, Profile, StringComparison.OrdinalIgnoreCase))
         {
             var wasShown = Current is not null && ReferenceEquals(Current, old);
@@ -496,6 +523,12 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
 
         if (LayoutOf(plot) is { } layout && _editor.Session.FindProfile(results.Profile) is not null)
         {
+            if (plot.IsLive && _editor.Session.PlotLayoutOf(results.Profile) is { Spectrum: { } spectrum } saved)
+            {
+                // The spectrum comes back when the run ends.
+                layout = layout with { Spectrum = spectrum, XLogarithmic = saved.XLogarithmic };
+            }
+
             _editor.Session.SetPlotLayout(results.Profile, layout);
         }
     }
@@ -519,7 +552,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
     }
 
     private void UpdateStale() =>
-        IsStale = Current is { } results && _run.Runs.IsStale(_editor.Session, results.Profile);
+        IsStale = Current is { } results && _run.Runs.IsStale(_editor.Session, results.Profile, running: results.State == ResultsState.Running);
 
     private void Clear()
     {

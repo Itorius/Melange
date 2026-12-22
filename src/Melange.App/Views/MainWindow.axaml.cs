@@ -169,6 +169,7 @@ public sealed partial class MainWindow : Window, ICommandHost
             }
         };
         RunResults.Probed += (_, _) => Workbench.Show(WorkbenchIds.SimulationResults);
+        RunResults.LiveShown += (_, _) => Workbench.Show(WorkbenchIds.SimulationResults);
         Run.RunStarted += (_, _) =>
         {
             Editor.RunDiagnostics = [];
@@ -401,6 +402,7 @@ public sealed partial class MainWindow : Window, ICommandHost
     {
         ArgumentNullException.ThrowIfNull(settings);
         _settings = settings;
+        Run.FollowsRuns = () => settings.Current.PlotDuringRuns;
         SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings));
         Workbench.RefreshContexts();
         ApplyScale();

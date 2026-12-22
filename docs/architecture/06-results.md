@@ -52,9 +52,26 @@ useful standalone viewer early on.
 
 ## Live data
 
-During ngspice SimHost runs, `LiveData` chunks are appended to an in-memory
-`GrowableVectorStorage`. The plot redraws at a capped rate (for example 20 Hz). At
-the end, the dataset switches to the final raw file transparently.
+**LTspice** (built in December 2026). `LTspiceLiveReader` follows the raw file while LTspice writes it:
+
+- The file is opened briefly for each look, shared for reading, writing and deleting, so LTspice can
+  rewrite it. New complete rows are copied into growing columns in memory. The header's point count is
+  ignored, because it is only filled in at the end; trailing rows of zeros are held back.
+- Every look gives an immutable `Plot`. `PlotViewModel.Grow` swaps it in and keeps traces,
+  expressions, zoom and cursors. Min/max pyramids continue from the previous ones.
+- The x axis covers the whole expected run from the start (`RunExtent`), so the curve fills it.
+- Spectrum and measurements wait for the end. More than 20 steps are redrawn at most once a second.
+- When the run ends, the final raw file replaces the live plot and takes over its state.
+- Following stops at 512 MB of results, with a line in the log; the run itself goes on.
+- A cancelled or failed run keeps what it wrote, marked "Unfinished". The raw reader opens such files
+  by counting rows when the header has no point count.
+- Settings > "Plot results while a simulation runs" turns it off. The CLI does not follow runs.
+
+That LTspice writes the file continuously is taken from its padded headers and third-party
+documentation. The integration test `Results_can_be_followed_while_LTspice_works` checks it against an
+installed LTspice.
+
+**ngspice** (planned): the SimHost will send the points itself instead of a file being followed.
 
 ## Decimation for plotting
 

@@ -139,7 +139,9 @@ public sealed partial class RunResultsViewModel
         var target = Comparison switch
         {
             null or { IsNone: true } => null,
-            { IsRunBefore: true } => shown is null ? null : RunHistory.Previous([.. _runs.Where(HasResultFiles)], shown),
+            { IsRunBefore: true } => shown is null
+                ? results?.State == ResultsState.Running ? _runs.FirstOrDefault(r => HasResultFiles(r) && string.Equals(r.Profile, results.Profile, StringComparison.OrdinalIgnoreCase)) : null
+                : RunHistory.Previous([.. _runs.Where(HasResultFiles)], shown),
             var one => one.Run,
         };
         if (results is null || target is null || OpenResults is not { } open)
