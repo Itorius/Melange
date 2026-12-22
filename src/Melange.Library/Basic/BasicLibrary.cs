@@ -21,9 +21,12 @@ public static class BasicLibrary
     private static readonly ImmutableArray<PinDefinition> SourcePins =
         [new("+", new GridPoint(0, 0)), new("-", new GridPoint(0, 4 * Step))];
 
+    /// <summary>How much the value may be off; used by the tolerance runs of a profile.</summary>
+    private static ParameterDefinition Tolerance { get; } = new("tol", ParameterKind.Text, Description: "Tolerance in percent, for tolerance runs; the profile's when empty, 0 for exact") { IsWritten = false };
+
     public static ComponentDefinition Resistor { get; } = new(
         SourceId, "resistor", "R", TwoPinVertical,
-        [new("value", Unit: Unit.Ohm, Required: true, Description: "Resistance")],
+        [new("value", Unit: Unit.Ohm, Required: true, Description: "Resistance"), Tolerance],
         "{name} {nodes} {value}")
     { Description = "Resistor" };
 
@@ -32,6 +35,7 @@ public static class BasicLibrary
         [
             new("value", Unit: Unit.Farad, Required: true, Description: "Capacitance"),
             new("ic", Unit: Unit.Volt, Description: "Initial voltage, used with UIC"),
+            Tolerance,
         ],
         "{name} {nodes} {value}{?ic: ic={ic}}")
     { Description = "Capacitor" };
@@ -42,6 +46,7 @@ public static class BasicLibrary
             new("value", Unit: Unit.Henry, Required: true, Description: "Inductance"),
             new("ic", Unit: Unit.Ampere, Description: "Initial current, used with UIC"),
             new("rser", Unit: Unit.Ohm, Description: "Series resistance (LTspice only; LTspice uses 1 mΩ when it is not given)"),
+            Tolerance,
         ],
         "{name} {nodes} {value}{?ic: ic={ic}}")
     {

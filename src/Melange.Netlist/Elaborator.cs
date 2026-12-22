@@ -37,7 +37,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
         ArgumentNullException.ThrowIfNull(schematic);
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(title);
-        return new Run(BlockCatalog.For(catalog, schematic)).Elaborate(profile, title);
+        return new Run(BlockCatalog.For(catalog, schematic), profile.Tolerance).Elaborate(profile, title);
     }
 
     /// <summary>What a <c>.subckt</c> line lists for a pin, and the net the pin's port is on.</summary>
@@ -46,7 +46,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
     /// <summary>The netlist of one scope: the top level, or one sheet used as a block.</summary>
     private sealed record Scope(ImmutableArray<NetlistElement> Elements, ImmutableArray<RawDirective> Directives);
 
-    private sealed class Run(BlockCatalog catalog)
+    private sealed class Run(BlockCatalog catalog, ToleranceSettings? tolerance)
     {
         private readonly DiagnosticCollector _diagnostics = new();
         private readonly SchematicDocument _schematic = catalog.Document;
@@ -123,6 +123,11 @@ public sealed class Elaborator(IComponentCatalog catalog)
                 RawDirectives = [.. top.Directives, .. _wholeCircuit],
                 SourceMap = Map(top.Elements, subcircuits, ports),
             };
+            if (tolerance is not null && !document.Elements.IsEmpty)
+            {
+                document = document with { Tolerance = ToleranceRuns.Of(tolerance, document, _diagnostics) };
+            }
+
             return new ElaborationResult(document, _diagnostics.ToList());
         }
 
@@ -211,6 +216,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
             return new NetlistElement(name, component.Designator, definition, nodes.ToImmutable(), component.Properties, new Origin(component.Id, sheet.Id))
             {
                 BlockSheet = component.Definition.SheetId,
+                Tolerance = tolerance is null ? null : PartTolerance.Of(definition, component.Properties, component.Id, component.Designator, tolerance, _diagnostics),
             };
         }
 

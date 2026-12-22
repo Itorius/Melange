@@ -8,6 +8,9 @@ public sealed record NetlistWriteOptions;
 /// <summary>A written netlist: its text, file extension, source map with line numbers, and problems found.</summary>
 public sealed record NetlistArtifact(string Text, string FileExtension, SourceMap SourceMap, IReadOnlyList<Diagnostic> Diagnostics)
 {
+    /// <summary>The values of the parts in each tolerance run; null when the profile has none.</summary>
+    public ToleranceRuns? Tolerance { get; init; }
+
     public bool HasErrors => Diagnostics.Any(d => d.IsError);
 }
 

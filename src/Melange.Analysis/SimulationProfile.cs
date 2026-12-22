@@ -51,6 +51,9 @@ public sealed record SimulationProfile(string Name, SimulationAnalysis Analysis)
         init => field = value.IsDefault ? [] : value;
     } = [];
 
+    /// <summary>Repeats the analysis with part values moved within their tolerances; null runs the nominal values only.</summary>
+    public ToleranceSettings? Tolerance { get; init; }
+
     /// <summary>
     /// Let the simulator compress waveforms lossily. Off by default, so results are exact
     /// (for LTspice this writes <c>.options plotwinsize=0</c>).
@@ -114,6 +117,15 @@ public sealed record SimulationProfile(string Name, SimulationAnalysis Analysis)
             diagnostics.Error(AnalysisCodes.SweepTarget, $"{duplicate.First().Target} is swept more than once in profile '{Name}'.");
         }
 
+        if (Tolerance is not null)
+        {
+            Tolerance.Validate(diagnostics);
+            if (!Sweeps.IsEmpty)
+            {
+                diagnostics.Error(AnalysisCodes.Tolerance, $"Profile '{Name}' has both sweeps and tolerance runs; use two profiles, one for each.");
+            }
+        }
+
         foreach (var measurement in Measurements)
         {
             measurement.Validate(diagnostics, Analysis);
@@ -161,6 +173,7 @@ public sealed record SimulationProfile(string Name, SimulationAnalysis Analysis)
         other is not null &&
         Name == other.Name &&
         Equals(Analysis, other.Analysis) &&
+        Equals(Tolerance, other.Tolerance) &&
         CompressWaveforms == other.CompressWaveforms &&
         Saves.SequenceEqual(other.Saves) &&
         Sweeps.SequenceEqual(other.Sweeps) &&
@@ -168,7 +181,7 @@ public sealed record SimulationProfile(string Name, SimulationAnalysis Analysis)
         Options.Count == other.Options.Count &&
         Options.All(o => other.Options.TryGetValue(o.Key, out var v) && v == o.Value);
 
-    public override int GetHashCode() => HashCode.Combine(Name, Analysis, CompressWaveforms, Saves.Length, Options.Count, Sweeps.Length, Measurements.Length);
+    public override int GetHashCode() => HashCode.Combine(Name, Analysis, CompressWaveforms, Saves.Length, Options.Count, Sweeps.Length, Measurements.Length, Tolerance);
 
     private static bool IsOptionName(string name) => ParameterSweep.IsIdentifier(name);
 }

@@ -7,6 +7,7 @@ public static class NetlistCodes
     public const string UnconnectedPin = "erc.unconnected-pin";
     public const string DuplicateDesignator = "erc.duplicate-designator";
     public const string UnknownComponent = "netlist.unknown-component";
+    public const string Tolerance = "netlist.tolerance";
     public const string EmptyCircuit = "netlist.empty";
     public const string RenamedNode = "netlist.renamed-node";
     public const string RenamedElement = "netlist.renamed-element";

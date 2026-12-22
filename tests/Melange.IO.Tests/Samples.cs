@@ -51,6 +51,10 @@ internal static class Samples
                 new IntervalMeasurement("trise", new Crossing("V(out)", 0.1, CrossingEdge.Rise), new Crossing("V(out)", 0.9, CrossingEdge.Cross, 3)),
             ],
         },
+        new SimulationProfile("Spread", new Ac(AcSweepType.Decade, 10, new Frequency(1), new Frequency(1e3)))
+        {
+            Tolerance = new ToleranceSettings(ToleranceMode.MonteCarlo) { Runs = 50, Seed = 7, Distribution = ToleranceDistribution.Normal, Resistors = 0.1, Inductors = null },
+        },
         new SimulationProfile("Stepped bias", new OperatingPoint())
         {
             Sweeps =
