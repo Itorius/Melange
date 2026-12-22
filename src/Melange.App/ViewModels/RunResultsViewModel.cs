@@ -7,6 +7,7 @@ using Melange.Netlist;
 using Melange.Results;
 using Melange.Results.Decimation;
 using Melange.Schematic;
+using Melange.Schematic.Hierarchy;
 
 namespace Melange.App.ViewModels;
 
@@ -270,8 +271,9 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
                     return "That is ground: 0 V by definition.";
                 }
 
-                var node = map.Nodes.Values.FirstOrDefault(n => n.Net == net.Key)?.Node ?? net.Name;
-                vector = plot.Find($"V({node})")?.Name;
+                // Inside a block, the net of that block: the same sheet has other voltages in another one.
+                var node = map.NodeOf(_editor.Path, net.Key);
+                vector = plot.Find($"V({node?.Node ?? net.Name})")?.Name;
                 if (vector is null)
                 {
                     return $"These results have no voltage for {net.Name}. Run again (F5) to include it.";
@@ -279,7 +281,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
 
                 break;
             case ComponentInstance component:
-                var element = map.Elements.Values.FirstOrDefault(e => e.Component == id)?.Element;
+                var element = map.ElementOf(_editor.Path, id)?.Element;
                 if (element is null)
                 {
                     return _editor.Checks?.Connectivity.NetsOf(id) is { Length: > 0 } nets && nets.All(n => n.IsGround)
@@ -289,7 +291,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
 
                 // A subcircuit has a current per pin (Ix(X1:OUT)); its first pin stands for it.
                 vector = plot.Find($"I({element})")?.Name
-                    ?? plot.Vectors.FirstOrDefault(v => v.Name.StartsWith($"Ix({element}:", StringComparison.OrdinalIgnoreCase))?.Name;
+                    ?? plot.Vectors.FirstOrDefault(v => IsPinOf(v.Name, element))?.Name;
                 if (vector is null)
                 {
                     return $"These results have no current for {component.Designator}.";
@@ -324,40 +326,78 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
         var map = results.SourceMap;
         if (kind.Equals("V", StringComparison.OrdinalIgnoreCase))
         {
-            if (map.NodeOf(inner) is not { } node || _editor.Checks?.Connectivity.FindNet(node.Net) is not { } net)
+            if (map.NodeOf(inner) is not { } node || _editor.Checks?.Connectivity is not { } connectivity)
             {
                 return null;
+            }
+
+            // The net can have another name on the sheet that is shown: a port of its block, or a global net.
+            var sheet = _editor.Sheet?.Id;
+            var net = connectivity.Nets.FirstOrDefault(n => (n.Sheet is null || n.Sheet == sheet) && map.NodeOf(_editor.Path, n.Key)?.Node == node.Node);
+            if (net is null)
+            {
+                return BlockTowards(node.Path);
             }
 
             // A net of pins alone has no wires to light; light its parts instead.
             return net.Objects.Length > 0 ? net.Objects.ToHashSet() : net.Pins.Select(p => p.Component).ToHashSet();
         }
 
-        return kind.StartsWith('I') && map.ComponentOf(inner.Split(':')[0]) is { } part && _editor.Sheet?.Find(part) is not null
-            ? new HashSet<ObjectId> { part }
+        if (!kind.StartsWith('I') || ElementOf(map, kind, inner) is not ({ } element, _))
+        {
+            return null;
+        }
+
+        return !element.Path.Equals(_editor.Path) ? BlockTowards(element.Path)
+            : _editor.Sheet?.Find(element.Component) is not null ? new HashSet<ObjectId> { element.Component }
             : null;
     }
 
-    /// <summary>A vector's name in the user's names: <c>V(n001)</c> as <c>V(Vin+)</c>, <c>I(R_1)</c> as <c>I(1)</c>; null to keep it.</summary>
-    private string? DisplayNameOf(SourceMap map, string vector)
+    /// <summary>The block on the shown sheet that something deeper is in; null when it is not below this sheet.</summary>
+    private HashSet<ObjectId>? BlockTowards(BlockPath path)
+    {
+        var here = _editor.Path.Blocks;
+        return path.Blocks.Length > here.Length && path.Blocks.Take(here.Length).SequenceEqual(here) ? [path.Blocks[here.Length]] : null;
+    }
+
+    /// <summary>The element a current is of, and the pin for the current of a block's pin (<c>Ix(x1:in)</c>).</summary>
+    private static (ElementInfo? Element, string? Pin) ElementOf(SourceMap map, string kind, string name)
+    {
+        var last = name.LastIndexOf(SourceMap.PathSeparator);
+        return kind.Equals("Ix", StringComparison.OrdinalIgnoreCase) && last > 0
+            ? (map.ElementOf(name[..last]), name[(last + 1)..])
+            : (map.ElementOf(name), null);
+    }
+
+    /// <summary>Whether a vector is the current of one of the element's own pins, not of a block inside it.</summary>
+    private static bool IsPinOf(string vector, string element) =>
+        vector.StartsWith($"Ix({element}:", StringComparison.OrdinalIgnoreCase) &&
+        vector.IndexOf(SourceMap.PathSeparator, element.Length + 4) < 0;
+
+    /// <summary>
+    /// A vector's name in the user's names: <c>V(n001)</c> as <c>V(Vin+)</c>, <c>I(R_1)</c> as <c>I(1)</c>,
+    /// <c>V(x1:mid)</c> as <c>V(X1:mid)</c>; null to keep it.
+    /// </summary>
+    private static string? DisplayNameOf(SourceMap map, string vector)
     {
         if (Split(vector) is not (var kind, var inner))
         {
             return null;
         }
 
+        string? name = null;
         if (kind.Equals("V", StringComparison.OrdinalIgnoreCase))
         {
-            return map.NodeOf(inner) is { } node && !string.Equals(node.DisplayName, node.Node, StringComparison.Ordinal)
-                ? $"{kind}({node.DisplayName})"
-                : null;
+            // At the top level the simulator's upper and lower case is left alone; block names are always put right.
+            name = map.NodeOf(inner) is { } node && (!node.Path.IsRoot || !string.Equals(node.DisplayName, node.Node, StringComparison.Ordinal)) ? node.DisplayName : null;
+        }
+        else if (kind.StartsWith('I') && ElementOf(map, kind, inner) is ({ } element, var pin) &&
+            (!element.Path.IsRoot || !string.Equals(element.DisplayName, element.Element, StringComparison.OrdinalIgnoreCase)))
+        {
+            name = element.DisplayName + (pin is null ? "" : SourceMap.PathSeparator + pin);
         }
 
-        var parts = inner.Split(':', 2);
-        return kind.StartsWith('I') && map.ComponentOf(parts[0]) is { } id && _editor.Sheet?.Find(id) is ComponentInstance component &&
-            !string.Equals(component.Designator, parts[0], StringComparison.OrdinalIgnoreCase)
-            ? $"{kind}({component.Designator}{(parts.Length > 1 ? ":" + parts[1] : "")})"
-            : null;
+        return name is null || name == inner ? null : $"{kind}({name})";
     }
 
     /// <summary><c>V(out)</c> as ("V", "out"); null for a name of another shape.</summary>

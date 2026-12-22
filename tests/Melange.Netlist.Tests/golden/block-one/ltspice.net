@@ -8,4 +8,6 @@ R1 in out 1k
 .ends Filter
 .tran 5m
 .options plotwinsize=0
+.save V(*) I(*) Ix(*)
+.save V(X1:*) I(X1:*) Ix(X1:*)
 .end
