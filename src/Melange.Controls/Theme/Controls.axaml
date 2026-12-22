@@ -167,8 +167,8 @@
     <Setter Property="Background" Value="{DynamicResource MelangeSurfaceRaisedBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource MelangeBorderBrush}" />
   </Style>
-  <Style Selector="ToggleButton.icon:checked mc|Icon">
-    <Setter Property="Foreground" Value="{DynamicResource MelangeAccentBrush}" />
+  <Style Selector="ToggleButton.icon:checked mc|Icon, ToggleButton.icon:checked TextBlock">
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource MelangeAccentBrush}" />
   </Style>
   <Style Selector="Button.icon:disabled /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.icon:disabled /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />

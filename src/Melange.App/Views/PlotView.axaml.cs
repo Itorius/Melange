@@ -11,6 +11,8 @@ public sealed partial class PlotView : UserControl
 {
     private string? _overTrace;
     private string? _overLegend;
+    private string? _xUnit;
+    private bool _fit;
 
     public PlotView()
     {
@@ -27,6 +29,11 @@ public sealed partial class PlotView : UserControl
             else if (e.Property == WaveformPlot.CursorTraceProperty || e.Property == WaveformPlot.TracesProperty)
             {
                 UpdateCursorVector();
+                if (_fit && e.Property == WaveformPlot.TracesProperty && Plot.Traces is { Count: > 0 } traces && ReferenceEquals(traces, (DataContext as PlotViewModel)?.Traces))
+                {
+                    _fit = false;
+                    Plot.AutoScale();
+                }
             }
         };
         LegendItems.PointerMoved += (_, e) =>
@@ -42,6 +49,11 @@ public sealed partial class PlotView : UserControl
         DataContextChanged += (_, _) =>
         {
             (_overTrace, _overLegend) = (null, null);
+
+            // Between time and frequency (a transient and its spectrum) the old view means nothing.
+            var unit = (DataContext as PlotViewModel)?.XUnit;
+            _fit |= unit is not null && _xUnit is not null && unit != _xUnit;
+            _xUnit = unit ?? _xUnit;
             UpdateCursorVector();
         };
     }

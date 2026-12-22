@@ -5,21 +5,13 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
+             xmlns:views="using:Melange.App.Views"
              xmlns:mc="using:Melange.Controls"
              x:Class="Melange.App.Views.SimulationPane"
              x:DataType="vm:SimulationPaneViewModel">
   <UserControl.Resources>
-    <!-- One field of a form: a label, then a text box, a list or a check box, and for typed fields how the text reads. -->
     <DataTemplate x:Key="FieldTemplate" x:DataType="vm:FieldViewModel">
-      <StackPanel Spacing="2" ToolTip.Tip="{Binding Hint}">
-        <TextBlock Text="{Binding Label}" Classes="muted" IsVisible="{Binding !IsToggle}" />
-        <TextBox Classes="field" Text="{Binding Text}" IsVisible="{Binding IsTyped}" PlaceholderText="{Binding Hint}" />
-        <ComboBox Classes="field" ItemsSource="{Binding Choices}" SelectedItem="{Binding Text}" IsVisible="{Binding IsChoice}"
-                  HorizontalAlignment="Stretch" />
-        <CheckBox Classes="field" Content="{Binding Label}" IsChecked="{Binding IsChecked}" IsVisible="{Binding IsToggle}" />
-        <TextBlock Text="{Binding Interpreted}" Classes="muted" FontSize="11" TextWrapping="Wrap"
-                   Classes.error="{Binding HasError}" IsVisible="{Binding Interpreted, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-      </StackPanel>
+      <views:FieldView />
     </DataTemplate>
   </UserControl.Resources>
   <UserControl.Styles>

@@ -111,8 +111,18 @@ Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backen
   loops with integrators and loop gains measured inverted come out right; the panel says when it
   turned the phase. A number that does not exist in the sweep is a dash.
 - **Measurements over a range**: average, RMS, min/max, peak-to-peak, rise/fall time,
-  frequency, integral, FFT of a trace (FFT through MathNet.Numerics or a small
-  dedicated implementation; windowing options).
+  frequency, integral.
+- **Spectrum** (`Melange.Results.Spectra`, built in M10): a button in the plot toolbar (F) switches a
+  transient result to the spectra of its traces, a `Plot` like any other whose vectors are worked out
+  when first read. Levels are in dB relative to 1 V or 1 A RMS, as in LTspice. The uneven time steps
+  are first put on an even grid along a curve through the points (modified Akima), because joining
+  them with straight lines adds distortion of its own; then a small built-in transform is used, so
+  there is no extra dependency. Windows: Hann, flat top, Blackman-Harris, none. Expressions are worked
+  out on the waveforms and then transformed.
+- **Distortion**: under a spectrum, the fundamental, harmonics 2 to 10 and the THD of a trace, per step.
+  It is measured apart from the drawn spectrum, over the last whole periods of the chosen time range,
+  so that every harmonic falls on a point of the transform. The fundamental is the strongest frequency,
+  found from how its phase moves between the two halves of the range, or typed in.
 - **`.meas` results** reported by the simulator are parsed from its log and shown in
   a table under the plot beside the schematic (built in M4): a row per measurement and
   step, steps labelled with their `.step` values. `Dataset.Measurements` carries them

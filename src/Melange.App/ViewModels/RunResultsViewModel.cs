@@ -6,6 +6,7 @@ using Melange.IO;
 using Melange.Netlist;
 using Melange.Results;
 using Melange.Results.Decimation;
+using Melange.Results.Spectra;
 using Melange.Schematic;
 using Melange.Schematic.Hierarchy;
 
@@ -111,7 +112,21 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
     public bool HasSeveralPlots => Plots.Count > 1;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedAnalysis))]
     public partial PlotViewModel? SelectedPlot { get; set; }
+
+    /// <summary>The one of <see cref="Plots"/> that is shown, as itself or as its spectrum.</summary>
+    public PlotViewModel? SelectedAnalysis
+    {
+        get => SelectedPlot?.Waveform;
+        set
+        {
+            if (value is not null && !ReferenceEquals(value, SelectedAnalysis))
+            {
+                SelectedPlot = value;
+            }
+        }
+    }
 
     /// <summary>Which profile and when, such as "Transient, 14:02".</summary>
     public string Title => Current is { } results
@@ -148,13 +163,13 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
         _results.Remove(profile, out var old);
         _results[profile] = results;
 
-        var layout = _editor.Session.PlotLayoutOf(profile) ?? (old is null ? null : LayoutOf(old, SelectedPlotOf(old)));
+        var layout = _editor.Session.PlotLayoutOf(profile) ?? (old is null ? null : LayoutOf(SelectedPlotOf(old)));
         Restore(results, layout);
         if (string.Equals(profile, Profile, StringComparison.OrdinalIgnoreCase))
         {
             var wasShown = Current is not null && ReferenceEquals(Current, old);
             Current = results;
-            SelectedPlot = results.Plots.FirstOrDefault(p => p.Name == layout?.Plot) ?? results.Plots.FirstOrDefault();
+            SelectedPlot = ShownPlot(results, layout);
             if (!wasShown)
             {
                 FitRequested?.Invoke(this, EventArgs.Empty);
@@ -184,7 +199,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            if (plot.CanUseLogX)
+            if (plot.CanUseLogX && layout.Spectrum is null)
             {
                 plot.XLogarithmic = layout.XLogarithmic;
             }
@@ -205,14 +220,43 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
         }
     }
 
-    private static PlotLayout? LayoutOf(ProfileResults results, PlotViewModel? plot) =>
-        plot is null ? null : new PlotLayout(plot.Name, [.. plot.Legend.Select(v => v.Name)], plot.XLogarithmic) { Expressions = [.. plot.Expressions], StackedAxes = plot.StackedAxes };
+    /// <summary>The plot a layout asks for: one of the results, or its spectrum.</summary>
+    private PlotViewModel? ShownPlot(ProfileResults results, PlotLayout? layout)
+    {
+        var plot = results.Plots.FirstOrDefault(p => p.Name == layout?.Plot) ?? results.Plots.FirstOrDefault();
+        if (plot is null || layout?.Spectrum is not { } saved || !plot.CanShowSpectrum)
+        {
+            return plot;
+        }
+
+        _restoring = true;
+        try
+        {
+            var spectrum = plot.ShowSpectrum(new SpectrumSettings(Enum.TryParse<SpectrumWindow>(saved.Window, out var window) ? window : default, saved.Start, saved.Stop, saved.Fundamental));
+            spectrum.CopyTraces(plot);
+            spectrum.XLogarithmic = layout.XLogarithmic;
+            return spectrum;
+        }
+        finally
+        {
+            _restoring = false;
+        }
+    }
+
+    private static PlotLayout? LayoutOf(PlotViewModel? plot) =>
+        plot is null ? null : new PlotLayout(plot.Waveform.Name, [.. plot.Legend.Select(v => v.Name)], plot.XLogarithmic)
+        {
+            Expressions = [.. plot.Expressions],
+            StackedAxes = plot.StackedAxes,
+            Spectrum = plot.Spectrum?.Settings is { } s ? new SpectrumLayout(s.Window.ToString(), s.Start, s.Stop, s.Fundamental) : null,
+        };
 
     partial void OnSelectedPlotChanged(PlotViewModel? value)
     {
         if (_watched is not null)
         {
             _watched.PropertyChanged -= OnPlotChanged;
+            _watched.Replaced -= OnPlotReplaced;
             _watched.HoveredVector = null;
         }
 
@@ -222,9 +266,12 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
         if (value is not null)
         {
             value.PropertyChanged += OnPlotChanged;
+            value.Replaced += OnPlotReplaced;
             SaveLayout();
         }
     }
+
+    private void OnPlotReplaced(object? sender, PlotViewModel other) => SelectedPlot = other;
 
     private void OnPlotChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -412,12 +459,12 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
     /// <summary>Remembers the shown traces in the project, so the next run and the next session plot them again.</summary>
     private void SaveLayout()
     {
-        if (_restoring || Current is not { } results || SelectedPlot is not { } plot || !results.Plots.Contains(plot))
+        if (_restoring || Current is not { } results || SelectedPlot is not { } plot || !results.Plots.Contains(plot.Waveform))
         {
             return;
         }
 
-        if (LayoutOf(results, plot) is { } layout && _editor.Session.FindProfile(results.Profile) is not null)
+        if (LayoutOf(plot) is { } layout && _editor.Session.FindProfile(results.Profile) is not null)
         {
             _editor.Session.SetPlotLayout(results.Profile, layout);
         }

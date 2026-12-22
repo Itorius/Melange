@@ -98,6 +98,9 @@ public sealed partial class MainWindow : Window, ICommandHost
         Commands.Handle(AppCommands.ToggleBodePanes, new RelayCommand(
             () => ActivePlot!.StackedAxes = !ActivePlot.StackedAxes,
             () => ActivePlot?.HasPhase == true));
+        Commands.Handle(AppCommands.ToggleSpectrum, new RelayCommand(
+            () => ActivePlot!.IsSpectrum = !ActivePlot.IsSpectrum,
+            () => ActivePlot?.CanShowSpectrum == true));
         PaletteViewModel = new CommandPaletteViewModel(
             Commands,
             () => ViewModel?.RecentFiles ?? (IReadOnlyList<string>)[],

@@ -8,6 +8,7 @@ using Melange.Results;
 using Melange.Results.Decimation;
 using Melange.Results.Expressions;
 using Melange.Results.Measurements;
+using Melange.Results.Spectra;
 
 namespace Melange.App.ViewModels;
 
@@ -24,10 +25,18 @@ public sealed partial class PlotViewModel : ObservableObject
     private int _measuring;
 
     public PlotViewModel(Plot plot, PyramidCache pyramids)
+        : this(plot, pyramids, null, null)
+    {
+    }
+
+    private PlotViewModel(Plot plot, PyramidCache pyramids, PlotViewModel? waveform, SpectrumPlot? spectrum)
     {
         ArgumentNullException.ThrowIfNull(plot);
         ArgumentNullException.ThrowIfNull(pyramids);
         Plot = plot;
+        Waveform = waveform ?? this;
+        Spectrum = spectrum;
+        SpectrumForm = waveform?.SpectrumForm;
         _pyramids = pyramids;
         _all = [.. plot.Vectors.Select(v => new VectorItemViewModel(v, OnVectorChanged))];
         Vectors = [.. _all];
@@ -172,7 +181,7 @@ public sealed partial class PlotViewModel : ObservableObject
             return;
         }
 
-        if (!TraceExpression.TryParse(ExpressionText, Plot, out var expression, out var problem, FindForUser))
+        if (!TraceExpression.TryParse(ExpressionText, Waveform.Plot, out var expression, out var problem, Waveform.FindForUser))
         {
             ExpressionProblem = problem!.Message;
             return;
@@ -249,7 +258,7 @@ public sealed partial class PlotViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(texts);
         foreach (var text in texts.Where(t => !string.IsNullOrWhiteSpace(t) && Find(t.Trim()) is null))
         {
-            _expressions.Add(TraceExpression.TryParse(text, Plot, out var expression, out var problem, FindForUser)
+            _expressions.Add(TraceExpression.TryParse(text, Waveform.Plot, out var expression, out var problem, Waveform.FindForUser)
                 ? ItemOf(expression!)
                 : new VectorItemViewModel(new ResultVector(text.Trim(), VectorKind.Other, new MissingValues(Plot.PointCount)), OnVectorChanged)
                 {
@@ -262,7 +271,7 @@ public sealed partial class PlotViewModel : ObservableObject
         OnExpressionsChanged();
     }
 
-    private VectorItemViewModel ItemOf(TraceExpression expression) => new(expression.Vector, OnVectorChanged)
+    private VectorItemViewModel ItemOf(TraceExpression expression) => new(Spectrum?.Transform(expression.Vector) ?? expression.Vector, OnVectorChanged)
     {
         Expression = expression.Text,
         References = [.. expression.References.Select(r => r.Name)],
@@ -438,6 +447,8 @@ public sealed partial class PlotViewModel : ObservableObject
     {
         var measuring = ++_measuring;
         IReadOnlyList<FrequencyResponse> measured = [];
+        IReadOnlyList<Distortion?> distortion = [];
+        var unit = "";
         var steps = Steps.Where(s => s.IsSelected).ToList();
         if (ShowCursors && HasPhase && CursorVector is { } name && Legend.FirstOrDefault(v => v.Name == name) is { Vector.IsComplex: true } item)
         {
@@ -452,9 +463,26 @@ public sealed partial class PlotViewModel : ObservableObject
             }
         }
 
+        if (Spectrum is { } spectrum && DistortionItem is { } shown && spectrum.WaveformOf(shown.Vector) is { } waveform)
+        {
+            unit = waveform.Unit;
+            try
+            {
+                distortion = await Task.Run(() => Distortion.Measure(spectrum, waveform)).ConfigureAwait(true);
+            }
+            catch (Exception e) when (e is IOException or RawFormatException or ObjectDisposedException or UnauthorizedAccessException)
+            {
+                // The plot itself says which vector could not be read.
+            }
+        }
+
         // Only the newest request counts.
         if (measuring == _measuring)
         {
+            OnPropertyChanged(nameof(DistortionItem));
+            DistortionRows = IsStepped
+                ? [.. steps.Where(s => s.Step.Index < distortion.Count).Select(s => DistortionRow.Of(s.Label, distortion[s.Step.Index], unit))]
+                : [.. distortion.Select(d => DistortionRow.Of("", d, unit))];
             Response = [.. measured.Select((r, i) => ResponseRow.Of(IsStepped ? steps[i].Label : "", r))];
             IsResponseInverted = measured.Any(r => r.IsInverted && (r.PhaseMargin ?? r.GainMargin) is not null);
         }

@@ -1,0 +1,21 @@
+<!-- One field of a form: a label, then a text box, a list or a check box, and for typed fields how the text reads. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Melange.App.ViewModels"
+             x:Class="Melange.App.Views.FieldView"
+             x:DataType="vm:FieldViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.error">
+      <Setter Property="Foreground" Value="{DynamicResource MelangeErrorBrush}" />
+    </Style>
+  </UserControl.Styles>
+  <StackPanel Spacing="2" ToolTip.Tip="{Binding Hint}">
+    <TextBlock Text="{Binding Label}" Classes="muted" IsVisible="{Binding !IsToggle}" />
+    <TextBox Classes="field" Text="{Binding Text}" IsVisible="{Binding IsTyped}" PlaceholderText="{Binding Hint}" />
+    <ComboBox Classes="field" ItemsSource="{Binding Choices}" SelectedItem="{Binding Text}" IsVisible="{Binding IsChoice}"
+              HorizontalAlignment="Stretch" />
+    <CheckBox Classes="field" Content="{Binding Label}" IsChecked="{Binding IsChecked}" IsVisible="{Binding IsToggle}" />
+    <TextBlock Text="{Binding Interpreted}" Classes="muted" FontSize="11" TextWrapping="Wrap"
+               Classes.error="{Binding HasError}" IsVisible="{Binding Interpreted, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+  </StackPanel>
+</UserControl>
