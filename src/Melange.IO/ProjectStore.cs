@@ -4,6 +4,7 @@ using Melange.Core;
 using Melange.Core.Diagnostics;
 using Melange.IO.Json;
 using Melange.Schematic;
+using Melange.Schematic.Hierarchy;
 
 namespace Melange.IO;
 
@@ -66,7 +67,7 @@ public static class ProjectStore
             preserved = preserved.Merge(sheet.Preserved);
         }
 
-        foreach (var group in document.Sheets.SelectMany(s => s.Components).GroupBy(c => c.Designator, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+        foreach (var group in SheetHierarchy.Of(document).DesignatorScopes.SelectMany(s => s.GroupBy(c => c.Designator, StringComparer.OrdinalIgnoreCase)).Where(g => g.Count() > 1))
         {
             diagnostics.Add(Diagnostic.Warning(DuplicateDesignatorCode, $"The designator {group.Key} is used {group.Count()} times.").For([.. group.Select(c => c.Id)]));
         }

@@ -31,4 +31,8 @@ public sealed record ParameterDefinition(
     Unit? Unit = null,
     bool Required = false,
     string? Default = null,
-    string Description = "");
+    string Description = "")
+{
+    /// <summary>For display: the value that applies when none is given, if that is decided elsewhere (by a block's sheet).</summary>
+    public string? Inherited { get; init; }
+}

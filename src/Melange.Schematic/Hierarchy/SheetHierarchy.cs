@@ -12,10 +12,12 @@ public sealed class SheetHierarchy
 {
     private static readonly ConditionalWeakTable<SchematicDocument, SheetHierarchy> Cache = new();
 
+    private readonly SchematicDocument _document;
     private readonly HashSet<ObjectId> _used;
 
     private SheetHierarchy(SchematicDocument document)
     {
+        _document = document;
         var blocks = document.Sheets
             .SelectMany(s => s.Components.Where(c => c.Definition.SheetId is not null).Select(c => (Sheet: s.Id, Component: c, Target: c.Definition.SheetId!.Value)))
             .ToList();
@@ -44,6 +46,37 @@ public sealed class SheetHierarchy
 
     /// <summary>Whether a block uses the sheet.</summary>
     public bool IsBlock(ObjectId sheet) => _used.Contains(sheet);
+
+    /// <summary>
+    /// The components whose designators must differ from each other: those of all top-level sheets together, and those of
+    /// each sheet used as a block.
+    /// </summary>
+    public IEnumerable<IEnumerable<ComponentInstance>> DesignatorScopes =>
+        _document.Sheets.Where(s => IsBlock(s.Id)).Select(s => s.Components).Prepend(TopSheets.SelectMany(s => s.Components));
+
+    /// <summary>The shortest way to a sheet: the root for a top-level one, null when no top-level sheet leads there.</summary>
+    public BlockPath? PathTo(ObjectId sheet)
+    {
+        var open = new Queue<(ObjectId Sheet, BlockPath Path)>(TopSheets.Select(s => (s.Id, BlockPath.Root)));
+        var seen = TopSheets.Select(s => s.Id).ToHashSet();
+        while (open.TryDequeue(out var next))
+        {
+            if (next.Sheet == sheet)
+            {
+                return next.Path;
+            }
+
+            foreach (var block in _document.FindSheet(next.Sheet)?.Components ?? [])
+            {
+                if (block.Definition.SheetId is { } target && seen.Add(target))
+                {
+                    open.Enqueue((target, next.Path.Enter(block.Id)));
+                }
+            }
+        }
+
+        return null;
+    }
 
     public static SheetHierarchy Of(SchematicDocument document)
     {

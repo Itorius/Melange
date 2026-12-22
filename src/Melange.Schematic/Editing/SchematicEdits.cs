@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using Melange.Core;
 using Melange.Core.Geometry;
+using Melange.Schematic.Hierarchy;
 
 namespace Melange.Schematic.Editing;
 
@@ -24,16 +25,19 @@ public abstract record SchematicEdit : IEdit<SchematicDocument>
         return count == 1 ? $"1 {what}" : $"{count} {what}s";
     }
 
-    /// <summary>Rejects a designator that is empty or already used by another component (SPICE names ignore case).</summary>
-    private protected static void RequireFreeDesignator(SchematicDocument document, string? designator, ObjectId self)
+    /// <summary>
+    /// Rejects a designator that is empty or already used by another component on the sheet (SPICE names ignore case).
+    /// Another sheet may use it, because that sheet can be a block with names of its own; the checks report top-level
+    /// sheets that share one.
+    /// </summary>
+    private protected static void RequireFreeDesignator(Sheet sheet, string? designator, ObjectId self)
     {
         if (string.IsNullOrWhiteSpace(designator) || designator.Any(char.IsWhiteSpace))
         {
             throw new EditException($"'{designator}' is not a valid designator; it must not be empty or contain spaces.");
         }
 
-        var clash = document.Sheets.SelectMany(s => s.Components)
-            .FirstOrDefault(c => c.Id != self && string.Equals(c.Designator, designator, StringComparison.OrdinalIgnoreCase));
+        var clash = sheet.Components.FirstOrDefault(c => c.Id != self && string.Equals(c.Designator, designator, StringComparison.OrdinalIgnoreCase));
         if (clash is not null)
         {
             throw new EditException($"The designator {designator} is already used by {clash.Designator}.");
@@ -55,6 +59,99 @@ public sealed record AddSheet(Sheet Sheet) : SchematicEdit
         }
 
         return document.AddSheet(Sheet);
+    }
+}
+
+/// <summary>Removes a sheet with everything on it. The last sheet, and one that blocks still use, stay.</summary>
+public sealed record RemoveSheet(ObjectId SheetId, string Name) : SchematicEdit
+{
+    public override string Label => $"Delete sheet {Name}";
+
+    public override SchematicDocument Apply(SchematicDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var sheet = document.GetSheet(SheetId);
+        if (document.Sheets.Count == 1)
+        {
+            throw new EditException("A project needs at least one sheet.");
+        }
+
+        var user = document.Sheets.Where(s => s.Id != SheetId)
+            .SelectMany(s => s.Components.Where(c => c.Definition.SheetId == SheetId).Select(c => (Sheet: s, Block: c)))
+            .FirstOrDefault();
+        if (user.Block is not null)
+        {
+            throw new EditException($"Sheet {sheet.Name} is used by {user.Block.Designator} on {user.Sheet.Name}; delete that block first.");
+        }
+
+        return document with { Sheets = document.Sheets.Remove(sheet) };
+    }
+}
+
+/// <summary>Renames a sheet.</summary>
+public sealed record RenameSheet(ObjectId SheetId, string Name) : SchematicEdit
+{
+    public override string Label => $"Rename sheet to {Name}";
+
+    public override SchematicDocument Apply(SchematicDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (string.IsNullOrWhiteSpace(Name) || Name.Any(char.IsControl))
+        {
+            throw new EditException("A sheet needs a name.");
+        }
+
+        if (document.Sheets.Exists(s => s.Id != SheetId && string.Equals(s.Name, Name, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new EditException($"There is already a sheet named {Name}.");
+        }
+
+        return document.UpdateSheet(SheetId, sheet => sheet.Name == Name ? sheet : sheet with { Name = Name });
+    }
+}
+
+/// <summary>
+/// Changes a port's name and direction. A new direction moves the pin to the side it belongs on, unless
+/// something is already connected to it on a sheet that uses this one as a block.
+/// </summary>
+public sealed record SetPort(ObjectId SheetId, ObjectId PortId, string Name, PortDirection Direction) : SchematicEdit
+{
+    public override string Label => $"Change port {Name}";
+
+    public override SchematicDocument Apply(SchematicDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (string.IsNullOrWhiteSpace(Name) || Name.Any(char.IsWhiteSpace))
+        {
+            throw new EditException($"'{Name}' is not a valid port name; it must not be empty or contain spaces.");
+        }
+
+        var port = document.GetSheet(SheetId).Get<Port>(PortId);
+        if (port.Name == Name && port.Direction == Direction)
+        {
+            return document;
+        }
+
+        var moves = port.Direction != Direction && (port.Pin is not { } pin || !IsConnected(document, pin));
+        return document.UpdateSheet(SheetId, sheet =>
+            BlockPins.Store(sheet.With(port with { Name = Name, Direction = Direction, Pin = moves ? null : port.Pin })));
+    }
+
+    private bool IsConnected(SchematicDocument document, GridPoint pin)
+    {
+        foreach (var sheet in document.Sheets)
+        {
+            foreach (var block in sheet.Components.Where(c => c.Definition.SheetId == SheetId))
+            {
+                var point = block.Position + block.Orientation.Apply(pin);
+                if (sheet.Wires.Any(w => w.Segment.Contains(point)) || sheet.Labels.Any(l => l.Anchor == point) || sheet.Ports.Any(p => p.Anchor == point))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }
 
@@ -93,10 +190,14 @@ public sealed record AddObjects(ObjectId SheetId, ImmutableArray<SheetObject> Ob
         var result = document.UpdateSheet(SheetId, sheet => sheet.With(Objects));
         foreach (var component in Objects.OfType<ComponentInstance>())
         {
-            RequireFreeDesignator(result, component.Designator, component.Id);
+            RequireFreeDesignator(result.GetSheet(SheetId), component.Designator, component.Id);
+            if (component.Definition.SheetId is { } target && SheetHierarchy.WouldRecurse(document, target, SheetId))
+            {
+                throw new EditException($"Sheet {document.FindSheet(target)?.Name} cannot contain itself.");
+            }
         }
 
-        return result;
+        return Objects.Any(o => o is Port) ? result.UpdateSheet(SheetId, BlockPins.Store) : result;
     }
 }
 
@@ -195,7 +296,7 @@ public sealed record SetDesignator(ObjectId SheetId, ObjectId ComponentId, strin
     public override SchematicDocument Apply(SchematicDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        RequireFreeDesignator(document, Designator, ComponentId);
+        RequireFreeDesignator(document.GetSheet(SheetId), Designator, ComponentId);
         return document.UpdateSheet(SheetId, sheet =>
         {
             var component = sheet.Get<ComponentInstance>(ComponentId);

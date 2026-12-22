@@ -35,6 +35,8 @@ public static class AppCommands
     public const string PlacePart = "schematic.placePart";
     public const string RepeatPlacement = "schematic.repeatPlacement";
     public const string Inspect = "schematic.inspect";
+    public const string AddSheet = "schematic.addSheet";
+    public const string SheetUp = "schematic.sheetUp";
     public const string Notifications = "view.notifications";
     public const string Settings = "app.settings";
     public const string Run = "simulation.run";
@@ -74,6 +76,8 @@ public static class AppCommands
         new(PlacePart, "Place part…", "Schematic", "A", "BookOpen"),
         new(RepeatPlacement, "Repeat last placement", "Schematic", "Insert"),
         new(Inspect, "Edit properties", "Schematic", "E", "Info"),
+        new(AddSheet, "Add sheet", "Schematic", icon: "Plus"),
+        new(SheetUp, "Go up to the parent sheet", "Schematic", "Alt+Up", "ChevronUp"),
         new(Run, "Run simulation", "Simulation", "F5", "Play"),
         new(CancelRun, "Cancel simulation", "Simulation", "Shift+F5", "Square"),
     ];

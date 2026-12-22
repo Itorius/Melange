@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Melange.Core;
 using Melange.Core.Units;
 using Melange.Library;
@@ -73,7 +74,7 @@ public sealed partial class ParameterRowViewModel : ObservableObject
         var value = (text ?? "").Trim();
         if (value.Length == 0)
         {
-            return (parameter.Default is { } d ? $"Default: {d}" : parameter.Required ? "Required" : "", parameter.Required && parameter.Default is null);
+            return ((parameter.Default ?? parameter.Inherited) is { } d ? $"Default: {d}" : parameter.Required ? "Required" : "", parameter.Required && parameter.Default is null);
         }
 
         switch (parameter.Kind)
@@ -118,6 +119,7 @@ public sealed partial class InspectorViewModel : ObservableObject
 
     private readonly SchematicEditorViewModel _editor;
     private ComponentInstance? _shown;
+    private ComponentDefinition? _shownDefinition;
 
     /// <param name="editor">The editor whose selection is shown.</param>
     /// <param name="libraryModels">Model names for a device type from installed libraries (LTspice's), if any.</param>
@@ -151,6 +153,64 @@ public sealed partial class InspectorViewModel : ObservableObject
     public partial string Designator { get; set; } = "";
 
     public bool HasComponent => Component is not null;
+
+    /// <summary>The selected port, when only that is selected.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPort), nameof(HasNothing))]
+    public partial Port? Port { get; private set; }
+
+    public bool HasPort => Port is not null;
+
+    public bool HasNothing => !HasComponent && !HasPort;
+
+    /// <summary>Whether the part is a block, whose sheet can be opened.</summary>
+    public bool IsBlock => Component?.Definition.SheetId is not null;
+
+    [ObservableProperty]
+    public partial string PortName { get; set; } = "";
+
+    /// <summary>The port's direction as an index: input, output, bidirectional.</summary>
+    [ObservableProperty]
+    public partial int PortDirectionIndex { get; set; }
+
+    public static IReadOnlyList<string> PortDirections { get; } = ["Input", "Output", "Bidirectional"];
+
+    /// <summary>Shows the block's sheet in the editor.</summary>
+    [RelayCommand]
+    private void OpenBlock()
+    {
+        if (Component is { } component)
+        {
+            _editor.OpenBlock(component.Id);
+        }
+    }
+
+    /// <summary>Renames the port when its name changed; one undo step.</summary>
+    public void CommitPortName() => ApplyPort(PortName.Trim(), Port?.Direction ?? default);
+
+    partial void OnPortDirectionIndexChanged(int value)
+    {
+        if (value >= 0 && Port is { } port)
+        {
+            ApplyPort(port.Name, (PortDirection)value);
+        }
+    }
+
+    private void ApplyPort(string name, PortDirection direction)
+    {
+        if (Port is { } port && _editor.Sheet is { } sheet && (name != port.Name || direction != port.Direction))
+        {
+            _editor.Apply(new SetPort(sheet.Id, port.Id, name, direction));
+        }
+
+        ShowPort();
+    }
+
+    private void ShowPort()
+    {
+        PortName = Port?.Name ?? "";
+        PortDirectionIndex = (int)(Port?.Direction ?? default);
+    }
 
     public ObservableCollection<ParameterRowViewModel> Parameters { get; } = [];
 
@@ -202,31 +262,43 @@ public sealed partial class InspectorViewModel : ObservableObject
         var sheet = _editor.Sheet;
         var selected = sheet is null ? [] : _editor.Selection.Where(sheet.Objects.ContainsKey).ToList();
         var component = selected.Count == 1 ? sheet!.Objects[selected[0]] as ComponentInstance : null;
+        var port = selected.Count == 1 ? sheet!.Objects[selected[0]] as Port : null;
+        if (!Equals(port, Port))
+        {
+            Port = null; // so that filling in the fields is not taken for an edit
+            PortDirectionIndex = (int)(port?.Direction ?? default);
+            Port = port;
+            ShowPort();
+        }
+
         Summary = selected.Count switch
         {
             0 => "Nothing selected",
+            1 when port is not null => "",
             1 when component is null => $"A {sheet!.Objects[selected[0]].Describe()} is selected",
             1 => "",
             _ => $"{selected.Count} items selected",
         };
 
-        if (ReferenceEquals(component, _shown))
+        // A block's parameters come from its sheet, so they can change while the block does not.
+        var definition = component is null ? null : _editor.Catalog.Find(component.Definition.ToString());
+        if (ReferenceEquals(component, _shown) && (ReferenceEquals(definition, _shownDefinition) || !IsBlock))
         {
             return;
         }
 
         _shown = component;
+        _shownDefinition = definition;
         Component = component;
         Parameters.Clear();
         if (component is null)
         {
             Title = "";
             Designator = "";
-            OnPropertyChanged(nameof(HasComponent));
+            NotifyComponent();
             return;
         }
 
-        var definition = _editor.Library.Find(component.Definition.ToString());
         Title = definition?.Description ?? component.Definition.ToString();
         Designator = component.Designator;
         var models = ModelsFor(component.Definition);
@@ -237,7 +309,14 @@ public sealed partial class InspectorViewModel : ObservableObject
             Parameters.Add(new ParameterRowViewModel(parameter, value, choices, (name, text) => SetParameter(component.Id, name, text)));
         }
 
+        NotifyComponent();
+    }
+
+    private void NotifyComponent()
+    {
         OnPropertyChanged(nameof(HasComponent));
+        OnPropertyChanged(nameof(HasNothing));
+        OnPropertyChanged(nameof(IsBlock));
     }
 
     private void SetParameter(ObjectId id, string name, string? value)
