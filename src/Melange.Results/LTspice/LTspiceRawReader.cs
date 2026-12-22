@@ -16,7 +16,9 @@ namespace Melange.Results.LTspice;
 /// stepped operating point has the swept parameter as its first column, one point per step.
 /// Binary data is memory-mapped and read on demand (stepped files read their scale on open to
 /// find the steps); text data is parsed on open. The file stays open, shared, until the dataset
-/// is disposed; dispose it before the simulator rewrites the file.
+/// is disposed; dispose it before the simulator rewrites the file. LTspice fills in the number of points when the run
+/// ends, so a file that says it has none but holds data is of a run that was stopped: its complete rows are read.
+/// <see cref="LTspiceLiveReader"/> follows a file while it is being written.
 /// </summary>
 public static class LTspiceRawReader
 {
@@ -49,7 +51,7 @@ public static class LTspiceRawReader
         }
     }
 
-    private sealed record Header(
+    internal sealed record Header(
         string Title,
         string PlotName,
         IReadOnlySet<string> Flags,
@@ -57,9 +59,33 @@ public static class LTspiceRawReader
         int Points,
         bool Binary,
         long DataOffset,
-        Encoding Encoding);
+        Encoding Encoding)
+    {
+        public AnalysisKind Kind => KindOf(PlotName);
 
-    private static Header ReadHeader(string path)
+        public bool IsComplex => Flags.Contains("complex");
+
+        /// <summary>Column-major data, which only exists once a run is complete.</summary>
+        public bool IsFastAccess => Flags.Contains("fastaccess");
+
+        /// <summary>Whether the scale going back to its first value starts a new step. Time never does otherwise.</summary>
+        public bool CanHaveSteps => Flags.Contains("stepped") || Kind == AnalysisKind.Transient;
+
+        /// <summary>How the values of a column are stored: the scale is float64, the rest float32 unless all are <c>double</c>; AC is complex.</summary>
+        public ElementType TypeOf(int column) => IsComplex ? ElementType.Complex : column == 0 || Flags.Contains("double") ? ElementType.Double : ElementType.Single;
+
+        /// <summary>The bytes of one value of every variable.</summary>
+        public int RowSize => Enumerable.Range(0, Variables.Count).Sum(c => SizeOf(TypeOf(c)));
+    }
+
+    internal static int SizeOf(ElementType type) => type switch
+    {
+        ElementType.Single => 4,
+        ElementType.Double => 8,
+        _ => 16,
+    };
+
+    internal static Header ReadHeader(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var probe = new byte[4];
@@ -111,7 +137,9 @@ public static class LTspiceRawReader
             lines.FirstOrDefault(l => l.StartsWith(name + ":", StringComparison.OrdinalIgnoreCase)) is { } l ? l[(name.Length + 1)..].Trim() : "";
 
         var variableCount = ParseInt(Field("No. Variables"), "No. Variables");
-        var points = ParseInt(Field("No. Points"), "No. Points");
+        // Left blank or 0 until the run ends.
+        var unfinished = binary && Field("No. Points").Length == 0 && lines.Any(l => l.StartsWith("No. Points:", StringComparison.OrdinalIgnoreCase));
+        var points = unfinished ? 0 : ParseInt(Field("No. Points"), "No. Points");
         var start = lines.FindIndex(l => l.StartsWith("Variables:", StringComparison.OrdinalIgnoreCase));
         if (start < 0 || start + variableCount >= lines.Count + 1)
         {
@@ -158,13 +186,15 @@ public static class LTspiceRawReader
 
     private static Dataset OpenBinary(string path, Header header)
     {
-        var complex = header.Flags.Contains("complex");
-        var allDouble = header.Flags.Contains("double");
         var columns = header.Variables.Count;
+        var widths = Enumerable.Range(0, columns).Select(c => SizeOf(header.TypeOf(c))).ToArray();
+        var rowSize = header.RowSize;
+        var stopped = header.Points == 0 && !header.IsFastAccess && rowSize > 0;
+        if (stopped)
+        {
+            header = header with { Points = CountRows(path, header) };
+        }
 
-        // Width of each column in bytes.
-        var widths = Enumerable.Range(0, columns).Select(c => complex ? 16 : (c == 0 || allDouble ? 8 : 4)).ToArray();
-        var rowSize = widths.Sum();
         var expected = header.DataOffset + ((long)rowSize * header.Points);
         var length = new FileInfo(path).Length;
         if (length < expected)
@@ -172,7 +202,7 @@ public static class LTspiceRawReader
             throw new RawFormatException($"{path} is cut short: {length} bytes, expected at least {expected}.");
         }
 
-        var fastAccess = header.Flags.Contains("fastaccess");
+        var fastAccess = header.IsFastAccess;
         var reads = new long[1];
         FileStream? file = null;
         MemoryMappedFile? map = null;
@@ -192,14 +222,13 @@ public static class LTspiceRawReader
             for (var c = 0; c < columns; c++)
             {
                 // Row-major: values are a row apart; column-major (fastaccess): the whole column is contiguous.
-                var element = complex ? ElementType.Complex : widths[c] == 8 ? ElementType.Double : ElementType.Single;
                 var first = header.DataOffset + (fastAccess ? columnStart : widths.Take(c).Sum());
                 var stride = fastAccess ? widths[c] : rowSize;
-                storages.Add(new MappedStorage(accessor, header.Points, element, first, stride, reads, absolute: c == 0 && KindOf(header.PlotName) == AnalysisKind.Transient));
+                storages.Add(new MappedStorage(accessor, header.Points, header.TypeOf(c), first, stride, reads, absolute: c == 0 && header.Kind == AnalysisKind.Transient));
                 columnStart += (long)widths[c] * header.Points;
             }
 
-            return Build(path, header, storages, () => Interlocked.Read(ref reads[0]), new Disposables(accessor, map, file));
+            return Build(path, header, storages, () => Interlocked.Read(ref reads[0]), new Disposables(accessor, map, file), stopped);
         }
         catch
         {
@@ -208,6 +237,28 @@ public static class LTspiceRawReader
             file?.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// The complete rows in a file whose header does not say how many there are. Rows of zeros at the end are space that was
+    /// not written yet.
+    /// </summary>
+    private static int CountRows(string path, Header header)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var row = new byte[header.RowSize];
+        var rows = (int)Math.Min((file.Length - header.DataOffset) / row.Length, int.MaxValue);
+        for (; rows > 0; rows--)
+        {
+            file.Position = header.DataOffset + ((rows - 1L) * row.Length);
+            file.ReadExactly(row);
+            if (row.AsSpan().ContainsAnyExcept((byte)0))
+            {
+                break;
+            }
+        }
+
+        return rows;
     }
 
     private static Dataset OpenText(string path, Header header)
@@ -270,9 +321,20 @@ public static class LTspiceRawReader
         return new Complex(re, im);
     }
 
-    private static Dataset Build(string path, Header header, List<IVectorStorage> storages, Func<long>? reads, IDisposable? resource)
+    private static Dataset Build(string path, Header header, List<IVectorStorage> storages, Func<long>? reads, IDisposable? resource, bool stopped = false)
     {
-        var kind = KindOf(header.PlotName);
+        var plot = PlotOf(header, storages, header.Points, scale => header.Flags.Contains("stepped") || (stopped && header.CanHaveSteps) ? FindSteps(scale, header.Points) : null);
+        return new Dataset(path, header.Title, [plot], reads, resource);
+    }
+
+    /// <summary>The plot of a file's columns.</summary>
+    /// <param name="header">The file's header; its number of points is not used.</param>
+    /// <param name="storages">The values of every variable.</param>
+    /// <param name="points">How many points there are.</param>
+    /// <param name="findSteps">Finds the steps along the scale; null when there is one run.</param>
+    internal static Plot PlotOf(Header header, IReadOnlyList<IVectorStorage> storages, int points, Func<ResultVector, IReadOnlyList<StepRange>?> findSteps)
+    {
+        var kind = header.Kind;
         var vectors = header.Variables.Select((v, i) => kind == AnalysisKind.Noise && i > 0 ? NoiseVector(v, storages[i]) : new ResultVector(v.Name, KindOf(v), storages[i])).ToList();
 
         // An operating point or transfer function has no x axis: every variable is a result. A
@@ -282,11 +344,10 @@ public static class LTspiceRawReader
         var parameterAxis = noAxis && stepped && vectors.Count > 0 && header.Variables[0].Type.Equals("param", StringComparison.OrdinalIgnoreCase);
         var scale = vectors.Count == 0 || (noAxis && !parameterAxis) ? null : vectors[0];
         var results = scale is null ? vectors : vectors.Skip(1).ToList();
-        List<StepRange> steps = parameterAxis
-            ? [.. Enumerable.Range(0, header.Points).Select(i => new StepRange(i, i, 1, new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase) { [scale!.Name] = scale[i] }))]
-            : stepped && scale is not null ? FindSteps(scale, header.Points) : [new StepRange(0, 0, header.Points, new Dictionary<string, double>())];
-        var plot = new Plot(header.PlotName, kind, scale, results, steps, header.Flags.Contains("complex"), header.Flags.Contains("log"));
-        return new Dataset(path, header.Title, [plot], reads, resource);
+        IReadOnlyList<StepRange> steps = parameterAxis
+            ? [.. Enumerable.Range(0, points).Select(i => new StepRange(i, i, 1, new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase) { [scale!.Name] = scale[i] }))]
+            : (scale is null ? null : findSteps(scale)) ?? [new StepRange(0, 0, points, new Dictionary<string, double>())];
+        return new Plot(header.PlotName, kind, scale, results, steps, header.IsComplex, header.Flags.Contains("log"));
     }
 
     /// <summary>
@@ -320,7 +381,7 @@ public static class LTspiceRawReader
         return [.. starts.Select((start, index) => new StepRange(index, start, (index + 1 < starts.Count ? starts[index + 1] : points) - start, new Dictionary<string, double>()))];
     }
 
-    private enum ElementType
+    internal enum ElementType
     {
         Single,
         Double,

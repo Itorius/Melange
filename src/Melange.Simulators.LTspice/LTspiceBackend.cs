@@ -62,6 +62,9 @@ public sealed class LTspiceBackend(HostEnvironment host, string? configuredPath 
 
     private sealed class Run(SimulationRequest request) : ISimulationRun
     {
+        /// <summary>How often the raw file is looked at during a run.</summary>
+        private static readonly TimeSpan LiveInterval = TimeSpan.FromMilliseconds(250);
+
         private readonly CancellationTokenSource _stop = new();
         private Task? _process;
         private int _started;
@@ -113,6 +116,8 @@ public sealed class LTspiceBackend(HostEnvironment host, string? configuredPath 
             var events = Channel.CreateUnbounded<SimulationEvent>(new UnboundedChannelOptions { SingleReader = true });
             var process = Task.Run(async () =>
             {
+                using var ended = new CancellationTokenSource();
+                var following = request.Options.LiveResults ? FollowAsync(rawFiles[0], events.Writer, ended.Token) : Task.CompletedTask;
                 try
                 {
                     return await ProcessRunner.RunAsync(
@@ -126,6 +131,9 @@ public sealed class LTspiceBackend(HostEnvironment host, string? configuredPath 
                 }
                 finally
                 {
+                    // Nothing may read the raw file or report live data once the run is over.
+                    await ended.CancelAsync().ConfigureAwait(false);
+                    await following.ConfigureAwait(false);
                     events.Writer.TryComplete();
                 }
             }, CancellationToken.None);
@@ -191,6 +199,39 @@ public sealed class LTspiceBackend(HostEnvironment host, string? configuredPath 
             };
 
             yield return Complete(outcome, files, startedAt);
+        }
+
+        /// <summary>Reports what LTspice has written so far, until <paramref name="ended"/>.</summary>
+        private async Task FollowAsync(string raw, ChannelWriter<SimulationEvent> events, CancellationToken ended)
+        {
+            var reader = new LTspiceLiveReader(raw)
+            {
+                // The tolerance runs are numbered; the values of other steps are only in the log, at the end.
+                StepParameters = request.Netlist.Tolerance is null ? null : i => new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase) { [ToleranceRuns.RunParameter] = i },
+            };
+            using var timer = new PeriodicTimer(LiveInterval);
+            try
+            {
+                while (!reader.IsUnsupported && !reader.IsFull && await timer.WaitForNextTickAsync(ended).ConfigureAwait(false))
+                {
+                    if (reader.Poll(ended) && reader.Plot is { } plot)
+                    {
+                        var extent = request.Options.Extent;
+                        events.TryWrite(new SimulationEvent.LiveData(raw, plot, request.Netlist, extent?.RangeOf(plot)));
+                        events.TryWrite(new SimulationEvent.Progress(extent?.FractionOf(plot), null));
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            if (reader.IsFull)
+            {
+                events.TryWrite(new SimulationEvent.Progress(null, null));
+                events.TryWrite(new SimulationEvent.LogLine($"The plot stops following the run after {LTspiceLiveReader.DefaultMaxBytes >> 20} MB of results. All of them are shown when the run ends.", LogLevel.Info));
+            }
         }
 
         private SimulationEvent.Completed Complete(RunOutcome outcome, ResultFiles files, DateTimeOffset startedAt)

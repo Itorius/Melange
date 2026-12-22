@@ -15,7 +15,14 @@ public sealed record SimulatorInstallation(string SimulatorId, string Executable
 /// <summary>Limits for one run.</summary>
 /// <param name="Timeout">Kill the simulator after this long; null for no limit.</param>
 /// <param name="SnapshotHash">Identifies the schematic snapshot, recorded in run.json.</param>
-public sealed record SimulationRunOptions(TimeSpan? Timeout = null, string? SnapshotHash = null);
+public sealed record SimulationRunOptions(TimeSpan? Timeout = null, string? SnapshotHash = null)
+{
+    /// <summary>Report results while the simulator works (<see cref="SimulationEvent.LiveData"/>), when it can be followed.</summary>
+    public bool LiveResults { get; init; }
+
+    /// <summary>What the run covers, for its progress; null when not known.</summary>
+    public RunExtent? Extent { get; init; }
+}
 
 /// <summary>Everything needed to run one simulation.</summary>
 public sealed record SimulationRequest(
@@ -64,6 +71,13 @@ public abstract record SimulationEvent
     public sealed record Progress(double? Fraction, string? Stage) : SimulationEvent;
 
     public sealed record LogLine(string Text, LogLevel Level) : SimulationEvent;
+
+    /// <summary>The results so far, a few times a second. Each one replaces the one before and stays as it is.</summary>
+    /// <param name="Path">The result file being written.</param>
+    /// <param name="Plot">The points so far.</param>
+    /// <param name="Netlist">What is simulated, to name nets and parts.</param>
+    /// <param name="XRange">Where the x axis starts and stops when the run is complete; null when not known.</param>
+    public sealed record LiveData(string Path, Plot Plot, NetlistArtifact Netlist, (double From, double To)? XRange) : SimulationEvent;
 
     public sealed record DiagnosticRaised(Diagnostic Diagnostic) : SimulationEvent;
 
