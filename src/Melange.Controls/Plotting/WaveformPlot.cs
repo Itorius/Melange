@@ -102,6 +102,10 @@ public sealed class WaveformPlot : Control
     private const double YPadding = 0.05;
 
     private readonly Dictionary<PlotTrace, TracePoints> _points = [];
+    private readonly Dictionary<PlotTrace, ((AxisRange X, bool Logarithmic, int Columns) View, Envelope Envelope)> _envelopes = [];
+
+    /// <summary>How strongly a band is filled; the grid and other traces stay visible through it.</summary>
+    private const byte BandAlpha = 60;
     private DragMode _drag;
     private PlotAxis _dragPane;
     private Point _dragStart;
@@ -384,6 +388,7 @@ public sealed class WaveformPlot : Control
         var yRange = YRange;
         var x = XMap(area);
         var lines = new List<TraceLine>();
+        var bands = new List<BandArea>();
         if (area.Width > 1 && area.Height > 1)
         {
             // One column per physical pixel; on a log axis the columns are evenly spaced in decades.
@@ -395,12 +400,19 @@ public sealed class WaveformPlot : Control
             }
 
             var used = new HashSet<PlotTrace>();
-            foreach (var trace in Traces ?? [])
+            foreach (var trace in (Traces ?? []).OrderBy(t => t.OnTop))
             {
                 used.Add(trace);
                 if (!_points.TryGetValue(trace, out var points))
                 {
                     _points[trace] = points = new TracePoints();
+                }
+
+                if (trace.Band.Count > 0)
+                {
+                    var pane = trace.Axis == PlotAxis.Right ? lower ?? area : area;
+                    bands.AddRange(BandAreas(EnvelopeOf(trace, x, area, edges), area, YMap(pane, trace.Axis),
+                        Color.FromArgb(BandAlpha, trace.Color.R, trace.Color.G, trace.Color.B), lower is not null && trace.Axis == PlotAxis.Right));
                 }
 
                 Decimator.Decimate(trace.Pyramid, trace.Start, trace.Count, edges, points);
@@ -410,6 +422,7 @@ public sealed class WaveformPlot : Control
             foreach (var stale in _points.Keys.Where(t => !used.Contains(t)).ToList())
             {
                 _points.Remove(stale);
+                _envelopes.Remove(stale);
             }
         }
 
@@ -421,7 +434,72 @@ public sealed class WaveformPlot : Control
             : LinearTicks(xRange, maxXLabels);
         var y2Ticks = HasRightAxis ? LinearTicks(Y2Range, maxY2Labels) : null;
         return new PlotFrame(size, area, xRange, yRange, x.IsLogarithmic, xTicks, LinearTicks(yRange, maxYLabels),
-            XUnit, YUnit, lines, theme, _zoomBox, Message, CursorMarks(area, lower), HasRightAxis ? Y2Range : null, y2Ticks, Y2Unit, LowerArea: lower);
+            XUnit, YUnit, lines, theme, _zoomBox, Message, CursorMarks(area, lower), HasRightAxis ? Y2Range : null, y2Ticks, Y2Unit, LowerArea: lower, Bands: bands);
+    }
+
+    /// <summary>The band of a trace's runs per pixel column; kept until the x axis changes, because it goes through every run.</summary>
+    private Envelope EnvelopeOf(PlotTrace trace, AxisMapping x, Rect area, double[] edges)
+    {
+        var columns = edges.Length - 1;
+        var view = (XRange, XLogarithmic, columns);
+        if (_envelopes.TryGetValue(trace, out var kept) && kept.View == view)
+        {
+            return kept.Envelope;
+        }
+
+        var envelope = new Envelope(columns);
+        var points = new TracePoints();
+        foreach (var (start, count) in trace.Band)
+        {
+            Decimator.Decimate(trace.Pyramid, start, count, edges, points);
+            envelope.Add(points, value => (x.ToPixel(value) - area.Left) / area.Width * columns);
+        }
+
+        _envelopes[trace] = (view, envelope);
+        return envelope;
+    }
+
+    /// <summary>The band as polygons: one, or more when the runs have gaps.</summary>
+    private static IEnumerable<BandArea> BandAreas(Envelope envelope, Rect area, AxisMapping y, Color color, bool inLowerPane)
+    {
+        var width = area.Width / envelope.Columns;
+        for (var k = 0; k < envelope.Columns; k++)
+        {
+            var first = k;
+            while (k < envelope.Columns && envelope.Low[k] <= envelope.High[k])
+            {
+                k++;
+            }
+
+            if (k == first)
+            {
+                continue;
+            }
+
+            // Along the top to the right, and back along the bottom; the outer columns reach their outer edges.
+            var corners = new List<float>((k - first + 2) * 4);
+            Add(first, envelope.High, 0);
+            for (var c = first; c < k; c++)
+            {
+                Add(c, envelope.High, 0.5);
+            }
+
+            Add(k - 1, envelope.High, 1);
+            Add(k - 1, envelope.Low, 1);
+            for (var c = k - 1; c >= first; c--)
+            {
+                Add(c, envelope.Low, 0.5);
+            }
+
+            Add(first, envelope.Low, 0);
+            yield return new BandArea([.. corners], color, inLowerPane);
+
+            void Add(int column, ReadOnlySpan<double> values, double part)
+            {
+                corners.Add((float)(area.Left + ((column + part) * width)));
+                corners.Add((float)Math.Clamp(y.ToPixel(values[column]), -1e6, 1e6));
+            }
+        }
     }
 
     private static IReadOnlyList<Tick> LinearTicks(AxisRange range, int maxLabels)

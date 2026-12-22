@@ -51,7 +51,7 @@
                 <x:Boolean>True</x:Boolean>
               </Button.CommandParameter>
             </Button>
-            <TextBlock Text="Steps" Classes="muted" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding SelectedPlot.StepsTitle, FallbackValue='Steps'}" Classes="muted" FontWeight="SemiBold" VerticalAlignment="Center" />
           </DockPanel>
           <ListBox x:Name="StepList" ItemsSource="{Binding SelectedPlot.Steps, FallbackValue={x:Null}}">
             <ListBox.ItemTemplate>

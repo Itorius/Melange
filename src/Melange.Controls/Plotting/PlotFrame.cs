@@ -40,6 +40,9 @@ public sealed record PlotTheme(Color Background, Color Foreground, Color Grid, C
 /// </summary>
 internal sealed record TraceLine(float[] Points, int Length, Color Color, double Thickness, bool Dashed, bool Antialias = true, bool InLowerPane = false);
 
+/// <summary>A filled area behind the traces, as a closed polygon in pixels: x0, y0, x1, y1, ...</summary>
+internal sealed record BandArea(float[] Points, Color Color, bool InLowerPane);
+
 /// <summary>A cursor line at pixel <paramref name="X"/>, with a marker where it crosses its trace, and in the lower pane its paired trace (NaN: none).</summary>
 internal sealed record CursorMark(double X, double MarkerY, string Label, Color MarkerColor, double LowerMarkerY = double.NaN);
 
@@ -67,4 +70,5 @@ internal sealed record PlotFrame(
     IReadOnlyList<Tick>? Y2Ticks = null,
     string Y2Unit = "",
     string? Stats = null,
-    Rect? LowerArea = null);
+    Rect? LowerArea = null,
+    IReadOnlyList<BandArea>? Bands = null);

@@ -31,6 +31,9 @@ public interface ITraceRenderer
     /// <summary>A polyline through (x0, y0, x1, y1, ...); a NaN coordinate breaks the line.</summary>
     void DrawPolyline(ReadOnlySpan<float> points, Color color, double thickness, bool dashed = false, bool antialias = true);
 
+    /// <summary>Fills the polygon with the corners (x0, y0, x1, y1, ...).</summary>
+    void FillPolygon(ReadOnlySpan<float> points, Color color);
+
     void DrawText(string text, Point at, TextAnchor anchor, Color color, double size, bool bold = false);
 
     Size MeasureText(string text, double size);

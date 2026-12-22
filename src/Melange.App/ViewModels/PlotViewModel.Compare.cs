@@ -80,7 +80,7 @@ public sealed partial class PlotViewModel
             try
             {
                 var (values, phase) = await other.PyramidsOf(match).ConfigureAwait(true);
-                foreach (var step in other.Plot.Steps.Where(s => s.Index >= Steps.Count || Steps[s.Index].IsSelected))
+                foreach (var step in other.Ranges.Where(s => other.IsToleranceRun ? s.Index == 0 : IsToleranceRun || s.Index >= Steps.Count || Steps[s.Index].IsSelected))
                 {
                     var color = bySteps ? TracePalette.Colors[step.Index % TracePalette.Colors.Count] : item.Color;
                     var name = other.IsStepped ? $"{item.DisplayName} {other.Steps[step.Index].Label}" : item.DisplayName;
@@ -110,7 +110,7 @@ public sealed partial class PlotViewModel
     }
 
     /// <summary>One step of a vector as traces: its values, and for AC its phase on the right axis (or in its own pane).</summary>
-    private static IEnumerable<PlotTrace> TracesOf(string name, string label, Color color, MinMaxPyramid values, MinMaxPyramid? phase, StepRange step, bool dashed = false)
+    private static IEnumerable<PlotTrace> TracesOf(string name, string label, Color color, MinMaxPyramid values, MinMaxPyramid? phase, StepRange step, bool dashed = false, double thickness = 1.5, IReadOnlyList<(int Start, int Count)>? band = null, bool onTop = false)
     {
         var phaseTrace = phase is null ? null : new PlotTrace(name, color, phase, step.Start, step.Count)
         {
@@ -118,8 +118,10 @@ public sealed partial class PlotViewModel
             Axis = PlotAxis.Right,
             Dashed = true,
             Thickness = 1,
+            Band = band ?? [],
+            OnTop = onTop,
         };
-        yield return new PlotTrace(name, color, values, step.Start, step.Count) { Label = label, Paired = phaseTrace, Dashed = dashed };
+        yield return new PlotTrace(name, color, values, step.Start, step.Count) { Label = label, Paired = phaseTrace, Dashed = dashed, Thickness = thickness, Band = band ?? [], OnTop = onTop };
         if (phaseTrace is not null)
         {
             yield return phaseTrace;

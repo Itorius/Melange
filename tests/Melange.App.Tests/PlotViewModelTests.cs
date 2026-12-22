@@ -23,7 +23,10 @@ public sealed class PlotViewModelTests
             vm.Vectors[0].IsPlotted = true;
             await vm.Loaded;
             Assert.NotEmpty(vm.Traces);
-            Assert.Equal(data.Plots[0].Steps.Count * (vm.Vectors[0].Vector.IsComplex ? 2 : 1), vm.Traces.Count);
+            // Steps of a single point each (a stepped operating point) make one curve together.
+            var steps = data.Plots[0].Steps;
+            Assert.Equal((steps.Any(s => s.Count > 1) ? steps.Count : 1) * (vm.Vectors[0].Vector.IsComplex ? 2 : 1), vm.Traces.Count);
+            Assert.Equal(steps.Sum(s => s.Count) * (vm.Vectors[0].Vector.IsComplex ? 2 : 1), vm.Traces.Sum(t => t.Count));
             Assert.Null(vm.Message);
         }
         else

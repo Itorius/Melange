@@ -101,6 +101,9 @@ public sealed partial class MainWindow : Window, ICommandHost
         Commands.Handle(AppCommands.ToggleSpectrum, new RelayCommand(
             () => ActivePlot!.IsSpectrum = !ActivePlot.IsSpectrum,
             () => ActivePlot?.CanShowSpectrum == true));
+        Commands.Handle(AppCommands.ToggleEveryRun, new RelayCommand(
+            () => ActivePlot!.ShowsEveryRun = !ActivePlot.ShowsEveryRun,
+            () => ActivePlot?.IsToleranceRun == true));
         PaletteViewModel = new CommandPaletteViewModel(
             Commands,
             () => ViewModel?.RecentFiles ?? (IReadOnlyList<string>)[],

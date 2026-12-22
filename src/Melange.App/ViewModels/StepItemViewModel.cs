@@ -12,9 +12,17 @@ public sealed partial class StepItemViewModel(StepRange step, Color color, Actio
     public StepRange Step { get; } = step;
 
     /// <summary>The step's parameter values (<c>R=1k</c>), or its number when the log had none.</summary>
-    public string Label { get; } = step.Parameters.Count == 0
-        ? "Step " + (step.Index + 1).ToString(CultureInfo.InvariantCulture)
-        : string.Join(", ", step.Parameters.Select(p => $"{p.Key}={EngineeringNotation.FormatDisplay(p.Value, null, 6)}"));
+    public string Label { get; } = LabelOf(step);
+
+    public static string LabelOf(StepRange step)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        return step.Parameters.Count == 0 ? "Step " + (step.Index + 1).ToString(CultureInfo.InvariantCulture)
+            : string.Join(", ", step.Parameters.Select(p => PlotViewModel.IsRunNumber(p.Key) ? RunName((int)p.Value) : $"{p.Key}={EngineeringNotation.FormatDisplay(p.Value, null, 6)}"));
+    }
+
+    /// <summary>A run of a tolerance analysis by its number; the first has the nominal values.</summary>
+    public static string RunName(int run) => run == 0 ? "nominal" : "run " + run.ToString(CultureInfo.InvariantCulture);
 
     public Color Color { get; } = color;
 

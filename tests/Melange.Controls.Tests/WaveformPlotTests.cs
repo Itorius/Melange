@@ -212,6 +212,44 @@ public class WaveformPlotTests
         window.Close();
     });
 
+    [Fact]
+    public Task A_band_fills_the_area_between_its_runs() => Headless.RunAsync(() =>
+    {
+        // Three runs of the same vector, constant at 0.5, 0.2 and 0.8.
+        double[] x = [0, 1, 0, 1, 0, 1], y = [0.5, 0.5, 0.2, 0.2, 0.8, 0.8];
+        var all = Traces.Make(x, y, Colors.Red);
+        var trace = new PlotTrace("V(out)", Colors.Red, all.Pyramid, 0, 2) { Band = [(0, 2), (2, 2), (4, 2)] };
+        var (window, plot) = Show(trace);
+        Assert.True(plot.YRange.Min < 0.2 && plot.YRange.Max > 0.8);
+        plot.XRange = new AxisRange(0, 1);
+        plot.YRange = new AxisRange(0, 1);
+
+        var area = plot.PlotArea;
+        var band = Assert.Single(plot.BuildFrame(plot.Bounds.Size, 1).Bands!);
+        var mapY = new AxisMapping(plot.YRange, area.Bottom, area.Top);
+        var ys = band.Points.Where((_, i) => i % 2 == 1).ToList();
+        var xs = band.Points.Where((_, i) => i % 2 == 0).ToList();
+        Assert.Equal(mapY.ToPixel(0.8), ys.Min(), 1);
+        Assert.Equal(mapY.ToPixel(0.2), ys.Max(), 1);
+        Assert.Equal(area.Left, xs.Min(), 1);
+        Assert.Equal(area.Right, xs.Max(), 1);
+
+        using var frame = Capture(window);
+        var inside = Red(frame, area.Left + (area.Width * 0.53), mapY.ToPixel(0.33));
+        var outside = Red(frame, area.Left + (area.Width * 0.53), mapY.ToPixel(0.93));
+        Assert.True(Math.Abs(inside - outside) > 10, $"{inside} inside, {outside} outside");
+        window.Close();
+    });
+
+    /// <summary>How much redder than green a pixel is.</summary>
+    private static unsafe int Red(WriteableBitmap bitmap, double x, double y)
+    {
+        using var buffer = bitmap.Lock();
+        var pixel = ((uint*)buffer.Address)[((int)y * buffer.RowBytes / 4) + (int)x];
+        byte first = (byte)(pixel >> 16), last = (byte)pixel;
+        return (buffer.Format == PixelFormat.Rgba8888 ? last : first) - (byte)(pixel >> 8);
+    }
+
     private static WriteableBitmap Capture(Window window) =>
         window.CaptureRenderedFrame() as WriteableBitmap ?? throw new InvalidOperationException("No frame was rendered.");
 

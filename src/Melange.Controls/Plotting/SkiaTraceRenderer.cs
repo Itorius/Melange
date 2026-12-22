@@ -66,6 +66,25 @@ public sealed class SkiaTraceRenderer : ITraceRenderer, IDisposable
         stroke.IsAntialias = true;
     }
 
+    public void FillPolygon(ReadOnlySpan<float> points, Color color)
+    {
+        if (points.Length < 6)
+        {
+            return;
+        }
+
+        _path.Rewind();
+        _path.MoveTo(points[0], points[1]);
+        for (var i = 2; i + 1 < points.Length; i += 2)
+        {
+            _path.LineTo(points[i], points[i + 1]);
+        }
+
+        _path.Close();
+        _fill.Color = ToSkia(color);
+        _canvas.DrawPath(_path, _fill);
+    }
+
     public void DrawText(string text, Point at, TextAnchor anchor, Color color, double size, bool bold = false)
     {
         var font = bold ? _boldFont : _font;
