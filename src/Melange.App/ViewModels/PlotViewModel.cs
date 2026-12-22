@@ -7,6 +7,7 @@ using Melange.Core.Units;
 using Melange.Results;
 using Melange.Results.Decimation;
 using Melange.Results.Expressions;
+using Melange.Results.Measurements;
 
 namespace Melange.App.ViewModels;
 
@@ -20,6 +21,7 @@ public sealed partial class PlotViewModel : ObservableObject
     private readonly List<VectorItemViewModel> _all;
     private readonly List<VectorItemViewModel> _expressions = [];
     private int _loading;
+    private int _measuring;
 
     public PlotViewModel(Plot plot, PyramidCache pyramids)
     {
@@ -101,6 +103,27 @@ public sealed partial class PlotViewModel : ObservableObject
     /// <summary>Whether the two measurement cursors are shown.</summary>
     [ObservableProperty]
     public partial bool ShowCursors { get; set; }
+
+    /// <summary>The vector the cursors read (its <see cref="VectorItemViewModel.Name"/>), set by the view; null for none.</summary>
+    [ObservableProperty]
+    public partial string? CursorVector { get; set; }
+
+    /// <summary>
+    /// Bandwidth and stability margins of the vector the cursors read, a row per selected step. Empty while the cursors
+    /// are hidden and for results without a phase.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasResponse))]
+    public partial IReadOnlyList<ResponseRow> Response { get; private set; } = [];
+
+    public bool HasResponse => Response.Count > 0;
+
+    /// <summary>Whether the phase was turned by 180° for the margins, because the loop gain was measured with its sign turned around.</summary>
+    [ObservableProperty]
+    public partial bool IsResponseInverted { get; private set; }
+
+    /// <summary>Completes when <see cref="Response"/> is up to date (for tests).</summary>
+    public Task Measured { get; private set; } = Task.CompletedTask;
 
     /// <summary>What the plot control draws; a new list on every change.</summary>
     [ObservableProperty]
@@ -402,6 +425,38 @@ public sealed partial class PlotViewModel : ObservableObject
             {
                 Message = failure ?? (Legend.Count == 0 ? "Check a vector on the left to plot it." : null);
             }
+        }
+    }
+
+    partial void OnShowCursorsChanged(bool value) => Measured = MeasureAsync();
+
+    partial void OnCursorVectorChanged(string? value) => Measured = MeasureAsync();
+
+    partial void OnTracesChanged(IReadOnlyList<PlotTrace> value) => Measured = MeasureAsync();
+
+    private async Task MeasureAsync()
+    {
+        var measuring = ++_measuring;
+        IReadOnlyList<FrequencyResponse> measured = [];
+        var steps = Steps.Where(s => s.IsSelected).ToList();
+        if (ShowCursors && HasPhase && CursorVector is { } name && Legend.FirstOrDefault(v => v.Name == name) is { Vector.IsComplex: true } item)
+        {
+            IReadOnlyList<StepRange> ranges = IsStepped ? [.. steps.Select(s => s.Step)] : Plot.Steps;
+            try
+            {
+                measured = await Task.Run(() => FrequencyResponse.Measure(Plot.Scale!, item.Vector, ranges)).ConfigureAwait(true);
+            }
+            catch (Exception e) when (e is IOException or RawFormatException or ObjectDisposedException or UnauthorizedAccessException)
+            {
+                // The plot itself says which vector could not be read.
+            }
+        }
+
+        // Only the newest request counts.
+        if (measuring == _measuring)
+        {
+            Response = [.. measured.Select((r, i) => ResponseRow.Of(IsStepped ? steps[i].Label : "", r))];
+            IsResponseInverted = measured.Any(r => r.IsInverted && (r.PhaseMargin ?? r.GainMargin) is not null);
         }
     }
 

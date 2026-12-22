@@ -294,4 +294,38 @@ public sealed class PlotViewModelTests
         Assert.Single(vm.Traces);
         Assert.Equal(("dB", ""), (vm.YUnit, vm.Y2Unit));
     }
+
+    [Fact]
+    public async Task Cursors_on_an_AC_result_measure_its_bandwidth_and_margins()
+    {
+        using var data = LTspiceRawReader.Open(Fixtures.LTspice("ac.raw"));
+        var vm = new PlotViewModel(data.Plots[0], new PyramidCache());
+        vm.PlotDefault();
+        vm.CursorVector = "V(out)";
+        await vm.Loaded;
+        await vm.Measured;
+        Assert.False(vm.HasResponse);
+
+        vm.ShowCursors = true;
+        await vm.Measured;
+        var row = Assert.Single(vm.Response);
+        Assert.Equal("", row.Step);
+        Assert.StartsWith("1.59", row.Bandwidth, StringComparison.Ordinal);
+        Assert.EndsWith("kHz", row.Bandwidth, StringComparison.Ordinal);
+        Assert.Equal((ResponseRow.None, ResponseRow.None, ResponseRow.None), (row.UnityGain, row.PhaseMargin, row.GainMargin));
+
+        vm.CursorVector = null;
+        await vm.Measured;
+        Assert.False(vm.HasResponse);
+    }
+
+    [Fact]
+    public void Response_rows_say_where_the_margins_are_and_name_both_ends_of_a_band()
+    {
+        var step = new StepRange(0, 0, 1, new Dictionary<string, double>());
+        var row = ResponseRow.Of("R=1k", new Melange.Results.Measurements.FrequencyResponse(step, 1000, 11000, 2e6, 0.05, 3e6, -12.3, false));
+
+        Assert.Equal(new ResponseRow("R=1k", "10kHz (1kHz to 11kHz)", "2MHz", "0.05° at 2MHz", "-12.3dB at 3MHz"), row);
+        Assert.Equal("from 1kHz", ResponseRow.Of("", new Melange.Results.Measurements.FrequencyResponse(step, 1000, null, null, null, null, null, false)).Bandwidth);
+    }
 }
