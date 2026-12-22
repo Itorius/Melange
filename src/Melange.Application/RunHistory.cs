@@ -159,13 +159,26 @@ public static class RunHistory
 
     private static bool IsSetting(string line) => line.TrimStart().StartsWith('.');
 
-    /// <summary>Element lines by name, in order; comments, continuations and dot cards are not elements.</summary>
+    /// <summary>Element lines by name, in order, those of a block's sheet after its name (<c>Filter:R1</c>); comments, continuations and dot cards are not elements.</summary>
     private static Dictionary<string, string> Elements(IEnumerable<string> lines)
     {
         var elements = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var line in lines.Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith('*') && !l.StartsWith('+') && !l.StartsWith('.')))
+        var block = "";
+        foreach (var line in lines.Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith('*') && !l.StartsWith('+')))
         {
-            elements.TryAdd(line.Split([' ', '\t'], 2)[0], line);
+            var words = line.Split([' ', '\t'], 3);
+            if (!line.StartsWith('.'))
+            {
+                elements.TryAdd(block + words[0], line);
+            }
+            else if (words[0].Equals(".subckt", StringComparison.OrdinalIgnoreCase) && words.Length > 1)
+            {
+                block = words[1] + ":";
+            }
+            else if (words[0].Equals(".ends", StringComparison.OrdinalIgnoreCase))
+            {
+                block = "";
+            }
         }
 
         return elements;

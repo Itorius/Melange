@@ -109,4 +109,14 @@ public sealed class RunHistoryTests : IDisposable
 
         Assert.Empty(RunHistory.List(_folder));
     }
+
+    [Fact]
+    public void Parts_of_a_blocks_sheet_are_compared_under_its_name()
+    {
+        const string older = "* t\nR1 a 0 1k\nX1 a F\n.subckt F in\nR1 in 0 1k\n.ends F\n.end\n";
+
+        var changes = RunHistory.Compare(older, older.Replace("R1 in 0 1k", "R1 in 0 2k", StringComparison.Ordinal));
+
+        Assert.Equal([("F:R1", ElementChange.Changed)], changes.Elements);
+    }
 }

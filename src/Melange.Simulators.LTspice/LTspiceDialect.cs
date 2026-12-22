@@ -153,6 +153,13 @@ public sealed class LTspiceDialect : INetlistDialect
         {
             text.Line(".save " + string.Join(' ', document.Profile.Saves.Select(s => MapVector(document, s) ?? s)));
         }
+        else if (!document.Subcircuits.IsEmpty && !HasSaveDirective(document))
+        {
+            foreach (var line in SaveEverything(document))
+            {
+                text.Line(line);
+            }
+        }
 
         foreach (var directive in document.RawDirectives)
         {
@@ -185,10 +192,38 @@ public sealed class LTspiceDialect : INetlistDialect
         }
     }
 
+    private static bool HasSaveDirective(NetlistDocument document) =>
+        document.RawDirectives.Any(d => d.Text.ReplaceLineEndings("\n").Split('\n').Any(l => l.TrimStart().StartsWith(".save", StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>
+    /// LTspice leaves out what is inside subcircuits unless it is asked for, and then saves only that. A wildcard stays
+    /// on its level, so there is one line for the top level and one per block, all of which count.
+    /// </summary>
+    private static IEnumerable<string> SaveEverything(NetlistDocument document)
+    {
+        var levels = document.SourceMap.Elements.Values
+            .Select(e => e.Element[..(e.Element.LastIndexOf(SourceMap.PathSeparator) + 1)])
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase);
+        var prefixes = document.Elements.Concat(document.Subcircuits.SelectMany(s => s.Elements)).Select(e => e.Definition.SpicePrefix.ToUpperInvariant()).ToHashSet();
+        string[] kinds =
+        [
+            "V", "I", "Ix",
+            .. prefixes.Contains("Q") ? ["Ic", "Ib", "Ie"] : (string[])[],
+            .. prefixes.Overlaps(["M", "J"]) ? ["Id", "Ig", "Is"] : (string[])[],
+        ];
+        return levels.Select(level => ".save " + string.Join(' ', kinds.Select(k => $"{k}({level}*)")));
+    }
+
     /// <summary>The element a user name refers to: its netlist name or its designator.</summary>
     private static NetlistElement? FindElement(NetlistDocument document, string name) =>
         document.Elements.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase))
         ?? document.Elements.FirstOrDefault(e => string.Equals(e.Designator, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>An element inside a block, by its path in netlist names or in the user's (<c>X1:R1</c>).</summary>
+    private static ElementInfo? FindInBlock(NetlistDocument document, string path) =>
+        document.SourceMap.ElementOf(path)
+        ?? document.SourceMap.Elements.Values.FirstOrDefault(e => string.Equals(e.DisplayName, path, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>A node by its netlist name or the user's net name.</summary>
     private static string? FindNode(NetlistDocument document, string name) =>
@@ -217,7 +252,10 @@ public sealed class LTspiceDialect : INetlistDialect
 
         if (kind.Equals("I", StringComparison.OrdinalIgnoreCase) && arguments.Length == 1)
         {
-            return FindElement(document, arguments[0].Trim()) is { } element ? $"I({element.Name})" : null;
+            var name = arguments[0].Trim();
+            return FindElement(document, name)?.Name is { } element ? $"I({element})"
+                : FindInBlock(document, name) is { } inside ? $"I({inside.Element})"
+                : null;
         }
 
         return vector;

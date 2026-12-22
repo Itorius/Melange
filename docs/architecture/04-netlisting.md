@@ -61,6 +61,9 @@ NetlistDocument
 - Nets with a global label are listed in `.global`.
 - A `.subckt` line cannot join two of its nodes, or join one to ground or a global net. When a
   sheet does that, the netlister asks for the same connection outside the block.
+- LTspice saves nothing inside a subcircuit by default, and its wildcards stop at a `:`. Unless the
+  profile or a directive chooses what to save, the LTspice dialect writes one `.save` line for the top level and one
+  per block, so that everything inside can be probed.
 
 ## Analysis model (`Melange.Analysis`)
 
