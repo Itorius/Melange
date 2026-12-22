@@ -16,11 +16,14 @@ internal sealed partial class AscDirectives
     private readonly List<(SimulationAnalysis Analysis, bool Active)> _analyses = [];
     private readonly Dictionary<string, string> _parameters = new(StringComparer.OrdinalIgnoreCase);
     private readonly Action<string, int, string, bool> _report;
+    private readonly bool _isBlock;
 
     /// <param name="directives">Each directive text with its line in the file.</param>
     /// <param name="report">Takes a code, the line, a message and whether it changes what is simulated.</param>
-    public AscDirectives(IEnumerable<(int Line, string Text)> directives, Action<string, int, string, bool> report)
+    /// <param name="isBlock">The schematic is used as a block, so its analyses, for running it on its own, stay on the sheet as comments.</param>
+    public AscDirectives(IEnumerable<(int Line, string Text)> directives, Action<string, int, string, bool> report, bool isBlock)
     {
+        _isBlock = isBlock;
         _report = report;
         foreach (var line in directives.SelectMany(d => Lines(d.Text)).Where(l => Card(l) is ".param" or ".params"))
         {
@@ -47,7 +50,12 @@ internal sealed partial class AscDirectives
                 continue;
             }
 
-            if (AnalysisDirective.IsAnalysisCard(item))
+            if (_isBlock && (AnalysisDirective.IsAnalysisCard(item) || IsUnsupportedAnalysis(card)))
+            {
+                _report(AscImporter.AnalysisCode, line, $"'{item.Trim()}' is for running this sheet on its own; it stays on the sheet as a comment.", false);
+                comments.Add(item);
+            }
+            else if (AnalysisDirective.IsAnalysisCard(item))
             {
                 if (Analysis(line, item) is { } analysis)
                 {
@@ -58,7 +66,7 @@ internal sealed partial class AscDirectives
                     comments.Add(item);
                 }
             }
-            else if (card is ".noise" or ".tf" or ".fra" or ".pss")
+            else if (IsUnsupportedAnalysis(card))
             {
                 _report(AscImporter.AnalysisCode, line, $"Melange cannot run {card} yet; the line stays on the sheet as a comment.", true);
                 comments.Add(item);
@@ -88,7 +96,7 @@ internal sealed partial class AscDirectives
     public bool TakeInactiveAnalysis(string comment)
     {
         var text = comment.Trim();
-        if (text.Contains('\n', StringComparison.Ordinal))
+        if (_isBlock || text.Contains('\n', StringComparison.Ordinal))
         {
             return false;
         }
@@ -217,6 +225,8 @@ internal sealed partial class AscDirectives
         DcSweep => "dc",
         _ => "op",
     };
+
+    private static bool IsUnsupportedAnalysis(string card) => card is ".noise" or ".tf" or ".fra" or ".pss";
 
     private static string Card(string line) => line.TrimStart().Split([' ', '\t'], 2)[0].ToLowerInvariant();
 

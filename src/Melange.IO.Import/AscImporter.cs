@@ -5,8 +5,10 @@ using Melange.Core;
 using Melange.Core.Diagnostics;
 using Melange.Core.Geometry;
 using Melange.Formats.LTspice.Schematics;
+using Melange.Formats.LTspice.Symbols;
 using Melange.Library;
 using Melange.Schematic;
+using Melange.Schematic.Hierarchy;
 
 namespace Melange.IO.Import;
 
@@ -20,7 +22,8 @@ public sealed record ImportResult(Project Project, IReadOnlyList<Diagnostic> Rep
 /// <summary>
 /// Makes a Melange project from an LTspice schematic (docs/architecture/07-file-formats.md, "Interop"). Coordinates
 /// carry over 1:1. Symbols become <c>ltspice:</c> parts, which the LTspice library source resolves; flags become
-/// grounds, labels and ports; analyses become profiles and other directives stay on the sheet as written.
+/// grounds, labels and ports; analyses become profiles and other directives stay on the sheet as written. A symbol that
+/// stands for another schematic next to it becomes a block, and that schematic a sheet of the project.
 /// </summary>
 public static partial class AscImporter
 {
@@ -32,6 +35,8 @@ public static partial class AscImporter
     public const string FileReferenceCode = "import.file-reference";
     public const string BusCode = "import.bus";
     public const string AppearanceCode = "import.appearance";
+    public const string BlockCode = "import.block";
+    public const string WireCode = "import.wire";
 
     /// <summary>The library source of LTspice's own symbols.</summary>
     public const string LTspiceSource = "ltspice";
@@ -43,21 +48,35 @@ public static partial class AscImporter
     /// <param name="catalog">Knows the parts of the LTspice library, to check and split values; parts it lacks are imported and reported.</param>
     /// <param name="file">The <c>.asc</c> file, for the report and for files the schematic names relative to itself; null when there is none.</param>
     /// <param name="fileExists">Replaces <see cref="File.Exists(string)"/> (for tests).</param>
-    public static ImportResult Import(AscSchematic asc, string name, IComponentCatalog catalog, string? file = null, Func<string, bool>? fileExists = null)
+    /// <param name="readFile">Replaces <see cref="File.ReadAllBytes(string)"/> (for tests), for the schematics used as blocks and their symbols.</param>
+    public static ImportResult Import(AscSchematic asc, string name, IComponentCatalog catalog, string? file = null,
+        Func<string, bool>? fileExists = null, Func<string, byte[]>? readFile = null)
     {
         ArgumentNullException.ThrowIfNull(asc);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(catalog);
-        return new Run(asc, name, catalog, file, fileExists ?? File.Exists).Import();
+        file = file is null ? null : Path.GetFullPath(file);
+        var report = new List<Diagnostic>();
+        var blocks = new AscBlocks(name, file, fileExists ?? File.Exists, readFile ?? File.ReadAllBytes, report,
+            (child, sheetName, path, pins, all) => new SheetImport(child, sheetName, catalog, path, all, report, pins).Import().Sheet);
+        var (sheet, profiles) = new SheetImport(asc, name, catalog, file, blocks, report, pins: null).Import();
+        var project = new Project(name)
+        {
+            Schematic = blocks.Finish(sheet),
+            Profiles = profiles,
+            PreferredSimulator = LTspiceSource,
+        };
+        return new ImportResult(project, [.. report.OrderByDescending(d => d.Severity)]);
     }
 
-    private sealed class Run(AscSchematic asc, string name, IComponentCatalog catalog, string? file, Func<string, bool> fileExists)
+    /// <summary>The import of one <c>.asc</c>. <paramref name="pins"/> are those of its symbol when it is used as a block, else null.</summary>
+    private sealed class SheetImport(AscSchematic asc, string name, IComponentCatalog catalog, string? file, AscBlocks blocks, List<Diagnostic> report, IReadOnlyList<AsyPin>? pins)
     {
-        private readonly List<Diagnostic> _report = [];
         private readonly List<SheetObject> _objects = [];
-        private readonly string? _folder = file is null ? null : Path.GetDirectoryName(Path.GetFullPath(file));
+        private readonly List<(ObjectId Part, string Designator, GridPoint Position)> _pins = [];
+        private readonly string? _folder = Path.GetDirectoryName(file);
 
-        public ImportResult Import()
+        public (Sheet Sheet, ImmutableList<Analysis.SimulationProfile> Profiles) Import()
         {
             // A bus can have dozens of taps; one line says it.
             var taps = asc.Skipped.Count(s => s.Reason == AscReader.BusTapReason);
@@ -73,17 +92,16 @@ public static partial class AscImporter
 
             _objects.AddRange(asc.Wires.Where(w => w.A != w.B).Select(w => new Wire(ObjectId.NewId(), w.A, w.B)));
             Flags();
+            if (pins is not null)
+            {
+                Pins(pins);
+            }
+
             Symbols();
+            CutWiresAcrossParts();
             var profiles = Texts();
             Appearance();
-
-            var project = new Project(name)
-            {
-                Schematic = SchematicDocument.Empty.AddSheet(new Sheet(ObjectId.NewId(), name).With(_objects)),
-                Profiles = profiles,
-                PreferredSimulator = LTspiceSource,
-            };
-            return new ImportResult(project, [.. _report.OrderByDescending(d => d.Severity)]);
+            return (new Sheet(ObjectId.NewId(), name).With(_objects), profiles);
         }
 
         private void Flags()
@@ -109,8 +127,48 @@ public static partial class AscImporter
                 _objects.Add(item);
                 if (BusName().IsMatch(flag.Name))
                 {
-                    _report.Add(Diagnostic.Warning(BusCode, $"{flag.Name} names a bus, which Melange does not have; it is an ordinary net here.").For(item.Id));
+                    report.Add(Diagnostic.Warning(BusCode, $"{flag.Name} names a bus, which Melange does not have; it is an ordinary net here.").For(item.Id));
                 }
+            }
+        }
+
+        /// <summary>
+        /// Gives the nets that the block's symbol has a pin for a port at the place of that pin. LTspice goes by the net's
+        /// name alone: whether the flag is drawn as a port does not matter, and other ports are plain names.
+        /// </summary>
+        private void Pins(IReadOnlyList<AsyPin> pins)
+        {
+            var places = new Dictionary<string, GridPoint>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pin in pins)
+            {
+                if (!string.IsNullOrWhiteSpace(pin.Name) && !places.TryAdd(pin.Name.Trim(), pin.Position))
+                {
+                    Report(BlockCode, null, $"The symbol has two pins {pin.Name}; only the first is used.", warning: true);
+                }
+            }
+
+            var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < _objects.Count; i++)
+            {
+                switch (_objects[i])
+                {
+                    case Port port when places.TryGetValue(port.Name, out var place):
+                        _objects[i] = port with { Pin = place };
+                        found.Add(port.Name);
+                        break;
+                    case NetLabel { Scope: LabelScope.Local } label when places.TryGetValue(label.Name, out var place):
+                        _objects[i] = new Port(label.Id, label.Anchor, label.Name) { Pin = place };
+                        found.Add(label.Name);
+                        break;
+                    case Port port:
+                        _objects[i] = new NetLabel(port.Id, port.Anchor, port.Name);
+                        break;
+                }
+            }
+
+            foreach (var pin in places.Keys.Where(p => !found.Contains(p)))
+            {
+                Report(BlockCode, null, $"The symbol has a pin {pin}, but the schematic has no net with that name, so the block has no such pin.", warning: true);
             }
         }
 
@@ -128,7 +186,8 @@ public static partial class AscImporter
                 }
 
                 var reference = new ComponentRef(LTspiceSource, part.Trim());
-                var definition = catalog.Find(reference.ToString());
+                var block = _folder is null ? null : blocks.Find(_folder, part);
+                var definition = block is null ? catalog.Find(reference.ToString()) : null;
                 var designator = symbol.Attribute("InstName")?.Trim();
                 if (designator is null)
                 {
@@ -142,17 +201,33 @@ public static partial class AscImporter
                     Report(UnreadableLineCode, symbol.Line, $"{designator} has the unknown orientation {symbol.Orientation} and is placed unturned.", warning: true, id);
                 }
 
+                void AddPins(IEnumerable<GridPoint> positions) =>
+                    _pins.AddRange(positions.Select(p => (id, designator, symbol.Position + orientation.Apply(p))));
+
+                if (block?.Sheet is { } sheet)
+                {
+                    AddPins(block.Symbol.Pins.Select(p => p.Position));
+                    _objects.Add(new ComponentInstance(id, ComponentRef.ForSheet(sheet), designator, symbol.Position, orientation, Parameters(symbol, block.Symbol, designator, id)));
+                    continue;
+                }
+
                 var properties = Properties(symbol, designator, definition, id);
                 _objects.Add(new ComponentInstance(id, reference, designator, symbol.Position, orientation, properties));
-                if (definition is null)
+                if (block is not null)
                 {
-                    var own = _folder is not null && fileExists(Path.Combine(_folder, symbol.Name.Replace('\\', Path.DirectorySeparatorChar) + ".asy"));
+                    Report(BlockCode, symbol.Line, $"{designator} is left without contents: {block.Problem}", warning: true, id);
+                }
+                else if (definition is null)
+                {
+                    var own = _folder is not null && blocks.FileExists(Path.Combine(_folder, symbol.Name.Replace('\\', Path.DirectorySeparatorChar) + ".asy"));
                     Report(UnknownSymbolCode, symbol.Line, own
-                        ? $"{designator} uses the symbol file {symbol.Name}.asy next to the schematic, which Melange cannot use yet."
+                        ? $"{designator} uses the symbol file {symbol.Name}.asy next to the schematic, which does not stand for a schematic; Melange cannot use it yet."
                         : $"{designator} uses the symbol {symbol.Name}, which is not in the LTspice library on this computer.", warning: true, id);
                 }
                 else
                 {
+                    AddPins(definition.Pins.Select(p => p.Position));
+
                     // What the netlist would say about the values, while it is clear where they come from.
                     var nodes = Enumerable.Repeat("0", definition.Pins.Length).ToList();
                     foreach (var problem in definition.Render(id, definition.SpicePrefix + "1", nodes, properties).Diagnostics.Where(d => d.IsError && d.Code != LibraryCodes.MissingParameter))
@@ -161,6 +236,94 @@ public static partial class AscImporter
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// LTspice drops the stretch of a wire that runs from one pin of a part straight to another pin of it, which
+        /// would short the part. Its own files have such wires cut already; those of other programs may not.
+        /// </summary>
+        private void CutWiresAcrossParts()
+        {
+            var points = _pins.Select(p => p.Position)
+                .Concat(asc.Wires.SelectMany(w => new[] { w.A, w.B }))
+                .Concat(asc.Flags.Select(f => f.Position))
+                .Distinct().ToList();
+            for (var i = _objects.Count - 1; i >= 0; i--)
+            {
+                if (_objects[i] is not Wire wire || !_pins.Where(p => Touches(wire, p.Position)).GroupBy(p => p.Part).Any(g => g.Skip(1).Any()))
+                {
+                    continue;
+                }
+
+                var stops = points.Where(p => Touches(wire, p)).OrderBy(p => Math.Abs(p.X - wire.A.X) + Math.Abs(p.Y - wire.A.Y)).ToList();
+                var pieces = new List<Wire>();
+                var start = stops[0];
+                for (var s = 1; s < stops.Count; s++)
+                {
+                    var (from, to) = (stops[s - 1], stops[s]);
+                    var ends = _pins.Where(p => p.Position == from).ToList();
+                    if (ends.FirstOrDefault(p => _pins.Exists(q => q.Part == p.Part && q.Position == to)) is not { Designator: { } designator } cut)
+                    {
+                        continue;
+                    }
+
+                    Report(WireCode, null, $"The wire that shorts two pins of {designator} at ({from.X}, {from.Y}) is left out, as LTspice does.", warning: false, cut.Part);
+                    if (start != from)
+                    {
+                        pieces.Add(new Wire(ObjectId.NewId(), start, from));
+                    }
+
+                    start = to;
+                }
+
+                if (start != stops[^1])
+                {
+                    pieces.Add(new Wire(ObjectId.NewId(), start, stops[^1]));
+                }
+
+                _objects.RemoveAt(i);
+                _objects.InsertRange(i, pieces);
+            }
+
+            static bool Touches(Wire wire, GridPoint point) => point == wire.A || point == wire.B || wire.Segment.ContainsInInterior(point);
+        }
+
+        /// <summary>
+        /// The parameters of a block: LTspice prints Value, Value2, SpiceLine and SpiceLine2 one after the other as
+        /// <c>name=value</c>, and those of the symbol file where the schematic has none.
+        /// </summary>
+        private PropertyBag Parameters(AscSymbol symbol, AsySymbol file, string designator, ObjectId id)
+        {
+            string[] printed = ["Value", "Value2", "SpiceLine", "SpiceLine2"];
+            foreach (var (attribute, text) in symbol.Attributes.Where(a => !string.IsNullOrWhiteSpace(a.Value) && a.Value.Trim() != "\"\""))
+            {
+                if (!printed.Concat(["InstName", "Type", "Description"]).Contains(attribute, StringComparer.OrdinalIgnoreCase))
+                {
+                    Report(AttributeCode, symbol.Line, $"{designator}: the attribute {attribute} ({text.Trim()}) is not carried over.", warning: true, id);
+                }
+            }
+
+            var parameters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var attribute in printed)
+            {
+                // LTspice writes "" for a field that was emptied on purpose.
+                var raw = symbol.Attributes.TryGetValue(attribute, out var own) ? own : file.Attribute(attribute) ?? "";
+                var text = raw.Trim() == "\"\"" ? "" : ParametersWord().Replace(raw.ReplaceLineEndings(" "), "").Trim();
+                if (BeforeAssignment().Match(text).Value.Trim() is { Length: > 0 } other)
+                {
+                    Report(AttributeCode, symbol.Line, $"{designator}: '{other}' in {attribute} is not a parameter and is not carried over.", warning: true, id);
+                }
+
+                foreach (var (parameter, value) in BlockParameters.Assignments(text))
+                {
+                    if (value.Length > 0)
+                    {
+                        parameters[parameter] = value;
+                    }
+                }
+            }
+
+            return PropertyBag.Create(parameters);
         }
 
         private PropertyBag Properties(AscSymbol symbol, string designator, ComponentDefinition? definition, ObjectId id)
@@ -216,7 +379,7 @@ public static partial class AscImporter
         private ImmutableList<Analysis.SimulationProfile> Texts()
         {
             var directives = new AscDirectives(asc.Texts.Where(t => t.IsDirective).Select(t => (t.Line, t.Text)),
-                (code, line, message, warning) => Report(code, line, message, warning));
+                (code, line, message, warning) => Report(code, line, message, warning), isBlock: pins is not null);
 
             var kept = new List<(AscText Text, string Left)>();
             foreach (var text in asc.Texts)
@@ -254,7 +417,7 @@ public static partial class AscImporter
                 }
             }
 
-            if (profiles.IsEmpty)
+            if (profiles.IsEmpty && pins is null)
             {
                 Report(AnalysisCode, null, "The schematic has no analysis Melange can run; add a simulation profile.", warning: true);
             }
@@ -306,7 +469,7 @@ public static partial class AscImporter
 
             if (Path.IsPathRooted(path) || DriveLetter().IsMatch(path))
             {
-                if (!fileExists(path))
+                if (!blocks.FileExists(path))
                 {
                     Report(FileReferenceCode, line, $"The file {path} is not on this computer.", warning: true, id);
                 }
@@ -320,7 +483,7 @@ public static partial class AscImporter
             }
 
             var full = Path.GetFullPath(Path.Combine(_folder, path.Replace('\\', Path.DirectorySeparatorChar)));
-            if (!fileExists(full))
+            if (!blocks.FileExists(full))
             {
                 return null;
             }
@@ -333,13 +496,18 @@ public static partial class AscImporter
 
         private void Report(string code, int? line, string message, bool warning, ObjectId id = default)
         {
+            if (line is null && pins is not null)
+            {
+                message = $"{name}: {message}";
+            }
+
             var item = warning ? Diagnostic.Warning(code, message) : Diagnostic.Info(code, message);
             if (line is { } number)
             {
                 item = item.At(new SourceLocation(file is null ? null : Path.GetFileName(file), number, 1));
             }
 
-            _report.Add(id.IsEmpty ? item : item.For(id));
+            report.Add(id.IsEmpty ? item : item.For(id));
         }
     }
 
@@ -354,6 +522,13 @@ public static partial class AscImporter
 
     [GeneratedRegex(@"\b((?:wave)?file\s*=\s*)(""[^""]+""|[^\s"")]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FileSetting();
+
+    [GeneratedRegex(@"^\s*params\s*:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ParametersWord();
+
+    /// <summary>What comes before the first <c>name=</c>; everything when there is none.</summary>
+    [GeneratedRegex(@"^.*?(?=(?:(?<![\w.])[A-Za-z_]\w*\s*=)|$)", RegexOptions.CultureInvariant)]
+    private static partial Regex BeforeAssignment();
 
     [GeneratedRegex(@"^[A-Za-z]:")]
     private static partial Regex DriveLetter();

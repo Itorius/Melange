@@ -1,9 +1,8 @@
 using System.Collections.Immutable;
 using System.Text;
 using System.Text.RegularExpressions;
-using Melange.Schematic;
 
-namespace Melange.Netlist;
+namespace Melange.Schematic.Hierarchy;
 
 /// <summary>A parameter of a block: the value its sheet gives it, which each block can override.</summary>
 /// <param name="Name">The parameter's name.</param>
@@ -24,9 +23,23 @@ public static partial class BlockParameters
         return [.. sheet.Directives.SelectMany(d => Split(d.Text).Parameters).DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
-    /// <summary>Takes the parameters out of a directive's text; the remaining text is what stays, empty when nothing does.</summary>
-    internal static (ImmutableArray<BlockParameter> Parameters, string Remaining) Split(string text)
+    /// <summary>The names a <c>.param</c> on <paramref name="sheet"/> works out from an expression, which a block cannot set.</summary>
+    public static ImmutableArray<string> Computed(Sheet sheet)
     {
+        ArgumentNullException.ThrowIfNull(sheet);
+        return
+        [
+            .. sheet.Directives.SelectMany(d => LogicalLines(Split(d.Text).Remaining))
+                .Select(l => Param().Match(l)).Where(m => m.Success)
+                .SelectMany(m => Assignments(m.Groups["list"].Value)).Select(a => a.Name)
+                .Distinct(StringComparer.OrdinalIgnoreCase),
+        ];
+    }
+
+    /// <summary>Takes the parameters out of a directive's text; the remaining text is what stays, empty when nothing does.</summary>
+    public static (ImmutableArray<BlockParameter> Parameters, string Remaining) Split(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
         var parameters = ImmutableArray.CreateBuilder<BlockParameter>();
         var kept = new List<string>();
         foreach (var line in LogicalLines(text))
@@ -39,7 +52,7 @@ public static partial class BlockParameters
 
             var computed = new List<string>();
             var found = 0;
-            foreach (var (name, value) in Assignments(match.Groups["list"].Value.ReplaceLineEndings("\n").Replace("\n+", " ", StringComparison.Ordinal)))
+            foreach (var (name, value) in Assignments(match.Groups["list"].Value))
             {
                 found++;
                 if (Number().IsMatch(value))
@@ -85,8 +98,11 @@ public static partial class BlockParameters
     }
 
     /// <summary><c>a=1, b = {x + 1} c=2</c> as pairs. A value ends where the next <c>name =</c> starts outside braces.</summary>
-    private static IEnumerable<(string Name, string Value)> Assignments(string text)
+    public static IReadOnlyList<(string Name, string Value)> Assignments(string text)
     {
+        ArgumentNullException.ThrowIfNull(text);
+        text = text.ReplaceLineEndings("\n").Replace("\n+", " ", StringComparison.Ordinal);
+
         // Braces, parentheses and quotes may hold '=' (a comparison), so blank them out before looking for names.
         var plain = new StringBuilder(text);
         var depth = 0;
@@ -101,13 +117,16 @@ public static partial class BlockParameters
             }
         }
 
+        var assignments = new List<(string, string)>();
         var names = AssignmentName().Matches(plain.ToString());
         for (var i = 0; i < names.Count; i++)
         {
             var start = names[i].Index + names[i].Length;
             var end = i + 1 < names.Count ? names[i + 1].Index : text.Length;
-            yield return (names[i].Groups["name"].Value, text[start..end].Trim().TrimEnd(',').TrimEnd());
+            assignments.Add((names[i].Groups["name"].Value, text[start..end].Trim().TrimEnd(',').TrimEnd()));
         }
+
+        return assignments;
     }
 
     [GeneratedRegex(@"^\s*\.params?\s+(?<list>.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
