@@ -77,6 +77,9 @@ public sealed class DocumentSession
 
     public static DocumentSession New(Project project) => new(project ?? throw new ArgumentNullException(nameof(project)), null);
 
+    /// <summary>A new project whose content would be lost if it were closed without saving, such as an imported one.</summary>
+    public static DocumentSession NewUnsaved(Project project) => new(project ?? throw new ArgumentNullException(nameof(project)), null) { IsDirty = true };
+
     /// <summary>Opens a project; the session is null when it could not be read (see the diagnostics).</summary>
     public static (DocumentSession? Session, IReadOnlyList<Diagnostic> Diagnostics) Open(string projectFile)
     {

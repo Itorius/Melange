@@ -20,7 +20,7 @@ internal static class InstalledLibraries
         var state = AppFolders.State();
         var source = await Task.Run(() =>
         {
-            var installation = LTspiceLocator.Find(host).FirstOrDefault();
+            var installation = LTspiceLocator.Find(host, settings.LTspiceExecutable).FirstOrDefault();
             return LTspiceLibrarySource.For(installation, folder, state);
         }).ConfigureAwait(true);
 

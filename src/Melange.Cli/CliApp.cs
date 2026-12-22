@@ -3,11 +3,12 @@ using System.Reflection;
 using Melange.Application;
 using Melange.Core;
 using Melange.Core.Diagnostics;
-using Melange.Library;
+using Melange.Library.Sources;
 using Melange.Results;
 using Melange.Schematic;
 using Melange.Simulation;
 using Melange.Simulators.LTspice;
+using Melange.Simulators.LTspice.Library;
 
 namespace Melange.Cli;
 
@@ -27,6 +28,9 @@ public static class CliApp
               Print the netlist for a simulation profile.
           melange run <project.mproj> [--profile <name>] [--simulator ltspice] [--simulator-path <exe>] [--timeout <seconds>]
               Run a profile and print a summary of the results.
+          melange import <schematic.asc> [--output <folder>]
+              Make a project from an LTspice schematic, in a new folder (default: next to it, with its name),
+              and list what was not carried over. The schematic is not changed.
           melange vectors <file.raw> [--names <a,b,...>] [--max-points <n>]
               Print vectors from a result file, sampled to at most n points per step (default 50).
           melange --version
@@ -69,6 +73,7 @@ public static class CliApp
             {
                 "netlist" => Netlist(arguments, output, error),
                 "run" => await RunProfileAsync(arguments, output, error, cancellationToken).ConfigureAwait(false),
+                "import" => Import(arguments, output, error),
                 "vectors" => Vectors(arguments, output, error),
                 _ => UsageError(error, $"Unknown command '{args[0]}'."),
             };
@@ -93,6 +98,7 @@ public static class CliApp
     {
         ["netlist"] = new(StringComparer.OrdinalIgnoreCase) { "profile", "dialect" },
         ["run"] = new(StringComparer.OrdinalIgnoreCase) { "profile", "simulator", "simulator-path", "timeout" },
+        ["import"] = new(StringComparer.OrdinalIgnoreCase) { "output" },
         ["vectors"] = new(StringComparer.OrdinalIgnoreCase) { "names", "max-points" },
     };
 
@@ -117,7 +123,39 @@ public static class CliApp
 
     private static SimulatorRegistry Simulators(string? simulatorPath) => new([new LTspiceBackend(HostEnvironment.Current, simulatorPath)]);
 
-    private static NetlistService Netlists() => new(ComponentCatalog.Basic);
+    private static NetlistService Netlists() => new(Catalog());
+
+    /// <summary>The built-in parts and LTspice's: from its installation, or its basic parts when it is not installed.</summary>
+    private static LibraryCatalog Catalog()
+    {
+        var catalog = LibraryCatalog.CreateBasic();
+        catalog.Add((ILibrarySource?)LTspiceLibrarySource.For(LTspiceLocator.Find(HostEnvironment.Current).FirstOrDefault(), null, null) ?? new LTspicePrimitives());
+        return catalog;
+    }
+
+    private static int Import(Arguments arguments, TextWriter output, TextWriter error)
+    {
+        var file = arguments.Positional ?? throw new UsageException("Give an LTspice schematic (.asc).");
+        if (!Path.GetExtension(file).Equals(ProjectImport.LTspiceExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new UsageException($"{file} is not an LTspice schematic (.asc).");
+        }
+
+        var name = Path.GetFileNameWithoutExtension(file);
+        var folder = arguments.Option("output") ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!, name);
+        if (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any())
+        {
+            throw new FailureException($"{folder} is not empty. Give another folder with --output.");
+        }
+
+        var (session, report) = ProjectImport.FromLTspice(file, Catalog());
+        var project = Path.Combine(folder, name + ".mproj");
+        session.Save(project);
+        WriteDiagnostics(report, session.Schematic, error);
+        output.WriteLine($"Project: {project}");
+        output.WriteLine($"Profiles: {(session.Profiles.Count == 0 ? "none" : string.Join(", ", session.Profiles.Select(p => p.Name)))}");
+        return Success;
+    }
 
     private static int Netlist(Arguments arguments, TextWriter output, TextWriter error)
     {

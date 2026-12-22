@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.RegularExpressions;
 using Melange.Core;
 using Melange.Core.Diagnostics;
 using Melange.Core.Units;
@@ -20,7 +21,7 @@ public enum ComponentKind
 /// (docs/architecture/03-schematic-model.md, "Components and the library"). Definitions are
 /// identified by <see cref="Reference"/>; they do not compare by value.
 /// </summary>
-public sealed class ComponentDefinition
+public sealed partial class ComponentDefinition
 {
     public const string NamePlaceholder = "name";
     public const string NodesPlaceholder = "nodes";
@@ -285,6 +286,13 @@ public sealed class ComponentDefinition
     {
         spice = value;
         problem = null;
+
+        // LTspice's PWL from a file or with repeats, and .wav input: its own syntax, kept as written.
+        if (LTspiceWaveform().IsMatch(value))
+        {
+            return true;
+        }
+
         var open = value.IndexOf('(', StringComparison.Ordinal);
         if (open <= 0 || !value.EndsWith(')') || !SourceFunctions.Contains(value[..open].Trim(), StringComparer.OrdinalIgnoreCase))
         {
@@ -305,7 +313,7 @@ public sealed class ComponentDefinition
         // Arguments are separated by spaces or commas; brace expressions and anything nested stay as written.
         var inner = value[(open + 1)..^1];
         var arguments = new List<string>();
-        foreach (var token in inner.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries))
+        foreach (var token in Arguments(inner))
         {
             if (token.Contains('{', StringComparison.Ordinal) || token.Contains('(', StringComparison.Ordinal))
             {
@@ -325,6 +333,30 @@ public sealed class ComponentDefinition
 
         spice = $"{value[..open].Trim().ToUpperInvariant()}({string.Join(' ', arguments)})";
         return true;
+    }
+
+    [GeneratedRegex(@"^(PWL\s+(file\s*=|repeat\b)|wavefile\s*=)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LTspiceWaveform();
+
+    /// <summary>Splits at spaces and commas outside braces and parentheses, so <c>{a + max(b, c)}</c> stays one argument.</summary>
+    private static IEnumerable<string> Arguments(string text)
+    {
+        var depth = 0;
+        var start = 0;
+        for (var i = 0; i <= text.Length; i++)
+        {
+            var c = i < text.Length ? text[i] : ' ';
+            depth += c switch { '{' or '(' => 1, '}' or ')' => -1, _ => 0 };
+            if (i == text.Length || (depth <= 0 && c is ' ' or ','))
+            {
+                if (i > start)
+                {
+                    yield return text[start..i];
+                }
+
+                start = i + 1;
+            }
+        }
     }
 
     /// <summary>The index of the pin a <c>{pin_X}</c> placeholder names, or null.</summary>

@@ -14,6 +14,9 @@ namespace Melange.Formats.LTspice.Schematics;
 /// </summary>
 public static class AscReader
 {
+    /// <summary>The <see cref="AsySkipped.Reason"/> of <c>BUSTAP</c> lines, which are understood but have no place in the result.</summary>
+    public const string BusTapReason = "bus taps are not supported";
+
     public static AscSchematic Read(byte[] bytes)
     {
         ArgumentNullException.ThrowIfNull(bytes);
@@ -113,7 +116,7 @@ public static class AscReader
                     Skip("malformed line");
                     break;
                 case "BUSTAP":
-                    Skip("bus taps are not supported");
+                    Skip(BusTapReason);
                     break;
                 default:
                     Skip("not understood");

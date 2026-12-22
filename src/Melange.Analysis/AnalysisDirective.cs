@@ -125,6 +125,15 @@ public static class AnalysisDirective
         }
     }
 
+    /// <summary>A profile name for the analysis: "Transient", "AC", "DC sweep" or "Operating point".</summary>
+    public static string DefaultProfileName(SimulationAnalysis analysis) => analysis switch
+    {
+        Tran => "Transient",
+        Ac => "AC",
+        DcSweep => "DC sweep",
+        _ => "Operating point",
+    };
+
     private static SimulationAnalysis? Fail(string why, out string? reason)
     {
         reason = why;

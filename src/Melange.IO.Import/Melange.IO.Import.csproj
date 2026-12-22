@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Melange.IO\Melange.IO.csproj" />
+    <ProjectReference Include="..\Melange.Formats.LTspice\Melange.Formats.LTspice.csproj" />
+  </ItemGroup>
+
+</Project>

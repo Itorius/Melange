@@ -26,6 +26,10 @@ public sealed class ProjectFileTests : IDisposable
 
         public string? Suggested { get; private set; }
 
+        public string? Import { get; set; }
+
+        public Task<string?> PickImportFileAsync() => Task.FromResult(Import);
+
         public Task<string?> PickResultFileAsync() => Task.FromResult<string?>(null);
 
         public Task<string?> PickProjectSaveFileAsync(string suggestedName)
@@ -219,5 +223,41 @@ public sealed class ProjectFileTests : IDisposable
         Assert.Empty(second.Editor.Sheet!.Components);
         Assert.Empty(second.Autosave.Pending());
         second.Close();
+    });
+
+    [Fact]
+    public Task An_LTspice_schematic_is_imported_as_an_unsaved_project_with_its_report_in_Problems() => Headless.RunAsync(async () =>
+    {
+        const string Asc = "WIRE 96 0 0 0\nFLAG 0 0 out\nSYMBOL nosuch 200 0 R0\nSYMATTR InstName U1\nTEXT 0 99 Left 2 !.tran 1m\n";
+        var file = Path.Combine(_folder, "amp.asc");
+        await File.WriteAllTextAsync(file, Asc, TestContext.Current.CancellationToken);
+        var dialogs = new FakeDialogs { Import = file };
+        var window = Window(dialogs);
+
+        Assert.True(window.Commands.Execute(AppCommands.ImportLTspice));
+        for (var i = 0; i < 200 && window.Editor.ImportReport.Count == 0; i++)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        window.Settle();
+        Assert.Equal("amp", window.Editor.ProjectName);
+        Assert.True(window.Editor.IsDirty);
+        Assert.Null(window.Editor.Session.Path);
+        Assert.Equal("Transient", Assert.Single(window.Editor.Session.Profiles).Name);
+        Assert.Contains(window.Problems.Items, i => i.Source == "Import" && i.Message.Contains("nosuch", StringComparison.Ordinal));
+        Assert.Equal(Asc, await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken));
+
+        // The report belongs to this project only, and dropping the file on the window imports it too.
+        window.ConfirmUnsaved = _ => Task.FromResult(UnsavedChoice.Discard);
+        await window.NewProjectAsync();
+        Assert.DoesNotContain(window.Problems.Items, i => i.Source == "Import");
+        await ((MainWindowViewModel)window.DataContext!).OpenAsync(file);
+        Assert.Equal("amp", window.Editor.ProjectName);
+        Assert.Empty(((MainWindowViewModel)window.DataContext!).RecentFiles);
+
+        await ((MainWindowViewModel)window.DataContext!).OpenAsync(Path.Combine(_folder, "gone.asc"));
+        Assert.Contains("Could not import gone.asc", ((MainWindowViewModel)window.DataContext!).ErrorMessage, StringComparison.Ordinal);
+        window.Close();
     });
 }

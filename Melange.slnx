@@ -11,6 +11,7 @@
     <Project Path="src/Melange.Core/Melange.Core.csproj" />
     <Project Path="src/Melange.Formats.LTspice/Melange.Formats.LTspice.csproj" />
     <Project Path="src/Melange.IO/Melange.IO.csproj" />
+    <Project Path="src/Melange.IO.Import/Melange.IO.Import.csproj" />
     <Project Path="src/Melange.Library/Melange.Library.csproj" />
     <Project Path="src/Melange.Netlist/Melange.Netlist.csproj" />
     <Project Path="src/Melange.Results/Melange.Results.csproj" />
@@ -26,6 +27,7 @@
     <Project Path="tests/Melange.Cli.Tests/Melange.Cli.Tests.csproj" />
     <Project Path="tests/Melange.Controls.Tests/Melange.Controls.Tests.csproj" />
     <Project Path="tests/Melange.Core.Tests/Melange.Core.Tests.csproj" />
+    <Project Path="tests/Melange.IO.Import.Tests/Melange.IO.Import.Tests.csproj" />
     <Project Path="tests/Melange.IO.Tests/Melange.IO.Tests.csproj" />
     <Project Path="tests/Melange.Library.Tests/Melange.Library.Tests.csproj" />
     <Project Path="tests/Melange.Netlist.Tests/Melange.Netlist.Tests.csproj" />

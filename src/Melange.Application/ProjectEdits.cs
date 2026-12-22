@@ -233,11 +233,5 @@ public sealed record DirectiveToProfile(ObjectId DirectiveId, string ProfileName
     }
 
     /// <summary>A profile name for the analysis: "Transient", "AC", "DC sweep" or "Operating point".</summary>
-    public static string DefaultName(SimulationAnalysis analysis) => analysis switch
-    {
-        Tran => "Transient",
-        Ac => "AC",
-        DcSweep => "DC sweep",
-        _ => "Operating point",
-    };
+    public static string DefaultName(SimulationAnalysis analysis) => AnalysisDirective.DefaultProfileName(analysis);
 }
