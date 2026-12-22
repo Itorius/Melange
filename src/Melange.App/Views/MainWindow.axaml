@@ -118,6 +118,7 @@
               </MenuItem.ItemTemplate>
             </MenuItem>
             <Separator />
+            <MenuItem Header="_Import LTspice schematic..." cmd:Cmd.Id="file.importLTspice" />
             <MenuItem Header="_Save project" cmd:Cmd.Id="file.save" />
             <MenuItem Header="Save project _as..." cmd:Cmd.Id="file.saveAs" />
             <Separator />

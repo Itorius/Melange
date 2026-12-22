@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Melange.Simulation\Melange.Simulation.csproj" />
     <ProjectReference Include="..\Melange.IO\Melange.IO.csproj" />
+    <ProjectReference Include="..\Melange.IO.Import\Melange.IO.Import.csproj" />
   </ItemGroup>
 
   <ItemGroup>

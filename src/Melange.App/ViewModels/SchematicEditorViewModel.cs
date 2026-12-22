@@ -51,6 +51,7 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
         Selection = new HashSet<ObjectId>();
         Error = null;
         RunDiagnostics = [];
+        ImportReport = [];
         OnPropertyChanged(nameof(Session));
         Refresh();
     }
@@ -97,6 +98,10 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProblemMarks))]
     public partial IReadOnlyList<Diagnostic> RunDiagnostics { get; set; } = [];
+
+    /// <summary>What was not carried over when the project was imported; empty for other projects.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<Diagnostic> ImportReport { get; set; } = [];
 
     /// <summary>The objects to badge on the canvas: true for an error, false for a warning.</summary>
     public IReadOnlyDictionary<ObjectId, bool> ProblemMarks

@@ -32,6 +32,8 @@ public class CliTests
     [InlineData("netlist")]
     [InlineData("netlist|x.mproj|--profile")]
     [InlineData("vectors|a.raw|b.raw")]
+    [InlineData("import")]
+    [InlineData("import|x.mproj")]
     [InlineData("vectors|a.raw|--max-point|4")]
     [InlineData("netlist|x.mproj|--simulator|ngspice")]
     [InlineData("run|x.mproj|--timeout|1e20")]
@@ -137,5 +139,38 @@ public class CliTests
     {
         Assert.Equal(CliApp.Usage, (await Run("vectors", Repo.Path("tests", "fixtures", "ltspice", "tran.raw"), "--names", "V(nope)")).Exit);
         Assert.Equal(CliApp.Failure, (await Run("vectors", Repo.Path("tests", "fixtures", "ltspice", "tran.net"))).Exit);
+    }
+
+    [Fact]
+    public async Task Import_makes_a_project_that_netlists_and_leaves_the_schematic_alone()
+    {
+        var folder = Directory.CreateTempSubdirectory("melange-cli-import-").FullName;
+        try
+        {
+            const string Asc = "WIRE 0 16 0 0\nWIRE 16 0 0 0\nWIRE 16 16 16 0\nFLAG 16 0 in\nFLAG 0 96 0\nFLAG 16 96 0\n" +
+                "SYMBOL voltage 0 0 R0\nSYMATTR InstName V1\nSYMATTR Value 5\nSYMBOL res 0 0 R0\nSYMATTR InstName R1\nSYMATTR Value 1M\n" +
+                "TEXT 0 99 Left 2 !.op\nLINE Normal 0 0 16 16\n";
+            var file = Path.Combine(folder, "load.asc");
+            await File.WriteAllTextAsync(file, Asc, TestContext.Current.CancellationToken);
+
+            var (exit, text, err) = await Run("import", file);
+            Assert.Equal(CliApp.Success, exit);
+            Assert.Contains("Profiles: Operating point", text, StringComparison.Ordinal);
+            Assert.Contains("1 drawn shape was left out", err, StringComparison.Ordinal);
+            Assert.Equal(Asc, await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken));
+
+            var (_, netlist, _) = await Run("netlist", Path.Combine(folder, "load"));
+            Assert.Contains("R1 in 0 1m\nV1 in 0 5\n", netlist, StringComparison.Ordinal);
+
+            // A second import does not overwrite the first.
+            (exit, _, err) = await Run("import", file);
+            Assert.Equal(CliApp.Failure, exit);
+            Assert.Contains("--output", err, StringComparison.Ordinal);
+            Assert.Equal(CliApp.Success, (await Run("import", file, "--output", Path.Combine(folder, "again"))).Exit);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 }

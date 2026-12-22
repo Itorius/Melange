@@ -81,6 +81,7 @@ public sealed partial class MainWindow : Window, ICommandHost
             }
         };
         Commands.Handle(AppCommands.Open, new RelayCommand(() => ViewModel?.OpenCommand.Execute(null)));
+        Commands.Handle(AppCommands.ImportLTspice, new RelayCommand(() => ViewModel?.ImportCommand.Execute(null)));
         Commands.Handle(AppCommands.Exit, new RelayCommand(() => _ = RequestCloseAsync()));
         Commands.Handle(AppCommands.New, new RelayCommand(() => _ = NewProjectAsync()));
         Commands.Handle(AppCommands.Save, new RelayCommand(() => _ = SaveProjectAsync()));
@@ -124,6 +125,7 @@ public sealed partial class MainWindow : Window, ICommandHost
             if (ViewModel is { } viewModel)
             {
                 viewModel.ProjectOpener = OpenProjectAsync;
+                viewModel.Importer = ImportAsync;
                 viewModel.PropertyChanged += (_, e) =>
                 {
                     if (e.PropertyName == nameof(MainWindowViewModel.SelectedPlot))

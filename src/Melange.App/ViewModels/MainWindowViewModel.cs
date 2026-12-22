@@ -72,6 +72,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// </summary>
     public Func<string, Task<string?>>? ProjectOpener { get; set; }
 
+    /// <summary>Imports an LTspice schematic as a new project, given by the window; answers as <see cref="ProjectOpener"/> does.</summary>
+    public Func<string, Task<string?>>? Importer { get; set; }
+
     /// <summary>The open project's tab title, for the window title when no result is open.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Title))]
@@ -124,7 +127,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Opens a project (through <see cref="ProjectOpener"/>) or a result file, replacing the current one. Failures
+    /// Opens a project (through <see cref="ProjectOpener"/>), an LTspice schematic (through <see cref="Importer"/>) or a result file, replacing the current one. Failures
     /// are reported through <see cref="ErrorMessage"/>; what was open stays open then.
     /// </summary>
     public async Task OpenAsync(string path)
@@ -133,6 +136,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (ProjectOpener is not null && path.EndsWith(Melange.IO.ProjectStore.ProjectExtension, StringComparison.OrdinalIgnoreCase))
         {
             await OpenProjectAsync(path).ConfigureAwait(true);
+            return;
+        }
+
+        if (Importer is not null && path.EndsWith(ProjectImport.LTspiceExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            await ImportAsync(path).ConfigureAwait(true);
             return;
         }
 
@@ -168,6 +177,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    /// <summary>Asks for an LTspice schematic and imports it.</summary>
+    [RelayCommand]
+    private async Task ImportAsync()
+    {
+        if (Importer is not null && await _dialogs.PickImportFileAsync().ConfigureAwait(true) is { } path)
+        {
+            await ImportAsync(path).ConfigureAwait(true);
+        }
+    }
+
+    // Not a recent file: opening it again would import it again, not open the project it became.
+    private async Task ImportAsync(string path)
+    {
+        var error = await Importer!(path).ConfigureAwait(true);
+        if (error is not "")
+        {
+            ShowError(error);
         }
     }
 

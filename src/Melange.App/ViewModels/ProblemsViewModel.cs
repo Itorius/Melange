@@ -11,7 +11,7 @@ namespace Melange.App.ViewModels;
 
 /// <summary>One line of the Problems pane.</summary>
 /// <param name="Diagnostic">The problem.</param>
-/// <param name="Source">Where it comes from: "Check" (the live checks), "Simulator" or "Netlist" (the last run).</param>
+/// <param name="Source">Where it comes from: "Check" (the live checks), "Simulator" or "Netlist" (the last run), or "Import".</param>
 public sealed record ProblemItem(Diagnostic Diagnostic, string Source = "Check")
 {
     public string Message => Diagnostic.Message;
@@ -49,7 +49,7 @@ public sealed partial class ProblemsViewModel : ObservableObject
         _editor = editor ?? throw new ArgumentNullException(nameof(editor));
         editor.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(SchematicEditorViewModel.Checks) or nameof(SchematicEditorViewModel.RunDiagnostics))
+            if (e.PropertyName is nameof(SchematicEditorViewModel.Checks) or nameof(SchematicEditorViewModel.RunDiagnostics) or nameof(SchematicEditorViewModel.ImportReport))
             {
                 Refresh();
             }
@@ -91,6 +91,11 @@ public sealed partial class ProblemsViewModel : ObservableObject
         foreach (var diagnostic in _editor.RunDiagnostics)
         {
             Add(new ProblemItem(diagnostic, diagnostic.Location is { } at && !string.IsNullOrEmpty(at.File) ? "Simulator" : "Netlist"));
+        }
+
+        foreach (var diagnostic in _editor.ImportReport)
+        {
+            Add(new ProblemItem(diagnostic, "Import"));
         }
 
         foreach (var directive in _editor.Session.Schematic.Sheets.SelectMany(s => s.Objects.Values.OfType<Directive>()))
