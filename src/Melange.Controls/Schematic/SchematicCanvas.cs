@@ -161,6 +161,9 @@ public sealed class SchematicCanvas : Control
     /// <summary>L.</summary>
     public NetLabelTool NetLabelTool { get; } = new();
 
+    /// <summary>H.</summary>
+    public PortTool PortTool { get; } = new();
+
     /// <summary>P.</summary>
     public GroundTool GroundTool { get; } = new();
 
@@ -341,7 +344,10 @@ public sealed class SchematicCanvas : Control
                     texts.Add(new FrameText(label.Anchor + new GridPoint(4, -8), label.Name, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : lit ? theme.Highlight : theme.Label));
                     break;
                 case Port port:
-                    texts.Add(new FrameText(port.Anchor + new GridPoint(4, -8), port.Name, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : lit ? theme.Highlight : theme.Label));
+                    var portColour = selected ? theme.Selection : lit ? theme.Highlight : theme.Label;
+                    var (offset, alignment) = PortSymbols.NameOf(port.Direction);
+                    symbols.Add(new FrameSymbol(PortSymbols.For(port.Direction), port.Anchor, Orientation.R0, portColour));
+                    texts.Add(new FrameText(port.Anchor + offset, port.Name, alignment, false, SymbolText.DefaultSize, portColour));
                     break;
                 case TextItem text:
                     texts.Add(new FrameText(text.Anchor, text.Text, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : theme.Text));
@@ -634,11 +640,12 @@ public sealed class SchematicCanvas : Control
         }
     }
 
-    /// <summary>The tool a single key switches to (W, L, P, T, S, and B to probe), as in KiCad and LTspice.</summary>
+    /// <summary>The tool a single key switches to (W, L, H, P, T, S, and B to probe), as in KiCad and LTspice.</summary>
     private SchematicTool? ToolForKey(Key key) => key switch
     {
         Key.W => WireTool,
         Key.L => NetLabelTool,
+        Key.H => PortTool,
         Key.P => GroundTool,
         Key.T => TextTool,
         Key.S => DirectiveTool,

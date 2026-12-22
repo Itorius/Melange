@@ -113,6 +113,10 @@ not stored.
   expression is computed inside the block.
 - Sheets no block uses are the top level and simulate together, sharing designators and
   net names per connectivity above. A sheet used as a block has its own.
+- In the editor, the strip above the canvas has the sheets. **H** places a port, *Place as block* places
+  a sheet, a double click opens a block and **Alt+Up** goes back. A sheet two blocks use is one
+  sheet; the editor remembers the block it was opened through (`BlockPath`), because the
+  results differ.
 - Ground and global labels are the same net on every sheet, blocks included.
 - Netlisting emits each child sheet once as a `.subckt` and instantiates it with
   `X` lines, rather than flattening ([04](04-netlisting.md)).

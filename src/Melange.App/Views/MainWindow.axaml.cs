@@ -187,11 +187,21 @@ public sealed partial class MainWindow : Window, ICommandHost
         Commands.Handle(AppCommands.Redo, _redo);
         Commands.Handle(AppCommands.PlacePart, new RelayCommand(FocusLibrarySearch));
         Commands.Handle(AppCommands.RepeatPlacement, new RelayCommand(() => Editor.RepeatPlacement()));
-        _inspect = new RelayCommand(FocusInspector, () => Inspector.HasComponent);
+        Commands.Handle(AppCommands.AddSheet, new RelayCommand(Editor.AddSheet));
+        _sheetUp = new RelayCommand(Editor.GoUp, () => Editor.CanGoUp);
+        Commands.Handle(AppCommands.SheetUp, _sheetUp);
+        Editor.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SchematicEditorViewModel.Path))
+            {
+                _sheetUp.NotifyCanExecuteChanged();
+            }
+        };
+        _inspect = new RelayCommand(FocusInspector, () => !Inspector.HasNothing);
         Commands.Handle(AppCommands.Inspect, _inspect);
         Inspector.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(InspectorViewModel.HasComponent))
+            if (e.PropertyName == nameof(InspectorViewModel.HasNothing))
             {
                 _inspect?.NotifyCanExecuteChanged();
             }
@@ -252,6 +262,7 @@ public sealed partial class MainWindow : Window, ICommandHost
     private readonly RelayCommand? _undo;
     private readonly RelayCommand? _redo;
     private readonly RelayCommand? _inspect;
+    private readonly RelayCommand? _sheetUp;
 
     /// <summary>The schematic document.</summary>
     public SchematicEditorViewModel Editor { get; }

@@ -8,8 +8,16 @@ using Melange.Library.Sources;
 using Melange.Netlist;
 using Melange.Schematic;
 using Melange.Schematic.Editing;
+using Melange.Schematic.Hierarchy;
 
 namespace Melange.App.ViewModels;
+
+/// <summary>A sheet in the editor's sheet strip.</summary>
+/// <param name="Id">The sheet.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="IsCurrent">Whether the editor shows it.</param>
+/// <param name="CanPlace">Whether it can be a block on the sheet the editor shows.</param>
+public sealed record SheetTab(ObjectId Id, string Name, bool IsCurrent, bool CanPlace);
 
 /// <summary>
 /// The schematic document: the sheet shown in the editor, its selection and tool, and the edits the canvas asks
@@ -49,6 +57,8 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
         session.Changed += OnSessionChanged;
         Tool = null;
         Selection = new HashSet<ObjectId>();
+        Path = BlockPath.Root;
+        Sheet = null;
         Error = null;
         RunDiagnostics = [];
         ImportReport = [];
@@ -78,9 +88,111 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
 
     public LibraryCatalog Library { get; }
 
-    /// <summary>The sheet in the editor: the document's first sheet.</summary>
+    /// <summary>The parts of <see cref="Library"/> and the document's sheets as blocks, for drawing and looking up parts.</summary>
+    [ObservableProperty]
+    public partial BlockCatalog Catalog { get; private set; } = null!;
+
+    /// <summary>The sheet in the editor.</summary>
     [ObservableProperty]
     public partial Sheet? Sheet { get; private set; }
+
+    /// <summary>
+    /// The blocks <see cref="Sheet"/> is seen through; the root for a top-level sheet. A sheet that several blocks use is
+    /// one sheet, but its results differ per block.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanGoUp))]
+    public partial BlockPath Path { get; private set; } = BlockPath.Root;
+
+    /// <summary>Where <see cref="Sheet"/> is inside other sheets, such as <c>Main / X1 / X2</c>; empty at the top level.</summary>
+    [ObservableProperty]
+    public partial string PathText { get; private set; } = "";
+
+    /// <summary>All sheets, in document order.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<SheetTab> Sheets { get; private set; } = [];
+
+    public bool CanGoUp => !Path.IsRoot;
+
+    /// <summary>Shows a sheet, seen through the current blocks if they lead to it, else through the first ones that do.</summary>
+    public void ShowSheet(ObjectId id)
+    {
+        if (id != Sheet?.Id && Session.Schematic.FindSheet(id) is not null)
+        {
+            Show(id, SheetHierarchy.Of(Session.Schematic).PathTo(id) ?? BlockPath.Root);
+        }
+    }
+
+    /// <summary>Shows the sheet of a block on the current sheet; false when <paramref name="id"/> is not such a block.</summary>
+    public bool OpenBlock(ObjectId id)
+    {
+        if (Sheet?.Find(id) is not ComponentInstance { Definition.SheetId: { } target } || Session.Schematic.FindSheet(target) is null)
+        {
+            return false;
+        }
+
+        Show(target, Path.Enter(id));
+        return true;
+    }
+
+    /// <summary>Goes back to the sheet the current block is on, with the block selected.</summary>
+    public void GoUp()
+    {
+        if (Path.IsRoot || Session.Schematic.FindSheetOf(Path.Blocks[^1]) is not { } parent)
+        {
+            return;
+        }
+
+        var block = Path.Blocks[^1];
+        Show(parent.Id, Path.Parent);
+        Selection = new HashSet<ObjectId> { block };
+    }
+
+    /// <summary>Adds an empty sheet and shows it.</summary>
+    public void AddSheet()
+    {
+        var names = Session.Schematic.Sheets.Select(s => s.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var number = Enumerable.Range(2, names.Count + 1).First(n => !names.Contains($"Sheet {n}"));
+        var sheet = new Sheet(ObjectId.NewId(), $"Sheet {number}");
+        Apply(new AddSheet(sheet));
+        ShowSheet(sheet.Id);
+    }
+
+    public void RenameSheet(ObjectId id, string name)
+    {
+        if (Session.Schematic.FindSheet(id) is { } sheet && sheet.Name != name.Trim())
+        {
+            Apply(new RenameSheet(id, name.Trim()));
+        }
+    }
+
+    public void RemoveSheet(ObjectId id)
+    {
+        if (Session.Schematic.FindSheet(id) is { } sheet)
+        {
+            Apply(new RemoveSheet(id, sheet.Name));
+        }
+    }
+
+    /// <summary>Starts placing a sheet as a block; it follows the pointer until Esc.</summary>
+    public void StartPlacing(ObjectId sheet)
+    {
+        if (Session.Schematic.FindSheet(sheet) is { } target)
+        {
+            _lastPlacement = new PlaceTool(ComponentRef.ForSheet(sheet), "X", target.Name);
+            Tool = _lastPlacement;
+        }
+    }
+
+    private void Show(ObjectId id, BlockPath path)
+    {
+        // Leave the tool first: what it is in the middle of belongs to the old sheet.
+        Tool = null;
+        Selection = new HashSet<ObjectId>();
+        Path = path;
+        Sheet = Session.Schematic.FindSheet(id);
+        Refresh();
+    }
 
     [ObservableProperty]
     public partial IReadOnlySet<ObjectId> Selection { get; set; } = new HashSet<ObjectId>();
@@ -156,6 +268,12 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     public void Reveal(IReadOnlyList<ObjectId> ids)
     {
         ArgumentNullException.ThrowIfNull(ids);
+        if (Sheet is not null && !ids.Any(Sheet.Objects.ContainsKey) &&
+            ids.Select(Session.Schematic.FindSheetOf).FirstOrDefault(s => s is not null) is { } other)
+        {
+            ShowSheet(other.Id);
+        }
+
         var sheet = Sheet;
         var present = sheet is null ? [] : ids.Where(sheet.Objects.ContainsKey).ToList();
         if (present.Count == 0)
@@ -201,16 +319,28 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
 
     public void RequestInspect() => InspectRequested?.Invoke(this, EventArgs.Empty);
 
-    public void Undo() => Session.Undo();
+    public void Undo() => ShowChange(() => Session.Undo());
 
-    public void Redo() => Session.Redo();
+    public void Redo() => ShowChange(() => Session.Redo());
+
+    /// <summary>Undoing something on another sheet shows that sheet, so that it does not go unnoticed.</summary>
+    private void ShowChange(Action change)
+    {
+        var before = Session.Schematic;
+        change();
+        var changed = Session.Schematic.Sheets.Where(s => before.FindSheet(s.Id) is { } old && !ReferenceEquals(old, s)).ToList();
+        if (changed.Count > 0 && changed.TrueForAll(s => s.Id != Sheet?.Id))
+        {
+            ShowSheet(changed[0].Id);
+        }
+    }
 
     /// <summary>Starts placing <paramref name="part"/>; it follows the pointer until Esc.</summary>
     public void StartPlacing(PartInfo part)
     {
         ArgumentNullException.ThrowIfNull(part);
         var reference = new ComponentRef(part.Source, part.Name);
-        var prefix = Library.Find(reference.ToString()) is { } definition ? definition.SpicePrefix : "X";
+        var prefix = Catalog.Find(reference.ToString()) is { } definition ? definition.SpicePrefix : "X";
         _lastPlacement = new PlaceTool(reference, prefix, part.Name);
         Tool = _lastPlacement;
     }
@@ -234,6 +364,7 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     /// <summary>A library was added or finished scanning: parts may have gained definitions or symbols. Runs the checks again.</summary>
     public void LibraryChanged()
     {
+        Catalog = new BlockCatalog(Library, Session.Schematic);
         Refresh();
         LibraryUpdated?.Invoke(this, EventArgs.Empty);
     }
@@ -247,10 +378,61 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
         NetName = net?.Name;
     }
 
+    /// <summary>Whether the blocks of a path still exist and lead to <paramref name="sheet"/>.</summary>
+    private static bool LeadsTo(SchematicDocument document, SheetHierarchy hierarchy, BlockPath path, ObjectId sheet)
+    {
+        if (path.IsRoot)
+        {
+            return !hierarchy.IsBlock(sheet);
+        }
+
+        ObjectId? on = null;
+        foreach (var block in path.Blocks)
+        {
+            var parent = document.FindSheetOf(block);
+            if (parent is null || (on is { } expected ? parent.Id != expected : hierarchy.IsBlock(parent.Id)))
+            {
+                return false;
+            }
+
+            on = ((ComponentInstance)parent.Objects[block]).Definition.SheetId;
+        }
+
+        return on == sheet;
+    }
+
+    private static bool SameSheetsExcept(SchematicDocument a, SchematicDocument b, ObjectId? except) =>
+        a.Sheets.Where(s => s.Id != except).SequenceEqual(b.Sheets.Where(s => s.Id != except), ReferenceEqualityComparer.Instance);
+
     private void Refresh()
     {
-        Sheet = Session.Schematic.Sheets.FirstOrDefault();
-        Checks = DesignChecks.Run(Session.Schematic, Library, reference => Library.FindSymbol(reference) is not null);
+        var document = Session.Schematic;
+        var hierarchy = SheetHierarchy.Of(document);
+        var sheet = Sheet is { } shown ? document.FindSheet(shown.Id) : null;
+        sheet ??= hierarchy.TopSheets.FirstOrDefault() ?? document.Sheets.FirstOrDefault();
+        if (sheet is not null && !LeadsTo(document, hierarchy, Path, sheet.Id))
+        {
+            Path = hierarchy.PathTo(sheet.Id) ?? BlockPath.Root;
+        }
+
+        // The canvas indexes everything again when the catalog changes, so keep it while only the sheet it shows was
+        // edited: that one is never a block on itself.
+        if (Catalog is null || !SameSheetsExcept(Catalog.Document, document, sheet?.Id))
+        {
+            Catalog = new BlockCatalog(Library, document);
+        }
+
+        Sheet = sheet;
+        PathText = Path.IsRoot ? "" : string.Join(" / ", Path.Blocks
+            .Select(b => (document.FindSheetOf(b)?.Find(b) as ComponentInstance)?.Designator ?? "?")
+            .Prepend(document.FindSheetOf(Path.Blocks[0])?.Name ?? "?"));
+        var tabs = document.Sheets.Select(s => new SheetTab(s.Id, s.Name, s.Id == sheet?.Id, sheet is not null && !SheetHierarchy.WouldRecurse(document, s.Id, sheet.Id))).ToList();
+        if (!tabs.SequenceEqual(Sheets))
+        {
+            Sheets = tabs;
+        }
+
+        Checks = DesignChecks.Run(document, Library, reference => Library.FindSymbol(reference) is not null);
         UpdateHighlight();
         OnPropertyChanged(nameof(CanUndo));
         OnPropertyChanged(nameof(CanRedo));

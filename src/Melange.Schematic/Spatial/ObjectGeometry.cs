@@ -65,7 +65,10 @@ public sealed class SheetGeometry(Func<ComponentInstance, GridRect?>? componentB
                 componentBounds?.Invoke(component) ?? new GridRect(component.Position, component.Position).Inflate(SnapStep),
                 ObjectLayer.Component),
             NetLabel label => Point(label.Anchor),
-            Port port => Point(port.Anchor),
+            // The outline next to the anchor counts, so a port can be picked by it.
+            Port port => new ObjectShape(
+                new GridRect(port.Anchor + new GridPoint(0, -SnapStep / 2), port.Anchor + new GridPoint(port.Direction == PortDirection.Output ? 24 : -24, SnapStep / 2)),
+                ObjectLayer.Annotation),
             TextItem text => Point(text.Anchor),
             Directive directive => Point(directive.Anchor),
             _ => throw new NotSupportedException($"No shape for {item.GetType().Name}."),

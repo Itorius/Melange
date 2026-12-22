@@ -35,12 +35,17 @@ public abstract class PlacementTool : SchematicTool
         }
 
         Turn = Turn.Then(turn);
+        RefreshGhost();
+        return true;
+    }
+
+    /// <summary>Draws the ghost again where it is, after what it shows changed.</summary>
+    private protected void RefreshGhost()
+    {
         if (Host.Sheet is { } sheet)
         {
             Host.Preview = sheet.With(Ghost(sheet, _pointer));
         }
-
-        return true;
     }
 
     /// <summary>True when the placed object has an orientation (a component).</summary>
@@ -195,6 +200,69 @@ public sealed class NetLabelTool : PlacementTool
         }
 
         return null;
+    }
+}
+
+/// <summary>
+/// Places ports (H), the pins a sheet has when it is used as a block. R changes the direction of the next one; the
+/// name is asked for, starting from the last name with its number counted up.
+/// </summary>
+public sealed class PortTool : PlacementTool
+{
+    private string _next = "IN";
+
+    public PortTool()
+    {
+        Direction = PortDirection.Input;
+    }
+
+    /// <summary>The direction of the next port.</summary>
+    public PortDirection Direction
+    {
+        get;
+        private set
+        {
+            field = value;
+            var what = value switch { PortDirection.Input => "an input", PortDirection.Output => "an output", _ => "a bidirectional" };
+            Hint = $"Click to place {what} port, a pin of this sheet's block. R changes the direction, Esc stops.";
+        }
+    }
+
+    public override string Name => "Port";
+
+    public override bool KeyDown(Key key, KeyModifiers modifiers)
+    {
+        if (key is not (Key.R or Key.Space) || modifiers != KeyModifiers.None)
+        {
+            return false;
+        }
+
+        Direction = Direction switch
+        {
+            PortDirection.Input => PortDirection.Output,
+            PortDirection.Output => PortDirection.Bidirectional,
+            _ => PortDirection.Input,
+        };
+        _next = _next switch { "IN" when Direction == PortDirection.Output => "OUT", "OUT" when Direction == PortDirection.Input => "IN", _ => _next };
+        RefreshGhost();
+        return true;
+    }
+
+    protected override GridPoint? TargetFor(Sheet sheet, GridPoint anchor) =>
+        Connections.At(Host, anchor) is ConnectionKind.WireEnd or ConnectionKind.WireInterior or ConnectionKind.Pin ? anchor : null;
+
+    protected override SheetObject Ghost(Sheet sheet, GridPoint at) => new Port(GhostId, at, _next, Direction);
+
+    protected override async Task<SheetObject?> CreateAsync(Sheet sheet, GridPoint at)
+    {
+        var name = (await Host.RequestTextAsync(new TextRequest("Port", _next)))?.Trim();
+        if (string.IsNullOrEmpty(name) || name.Any(char.IsWhiteSpace))
+        {
+            return null;
+        }
+
+        _next = Designators.Increment(name);
+        return new Port(ObjectId.NewId(), at, name, Direction);
     }
 }
 
