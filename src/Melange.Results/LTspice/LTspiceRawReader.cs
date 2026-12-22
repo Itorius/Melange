@@ -273,7 +273,7 @@ public static class LTspiceRawReader
     private static Dataset Build(string path, Header header, List<IVectorStorage> storages, Func<long>? reads, IDisposable? resource)
     {
         var kind = KindOf(header.PlotName);
-        var vectors = header.Variables.Select((v, i) => new ResultVector(v.Name, KindOf(v), storages[i])).ToList();
+        var vectors = header.Variables.Select((v, i) => kind == AnalysisKind.Noise && i > 0 ? NoiseVector(v, storages[i]) : new ResultVector(v.Name, KindOf(v), storages[i])).ToList();
 
         // An operating point or transfer function has no x axis: every variable is a result. A
         // stepped one has the swept parameter as its first column ("param"), one point per step.
@@ -287,6 +287,18 @@ public static class LTspiceRawReader
             : stepped && scale is not null ? FindSteps(scale, header.Points) : [new StepRange(0, 0, header.Points, new Dictionary<string, double>())];
         var plot = new Plot(header.PlotName, kind, scale, results, steps, header.Flags.Contains("complex"), header.Flags.Contains("log"));
         return new Dataset(path, header.Title, [plot], reads, resource);
+    }
+
+    /// <summary>
+    /// A vector of a noise analysis: a density, whatever type the file gives it. <c>V(onoise)</c> and what a part adds to it
+    /// (<c>V(r1)</c>) are at the output, <c>inoise</c> is in the unit of the input source, and <c>gain</c> is a ratio.
+    /// </summary>
+    private static ResultVector NoiseVector((string Name, string Type) variable, IVectorStorage storage)
+    {
+        var unit = variable.Name.Equals("gain", StringComparison.OrdinalIgnoreCase) ? ""
+            : variable.Name.StartsWith("I(", StringComparison.OrdinalIgnoreCase) || KindOf(variable) == VectorKind.Current ? "A/√Hz"
+            : "V/√Hz";
+        return new ResultVector(variable.Name, VectorKind.Other, storage, unit);
     }
 
     /// <summary>A new step starts wherever the scale goes back to its first value.</summary>

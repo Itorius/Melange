@@ -6,6 +6,7 @@ using Melange.IO;
 using Melange.Netlist;
 using Melange.Results;
 using Melange.Results.Decimation;
+using Melange.Results.Measurements;
 using Melange.Results.Spectra;
 using Melange.Schematic;
 using Melange.Schematic.Hierarchy;
@@ -157,7 +158,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
         var results = new ProfileResults(profile, dataset, DateTimeOffset.Now, sourceMap);
         foreach (var plot in results.Plots)
         {
-            plot.Rename(name => DisplayNameOf(results.SourceMap, name));
+            plot.Rename(name => DisplayNameOf(results.SourceMap, name, plot.Plot.Kind == AnalysisKind.Noise));
         }
 
         _results.Remove(profile, out var old);
@@ -303,6 +304,8 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
             return $"{results.Profile} has no curves to plot; probe a transient, AC or DC sweep.";
         }
 
+        // What a part adds to the noise is V(R1), like a net's voltage elsewhere.
+        var isNoise = plot.Plot.Kind == AnalysisKind.Noise;
         var map = results.SourceMap;
         string? vector;
         switch (_editor.Sheet?.Find(id))
@@ -316,6 +319,11 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
                 if (net.IsGround)
                 {
                     return "That is ground: 0 V by definition.";
+                }
+
+                if (isNoise)
+                {
+                    return "Noise results are of the output and of the parts. Probe a part to see what it adds.";
                 }
 
                 // Inside a block, the net of that block: the same sheet has other voltages in another one.
@@ -337,11 +345,11 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
                 }
 
                 // A subcircuit has a current per pin (Ix(X1:OUT)); its first pin stands for it.
-                vector = plot.Find($"I({element})")?.Name
+                vector = plot.Find(isNoise ? $"V({element})" : $"I({element})")?.Name
                     ?? plot.Vectors.FirstOrDefault(v => IsPinOf(v.Name, element))?.Name;
                 if (vector is null)
                 {
-                    return $"These results have no current for {component.Designator}.";
+                    return isNoise ? $"{component.Designator} adds no noise in these results." : $"These results have no current for {component.Designator}.";
                 }
 
                 break;
@@ -371,7 +379,8 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
         }
 
         var map = results.SourceMap;
-        if (kind.Equals("V", StringComparison.OrdinalIgnoreCase))
+        var isNoise = SelectedPlot?.Plot.Kind == AnalysisKind.Noise;
+        if (!isNoise && kind.Equals("V", StringComparison.OrdinalIgnoreCase))
         {
             if (map.NodeOf(inner) is not { } node || _editor.Checks?.Connectivity is not { } connectivity)
             {
@@ -390,7 +399,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
             return net.Objects.Length > 0 ? net.Objects.ToHashSet() : net.Pins.Select(p => p.Component).ToHashSet();
         }
 
-        if (!kind.StartsWith('I') || ElementOf(map, kind, inner) is not ({ } element, _))
+        if ((!isNoise && !kind.StartsWith('I')) || ElementOf(map, kind, inner) is not ({ } element, _))
         {
             return null;
         }
@@ -423,13 +432,18 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// A vector's name in the user's names: <c>V(n001)</c> as <c>V(Vin+)</c>, <c>I(R_1)</c> as <c>I(1)</c>,
-    /// <c>V(x1:mid)</c> as <c>V(X1:mid)</c>; null to keep it.
+    /// <c>V(x1:mid)</c> as <c>V(X1:mid)</c>; null to keep it. In noise results <c>V(r1)</c> is of a part, not a net.
     /// </summary>
-    private static string? DisplayNameOf(SourceMap map, string vector)
+    private static string? DisplayNameOf(SourceMap map, string vector, bool isNoise)
     {
         if (Split(vector) is not (var kind, var inner))
         {
             return null;
+        }
+
+        if (isNoise)
+        {
+            return !NoiseSummary.IsTotal(vector) && map.ElementOf(inner) is { } part ? $"{kind}({part.DisplayName})" : null;
         }
 
         string? name = null;
