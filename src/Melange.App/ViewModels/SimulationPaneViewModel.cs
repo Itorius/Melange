@@ -97,6 +97,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
         SimulationAnalysis analysis = type switch
         {
             AnalysisFormViewModel.AcType => new Ac(AcSweepType.Decade, 100, new Melange.Core.Units.Frequency(1), new Melange.Core.Units.Frequency(1e6)),
+            AnalysisFormViewModel.NoiseType => new Noise("V(out)", FirstSource() ?? "V1", AcSweepType.Decade, 100, new Melange.Core.Units.Frequency(10), new Melange.Core.Units.Frequency(100e3)),
             AnalysisFormViewModel.DcType => new DcSweep(FirstSource() ?? "V1", 0, 5, 0.1),
             AnalysisFormViewModel.OperatingPointType => new OperatingPoint(),
             _ => new Tran(new Melange.Core.Units.Time(10e-3)),
@@ -171,7 +172,12 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
             name = $"m{n}";
         }
 
-        var measurement = _shown.Analysis is OperatingPoint ? new ValueAtMeasurement(name, "V(out)") : MeasurementFormViewModel.Default(name);
+        Measurement measurement = _shown.Analysis switch
+        {
+            OperatingPoint => new ValueAtMeasurement(name, "V(out)"),
+            Noise => new RangeMeasurement(name, RangeStatistic.Integral, "V(onoise)"),
+            _ => MeasurementFormViewModel.Default(name),
+        };
         Commit(_shown with { Measurements = _shown.Measurements.Add(measurement) }, merge: false);
     }
 

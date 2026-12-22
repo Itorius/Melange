@@ -1,0 +1,9 @@
+* Divider noise
+R1 in out 1k
+R2 out 0 2k
+V1 in 0 10
+.noise V(out) V1 dec 20 10 100k
+.meas NOISE total INTEG V(onoise)
+.meas NOISE part INTEG V(R1)
+.options plotwinsize=0
+.end

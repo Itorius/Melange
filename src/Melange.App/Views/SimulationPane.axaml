@@ -49,6 +49,7 @@
           <MenuFlyout>
             <MenuItem Header="Transient" Command="{Binding AddProfileCommand}" CommandParameter="Transient" />
             <MenuItem Header="AC" Command="{Binding AddProfileCommand}" CommandParameter="AC" />
+            <MenuItem Header="Noise" Command="{Binding AddProfileCommand}" CommandParameter="Noise" />
             <MenuItem Header="DC sweep" Command="{Binding AddProfileCommand}" CommandParameter="DC sweep" />
             <MenuItem Header="Operating point" Command="{Binding AddProfileCommand}" CommandParameter="Operating point" />
           </MenuFlyout>
