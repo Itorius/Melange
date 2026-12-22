@@ -1,0 +1,11 @@
+* Blocks
+R1 b 0 1k
+V1 a 0 1
+X1 a b Filter
+.subckt Filter in out
+C1 out 0 1u
+R1 in out 1k
+.ends Filter
+.tran 5m
+.options plotwinsize=0
+.end

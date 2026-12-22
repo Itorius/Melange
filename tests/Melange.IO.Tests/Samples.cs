@@ -20,7 +20,7 @@ internal static class Samples
             new Wire(ObjectId.NewId(), new GridPoint(320, 128), new GridPoint(480, 128)),
             new NetLabel(ObjectId.NewId(), new GridPoint(480, 128), "out"),
             new NetLabel(ObjectId.NewId(), new GridPoint(0, 0), "VCC", LabelScope.Global),
-            new Port(ObjectId.NewId(), new GridPoint(0, 64), "in", PortDirection.Input),
+            new Port(ObjectId.NewId(), new GridPoint(0, 64), "in", PortDirection.Input) { Pin = new GridPoint(0, 32) },
             new TextItem(ObjectId.NewId(), new GridPoint(0, 200), "RC low-pass, fc ≈ 338 Hz \"quoted\""),
             new Directive(ObjectId.NewId(), new GridPoint(0, 240), ".param R=1k"),
         ]);

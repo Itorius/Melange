@@ -103,11 +103,21 @@ not stored.
 
 - A *hierarchical block* is a component whose definition points at another sheet;
   the child sheet's `Port`s become the block's pins.
+  Its reference is `sheet:<sheet id>`, and `BlockCatalog` (in `Melange.Netlist`) makes the
+  definition and the symbol from the sheet, so nothing about the block is copied.
+- Each port stores where its pin sits on the block's symbol. Adding, removing or renaming
+  another port therefore never moves a pin off its wires. A port without a stored place gets
+  one: inputs and bidirectional ports on the left, outputs on the right.
+- The block's parameters are the plain numbers in the sheet's `.param` directives
+  (`.param R=1k`). A block gives other values in its properties. A `.param` with an
+  expression is computed inside the block.
+- Sheets no block uses are the top level and simulate together, sharing designators and
+  net names per connectivity above. A sheet used as a block has its own.
+- Ground and global labels are the same net on every sheet, blocks included.
 - Netlisting emits each child sheet once as a `.subckt` and instantiates it with
-  `X` lines, rather than flattening. This keeps netlists small and makes parameter
-  passing (`params:`) natural.
-- Result vectors for internal nodes appear with hierarchical names (`x1.out`); the
-  source map translates them back to the child sheet for cross-probing.
+  `X` lines, rather than flattening ([04](04-netlisting.md)).
+- Checks: a block whose sheet is missing, a sheet that contains itself, a value for a
+  parameter the sheet does not have, and a wire that ends where a block no longer has a pin.
 
 ## Components and the library
 

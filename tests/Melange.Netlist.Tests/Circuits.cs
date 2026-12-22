@@ -8,11 +8,11 @@ using Melange.Schematic.Editing;
 namespace Melange.Netlist.Tests;
 
 /// <summary>Builds small schematics with melange-basic parts. Two-pin parts run 64 units down from their origin.</summary>
-internal sealed class Circuit
+internal sealed class Circuit(string name = "Main")
 {
     private readonly List<SheetObject> _objects = [];
 
-    public Sheet Sheet { get; } = new(ObjectId.NewId(), "Main");
+    public Sheet Sheet { get; } = new(ObjectId.NewId(), name);
 
     public ComponentInstance Part(string kind, string designator, int x, int y, params (string, string)[] properties)
     {
@@ -38,6 +38,31 @@ internal sealed class Circuit
         return label;
     }
 
+    public NetLabel Global(string name, int x, int y)
+    {
+        var label = new NetLabel(ObjectId.NewId(), new GridPoint(x, y), name, LabelScope.Global);
+        _objects.Add(label);
+        return label;
+    }
+
+    public Port Port(string name, int x, int y, PortDirection direction = PortDirection.Input)
+    {
+        var port = new Port(ObjectId.NewId(), new GridPoint(x, y), name, direction);
+        _objects.Add(port);
+        return port;
+    }
+
+    /// <summary>A block of <paramref name="sheet"/>. Its first input is at (x, y) and its first output 160 units to the right.</summary>
+    public ComponentInstance Block(Sheet sheet, string designator, int x, int y, params (string, string)[] properties)
+    {
+        var block = new ComponentInstance(ObjectId.NewId(), ComponentRef.ForSheet(sheet.Id), designator, new GridPoint(x, y))
+        {
+            Properties = PropertyBag.Create(properties),
+        };
+        _objects.Add(block);
+        return block;
+    }
+
     public Directive Directive(string text)
     {
         var directive = new Directive(ObjectId.NewId(), new GridPoint(0, 500), text);
@@ -53,6 +78,10 @@ internal sealed class Circuit
 
     /// <summary>The document built directly, as a hand-edited file could be.</summary>
     public SchematicDocument RawDocument() => SchematicDocument.Empty.AddSheet(Sheet.With(_objects));
+
+    /// <summary>A document of several sheets.</summary>
+    public static SchematicDocument Document(params Circuit[] circuits) =>
+        circuits.Aggregate(SchematicDocument.Empty, (document, c) => document.AddSheet(c.Sheet.With(c._objects)));
 
     public static SimulationProfile Tran { get; } = new("Transient", new Tran(new Time(5e-3)));
 

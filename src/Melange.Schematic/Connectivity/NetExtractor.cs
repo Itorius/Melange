@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using Melange.Core;
 using Melange.Core.Diagnostics;
 using Melange.Core.Geometry;
+using Melange.Schematic.Hierarchy;
 
 namespace Melange.Schematic.Connectivity;
 
@@ -12,7 +13,8 @@ namespace Melange.Schematic.Connectivity;
 /// union-find over connection points, where wires join their ends, a wire end, pin or label
 /// on the inside of another wire joins it (a T-junction; plain crossings do not connect),
 /// labels with the same name join, and ground symbols and labels or ports named <c>0</c>/<c>GND</c>
-/// are node 0. Results are cached per snapshot; call <see cref="ClearCache"/> when the
+/// are node 0. Names are unique per netlist scope: each sheet used as a block has its own, the
+/// other sheets share one, and global names are unique everywhere. Results are cached per snapshot; call <see cref="ClearCache"/> when the
 /// resolver's definitions change.
 /// </summary>
 public sealed class NetExtractor(IPinResolver resolver)
@@ -39,6 +41,7 @@ public sealed class NetExtractor(IPinResolver resolver)
     {
         var points = new UnionFind();
         var diagnostics = new DiagnosticCollector();
+        var hierarchy = SheetHierarchy.Of(document);
         var groundRoot = points.Node(GroundKey);
 
         // Connection points of everything except wires, each with the key of its point.
@@ -138,7 +141,7 @@ public sealed class NetExtractor(IPinResolver resolver)
             var root = points.Find(points.Node(key));
             if (!groups.TryGetValue(root, out var group))
             {
-                groups[root] = group = new Group();
+                groups[root] = group = new Group(key.Sheet);
             }
 
             return group;
@@ -164,7 +167,16 @@ public sealed class NetExtractor(IPinResolver resolver)
 
         var ground = groups.GetValueOrDefault(points.Find(groundRoot));
         var nets = new List<Net>();
-        var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "0" };
+        var globalNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "0" };
+        var scopes = new Dictionary<ObjectId, HashSet<string>>();
+        ObjectId ScopeOf(Group group) => hierarchy.IsBlock(group.Sheet) ? group.Sheet : ObjectId.Empty;
+        HashSet<string> NamesOf(Group group) =>
+            scopes.TryGetValue(ScopeOf(group), out var names) ? names : scopes[ScopeOf(group)] = new(StringComparer.OrdinalIgnoreCase);
+
+        // A global name is taken in every scope; it is given out before the others, so checking the scopes is not needed.
+        bool Claim(Group group, string name) =>
+            group.IsGlobal ? globalNames.Add(name) : !globalNames.Contains(name) && NamesOf(group).Add(name);
+
         var unnamed = new List<Group>();
         var named = new List<(Group Group, string Name, NetNameSource Source)>();
 
@@ -186,7 +198,7 @@ public sealed class NetExtractor(IPinResolver resolver)
                 continue;
             }
 
-            if (NameOf(group, diagnostics) is { } name)
+            if (NameOf(group, hierarchy.HasBlocks, diagnostics) is { } name)
             {
                 named.Add((group, name.Name, name.Source));
             }
@@ -197,11 +209,15 @@ public sealed class NetExtractor(IPinResolver resolver)
         }
 
         // Separate nets with the same name (local labels on two sheets, a local and a global label):
-        // global labels keep the name first, then local labels, then ports, each in key order.
-        foreach (var (group, baseName, source) in named.OrderBy(n => n.Source == NetNameSource.GlobalLabel ? 0 : (int)n.Source).ThenBy(n => n.Group.Key))
+        // global labels keep the name first, then local labels, then ports, each in key order. With blocks, every
+        // net with a global label goes first, because its name has to be free on all sheets.
+        foreach (var (group, baseName, source) in named
+            .OrderBy(n => n.Group.IsGlobal ? 0 : 1)
+            .ThenBy(n => n.Source == NetNameSource.GlobalLabel ? 0 : (int)n.Source)
+            .ThenBy(n => n.Group.Key))
         {
             var name = baseName;
-            for (var n = 2; !usedNames.Add(name); n++)
+            for (var n = 2; !Claim(group, name); n++)
             {
                 name = $"{baseName}_{n}";
             }
@@ -216,16 +232,18 @@ public sealed class NetExtractor(IPinResolver resolver)
         }
 
         // Auto names in order of each net's oldest object, so adding something elsewhere keeps them.
-        var counter = 0;
+        var counters = new Dictionary<ObjectId, int>();
         foreach (var group in unnamed.OrderBy(g => g.Key))
         {
+            var counter = counters.GetValueOrDefault(ScopeOf(group));
             string name;
             do
             {
                 name = "N" + (++counter).ToString("000", CultureInfo.InvariantCulture);
             }
-            while (!usedNames.Add(name));
+            while (!Claim(group, name));
 
+            counters[ScopeOf(group)] = counter;
             nets.Add(group.ToNet(name, NetNameSource.Auto));
         }
 
@@ -237,7 +255,7 @@ public sealed class NetExtractor(IPinResolver resolver)
         return new ConnectivityResult(ordered, [.. diagnostics]);
     }
 
-    private static (string Name, NetNameSource Source)? NameOf(Group group, DiagnosticCollector diagnostics)
+    private static (string Name, NetNameSource Source)? NameOf(Group group, bool preferGlobal, DiagnosticCollector diagnostics)
     {
         var candidates = group.Anchors
             .Select(a => a switch
@@ -247,7 +265,8 @@ public sealed class NetExtractor(IPinResolver resolver)
                 NetLabel l => (l.Name, Source: NetNameSource.GlobalLabel),
                 _ => throw new InvalidOperationException(),
             })
-            .OrderBy(c => c.Source)
+            .OrderBy(c => preferGlobal && c.Source == NetNameSource.GlobalLabel ? 0 : 1) // one name for all sheets
+            .ThenBy(c => c.Source)
             .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
@@ -274,8 +293,13 @@ public sealed class NetExtractor(IPinResolver resolver)
 
     private readonly record struct PointKey(ObjectId Sheet, GridPoint Point, string? Name = null);
 
-    private sealed class Group
+    private sealed class Group(ObjectId sheet)
     {
+        /// <summary>The sheet of the first point found; the only one unless the group is ground or <see cref="IsGlobal"/>.</summary>
+        public ObjectId Sheet { get; } = sheet;
+
+        public bool IsGlobal => Anchors.Any(a => a is NetLabel { Scope: LabelScope.Global });
+
         public List<PinRef> Pins { get; } = [];
 
         public List<ObjectId> Objects { get; } = [];
@@ -293,7 +317,7 @@ public sealed class NetExtractor(IPinResolver resolver)
             new(name, source,
                 [.. Pins.Distinct().OrderBy(p => p.Component).ThenBy(p => p.Index)],
                 [.. Objects.Concat(Anchors.Select(a => a.Id)).Distinct().Order()])
-            { Key = Key };
+            { Key = Key, Sheet = source == NetNameSource.Ground || IsGlobal ? null : Sheet };
     }
 
     private sealed class UnionFind

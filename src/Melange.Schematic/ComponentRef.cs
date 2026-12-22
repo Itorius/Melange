@@ -1,3 +1,5 @@
+using Melange.Core;
+
 namespace Melange.Schematic;
 
 /// <summary>
@@ -7,6 +9,9 @@ namespace Melange.Schematic;
 /// </summary>
 public readonly record struct ComponentRef
 {
+    /// <summary>The reserved source of hierarchical blocks: <c>sheet:&lt;sheet id&gt;</c> is the sheet with that id.</summary>
+    public const string SheetSource = "sheet";
+
     public ComponentRef(string source, string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
@@ -29,6 +34,13 @@ public readonly record struct ComponentRef
     public string Source { get; }
 
     public string Name { get; }
+
+    /// <summary>The sheet a hierarchical block stands for, or null for a library part.</summary>
+    public ObjectId? SheetId =>
+        string.Equals(Source, SheetSource, StringComparison.OrdinalIgnoreCase) && ObjectId.TryParse(Name, out var id) ? id : null;
+
+    /// <summary>The reference of a block that stands for the sheet <paramref name="sheetId"/>.</summary>
+    public static ComponentRef ForSheet(ObjectId sheetId) => new(SheetSource, sheetId.ToString());
 
     public static ComponentRef Parse(string text) =>
         TryParse(text, out var reference) ? reference : throw new FormatException($"'{text}' is not a component reference; expected 'source:name'.");

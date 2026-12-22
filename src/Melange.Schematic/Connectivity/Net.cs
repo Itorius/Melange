@@ -50,6 +50,12 @@ public sealed record Net(string Name, NetNameSource NameSource, ImmutableArray<P
     /// </summary>
     public NetKey Key { get; init; }
 
+    /// <summary>The sheet the net is on, or null for ground and for nets with a global label, which all sheets share.</summary>
+    public ObjectId? Sheet { get; init; }
+
+    /// <summary>Whether a global label joins the net with other sheets, blocks included.</summary>
+    public bool IsGlobal => Sheet is null && !IsGround;
+
     public override string ToString() => Name;
 }
 

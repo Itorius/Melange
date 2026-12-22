@@ -1,0 +1,17 @@
+* Blocks
+R1 b 0 1k
+V1 VCC 0 1
+X1 VCC b Two_stages
+.subckt Two_stages in out
+R1 out VCC 10k
+X1 in N001 Filter
+X2 N001 out Filter
+.ends Two_stages
+.subckt Filter in out
+C1 out 0 1u
+R1 in out 1k
+.ends Filter
+.global VCC
+.tran 5m
+.options plotwinsize=0
+.end

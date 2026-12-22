@@ -26,7 +26,7 @@ public static class SheetSerializer
     private static readonly HashSet<string> ComponentKeys = ["id", "definition", "designator", "position", "orientation", "properties"];
     private static readonly HashSet<string> WireKeys = ["id", "a", "b"];
     private static readonly HashSet<string> LabelKeys = ["id", "anchor", "name", "scope"];
-    private static readonly HashSet<string> PortKeys = ["id", "anchor", "name", "direction"];
+    private static readonly HashSet<string> PortKeys = ["id", "anchor", "name", "direction", "pin"];
     private static readonly HashSet<string> TextKeys = ["id", "anchor", "text"];
 
     private static readonly Dictionary<string, LabelScope> Scopes = new() { ["sheet"] = LabelScope.Local, ["global"] = LabelScope.Global };
@@ -80,6 +80,10 @@ public static class SheetSerializer
                 JsonFile.WritePoint(w, "anchor", p.Anchor);
                 w.WriteString("name", p.Name);
                 w.WriteString("direction", Directions.Single(d => d.Value == p.Direction).Key);
+                if (p.Pin is { } pin)
+                {
+                    JsonFile.WritePoint(w, "pin", pin);
+                }
             });
             WriteArray(writer, "texts", sheet.Texts, preserved, (w, t) =>
             {
@@ -191,7 +195,10 @@ public static class SheetSerializer
         foreach (var (json, path) in JsonFile.Objects(root, "ports", "$"))
         {
             var direction = JsonFile.ParseEnum(JsonFile.OptionalString(json, "direction", path) ?? "bidirectional", Directions, $"{path}.direction");
-            Add(new Port(JsonFile.RequireId(json, path), JsonFile.RequirePoint(json, "anchor", path), JsonFile.RequireString(json, "name", path), direction), json, PortKeys, path);
+            Add(new Port(JsonFile.RequireId(json, path), JsonFile.RequirePoint(json, "anchor", path), JsonFile.RequireString(json, "name", path), direction)
+            {
+                Pin = json["pin"] is null ? null : JsonFile.RequirePoint(json, "pin", path),
+            }, json, PortKeys, path);
         }
 
         foreach (var (json, path) in JsonFile.Objects(root, "texts", "$"))
