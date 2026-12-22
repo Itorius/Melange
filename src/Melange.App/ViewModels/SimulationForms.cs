@@ -65,9 +65,10 @@ public sealed class AnalysisFormViewModel : FormViewModel
     public const string OperatingPointType = "Operating point";
     public const string DcType = "DC sweep";
     public const string AcType = "AC";
+    public const string NoiseType = "Noise";
     public const string TranType = "Transient";
 
-    public static IReadOnlyList<string> Types { get; } = [TranType, AcType, DcType, OperatingPointType];
+    public static IReadOnlyList<string> Types { get; } = [TranType, AcType, NoiseType, DcType, OperatingPointType];
 
     private static readonly string[] AcSweeps = ["Decade", "Octave", "Linear"];
 
@@ -87,6 +88,14 @@ public sealed class AnalysisFormViewModel : FormViewModel
                 Remember("points", ac.Points.ToString(CultureInfo.InvariantCulture));
                 Remember("fstart", Format(ac.Start.Value));
                 Remember("fstop", Format(ac.Stop.Value));
+                break;
+            case Noise noise:
+                Remember("output", noise.Output);
+                Remember("input", noise.Source);
+                Remember("sweep", AcSweeps[(int)noise.Sweep]);
+                Remember("points", noise.Points.ToString(CultureInfo.InvariantCulture));
+                Remember("fstart", Format(noise.Start.Value));
+                Remember("fstop", Format(noise.Stop.Value));
                 break;
             case DcSweep dc:
                 Remember("source", dc.Source);
@@ -118,6 +127,7 @@ public sealed class AnalysisFormViewModel : FormViewModel
     {
         Tran => TranType,
         Ac => AcType,
+        Noise => NoiseType,
         DcSweep => DcType,
         _ => OperatingPointType,
     };
@@ -139,10 +149,19 @@ public sealed class AnalysisFormViewModel : FormViewModel
                 Optional("maxStep") is { } max ? new Time(max) : null,
                 Text("uic") == "true"),
             AcType => new Ac((AcSweepType)Array.IndexOf(AcSweeps, Text("sweep")), (int)Number("points"), new Frequency(Number("fstart")), new Frequency(Number("fstop"))),
+            NoiseType => new Noise(Text("output"), Text("input"), (AcSweepType)Array.IndexOf(AcSweeps, Text("sweep")), (int)Number("points"), new Frequency(Number("fstart")), new Frequency(Number("fstop"))),
             DcType => new DcSweep(Text("source"), Number("dcstart"), Number("dcstop"), Number("increment")),
             _ => new OperatingPoint(),
         };
     }
+
+    private FieldViewModel[] FrequencySweep() =>
+    [
+        new("sweep", "Sweep", FieldKind.Choice, TextOf("sweep", "Decade"), choices: AcSweeps),
+        new("points", "Points", FieldKind.Integer, TextOf("points", "100"), hint: "Per decade or octave, or in total for a linear sweep"),
+        new("fstart", "Start frequency", FieldKind.Number, TextOf("fstart", "1"), Unit.Hertz),
+        new("fstop", "Stop frequency", FieldKind.Number, TextOf("fstop", "1M"), Unit.Hertz),
+    ];
 
     private void Reshape()
     {
@@ -156,12 +175,12 @@ public sealed class AnalysisFormViewModel : FormViewModel
                 new FieldViewModel("maxStep", "Largest step", FieldKind.Number, TextOf("maxStep"), Unit.Second, optional: true),
                 new FieldViewModel("uic", "Skip the initial operating point (uic)", FieldKind.Toggle, TextOf("uic", "false")),
             ],
-            AcType =>
+            AcType => FrequencySweep(),
+            NoiseType =>
             [
-                new FieldViewModel("sweep", "Sweep", FieldKind.Choice, TextOf("sweep", "Decade"), choices: AcSweeps),
-                new FieldViewModel("points", "Points", FieldKind.Integer, TextOf("points", "100"), hint: "Per decade or octave, or in total for a linear sweep"),
-                new FieldViewModel("fstart", "Start frequency", FieldKind.Number, TextOf("fstart", "1"), Unit.Hertz),
-                new FieldViewModel("fstop", "Stop frequency", FieldKind.Number, TextOf("fstop", "1M"), Unit.Hertz),
+                new FieldViewModel("output", "Output", FieldKind.Text, TextOf("output", "V(out)"), hint: "Where to measure the noise: V(out), or V(a,b) between two nets"),
+                new FieldViewModel("input", "Input source", FieldKind.Text, TextOf("input", TextOf("source", "V1")), hint: "The source the noise is referred to, such as V1"),
+                .. FrequencySweep(),
             ],
             DcType =>
             [

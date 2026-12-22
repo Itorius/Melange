@@ -20,6 +20,8 @@ public sealed class LTspiceDialect : INetlistDialect
 
     public const string UnsupportedAnalysisCode = "ltspice.unsupported-analysis";
     public const string UnknownSweepSourceCode = "ltspice.unknown-sweep-source";
+    public const string UnknownNoiseSourceCode = "ltspice.unknown-noise-source";
+    public const string UnknownNoiseOutputCode = "ltspice.unknown-noise-output";
     public const string UnknownSaveCode = "ltspice.unknown-save";
     public const string DirectiveConflictCode = "ltspice.directive-conflict";
     public const string ElementNotWrittenCode = "ltspice.element-not-written";
@@ -45,6 +47,18 @@ public sealed class LTspiceDialect : INetlistDialect
                 }
 
                 break;
+            case Noise noise:
+                if (FindElement(document, noise.Source) is not { Definition.SpicePrefix: "V" or "I" })
+                {
+                    diagnostics.Add(Diagnostic.Error(UnknownNoiseSourceCode, $"The noise input {noise.Source} is not a voltage or current source in this circuit."));
+                }
+
+                if (Noise.Nets(noise.Output) is not null && MapVector(document, noise.Output) is null)
+                {
+                    diagnostics.Add(Diagnostic.Error(UnknownNoiseOutputCode, $"The noise output {noise.Output} does not name a net of this circuit."));
+                }
+
+                break;
             case var other:
                 diagnostics.Add(Diagnostic.Error(UnsupportedAnalysisCode, $"LTspice netlists cannot express {other.GetType().Name}."));
                 break;
@@ -65,9 +79,9 @@ public sealed class LTspiceDialect : INetlistDialect
 
         foreach (var measurement in document.Profile.Measurements)
         {
-            foreach (var vector in Vectors(measurement).Where(v => MapVector(document, v) is null))
+            foreach (var vector in Vectors(measurement).Where(v => MapResult(document, v) is null))
             {
-                diagnostics.Add(Diagnostic.Warning(UnknownMeasureVectorCode, $"Measurement {measurement.Name} uses {vector}, which does not name a node or element of this circuit."));
+                diagnostics.Add(Diagnostic.Warning(UnknownMeasureVectorCode, $"Measurement {measurement.Name} uses {vector}, which {(document.Profile.Analysis is Noise ? "is not V(onoise), V(inoise) or a part, such as V(R1)" : "does not name a node or element of this circuit")}."));
             }
         }
 
@@ -153,7 +167,7 @@ public sealed class LTspiceDialect : INetlistDialect
         {
             text.Line(".save " + string.Join(' ', document.Profile.Saves.Select(s => MapVector(document, s) ?? s)));
         }
-        else if (!document.Subcircuits.IsEmpty && !HasSaveDirective(document))
+        else if (!document.Subcircuits.IsEmpty && !HasSaveDirective(document) && document.Profile.Analysis is not Noise)
         {
             foreach (var line in SaveEverything(document))
             {
@@ -261,11 +275,29 @@ public sealed class LTspiceDialect : INetlistDialect
         return vector;
     }
 
+    /// <summary>
+    /// A vector of the profile's results in netlist names. Noise results have the names of parts where others have those of
+    /// nets: <c>V(R1)</c> is what R1 adds to the output noise.
+    /// </summary>
+    private static string? MapResult(NetlistDocument document, string vector)
+    {
+        if (document.Profile.Analysis is not Noise || !vector.StartsWith("V(", StringComparison.OrdinalIgnoreCase) || !vector.EndsWith(')'))
+        {
+            return MapVector(document, vector);
+        }
+
+        var name = vector[2..^1].Trim();
+        return name.ToLowerInvariant() is "onoise" or "inoise" ? vector
+            : (FindElement(document, name)?.Name ?? FindInBlock(document, name)?.Element) is { } element ? $"V({element})"
+            : null;
+    }
+
     private static string? AnalysisLine(NetlistDocument document, SimulationAnalysis? analysis) => analysis switch
     {
         OperatingPoint => ".op",
         DcSweep dc => $".dc {FindElement(document, dc.Source)?.Name ?? dc.Source} {Spice(dc.Start)} {Spice(dc.Stop)} {Spice(dc.Increment)}",
         Ac ac => $".ac {Sweep(ac.Sweep)} {ac.Points.ToString(CultureInfo.InvariantCulture)} {Spice(ac.Start.Value)} {Spice(ac.Stop.Value)}",
+        Noise noise => $".noise {MapVector(document, noise.Output) ?? noise.Output} {FindElement(document, noise.Source)?.Name ?? noise.Source} {Sweep(noise.Sweep)} {noise.Points.ToString(CultureInfo.InvariantCulture)} {Spice(noise.Start.Value)} {Spice(noise.Stop.Value)}",
         Tran tran => TranLine(tran),
         _ => null,
     };
@@ -365,9 +397,10 @@ public sealed class LTspiceDialect : INetlistDialect
             DcSweep => "DC",
             Ac => "AC",
             Tran => "TRAN",
+            Noise => "NOISE",
             _ => null,
         };
-        string Vector(string vector) => MapVector(document, vector) ?? vector;
+        string Vector(string vector) => MapResult(document, vector) ?? vector;
         string WhenText(Crossing crossing) =>
             $"{Vector(crossing.Vector)}={Spice(crossing.Level)} {Edge(crossing.Edge)}={(crossing.Occurrence is { } n ? n.ToString(CultureInfo.InvariantCulture) : "LAST")}";
 

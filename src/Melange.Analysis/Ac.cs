@@ -22,28 +22,31 @@ public sealed record Ac(AcSweepType Sweep, int Points, Frequency Start, Frequenc
     /// <summary>More points (per decade, per octave or in total) than this is almost certainly a mistake.</summary>
     public const int MaxPoints = 1_000_000;
 
-    internal override void Validate(DiagnosticCollector diagnostics)
+    internal override void Validate(DiagnosticCollector diagnostics) => ValidateSweep(diagnostics, Sweep, Points, Start, Stop);
+
+    /// <summary>Checks a frequency sweep, which noise analysis has too.</summary>
+    internal static void ValidateSweep(DiagnosticCollector diagnostics, AcSweepType sweep, int points, Frequency start, Frequency stop)
     {
-        if (!Enum.IsDefined(Sweep))
+        if (!Enum.IsDefined(sweep))
         {
-            diagnostics.Error(AnalysisCodes.AcSweep, $"'{Sweep}' is not an AC sweep type.");
+            diagnostics.Error(AnalysisCodes.AcSweep, $"'{sweep}' is not an AC sweep type.");
         }
 
-        if (Points is < 1 or > MaxPoints)
+        if (points is < 1 or > MaxPoints)
         {
-            diagnostics.Error(AnalysisCodes.AcPoints, $"The number of points must be between 1 and {MaxPoints:N0} (it is {Points}).");
+            diagnostics.Error(AnalysisCodes.AcPoints, $"The number of points must be between 1 and {MaxPoints:N0} (it is {points}).");
         }
 
         // A logarithmic sweep cannot start at 0 Hz; a linear one can.
-        var startValid = Sweep == AcSweepType.Linear ? Start.Value >= 0 : Start.Value > 0;
-        if (!startValid || !double.IsFinite(Start.Value))
+        var startValid = sweep == AcSweepType.Linear ? start.Value >= 0 : start.Value > 0;
+        if (!startValid || !double.IsFinite(start.Value))
         {
-            var bound = Sweep == AcSweepType.Linear ? "at least zero" : "greater than zero for a logarithmic sweep";
-            diagnostics.Error(AnalysisCodes.AcStart, $"The start frequency must be {bound} (it is {Start}).");
+            var bound = sweep == AcSweepType.Linear ? "at least zero" : "greater than zero for a logarithmic sweep";
+            diagnostics.Error(AnalysisCodes.AcStart, $"The start frequency must be {bound} (it is {start}).");
         }
-        else if (!(Stop >= Start) || !double.IsFinite(Stop.Value))
+        else if (!(stop >= start) || !double.IsFinite(stop.Value))
         {
-            diagnostics.Error(AnalysisCodes.AcStop, $"The stop frequency must not be below the start frequency (start {Start}, stop {Stop}).");
+            diagnostics.Error(AnalysisCodes.AcStop, $"The stop frequency must not be below the start frequency (start {start}, stop {stop}).");
         }
     }
 }

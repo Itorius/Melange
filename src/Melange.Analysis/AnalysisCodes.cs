@@ -11,6 +11,8 @@ public static class AnalysisCodes
     public const string AcPoints = "analysis.ac.points";
     public const string AcStart = "analysis.ac.start";
     public const string AcStop = "analysis.ac.stop";
+    public const string NoiseOutput = "analysis.noise.output";
+    public const string NoiseSource = "analysis.noise.source";
     public const string DcSource = "analysis.dc.source";
     public const string DcRange = "analysis.dc.range";
     public const string DcIncrement = "analysis.dc.increment";
