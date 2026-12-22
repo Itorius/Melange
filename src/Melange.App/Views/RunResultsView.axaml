@@ -28,6 +28,15 @@
           </DataTemplate>
         </ComboBox.ItemTemplate>
       </ComboBox>
+      <ComboBox DockPanel.Dock="Right" x:Name="ComparisonSelector" Width="150" Margin="8,0,0,0" IsVisible="{Binding CanCompare}"
+                ItemsSource="{Binding Comparisons}" SelectedItem="{Binding Comparison}"
+                ToolTip.Tip="Draw another run over these results">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ComparisonChoice">
+            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
       <Border DockPanel.Dock="Right" x:Name="StaleMarker" Classes="stale" Margin="8,0" IsVisible="{Binding IsStale}"
               ToolTip.Tip="The circuit or the profile changed since this run. Run again (F5) to update.">
         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -37,6 +46,9 @@
       </Border>
       <TextBlock x:Name="RunResultsTitle" Text="{Binding Title}" Classes="subheading" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
     </DockPanel>
+
+    <TextBlock DockPanel.Dock="Top" x:Name="ComparisonText" Text="{Binding ComparisonText}" Classes="muted" Margin="10,0,10,4" TextWrapping="Wrap"
+               IsVisible="{Binding HasComparisonText}" />
 
     <Panel>
       <TextBlock Text="Run the profile (F5) to see its results here." Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -62,7 +74,20 @@
             <DockPanel>
               <TextBlock DockPanel.Dock="Top" Text="Measurements" Classes="subheading" Margin="0,0,0,4" />
               <ScrollViewer MaxHeight="160" HorizontalScrollBarVisibility="Auto">
-                <ItemsControl x:Name="MeasurementTable" ItemsSource="{Binding Measurements}" Grid.IsSharedSizeScope="True">
+                <StackPanel Grid.IsSharedSizeScope="True">
+                <Grid IsVisible="{Binding IsComparing}" Margin="0,1">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureName" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureStep" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureValue" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureCompared" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureDifference" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="2" Text="{Binding ShownRunLabel}" Classes="muted" HorizontalAlignment="Right" Margin="0,0,16,0" />
+                  <TextBlock Grid.Column="3" Text="{Binding ComparedRunLabel}" Classes="muted" HorizontalAlignment="Right" Margin="0,0,16,0" />
+                  <TextBlock Grid.Column="4" Text="Change" Classes="muted" HorizontalAlignment="Right" Margin="0,0,16,0" />
+                </Grid>
+                <ItemsControl x:Name="MeasurementTable" ItemsSource="{Binding Measurements}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:MeasurementRow">
                       <Grid Margin="0,1">
@@ -70,16 +95,23 @@
                           <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureName" />
                           <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureStep" />
                           <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureValue" />
+                          <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureCompared" />
+                          <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureDifference" />
                           <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureAt" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{Binding Name}" Margin="0,0,16,0" />
                         <TextBlock Grid.Column="1" Text="{Binding Step}" Classes="muted" Margin="0,0,16,0" />
                         <TextBlock Grid.Column="2" Text="{Binding Value}" Classes="mono" Classes.muted="{Binding Failed}" HorizontalAlignment="Right" Margin="0,0,16,0" />
-                        <TextBlock Grid.Column="3" Text="{Binding At}" Classes="muted" />
+                        <TextBlock Grid.Column="3" Text="{Binding Compared}" Classes="mono muted" HorizontalAlignment="Right" Margin="0,0,16,0"
+                                   IsVisible="{Binding Compared, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Grid.Column="4" Text="{Binding Difference}" Classes="mono" HorizontalAlignment="Right" Margin="0,0,16,0"
+                                   IsVisible="{Binding Difference, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Grid.Column="5" Text="{Binding At}" Classes="muted" />
                       </Grid>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                </StackPanel>
               </ScrollViewer>
             </DockPanel>
           </Border>

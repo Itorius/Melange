@@ -388,13 +388,11 @@ public sealed partial class PlotViewModel : ObservableObject
             var traces = new List<PlotTrace>();
             foreach (var item in shown)
             {
-                var complex = item.Vector.IsComplex;
                 MinMaxPyramid pyramid;
                 MinMaxPyramid? phase;
                 try
                 {
-                    pyramid = await _pyramids.GetAsync(new TraceSamples(Plot.Scale!, item.Vector, complex ? TraceQuantity.MagnitudeDb : TraceQuantity.Real)).ConfigureAwait(true);
-                    phase = complex ? await _pyramids.GetAsync(new TraceSamples(Plot.Scale!, item.Phase(Plot.Steps))).ConfigureAwait(true) : null;
+                    (pyramid, phase) = await PyramidsOf(item).ConfigureAwait(true);
                 }
                 catch (Exception e) when (e is IOException or RawFormatException or ObjectDisposedException or UnauthorizedAccessException)
                 {
@@ -408,26 +406,20 @@ public sealed partial class PlotViewModel : ObservableObject
                     ?? Plot.Steps.Select(s => (Step: s, item.Color, Label: item.DisplayName));
                 foreach (var (step, color, label) in runs)
                 {
-                    // AC: magnitude in dB on the left axis, phase on the right one (or in its own pane).
-                    var phaseTrace = phase is null ? null : new PlotTrace(item.Name, color, phase, step.Start, step.Count)
-                    {
-                        Label = label + " phase",
-                        Axis = PlotAxis.Right,
-                        Dashed = true,
-                        Thickness = 1,
-                    };
-                    traces.Add(new PlotTrace(item.Name, color, pyramid, step.Start, step.Count) { Label = label, Paired = phaseTrace });
-                    if (phaseTrace is not null)
-                    {
-                        traces.Add(phaseTrace);
-                    }
+                    traces.AddRange(TracesOf(item.Name, label, color, pyramid, phase, step));
                 }
             }
 
+            var compared = Compared;
+            var (overlay, note) = compared is null || traces.Count == 0 ? ([], null) : await CompareAsync(compared, shown, bySteps).ConfigureAwait(true);
+
             // A later change may have finished first; only the newest list counts.
-            if (shown.SequenceEqual(Legend.Where(v => !v.IsHidden)) && (steps is null || steps.SequenceEqual(Steps.Where(s => s.IsSelected))))
+            if (shown.SequenceEqual(Legend.Where(v => !v.IsHidden)) && ReferenceEquals(compared, Compared) && (steps is null || steps.SequenceEqual(Steps.Where(s => s.IsSelected))))
             {
-                Traces = traces;
+                _comparedTraces.Clear();
+                _comparedTraces.UnionWith(overlay);
+                Traces = [.. traces, .. overlay];
+                ComparisonNote = note;
                 ColoursBySteps = bySteps;
                 var units = shown.Select(v => UnitOf(v.Vector)).Distinct().ToList();
                 YUnit = units.Count == 1 ? units[0] : "";

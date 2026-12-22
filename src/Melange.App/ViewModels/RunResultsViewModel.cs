@@ -96,12 +96,12 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
 
     /// <summary>The picked profile's results; null before it has run in this session.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasResults), nameof(Plots), nameof(HasSeveralPlots), nameof(Title), nameof(Measurements), nameof(HasMeasurements))]
+    [NotifyPropertyChangedFor(nameof(HasResults), nameof(Plots), nameof(HasSeveralPlots), nameof(Title), nameof(Measurements), nameof(HasMeasurements), nameof(CanCompare))]
     public partial ProfileResults? Current { get; private set; }
 
     /// <summary>The run's measurements (<c>.meas</c>), a row per measurement and step.</summary>
     public IReadOnlyList<MeasurementRow> Measurements => Current is { } results
-        ? MeasurementRow.From(results.Dataset.Measurements, results.Plots.FirstOrDefault(p => p.HasScale)?.Plot)
+        ? MeasurementRow.From(results.Dataset.Measurements, results.Plots.FirstOrDefault(p => p.HasScale)?.Plot, _comparedResults?.Dataset.Measurements)
         : [];
 
     public bool HasMeasurements => Current?.Dataset.Measurements.Count > 0;
@@ -178,6 +178,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
         }
 
         old?.Dispose();
+        ListComparisons();
         UpdateStale();
     }
 
@@ -501,8 +502,10 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
         var results = profile is not null && _results.TryGetValue(profile, out var r) ? r : null;
         if (!ReferenceEquals(results, Current))
         {
+            CloseComparison();
             Current = results;
             SelectedPlot = results is null ? null : SelectedPlotOf(results);
+            ListComparisons();
             FitRequested?.Invoke(this, EventArgs.Empty);
         }
 
@@ -516,6 +519,9 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
     private void Clear()
     {
         _editor.TraceHighlight = null;
+        CloseComparison();
+        _runs = [];
+        Comparison = ComparisonChoice.None;
         Current = null;
         SelectedPlot = null;
         foreach (var results in _results.Values)

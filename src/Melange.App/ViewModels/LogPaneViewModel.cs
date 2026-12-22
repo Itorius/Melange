@@ -127,7 +127,7 @@ public sealed partial class LogPaneViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
-    [NotifyCanExecuteChangedFor(nameof(OpenNetlistCommand), nameof(OpenResultsCommand), nameof(RevealFolderCommand), nameof(DeleteRunCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenNetlistCommand), nameof(OpenResultsCommand), nameof(CompareRunOfListCommand), nameof(RevealFolderCommand), nameof(DeleteRunCommand))]
     public partial RunItemViewModel? SelectedRun { get; set; }
 
     public bool HasSelection => SelectedRun is not null;
@@ -147,6 +147,15 @@ public sealed partial class LogPaneViewModel : ObservableObject
 
     /// <summary>Opens result files in the Results view; set by the window.</summary>
     public Func<string, Task>? OpenResults { get; set; }
+
+    /// <summary>Draws a run over the results shown beside the schematic; set by the window.</summary>
+    public Action<RunRecord>? CompareRun { get; set; }
+
+    /// <summary>Raised when the runs were listed again.</summary>
+    public event EventHandler? RunsListed;
+
+    /// <summary>Raised before a run is deleted, so that whoever reads its files closes them.</summary>
+    public event EventHandler<RunRecord>? Deleting;
 
     /// <summary>Asks before a run is deleted; true to delete. Without it, runs are deleted without asking.</summary>
     public Func<RunItemViewModel, Task<bool>>? ConfirmDelete { get; set; }
@@ -237,6 +246,7 @@ public sealed partial class LogPaneViewModel : ObservableObject
 
         Total = items.Count == 0 ? "No runs kept" : $"{items.Count} run{(items.Count == 1 ? "" : "s")} · {FormatSize(total)}";
         SelectedRun = Runs.FirstOrDefault(r => r.Record.Folder == selected);
+        RunsListed?.Invoke(this, EventArgs.Empty);
     }
 
     private static (List<RunItemViewModel> Items, long Total) Read(string folder)
@@ -372,6 +382,11 @@ public sealed partial class LogPaneViewModel : ObservableObject
         }
     }
 
+    private bool CanCompareSelection() => SelectedRun is { HasResults: true };
+
+    [RelayCommand(CanExecute = nameof(CanCompareSelection))]
+    private void CompareRunOfList() => CompareRun?.Invoke(SelectedRun!.Record);
+
     [RelayCommand(CanExecute = nameof(CanUseSelection))]
     private async Task RevealFolderAsync()
     {
@@ -394,6 +409,7 @@ public sealed partial class LogPaneViewModel : ObservableObject
             return;
         }
 
+        Deleting?.Invoke(this, run.Record);
         try
         {
             RunHistory.Delete(folder, run.Record);

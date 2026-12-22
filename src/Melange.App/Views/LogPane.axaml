@@ -68,6 +68,9 @@
           <Button Classes="row-action" Command="{Binding OpenResultsCommand}" ToolTip.Tip="Open the results">
             <mc:Icon Data="{StaticResource Icon.ChartLine}" Width="14" Height="14" />
           </Button>
+          <Button Classes="row-action" x:Name="CompareRunButton" Command="{Binding CompareRunOfListCommand}" ToolTip.Tip="Compare the shown results with this run">
+            <mc:Icon Data="{StaticResource Icon.GitCompare}" Width="14" Height="14" />
+          </Button>
           <Button Classes="row-action" Command="{Binding OpenNetlistCommand}" ToolTip.Tip="Open the netlist">
             <mc:Icon Data="{StaticResource Icon.File}" Width="14" Height="14" />
           </Button>

@@ -177,8 +177,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         IsBusy = true;
         try
         {
-            // Only the header is read, but the file may sit on a slow drive.
-            var dataset = await Task.Run(() => Open(path)).ConfigureAwait(true);
+            var dataset = await OpenDatasetAsync(path).ConfigureAwait(true);
             Dataset?.Dispose();
             Dataset = dataset;
             PlotViews.Clear();
@@ -316,6 +315,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Dataset?.Dispose();
         Dataset = null;
     }
+
+    /// <summary>Opens a result file without showing it; the caller closes it.</summary>
+    /// <remarks>Only the header is read, but the file may sit on a slow drive.</remarks>
+    public Task<Dataset> OpenDatasetAsync(string path) => Task.Run(() => Open(path));
 
     private Dataset Open(string path)
     {
