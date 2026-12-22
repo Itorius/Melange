@@ -188,6 +188,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
                 plot.XLogarithmic = layout.XLogarithmic;
             }
 
+            plot.StackedAxes = layout.StackedAxes;
             plot.RestoreExpressions(layout.Expressions);
             foreach (var name in layout.Vectors)
             {
@@ -204,7 +205,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
     }
 
     private static PlotLayout? LayoutOf(ProfileResults results, PlotViewModel? plot) =>
-        plot is null ? null : new PlotLayout(plot.Name, [.. plot.Legend.Select(v => v.Name)], plot.XLogarithmic) { Expressions = [.. plot.Expressions] };
+        plot is null ? null : new PlotLayout(plot.Name, [.. plot.Legend.Select(v => v.Name)], plot.XLogarithmic) { Expressions = [.. plot.Expressions], StackedAxes = plot.StackedAxes };
 
     partial void OnSelectedPlotChanged(PlotViewModel? value)
     {
@@ -226,7 +227,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
 
     private void OnPlotChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(PlotViewModel.Traces) or nameof(PlotViewModel.XLogarithmic) or nameof(PlotViewModel.Expressions))
+        if (e.PropertyName is nameof(PlotViewModel.Traces) or nameof(PlotViewModel.XLogarithmic) or nameof(PlotViewModel.StackedAxes) or nameof(PlotViewModel.Expressions))
         {
             SaveLayout();
         }

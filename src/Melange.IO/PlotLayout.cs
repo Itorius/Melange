@@ -17,8 +17,11 @@ public sealed record PlotLayout(string? Plot, ImmutableArray<string> Vectors, bo
     /// </summary>
     public ImmutableArray<string> Expressions { get; init; } = [];
 
+    /// <summary>Whether AC results show magnitude over phase in two panes, rather than in one with two axes.</summary>
+    public bool StackedAxes { get; init; } = true;
+
     public bool Equals(PlotLayout? other) =>
-        other is not null && Plot == other.Plot && XLogarithmic == other.XLogarithmic && Vectors.SequenceEqual(other.Vectors) &&
+        other is not null && Plot == other.Plot && XLogarithmic == other.XLogarithmic && StackedAxes == other.StackedAxes && Vectors.SequenceEqual(other.Vectors) &&
         Expressions.SequenceEqual(other.Expressions);
 
     public override int GetHashCode() => HashCode.Combine(Plot, XLogarithmic, Vectors.Length, Expressions.Length);

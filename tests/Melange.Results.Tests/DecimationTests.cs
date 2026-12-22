@@ -294,4 +294,30 @@ public class DecimationTests
     private static double Max(TracePoints points) => points.Y.ToArray().Max();
 
     private static double Min(TracePoints points) => points.Y.ToArray().Min();
+
+    [Fact]
+    public void Continuous_phase_has_no_jumps_and_restarts_at_each_step()
+    {
+        // Three poles: the phase falls from 0 towards -270°, past where a single angle jumps to +180°.
+        var f = Enumerable.Range(0, 61).Select(i => Math.Pow(10, i / 10.0)).ToArray();
+        var gain = f.Select(x => 1 / Complex.Pow(new Complex(1, x / 1000), 3)).ToArray();
+        var twice = TestVectors.Complex("V(out)", [.. gain, .. gain]);
+        StepRange Step(int index) => new(index, index * f.Length, f.Length, new Dictionary<string, double>());
+
+        var phase = ContinuousPhase.Of(twice, [Step(0), Step(1)]).ToArray();
+
+        Assert.Equal(phase[..f.Length], phase[f.Length..]);
+        Assert.Equal(-135, phase[30], 6);
+        Assert.InRange(phase[f.Length - 1], -270, -269);
+        Assert.All(phase[..f.Length].Zip(phase[1..f.Length]), p => Assert.True(p.Second < p.First));
+    }
+
+    [Fact]
+    public void Continuous_phase_leaves_gaps_where_there_is_none()
+    {
+        var phase = ContinuousPhase.Of(TestVectors.Complex("x", [new(-1, 0.01), Complex.Zero, new(-1, -0.01)]), [new StepRange(0, 0, 3, new Dictionary<string, double>())]);
+        Assert.InRange(phase[0], 179, 180);
+        Assert.True(double.IsNaN(phase[1]));
+        Assert.InRange(phase[2], 180, 181);
+    }
 }

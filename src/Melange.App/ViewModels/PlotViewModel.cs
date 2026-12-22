@@ -91,6 +91,13 @@ public sealed partial class PlotViewModel : ObservableObject
     [ObservableProperty]
     public partial string Y2Unit { get; private set; } = "";
 
+    /// <summary>AC results as magnitude over phase in two panes (a Bode plot), rather than in one with two axes.</summary>
+    [ObservableProperty]
+    public partial bool StackedAxes { get; set; } = true;
+
+    /// <summary>Whether there are phases to show: the results are complex.</summary>
+    public bool HasPhase => Plot.IsComplex && HasScale;
+
     /// <summary>Whether the two measurement cursors are shown.</summary>
     [ObservableProperty]
     public partial bool ShowCursors { get; set; }
@@ -349,7 +356,7 @@ public sealed partial class PlotViewModel : ObservableObject
                 try
                 {
                     pyramid = await _pyramids.GetAsync(new TraceSamples(Plot.Scale!, item.Vector, complex ? TraceQuantity.MagnitudeDb : TraceQuantity.Real)).ConfigureAwait(true);
-                    phase = complex ? await _pyramids.GetAsync(new TraceSamples(Plot.Scale!, item.Vector, TraceQuantity.PhaseDegrees)).ConfigureAwait(true) : null;
+                    phase = complex ? await _pyramids.GetAsync(new TraceSamples(Plot.Scale!, item.Phase(Plot.Steps))).ConfigureAwait(true) : null;
                 }
                 catch (Exception e) when (e is IOException or RawFormatException or ObjectDisposedException or UnauthorizedAccessException)
                 {
@@ -363,7 +370,7 @@ public sealed partial class PlotViewModel : ObservableObject
                     ?? Plot.Steps.Select(s => (Step: s, item.Color, Label: item.DisplayName));
                 foreach (var (step, color, label) in runs)
                 {
-                    // AC: magnitude in dB on the left, phase dashed on the right, like LTspice's Bode view.
+                    // AC: magnitude in dB on the left axis, phase on the right one (or in its own pane).
                     var phaseTrace = phase is null ? null : new PlotTrace(item.Name, color, phase, step.Start, step.Count)
                     {
                         Label = label + " phase",

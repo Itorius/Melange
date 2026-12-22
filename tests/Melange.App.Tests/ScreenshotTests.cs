@@ -1,3 +1,4 @@
+using Avalonia.VisualTree;
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Media;
@@ -118,6 +119,40 @@ public sealed class ScreenshotTests
         using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
         Screenshots.Save(frame, $"simulation-{variantName.ToLowerInvariant()}");
         Assert.Equal(Token("MelangeBackgroundColor", variant), PixelAt(frame, 2, window.Bounds.Height - 2));
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public Task Bode_plot_in_two_panes_or_one(string variantName) => Headless.RunAsync(async () =>
+    {
+        var variant = variantName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
+        var window = new MainWindow { Width = 1200, Height = 760, RequestedThemeVariant = variant };
+        using var services = App.ConfigureServices();
+        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        window.DataContext = vm;
+        window.Show();
+        await vm.OpenAsync(Fixtures.LTspice("ac.raw"));
+        await vm.SelectedPlot!.Loaded;
+        window.Settle();
+        var plot = window.GetVisualDescendants().OfType<WaveformPlot>().Single(p => p.IsEffectivelyVisible);
+        Assert.True(plot.IsStacked);
+        Assert.True(window.Commands.Execute(Commands.AppCommands.ToggleCursors));
+        window.Settle();
+        using (var frame = (WriteableBitmap)window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(frame, $"bode-{variantName.ToLowerInvariant()}");
+        }
+
+        Assert.True(window.Commands.Execute(Commands.AppCommands.ToggleBodePanes));
+        window.Settle();
+        Assert.False(plot.IsStacked);
+        using (var frame = (WriteableBitmap)window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(frame, $"bode-one-pane-{variantName.ToLowerInvariant()}");
+        }
+
         window.Close();
     });
 

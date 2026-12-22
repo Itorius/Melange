@@ -38,14 +38,15 @@ public sealed record PlotTheme(Color Background, Color Foreground, Color Grid, C
 /// without antialiasing: they are mostly vertical min/max spans, which antialiasing only blurs and
 /// makes several times slower to rasterise.
 /// </summary>
-internal sealed record TraceLine(float[] Points, int Length, Color Color, double Thickness, bool Dashed, bool Antialias = true);
+internal sealed record TraceLine(float[] Points, int Length, Color Color, double Thickness, bool Dashed, bool Antialias = true, bool InLowerPane = false);
 
-/// <summary>A cursor line at pixel <paramref name="X"/>, with a marker where it crosses its trace (NaN: none).</summary>
-internal sealed record CursorMark(double X, double MarkerY, string Label, Color MarkerColor);
+/// <summary>A cursor line at pixel <paramref name="X"/>, with a marker where it crosses its trace, and in the lower pane its paired trace (NaN: none).</summary>
+internal sealed record CursorMark(double X, double MarkerY, string Label, Color MarkerColor, double LowerMarkerY = double.NaN);
 
 /// <summary>
 /// Everything one frame draws, computed on the UI thread and then painted on the render thread.
-/// Immutable once built.
+/// Immutable once built. With a <see cref="LowerArea"/>, the right axis' traces are drawn there, against
+/// <see cref="Y2"/> on its left side.
 /// </summary>
 internal sealed record PlotFrame(
     Size Size,
@@ -65,4 +66,5 @@ internal sealed record PlotFrame(
     AxisRange? Y2 = null,
     IReadOnlyList<Tick>? Y2Ticks = null,
     string Y2Unit = "",
-    string? Stats = null);
+    string? Stats = null,
+    Rect? LowerArea = null);

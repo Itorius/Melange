@@ -2,6 +2,7 @@ using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Melange.Results;
+using Melange.Results.Decimation;
 
 namespace Melange.App.ViewModels;
 
@@ -29,6 +30,11 @@ public sealed partial class VectorItemViewModel(ResultVector vector, Action<Vect
     public string? Problem { get; init; }
 
     public bool HasProblem => Problem is not null;
+
+    /// <summary>The continuous phase of an AC vector, in degrees; the same vector every time, so its pyramid is kept.</summary>
+    public ResultVector Phase(IReadOnlyList<StepRange> steps) => _phase ??= ContinuousPhase.Of(Vector, steps);
+
+    private ResultVector? _phase;
 
     public string Unit => Vector.Unit;
 

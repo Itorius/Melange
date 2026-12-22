@@ -97,6 +97,7 @@
       <Panel>
         <plot:WaveformPlot x:Name="Plot" HandlesShortcutKeys="False" ShowFrameTime="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ShowFrameTime, FallbackValue=False}" Traces="{Binding Traces, FallbackValue={x:Null}}"
                            ShowCursors="{Binding ShowCursors, FallbackValue=False}"
+                           StackedAxes="{Binding StackedAxes, FallbackValue=False}"
                            XLogarithmic="{Binding XLogarithmic, FallbackValue=False}"
                            Y2Unit="{Binding Y2Unit, FallbackValue=''}"
                            XUnit="{Binding XUnit, FallbackValue=''}" YUnit="{Binding YUnit, FallbackValue=''}"
@@ -110,6 +111,10 @@
                           IsChecked="{Binding XLogarithmic, FallbackValue=False}" IsEnabled="{Binding CanUseLogX, FallbackValue=False}"
                           cmd:Cmd.Id="plot.toggleLogX">
               <TextBlock Text="log" Classes="mono" FontSize="{DynamicResource MelangeFontSizeDense}" FontWeight="SemiBold" />
+            </ToggleButton>
+            <ToggleButton Classes="icon" x:Name="StackedToggle" IsVisible="{Binding HasPhase, FallbackValue=False}"
+                          IsChecked="{Binding StackedAxes, FallbackValue=False}" cmd:Cmd.Id="plot.toggleBodePanes">
+              <mc:Icon Data="{StaticResource Icon.Rows2}" />
             </ToggleButton>
             <ToggleButton Classes="icon" x:Name="CursorsToggle"
                           IsChecked="{Binding ShowCursors, FallbackValue=False}" cmd:Cmd.Id="plot.toggleCursors">

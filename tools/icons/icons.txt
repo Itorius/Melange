@@ -46,6 +46,7 @@ plus
 redo-2
 refresh-cw
 rotate-cw
+rows-2
 ruler
 save
 scan

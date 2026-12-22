@@ -17,6 +17,7 @@ public static class AppCommands
     public const string FrameTime = "view.frameTime";
     public const string ToggleCursors = "plot.toggleCursors";
     public const string ToggleLogX = "plot.toggleLogX";
+    public const string ToggleBodePanes = "plot.toggleBodePanes";
     public const string CommandPalette = "view.commandPalette";
     public const string ShortcutSheet = "help.shortcuts";
     public const string ShowResults = "view.showResults";
@@ -50,6 +51,7 @@ public static class AppCommands
         new(FrameTime, "Show frame time", "View", "F12"),
         new(ToggleCursors, "Measurement cursors", "Plot", "C", "Crosshair"),
         new(ToggleLogX, "Logarithmic x axis", "Plot", "L"),
+        new(ToggleBodePanes, "Magnitude and phase in two panes", "Plot", icon: "Rows2"),
         new(CommandPalette, "Command palette", "View", ["Ctrl+Shift+P", "Ctrl+K"], "Search"),
         new(ShortcutSheet, "Keyboard shortcuts", "Help", ["Shift+OemQuestion", "Ctrl+F1"], "Keyboard"),
 
