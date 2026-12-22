@@ -100,10 +100,18 @@ project; the `.asc` is only read. `Melange.IO.Import.AscImporter` does the mappi
 - LTspice prints `Value`, `Value2`, `SpiceLine` and `SpiceLine2` one after the other, so a line typed in
   one field (`SINE(0 1 1k) AC 1`) is split into the part's fields. SPICE's `1M` becomes `1m`, because
   Melange reads `M` as mega.
+- A symbol file of type `BLOCK` without a `Prefix` stands for the schematic with its name. It becomes a block, and
+  that schematic a sheet of the project, however often it is used, and so on for the blocks inside. The pins stay where
+  the symbol file has them; they are matched to the nets of the sheet by name, as LTspice does. Files are looked for next to
+  the schematic, then next to the top one. A schematic that is missing or contains itself is reported and not followed.
+- What is set on a block (`SpiceLine` and so on, or the symbol's own values) becomes the block's parameters. LTspice does not
+  need them declared on the sheet; the import adds a `.param` line there. Analyses on such a sheet stay as comments.
 - Each analysis becomes a profile, also one that was switched off (LTspice keeps those as
   comments). `.step` lines go to every profile and `.meas` lines to the profiles of their analysis,
   when a profile can hold them; otherwise they stay on the sheet as directives. An analysis
   Melange cannot run stays as a comment, so it does not get in the way of the profile's.
+- A stretch of wire that runs from one pin of a part straight to another of its pins is left out, as LTspice does; it
+  would short the part.
 - `.lib`, `.include` and `file=` names next to the schematic become full paths, since runs happen in
   another folder.
 - Everything left out or changed is in a report (Problems pane, or the command's error output):

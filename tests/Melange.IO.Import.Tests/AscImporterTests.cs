@@ -50,6 +50,14 @@ public sealed class AscImporterTests
     private static ImportResult Import(string text, string? file = null, params string[] files) =>
         AscImporter.Import(AscReader.Read(text), "rc", Catalog, file, files.Contains);
 
+    /// <summary>Imports <c>/work/top.asc</c> of a folder given as name and content of each file.</summary>
+    private static ImportResult ImportFolder(params (string Name, string Text)[] files)
+    {
+        var contents = files.ToDictionary(f => Path.GetFullPath("/work/" + f.Name), f => System.Text.Encoding.UTF8.GetBytes(f.Text));
+        var top = Path.GetFullPath("/work/top.asc");
+        return AscImporter.Import(AscReader.Read(contents[top]), "top", Catalog, top, contents.ContainsKey, p => contents[p]);
+    }
+
     private static Sheet SheetOf(ImportResult result) => Assert.Single(result.Project.Schematic.Sheets);
 
     private static string[] Netlist(ImportResult result, int profile = 0)
@@ -243,5 +251,183 @@ public sealed class AscImporterTests
 
         Assert.Empty(SheetOf(result).Objects);
         Assert.Empty(result.Project.Profiles);
+    }
+
+    private const string DividerSymbol = """
+        Version 4
+        SymbolType BLOCK
+        RECTANGLE Normal 80 48 -80 -48
+        SYMATTR SpiceLine Rb=3k
+        PIN -80 0 LEFT 8
+        PINATTR PinName IN
+        PINATTR SpiceOrder 1
+        PIN 80 0 RIGHT 8
+        PINATTR PinName out
+        PINATTR SpiceOrder 2
+        """;
+
+    // R1 from in to out, R2 from out to ground. "in" is a port, "out" only a label, "test" a port the symbol has no pin for.
+    private const string Divider = """
+        Version 4
+        SHEET 1 880 680
+        WIRE 96 0 0 0
+        FLAG 0 0 in
+        IOPIN 0 0 In
+        FLAG 96 80 out
+        FLAG 96 160 0
+        FLAG 400 0 test
+        IOPIN 400 0 Out
+        SYMBOL res 80 -16 R0
+        SYMATTR InstName R1
+        SYMATTR Value {Ra}
+        SYMBOL res 80 64 R0
+        SYMATTR InstName R2
+        SYMATTR Value {Rb}
+        TEXT 0 300 Left 2 !.param Ra=1k
+        TEXT 0 332 Left 2 !.tran 1m
+        """;
+
+    // Two dividers one after the other, the second one mirrored.
+    private const string Chain = """
+        Version 4
+        SHEET 1 880 680
+        WIRE 336 0 176 0
+        FLAG 16 0 a
+        FLAG 496 0 b
+        SYMBOL divider 96 0 R0
+        SYMATTR InstName X1
+        SYMBOL divider 416 0 M0
+        SYMATTR InstName X2
+        SYMATTR SpiceLine PARAMS: Ra=2k Rb={2*Rload}
+        """;
+
+    private const string ChainSymbol = """
+        Version 4
+        SymbolType BLOCK
+        PIN 0 -32 TOP 8
+        PINATTR PinName a
+        PINATTR SpiceOrder 1
+        PIN 0 32 BOTTOM 8
+        PINATTR PinName b
+        PINATTR SpiceOrder 2
+        """;
+
+    private const string ChainTop = """
+        Version 4
+        SHEET 1 880 680
+        WIRE 0 -32 -200 -32
+        FLAG -200 48 0
+        FLAG 0 -32 in
+        FLAG 0 32 end
+        SYMBOL voltage -200 -48 R0
+        SYMATTR InstName V1
+        SYMATTR Value 1
+        SYMBOL parts\\chain 0 0 R0
+        SYMATTR InstName U1
+        SYMATTR SpiceLine Rload=10k
+        TEXT 0 300 Left 2 !.op
+        """;
+
+    [Fact]
+    public void Schematics_used_as_blocks_become_sheets()
+    {
+        var result = ImportFolder(("top.asc", ChainTop), ("parts/chain.asy", ChainSymbol), ("parts/chain.asc", Chain), ("parts/divider.asy", DividerSymbol), ("parts/divider.asc", Divider));
+
+        Assert.DoesNotContain(result.Report, d => d.Severity != DiagnosticSeverity.Info);
+        Assert.Contains(result.Report, d => d.Message.Contains("'.tran 1m' is for running this sheet on its own", StringComparison.Ordinal) && d.Location?.File == "divider.asc");
+        Assert.Equal(["top", "chain", "divider"], result.Project.Schematic.Sheets.Select(s => s.Name));
+        Assert.Equal(["Operating point"], result.Project.Profiles.Select(p => p.Name));
+        Assert.Equal(
+        [
+            "* t",
+            "XU1 in end chain Rload=10k",
+            "V1 in 0 1",
+            ".subckt chain a b params: Rload=10k",
+            "X1 a N001 divider Rb=3k",
+            "X2 b N001 divider Ra=2k Rb={2*Rload}",
+            ".ends chain",
+        ], Netlist(result).Take(7));
+        Assert.Contains(".subckt divider in out params: Ra=1k Rb=3k", Netlist(result));
+    }
+
+    [Fact]
+    public void Blocks_that_do_not_set_an_undeclared_parameter_still_get_it_from_outside()
+    {
+        var symbol = DividerSymbol.Replace("SYMATTR SpiceLine Rb=3k\n", "", StringComparison.Ordinal);
+        var top = "TEXT 0 0 Left 2 !.param Rb=5k\\n.op\n" + Chain;
+
+        var lines = Netlist(ImportFolder(("top.asc", top.Replace("{2*Rload}", "{2*Rb}", StringComparison.Ordinal)), ("divider.asy", symbol), ("divider.asc", Divider)));
+
+        Assert.Contains("X1 a N001 divider Rb={Rb}", lines);
+        Assert.Contains("X2 b N001 divider Ra=2k Rb={2*Rb}", lines);
+        Assert.Contains(".subckt divider in out params: Ra=1k Rb=0", lines);
+    }
+
+    [Fact]
+    public void What_a_block_cannot_have_is_reported()
+    {
+        var result = ImportFolder(
+            ("top.asc", Chain.Replace("InstName X1", "InstName X1\nSYMATTR Value fast Ra=7\nSYMATTR Foo 1", StringComparison.Ordinal)),
+            ("divider.asy", DividerSymbol + "\nPIN 0 48 BOTTOM 8\nPINATTR PinName gone\n"),
+            ("divider.asc", Divider.Replace("Ra=1k", "Ra={Rb/2}", StringComparison.Ordinal)));
+
+        void Reported(string code, string text) => Assert.Contains(result.Report, d => d.Code == code && d.Message.Contains(text, StringComparison.Ordinal));
+        Reported(AscImporter.AttributeCode, "X1: 'fast' in Value is not a parameter");
+        Reported(AscImporter.AttributeCode, "X1: the attribute Foo (1)");
+        Reported(AscImporter.BlockCode, "divider: The symbol has a pin gone, but the schematic has no net with that name");
+        Reported(AscImporter.BlockCode, "X1 sets Ra to 7, but divider works it out itself");
+        Reported(AscImporter.BlockCode, "X2 sets Ra to 2k, but divider works it out itself");
+        Assert.All(result.Project.Schematic.Sheets[0].Components, c => Assert.False(c.Properties.ContainsKey("Ra")));
+    }
+
+    [Theory]
+    [InlineData("top.asc")] // the top schematic
+    [InlineData("chain.asc")] // itself
+    public void A_schematic_that_contains_itself_is_reported_and_not_followed(string inside)
+    {
+        var name = Path.GetFileNameWithoutExtension(inside);
+        var chain = Chain.Replace("SYMBOL divider 96", $"SYMBOL {name} 96", StringComparison.Ordinal);
+
+        var result = ImportFolder(("top.asc", ChainTop.Replace(@"parts\\", "", StringComparison.Ordinal)), ("chain.asy", ChainSymbol), ("chain.asc", chain),
+            ("divider.asy", DividerSymbol), ("divider.asc", Divider), ("top.asy", ChainSymbol));
+
+        var problem = Assert.Single(result.Report, d => d.Code == AscImporter.BlockCode);
+        Assert.Equal($"X1 is left without contents: its schematic {inside} contains itself.", problem.Message);
+        Assert.Equal("chain.asc", problem.Location?.File);
+        Assert.Equal(["top", "chain", "divider"], result.Project.Schematic.Sheets.Select(s => s.Name));
+        Assert.Contains(result.Project.Schematic.Sheets[1].Components, c => c.Definition.ToString() == $"ltspice:{name}");
+    }
+
+    [Fact]
+    public void A_missing_schematic_is_reported()
+    {
+        var result = ImportFolder(("top.asc", Chain), ("divider.asy", DividerSymbol));
+
+        Assert.Equal(["X1", "X2"], result.Report.Where(d => d.Code == AscImporter.BlockCode).Select(d => d.Message[..2]));
+        Assert.All(result.Report.Where(d => d.Code == AscImporter.BlockCode), d => Assert.Contains("its schematic divider.asc is not next to its symbol", d.Message, StringComparison.Ordinal));
+        Assert.Single(result.Project.Schematic.Sheets);
+    }
+
+    [Fact]
+    public void A_wire_drawn_across_a_part_does_not_short_it()
+    {
+        // The pins of R1 are at 16 and 96 on one wire from "a" to "b"; the ones of R2 are both on it too, but with a label between.
+        var result = Import("""
+            WIRE 0 0 600 0
+            FLAG 0 0 a
+            FLAG 600 0 b
+            FLAG 350 0 c
+            FLAG 700 0 0
+            SYMBOL res 112 -16 R90
+            SYMATTR InstName R1
+            SYMATTR Value 1k
+            SYMBOL res 412 -16 R90
+            SYMATTR InstName R2
+            SYMATTR Value 1k
+            TEXT 0 100 Left 2 !.op
+            """);
+
+        Assert.Equal([(0, 16), (96, 600)], SheetOf(result).Wires.Select(w => (Math.Min(w.A.X, w.B.X), Math.Max(w.A.X, w.B.X))).Order());
+        Assert.Contains("shorts two pins of R1", Assert.Single(result.Report, d => d.Code == AscImporter.WireCode).Message, StringComparison.Ordinal);
     }
 }

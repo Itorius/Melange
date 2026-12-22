@@ -16,9 +16,12 @@ Both are useful on their own and de-risk the formats before any editor UI exists
 | M4 | Analyses and runs from the UI | Profile editor (OP, DC, AC, TRAN, `.step`, `.meas`), run with progress/log, errors mapped to parts, cross-probing | Draw, run, probe in one window |
 | M5 | Simulator provisioning | Settings > Simulators, catalog, download + verification, vendor installer launch, Wine prefix for LTspice on Linux | LTspice can be installed from Settings on Windows, macOS and Linux (Wine) |
 | M6 | ngspice | ngspice dialect (incl. LTspice compatibility mode), CLI backend, Spice3 raw reader, orchestrated sweeps, provisioning entries | The same circuit runs on LTspice and ngspice |
-| M7 | Depth | Hierarchy, expressions, AC Bode view, LTspice `.asc` import, QSPICE backend | |
+| M7 | Depth | Hierarchy, expressions, AC Bode view, LTspice `.asc` import | A hierarchical LTspice schematic opens as a project, runs, and its loop gain can be read from a Bode plot |
 | M8 | ngspice live | SimHost with shared library, live plotting, parallel runs | |
 | M9 | MCP server | `Melange.Mcp`: headless (stdio) and attached (localhost HTTP) modes, tools for schematic, profiles, runs and results, headless sheet/plot rendering ([10](10-automation-mcp.md)) | An agent builds an RC filter, runs it on LTspice and reports the -3 dB point; the user sees the edits live and can undo them |
+
+M5 is postponed and M7 is built before M6 (owner decision, December 2026): neither other simulators nor the MCP
+server are needed now. The QSPICE backend was part of M7 and waits for the other simulators.
 
 Per the working agreement, each milestone gets a short spec and is then split into
 GitHub issues.
