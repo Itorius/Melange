@@ -41,25 +41,27 @@
       <TextBlock Classes="heading" Text="Settings" />
 
       <TextBlock Classes="section" Text="Appearance" />
-      <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto" RowSpacing="12">
-        <TextBlock Text="Theme" VerticalAlignment="Center" />
-        <ComboBox Grid.Column="1" x:Name="ThemePicker" Width="200" ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}">
+      <!-- In a narrow pane a control goes under its label: the slider has to stay usable, or a large size could not be undone. -->
+      <WrapPanel>
+        <TextBlock Text="Theme" Width="130" VerticalAlignment="Center" />
+        <ComboBox x:Name="ThemePicker" Width="180" ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}">
           <ComboBox.ItemTemplate>
             <DataTemplate>
               <TextBlock Text="{Binding Converter={x:Static vm:SettingsConverters.ThemeName}}" />
             </DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
-        <TextBlock Grid.Row="1" Text="Interface size" VerticalAlignment="Center" />
-        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="12">
-          <Slider x:Name="ScaleSlider" Width="200" Minimum="{Binding MinUiScale}" Maximum="{Binding MaxUiScale}"
-                  SmallChange="0.05" LargeChange="0.1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding UiScale}" />
-          <TextBlock Text="{Binding UiScalePercent}" Classes="mono" VerticalAlignment="Center" />
-        </StackPanel>
-      </Grid>
+      </WrapPanel>
+      <WrapPanel>
+        <TextBlock Text="Interface size" Width="130" VerticalAlignment="Center" />
+        <!-- The size is applied when the thumb is let go: applied while it is dragged, it would move the slider from under the pointer. -->
+        <Slider x:Name="ScaleSlider" Width="180" Margin="0,0,12,0" Minimum="{Binding MinUiScale}" Maximum="{Binding MaxUiScale}"
+                SmallChange="0.05" LargeChange="0.1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding ChosenUiScale}" />
+        <TextBlock Text="{Binding UiScalePercent}" Classes="mono" VerticalAlignment="Center" />
+      </WrapPanel>
 
       <TextBlock Classes="section" Text="Simulators" Margin="0,16,0,4" />
-      <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="4">
+      <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="4">
         <TextBlock Text="LTspice" VerticalAlignment="Center" />
         <TextBox Grid.Column="1" x:Name="LTspicePath" Text="{Binding LTspiceExecutable, UpdateSourceTrigger=LostFocus}"
                  PlaceholderText="Found where it is installed" />

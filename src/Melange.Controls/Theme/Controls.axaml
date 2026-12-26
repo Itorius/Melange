@@ -146,6 +146,69 @@
     <Setter Property="MinHeight" Value="{DynamicResource MelangeListRowHeight}" />
   </Style>
 
+  <!--
+    A scroll bar is a thin line in a narrow column of its own, there only when there is something to scroll. Fluent's lies
+    over the content, and widens under the pointer to a bar with a track and arrows that covers more of it.
+  -->
+  <Style Selector="ScrollViewer, ListBox, TreeView, TextBox">
+    <Setter Property="ScrollViewer.AllowAutoHide" Value="False" />
+  </Style>
+  <Style Selector="ScrollBar">
+    <Setter Property="MinWidth" Value="10" />
+    <Setter Property="MinHeight" Value="10" />
+  </Style>
+  <Style Selector="ScrollBar[IsExpanded=True] /template/ Grid#Root">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Rectangle#TrackRect">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="ScrollBar /template/ RepeatButton#PART_LineUpButton, ScrollBar /template/ RepeatButton#PART_LineDownButton">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="ScrollBar[IsExpanded=True] /template/ RepeatButton">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="ScrollViewer /template/ Panel#PART_ScrollBarsSeparator">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <!-- The whole width of the column takes the drag, not only the line. -->
+  <Style Selector="ScrollBar:vertical /template/ Thumb">
+    <Setter Property="Width" Value="10" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="RenderTransform" Value="{x:Null}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel Background="Transparent">
+          <Border x:Name="Line" Width="3" CornerRadius="1.5" HorizontalAlignment="Center" Background="{TemplateBinding Background}" />
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ScrollBar:horizontal /template/ Thumb">
+    <Setter Property="Height" Value="10" />
+    <Setter Property="MinWidth" Value="24" />
+    <Setter Property="RenderTransform" Value="{x:Null}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel Background="Transparent">
+          <Border x:Name="Line" Height="3" CornerRadius="1.5" VerticalAlignment="Center" Background="{TemplateBinding Background}" />
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+
+  <!-- Menus, flyouts and tooltips are windows of their own; this draws them at the interface size of what opened them. -->
+  <Style Selector="Popup, MenuItem /template/ Popup#PART_Popup">
+    <Setter Property="InheritsTransform" Value="True" />
+  </Style>
+
+  <!-- A button's tooltip opens beside it. At the pointer, it covers a button near the edge of the screen. -->
+  <Style Selector=":is(Button)">
+    <Setter Property="ToolTip.Placement" Value="Bottom" />
+    <Setter Property="ToolTip.VerticalOffset" Value="0" />
+  </Style>
+
   <!-- Icon buttons: transparent until hovered, 32 px square, 16 px icon -->
   <Style Selector="Button.icon, ToggleButton.icon">
     <Setter Property="Width" Value="{DynamicResource MelangeToolbarButtonSize}" />

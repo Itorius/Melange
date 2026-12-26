@@ -1,4 +1,6 @@
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
 using Avalonia.Markup.Xaml;
 using Melange.App.Commands;
 using Melange.App.Services;
@@ -16,6 +18,15 @@ namespace Melange.App;
 
 public sealed class App : Avalonia.Application
 {
+    // A tooltip that opens under the pointer (at the edge of the screen, say) would take the click meant for what is below it.
+    static App() => Control.LoadedEvent.AddClassHandler<ToolTip>((tip, _) =>
+    {
+        if (tip.Parent is Popup popup)
+        {
+            popup.IsHitTestVisible = false;
+        }
+    });
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()

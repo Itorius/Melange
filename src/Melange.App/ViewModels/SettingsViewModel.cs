@@ -45,10 +45,18 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>How large the interface is drawn: 1 is 100 %.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(UiScalePercent))]
     public partial double UiScale { get; set; }
 
-    public string UiScalePercent => $"{Math.Round(UiScale * 100):0} %";
+    /// <summary>The size the slider shows. It becomes <see cref="UiScale"/> at once, or after a drag when the thumb is let go.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UiScalePercent))]
+    public partial double ChosenUiScale { get; set; }
+
+    /// <summary>Whether the slider is being dragged.</summary>
+    [ObservableProperty]
+    public partial bool IsChoosingUiScale { get; set; }
+
+    public string UiScalePercent => $"{Math.Round(ChosenUiScale * 100):0} %";
 
     /// <summary>Shown rows: every command, or those matching <see cref="Filter"/>.</summary>
     public ObservableCollection<ShortcutRowViewModel> Shortcuts { get; }
@@ -90,7 +98,20 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
+        ChosenUiScale = value;
         _settings?.Update(s => s.UiScale = value);
+    }
+
+    partial void OnChosenUiScaleChanged(double value) => ApplyChosenUiScale();
+
+    partial void OnIsChoosingUiScaleChanged(bool value) => ApplyChosenUiScale();
+
+    private void ApplyChosenUiScale()
+    {
+        if (!IsChoosingUiScale)
+        {
+            UiScale = ChosenUiScale;
+        }
     }
 
     partial void OnFilterChanged(string value)

@@ -35,10 +35,11 @@ Each colour has a `Melange<Name>Color` key and a `Melange<Name>Brush` key.
 
 | Token | Dark | Light | Use |
 |---|---|---|---|
-| Background | `#151311` | `#FAF8F5` | Window, canvas surround |
-| Surface | `#1E1B18` | `#FFFFFF` | Panels, cards |
-| SurfaceRaised | `#272320` | `#F3EFEA` | Hover, popups, menus |
-| Border | `#3A3430` | `#E2DCD4` | Dividers, control outlines |
+| Background | `#1D1A17` | `#FAF8F5` | Window, canvas surround |
+| Surface | `#262220` | `#FFFFFF` | Panels, cards |
+| SurfaceRaised | `#302B28` | `#F3EFEA` | Hover, popups, menus |
+| Border | `#453E39` | `#E2DCD4` | Control outlines, popups |
+| Divider | `#332E2B` | `#E2DCD4` | Lines between panes and bars |
 | Text | `#EDE8E3` | `#1C1917` | Primary text |
 | TextMuted | `#A39A92` | `#6B625A` | Labels, units, hints |
 | Accent | `#F2681C` | `#C2410C` | Selection, focus ring, primary button, active tool |
@@ -48,6 +49,11 @@ Each colour has a `Melange<Name>Color` key and a `Melange<Name>Brush` key.
 
 The light warning and success colours are darker than the first draft (`#B45309`, `#15803D`)
 because those fell just under 4.5:1 on Surface raised.
+
+The dark backgrounds are not near black, and Divider is close to them, because of VA monitors.
+These change slowly between very dark shades, so a thin line much lighter than its background
+shimmers while the window moves. Keep Divider within 24 levels per channel of Background and
+Surface in the dark theme; a test checks it.
 
 Type: `MelangeUiFont` (Inter), `MelangeMonoFont` (Cascadia Mono, then JetBrains Mono, then the
 platform's monospace); sizes `MelangeFontSizeCaption` 11, `Dense` 12, `Body` 13, `Subheading` 15,
@@ -90,7 +96,9 @@ current foreground:
 </Button>
 ```
 
-Every icon-only button needs a tooltip that names the action and its shortcut.
+Every icon-only button needs a tooltip that names the action and its shortcut. Tooltips open
+below their button and never take clicks. Scroll bars are a thin line in a column of their own, so
+they never cover what they scroll.
 
 `GalleryTests` renders all of these in light and dark and saves
 `TestResults/screenshots/gallery-light.png` and `gallery-dark.png` (uploaded by CI).
@@ -172,6 +180,11 @@ bar for hit-testing (`WindowDecorationProperties.ElementRole="TitleBar"`), so it
 window and double-click maximizes; the menu and search box are marked `User` so they get
 clicks. Maximized, the content keeps to `OffScreenMargin`.
 
+The caption buttons are drawn beside the window's content, so the interface size doesn't scale
+them. `MainWindow.FitTitleBar` keeps the two together: the title bar height given to the system
+follows the size (40 px × size), the insets are divided by it, and the buttons are given the
+bar's height.
+
 ## Status bar, notifications and start page
 
 - The **status bar** at the bottom says what is open (file, analysis, vector count) or what is
@@ -179,7 +192,8 @@ clicks. Maximized, the content keeps to `OffScreenMargin`.
 - **Notifications** go through `Melange.Application.Notifications.NotificationCenter`
   (framework-free, with a `TimeProvider` for tests). Toasts show bottom right above the status
   bar; info and success leave after six seconds, warnings and errors stay until dismissed. The
-  bell's list keeps the latest 50. When what an error reported no longer holds (a later open
+  bell's list keeps the latest 50. Dismissing one takes it off the unread count; one that
+  leaves by itself still counts until the list is opened. When what an error reported no longer holds (a later open
   succeeds), it is withdrawn. Notifications replace the old error banner.
 - The **start page** fills the results document while nothing is open: Open results, the
   recent files, and how to drop a file or search commands.
@@ -191,8 +205,11 @@ as a document tab (`WorkbenchIds.Settings`; closing it hides it). Every change a
 and is saved; there is no OK button.
 
 - **Theme:** follow the system, light or dark.
-- **Interface size:** 90 % to 150 % in 5 % steps, applied live by a `LayoutTransformControl`
-  around the window's content.
+- **Interface size:** 90 % to 150 % in 5 % steps, applied by a `LayoutTransformControl` around
+  the window's content, and to menus and tooltips (`InheritsTransform`). While the slider is
+  dragged it only shows the size, which applies when it is let go. Panes floated in their own
+  window stay at 100 %. Layout rounds before the size is applied, so `PixelSnap` moves each pane
+  by less than a pixel to keep its borders sharp and steady while a splitter is dragged.
 - **Keyboard shortcuts:** every registered command with its shortcuts, filterable. Click a
   shortcut and press the new keys (Esc cancels); the page takes the keys before the window can
   run them. A shortcut used by two commands is marked on both, naming the other. Each row can be
