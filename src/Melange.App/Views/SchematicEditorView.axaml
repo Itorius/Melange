@@ -26,7 +26,7 @@
   <DockPanel>
     <!-- The sheets: where the current one is, one button per sheet (double click renames), and adding or placing one. -->
     <Border DockPanel.Dock="Top" Padding="4,2" BorderThickness="0,0,0,1"
-            BorderBrush="{DynamicResource MelangeBorderBrush}" Background="{DynamicResource MelangeSurfaceBrush}">
+            BorderBrush="{DynamicResource MelangeDividerBrush}" Background="{DynamicResource MelangeSurfaceBrush}">
       <DockPanel>
         <Button DockPanel.Dock="Left" x:Name="SheetUpButton" Classes="icon" cmd:Cmd.Id="schematic.sheetUp" IsVisible="{Binding CanGoUp}">
           <mc:Icon Data="{StaticResource Icon.ChevronUp}" />
@@ -66,7 +66,7 @@
       </DockPanel>
     </Border>
     <Border DockPanel.Dock="Bottom" Padding="8,3" BorderThickness="0,1,0,0"
-            BorderBrush="{DynamicResource MelangeBorderBrush}" Background="{DynamicResource MelangeSurfaceBrush}">
+            BorderBrush="{DynamicResource MelangeDividerBrush}" Background="{DynamicResource MelangeSurfaceBrush}">
       <Grid ColumnDefinitions="Auto,Auto,Auto,*">
         <TextBlock x:Name="PositionText" Classes="muted" MinWidth="120" />
         <TextBlock Grid.Column="1" x:Name="ToolText" Margin="0,0,12,0" />

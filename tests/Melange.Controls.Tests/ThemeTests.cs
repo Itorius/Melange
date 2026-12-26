@@ -51,6 +51,24 @@ public class ThemeTests
         Assert.True(ratio >= 4.5, $"{text} on {background} ({variant}) has contrast {ratio:F2}:1; WCAG AA needs 4.5:1.");
     });
 
+    /// <summary>
+    /// VA monitors change slowly between very dark shades, so a thin line that differs much from its
+    /// background shimmers while the window moves. The line must still be visible.
+    /// </summary>
+    [Theory]
+    [InlineData("MelangeBackgroundColor")]
+    [InlineData("MelangeSurfaceColor")]
+    public Task Dark_dividers_stay_close_to_the_backgrounds_beside_them(string background) => Headless.RunAsync(() =>
+    {
+        var theme = LoadTheme();
+        var line = Colour(theme, "MelangeDividerColor", ThemeVariant.Dark);
+        var beside = Colour(theme, background, ThemeVariant.Dark);
+
+        Assert.InRange(line.R - beside.R, 8, 24);
+        Assert.InRange(line.G - beside.G, 8, 24);
+        Assert.InRange(line.B - beside.B, 8, 24);
+    });
+
     [Fact]
     public Task Both_variants_define_the_same_tokens() => Headless.RunAsync(() =>
     {

@@ -52,7 +52,8 @@ public sealed class RunProblemsTests : IDisposable
         var problem = Assert.Single(window.Problems.Items, i => i.Code == "fake.error");
         Assert.Equal("Simulator", problem.Source);
         Assert.Equal([r1.Id], problem.Objects);
-        Assert.True(window.Editor.ProblemMarks[r1.Id]);
+        Assert.True(window.Editor.ProblemMarks[r1.Id].IsError);
+        Assert.Contains(problem.Message, window.Editor.ProblemMarks[r1.Id].Messages);
 
         var list = window.GetVisualDescendants().OfType<ProblemsPane>().Single(p => p.IsEffectivelyVisible).FindControl<ListBox>("ProblemList")!;
         list.SelectedItem = problem;

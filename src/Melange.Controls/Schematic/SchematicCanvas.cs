@@ -43,9 +43,9 @@ public sealed class SchematicCanvas : Control
     public static readonly StyledProperty<IReadOnlySet<ObjectId>> HighlightProperty =
         AvaloniaProperty.Register<SchematicCanvas, IReadOnlySet<ObjectId>>(nameof(Highlight), new HashSet<ObjectId>());
 
-    /// <summary>Parts with problems, badged on the canvas: true for an error, false for a warning.</summary>
-    public static readonly StyledProperty<IReadOnlyDictionary<ObjectId, bool>?> ProblemsProperty =
-        AvaloniaProperty.Register<SchematicCanvas, IReadOnlyDictionary<ObjectId, bool>?>(nameof(Problems));
+    /// <summary>Parts with problems, badged on the canvas; the pointer on a badge shows what they are.</summary>
+    public static readonly StyledProperty<IReadOnlyDictionary<ObjectId, ProblemMark>?> ProblemsProperty =
+        AvaloniaProperty.Register<SchematicCanvas, IReadOnlyDictionary<ObjectId, ProblemMark>?>(nameof(Problems));
 
     public static readonly StyledProperty<bool> ShowFrameTimeProperty =
         AvaloniaProperty.Register<SchematicCanvas, bool>(nameof(ShowFrameTime));
@@ -119,7 +119,7 @@ public sealed class SchematicCanvas : Control
     }
 
     /// <summary>The selected objects, drawn in the selection colour; the select tool changes it.</summary>
-    public IReadOnlyDictionary<ObjectId, bool>? Problems
+    public IReadOnlyDictionary<ObjectId, ProblemMark>? Problems
     {
         get => GetValue(ProblemsProperty);
         set => SetValue(ProblemsProperty, value);
@@ -359,15 +359,11 @@ public sealed class SchematicCanvas : Control
         }
 
         var badges = new List<FrameBadge>();
-        foreach (var (id, isError) in Problems ?? new Dictionary<ObjectId, bool>())
+        foreach (var (corner, problem) in ProblemBadges(sheet))
         {
-            if (sheet.Find(id) is ComponentInstance component && ComponentBounds(component) is { } bounds)
+            if (visible.Contains(corner))
             {
-                var corner = new GridPoint(bounds.Max.X, bounds.Min.Y);
-                if (visible.Contains(corner))
-                {
-                    badges.Add(new FrameBadge(corner, isError ? theme.Marker : theme.Highlight));
-                }
+                badges.Add(new FrameBadge(corner, problem.IsError ? theme.Marker : theme.Highlight));
             }
         }
 
@@ -525,6 +521,7 @@ public sealed class SchematicCanvas : Control
         base.OnPointerWheelChanged(e);
         var position = e.GetPosition(this);
         View = View.ZoomAround(position, Math.Pow(1.2, e.Delta.Y));
+        ShowProblemAt(position);
         PointerPosition = View.Snap(position, SnapStep);
         e.Handled = true;
     }
@@ -578,6 +575,68 @@ public sealed class SchematicCanvas : Control
         else
         {
             _activeTool.PointerMoved(ToolPointerAt(position, e.KeyModifiers));
+            ShowProblemAt(position);
+        }
+    }
+
+    /// <summary>The badges of <see cref="Problems"/> on a sheet: each at the top right corner of its part.</summary>
+    private IEnumerable<(GridPoint At, ProblemMark Problem)> ProblemBadges(Sheet sheet)
+    {
+        foreach (var (id, problem) in Problems ?? new Dictionary<ObjectId, ProblemMark>())
+        {
+            if (sheet.Find(id) is ComponentInstance component && ComponentBounds(component) is { } bounds)
+            {
+                yield return (new GridPoint(bounds.Max.X, bounds.Min.Y), problem);
+            }
+        }
+    }
+
+    /// <summary>What the badges and the square markers under a screen point report, a line each; null where there is none.</summary>
+    internal string? ProblemAt(Point screen)
+    {
+        if (DisplayedSheet is not { } sheet)
+        {
+            return null;
+        }
+
+        var view = View;
+        var badgeReach = Math.Max(SchematicFrame.BadgeRadius * view.Zoom, SchematicFrame.MinBadgePixels) + 2;
+        var markerReach = (SchematicFrame.MarkerSize * view.Zoom) + HitTolerancePixels;
+        bool IsNear(GridPoint at, double reach) => Point.Distance(view.ToScreen(at), screen) <= reach;
+
+        var lines = ProblemBadges(sheet).Where(b => IsNear(b.At, badgeReach)).SelectMany(b => b.Problem.Messages).ToList();
+        if (lines.Count == 0)
+        {
+            if (_markers.UnconnectedPins.Any(p => IsNear(p, markerReach)))
+            {
+                lines.Add("This pin is not connected.");
+            }
+            else if (_markers.DanglingEnds.Any(p => IsNear(p, markerReach)))
+            {
+                lines.Add("This wire end is not connected.");
+            }
+        }
+
+        return lines.Count == 0 ? null : string.Join('\n', lines.Distinct());
+    }
+
+    private string? _shownProblem;
+
+    private void ShowProblemAt(Point? screen)
+    {
+        var problem = screen is { } point ? ProblemAt(point) : null;
+        if (problem == _shownProblem)
+        {
+            return;
+        }
+
+        // Closed and opened again, so that it moves to the marker the pointer is on now.
+        _shownProblem = problem;
+        ToolTip.SetIsOpen(this, false);
+        ToolTip.SetTip(this, problem);
+        if (problem is not null)
+        {
+            ToolTip.SetIsOpen(this, true);
         }
     }
 
@@ -608,6 +667,7 @@ public sealed class SchematicCanvas : Control
     {
         base.OnPointerExited(e);
         PointerPosition = null;
+        ShowProblemAt(null);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)

@@ -4,7 +4,9 @@
 -->
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:sys="using:System">
+        xmlns:sys="using:System"
+        xmlns:dock="using:Dock.Avalonia.Controls"
+        xmlns:workbench="using:Melange.App.Workbench">
   <Styles.Resources>
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
@@ -14,7 +16,7 @@
           <SolidColorBrush x:Key="DockApplicationAccentBrushHigh" Color="{DynamicResource MelangeAccentColor}" />
           <SolidColorBrush x:Key="DockApplicationAccentForegroundBrush" Color="{DynamicResource MelangeOnAccentColor}" />
           <SolidColorBrush x:Key="DockApplicationAccentBrushIndicator" Color="{DynamicResource MelangeAccentColor}" />
-          <SolidColorBrush x:Key="DockThemeBorderLowBrush" Color="{DynamicResource MelangeBorderColor}" />
+          <SolidColorBrush x:Key="DockThemeBorderLowBrush" Color="{DynamicResource MelangeDividerColor}" />
           <SolidColorBrush x:Key="DockThemeBackgroundBrush" Color="{DynamicResource MelangeBackgroundColor}" />
           <SolidColorBrush x:Key="DockThemeAccentBrush" Color="{DynamicResource MelangeAccentColor}" />
           <SolidColorBrush x:Key="DockThemeForegroundBrush" Color="{DynamicResource MelangeTextColor}" />
@@ -25,10 +27,10 @@
           <SolidColorBrush x:Key="DockSurfacePanelBrush" Color="{DynamicResource MelangeSurfaceColor}" />
           <SolidColorBrush x:Key="DockSurfaceHeaderBrush" Color="{DynamicResource MelangeSurfaceColor}" />
           <SolidColorBrush x:Key="DockSurfaceHeaderActiveBrush" Color="{DynamicResource MelangeSurfaceRaisedColor}" />
-          <SolidColorBrush x:Key="DockBorderSubtleBrush" Color="{DynamicResource MelangeBorderColor}" />
-          <SolidColorBrush x:Key="DockBorderStrongBrush" Color="{DynamicResource MelangeBorderColor}" />
-          <SolidColorBrush x:Key="DockSeparatorBrush" Color="{DynamicResource MelangeBorderColor}" />
-          <SolidColorBrush x:Key="DockSplitterIdleBrush" Color="{DynamicResource MelangeBorderColor}" />
+          <SolidColorBrush x:Key="DockBorderSubtleBrush" Color="{DynamicResource MelangeDividerColor}" />
+          <SolidColorBrush x:Key="DockBorderStrongBrush" Color="{DynamicResource MelangeDividerColor}" />
+          <SolidColorBrush x:Key="DockSeparatorBrush" Color="{DynamicResource MelangeDividerColor}" />
+          <SolidColorBrush x:Key="DockSplitterIdleBrush" Color="{DynamicResource MelangeDividerColor}" />
           <SolidColorBrush x:Key="DockSplitterHoverBrush" Color="{DynamicResource MelangeAccentColor}" />
           <SolidColorBrush x:Key="DockSplitterDragBrush" Color="{DynamicResource MelangeAccentColor}" />
           <SolidColorBrush x:Key="DockTabHoverBackgroundBrush" Color="{DynamicResource MelangeSurfaceRaisedColor}" />
@@ -42,14 +44,14 @@
           <SolidColorBrush x:Key="DockDocumentTabPointerOverForegroundBrush" Color="{DynamicResource MelangeTextColor}" />
           <SolidColorBrush x:Key="DockDocumentTabCloseSelectedForegroundBrush" Color="{DynamicResource MelangeTextColor}" />
           <SolidColorBrush x:Key="DockDocumentTabClosePointerOverForegroundBrush" Color="{DynamicResource MelangeTextColor}" />
-          <SolidColorBrush x:Key="DockDocumentContentBorderBrush" Color="{DynamicResource MelangeBorderColor}" />
+          <SolidColorBrush x:Key="DockDocumentContentBorderBrush" Color="{DynamicResource MelangeDividerColor}" />
           <SolidColorBrush x:Key="DockTargetIndicatorBrush" Color="{DynamicResource MelangeAccentColor}" />
           <SolidColorBrush x:Key="DockChromeButtonForegroundBrush" Color="{DynamicResource MelangeTextMutedColor}" />
           <SolidColorBrush x:Key="DockChromeButtonHoverBackgroundBrush" Color="{DynamicResource MelangeSurfaceRaisedColor}" />
           <SolidColorBrush x:Key="DockChromeButtonPressedBackgroundBrush" Color="{DynamicResource MelangeBorderColor}" />
           <SolidColorBrush x:Key="DockChromeButtonDangerHoverBrush" Color="{DynamicResource MelangeErrorColor}" />
           <SolidColorBrush x:Key="DockWindowChromeBackgroundBrush" Color="{DynamicResource MelangeSurfaceColor}" />
-          <SolidColorBrush x:Key="DockWindowChromeBorderBrush" Color="{DynamicResource MelangeBorderColor}" />
+          <SolidColorBrush x:Key="DockWindowChromeBorderBrush" Color="{DynamicResource MelangeDividerColor}" />
           <SolidColorBrush x:Key="DockWindowChromeTitleBarBackgroundBrush" Color="{DynamicResource MelangeSurfaceColor}" />
           <SolidColorBrush x:Key="DockWindowChromeForegroundBrush" Color="{DynamicResource MelangeTextColor}" />
         </ResourceDictionary>
@@ -59,7 +61,7 @@
           <SolidColorBrush x:Key="DockApplicationAccentBrushHigh" Color="{DynamicResource MelangeAccentColor}" />
           <SolidColorBrush x:Key="DockApplicationAccentForegroundBrush" Color="{DynamicResource MelangeOnAccentColor}" />
           <SolidColorBrush x:Key="DockApplicationAccentBrushIndicator" Color="{DynamicResource MelangeAccentColor}" />
-          <SolidColorBrush x:Key="DockThemeBorderLowBrush" Color="{DynamicResource MelangeBorderColor}" />
+          <SolidColorBrush x:Key="DockThemeBorderLowBrush" Color="{DynamicResource MelangeDividerColor}" />
           <SolidColorBrush x:Key="DockThemeBackgroundBrush" Color="{DynamicResource MelangeBackgroundColor}" />
           <SolidColorBrush x:Key="DockThemeAccentBrush" Color="{DynamicResource MelangeAccentColor}" />
           <SolidColorBrush x:Key="DockThemeForegroundBrush" Color="{DynamicResource MelangeTextColor}" />
@@ -70,10 +72,10 @@
           <SolidColorBrush x:Key="DockSurfacePanelBrush" Color="{DynamicResource MelangeSurfaceColor}" />
           <SolidColorBrush x:Key="DockSurfaceHeaderBrush" Color="{DynamicResource MelangeSurfaceColor}" />
           <SolidColorBrush x:Key="DockSurfaceHeaderActiveBrush" Color="{DynamicResource MelangeSurfaceRaisedColor}" />
-          <SolidColorBrush x:Key="DockBorderSubtleBrush" Color="{DynamicResource MelangeBorderColor}" />
-          <SolidColorBrush x:Key="DockBorderStrongBrush" Color="{DynamicResource MelangeBorderColor}" />
-          <SolidColorBrush x:Key="DockSeparatorBrush" Color="{DynamicResource MelangeBorderColor}" />
-          <SolidColorBrush x:Key="DockSplitterIdleBrush" Color="{DynamicResource MelangeBorderColor}" />
+          <SolidColorBrush x:Key="DockBorderSubtleBrush" Color="{DynamicResource MelangeDividerColor}" />
+          <SolidColorBrush x:Key="DockBorderStrongBrush" Color="{DynamicResource MelangeDividerColor}" />
+          <SolidColorBrush x:Key="DockSeparatorBrush" Color="{DynamicResource MelangeDividerColor}" />
+          <SolidColorBrush x:Key="DockSplitterIdleBrush" Color="{DynamicResource MelangeDividerColor}" />
           <SolidColorBrush x:Key="DockSplitterHoverBrush" Color="{DynamicResource MelangeAccentColor}" />
           <SolidColorBrush x:Key="DockSplitterDragBrush" Color="{DynamicResource MelangeAccentColor}" />
           <SolidColorBrush x:Key="DockTabHoverBackgroundBrush" Color="{DynamicResource MelangeSurfaceRaisedColor}" />
@@ -87,14 +89,14 @@
           <SolidColorBrush x:Key="DockDocumentTabPointerOverForegroundBrush" Color="{DynamicResource MelangeTextColor}" />
           <SolidColorBrush x:Key="DockDocumentTabCloseSelectedForegroundBrush" Color="{DynamicResource MelangeTextColor}" />
           <SolidColorBrush x:Key="DockDocumentTabClosePointerOverForegroundBrush" Color="{DynamicResource MelangeTextColor}" />
-          <SolidColorBrush x:Key="DockDocumentContentBorderBrush" Color="{DynamicResource MelangeBorderColor}" />
+          <SolidColorBrush x:Key="DockDocumentContentBorderBrush" Color="{DynamicResource MelangeDividerColor}" />
           <SolidColorBrush x:Key="DockTargetIndicatorBrush" Color="{DynamicResource MelangeAccentColor}" />
           <SolidColorBrush x:Key="DockChromeButtonForegroundBrush" Color="{DynamicResource MelangeTextMutedColor}" />
           <SolidColorBrush x:Key="DockChromeButtonHoverBackgroundBrush" Color="{DynamicResource MelangeSurfaceRaisedColor}" />
           <SolidColorBrush x:Key="DockChromeButtonPressedBackgroundBrush" Color="{DynamicResource MelangeBorderColor}" />
           <SolidColorBrush x:Key="DockChromeButtonDangerHoverBrush" Color="{DynamicResource MelangeErrorColor}" />
           <SolidColorBrush x:Key="DockWindowChromeBackgroundBrush" Color="{DynamicResource MelangeSurfaceColor}" />
-          <SolidColorBrush x:Key="DockWindowChromeBorderBrush" Color="{DynamicResource MelangeBorderColor}" />
+          <SolidColorBrush x:Key="DockWindowChromeBorderBrush" Color="{DynamicResource MelangeDividerColor}" />
           <SolidColorBrush x:Key="DockWindowChromeTitleBarBackgroundBrush" Color="{DynamicResource MelangeSurfaceColor}" />
           <SolidColorBrush x:Key="DockWindowChromeForegroundBrush" Color="{DynamicResource MelangeTextColor}" />
         </ResourceDictionary>
@@ -107,4 +109,17 @@
       <Thickness x:Key="DockToolTabItemSelectedPadding">8,2,8,2</Thickness>
     </ResourceDictionary>
   </Styles.Resources>
+
+  <!--
+    Dock shows a floating pane half transparent while it is dragged. Its theme also turns the window's transparency on for
+    the drag and off after it, which makes Windows draw the window's frame anew each time; here it is always on.
+  -->
+  <Style Selector="dock|HostWindow:toolwindow">
+    <Setter Property="TransparencyLevelHint" Value="Transparent" />
+  </Style>
+
+  <!-- Pane borders stay sharp and steady while a splitter is dragged, whatever the interface size. -->
+  <Style Selector="dock|ToolChromeControl, dock|DocumentControl">
+    <Setter Property="workbench:PixelSnap.IsEnabled" Value="True" />
+  </Style>
 </Styles>

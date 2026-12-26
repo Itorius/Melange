@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Melange.Analysis;
@@ -84,6 +85,41 @@ public sealed class LiveChecksTests
         Assert.Contains("C1 out 0 1u", text, StringComparison.Ordinal);
         Assert.Matches(@"(?m)^R1 \S+ out 1k", text);
         Assert.Matches(@"(?m)^V1 \S+ 0 1", text);
+        window.Close();
+    });
+
+    [Fact]
+    public Task The_pointer_on_a_problem_badge_or_marker_shows_what_is_wrong() => Headless.RunAsync(() =>
+    {
+        var window = new MainWindow { Width = 1280, Height = 800 };
+        window.Show();
+        window.Workbench.Show(WorkbenchIds.SchematicDocument);
+        var editor = window.Editor;
+        var part = Part("melange-basic:resistor", "R7", 0, 0);
+        editor.Apply(new AddObjects(editor.Sheet!.Id, [part, Wire(200, 0, 300, 0)]));
+        window.Settle();
+        var canvas = window.Named<SchematicCanvas>("Canvas");
+        canvas.ZoomToFit();
+        window.Settle();
+
+        void PointAt(GridPoint sheet)
+        {
+            window.MouseMove(canvas.TransformToVisual(window)!.Value.Transform(canvas.View.ToScreen(sheet)));
+            window.Settle();
+        }
+
+        var bounds = canvas.Index!.ShapeOf(part.Id)!.Value.Bounds;
+        PointAt(new GridPoint(bounds.Max.X, bounds.Min.Y));
+        Assert.True(ToolTip.GetIsOpen(canvas));
+        Assert.Contains("R7 needs a value.", Assert.IsType<string>(ToolTip.GetTip(canvas)), StringComparison.Ordinal);
+
+        PointAt(new GridPoint(300, 0));
+        Assert.True(ToolTip.GetIsOpen(canvas));
+        Assert.Equal("This wire end is not connected.", ToolTip.GetTip(canvas));
+
+        PointAt(new GridPoint(250, 0));
+        Assert.False(ToolTip.GetIsOpen(canvas));
+        Assert.Null(ToolTip.GetTip(canvas));
         window.Close();
     });
 

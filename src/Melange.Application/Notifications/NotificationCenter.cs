@@ -27,8 +27,14 @@ public sealed class NotificationCenter(TimeProvider time)
     /// <summary>Every recent notification, newest first.</summary>
     public ObservableCollection<Notification> History { get; } = [];
 
-    /// <summary>Notifications posted since the list was last opened.</summary>
-    public int UnreadCount { get; private set; }
+    /// <summary>Posted since the list was last opened, and not dismissed.</summary>
+    private readonly HashSet<Notification> _unread = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// How many notifications the user has not dealt with: posted since the list was last opened, and not dismissed. One
+    /// that left the screen by itself still counts.
+    /// </summary>
+    public int UnreadCount => _unread.Count;
 
     /// <summary>Raised when <see cref="UnreadCount"/> changes.</summary>
     public event EventHandler? UnreadCountChanged;
@@ -44,7 +50,8 @@ public sealed class NotificationCenter(TimeProvider time)
             History.RemoveAt(History.Count - 1);
         }
 
-        SetUnread(UnreadCount + 1);
+        _unread.Add(notification);
+        UnreadCountChanged?.Invoke(this, EventArgs.Empty);
         return notification;
     }
 
@@ -56,14 +63,19 @@ public sealed class NotificationCenter(TimeProvider time)
 
     public Notification Error(string title, string? message = null) => Post(NotificationSeverity.Error, title, message);
 
-    /// <summary>Takes a notification off the screen; it stays in <see cref="History"/>.</summary>
-    public void Dismiss(Notification notification) => Toasts.Remove(notification);
+    /// <summary>Takes a notification off the screen, and out of the unread count; it stays in <see cref="History"/>.</summary>
+    public void Dismiss(Notification notification)
+    {
+        Toasts.Remove(notification);
+        MarkRead(notification);
+    }
 
     /// <summary>Takes a notification away entirely, as when what it reported no longer holds.</summary>
     public void Withdraw(Notification notification)
     {
         Toasts.Remove(notification);
         History.Remove(notification);
+        MarkRead(notification);
     }
 
     /// <summary>Removes the toasts whose time is up.</summary>
@@ -77,20 +89,26 @@ public sealed class NotificationCenter(TimeProvider time)
     }
 
     /// <summary>The user has seen the list.</summary>
-    public void MarkAllRead() => SetUnread(0);
+    public void MarkAllRead()
+    {
+        if (_unread.Count > 0)
+        {
+            _unread.Clear();
+            UnreadCountChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
 
     public void Clear()
     {
         Toasts.Clear();
         History.Clear();
-        SetUnread(0);
+        MarkAllRead();
     }
 
-    private void SetUnread(int count)
+    private void MarkRead(Notification notification)
     {
-        if (UnreadCount != count)
+        if (_unread.Remove(notification))
         {
-            UnreadCount = count;
             UnreadCountChanged?.Invoke(this, EventArgs.Empty);
         }
     }
