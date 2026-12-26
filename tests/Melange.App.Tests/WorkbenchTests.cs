@@ -53,6 +53,69 @@ public sealed class WorkbenchTests
         Assert.Equal(WorkbenchIds.RightDock, inspector.Owner!.Id);
     });
 
+    public static TheoryData<string> Panes => [.. WorkbenchIds.Dockables];
+
+    [Theory]
+    [MemberData(nameof(Panes))]
+    public Task A_pane_hidden_in_a_saved_layout_can_be_shown_again(string id) => Headless.RunAsync(() =>
+    {
+        // Dock does not save which dock a hidden pane came from: showing it lost it, and showing it once more crashed the app.
+        var before = Controller();
+        var home = Owner(before.Factory.CreateLayout(), id);
+        before.Hide(id);
+        var workbench = Controller();
+        Assert.True(workbench.Restore(before.Save()), workbench.RestoreWarning);
+        Assert.False(workbench.IsVisible(id));
+
+        workbench.Show(id);
+        workbench.Show(id);
+
+        var pane = workbench.Find(id)!;
+        Assert.True(workbench.IsVisible(id));
+        Assert.Equal(home, pane.Owner!.Id);
+        Assert.Same(pane, ((IDock)pane.Owner).ActiveDockable);
+        Assert.Equal(id, pane.Context);
+
+        string? Owner(IDock dock, string pane) =>
+            dock.VisibleDockables!.Any(d => d.Id == pane) ? dock.Id : dock.VisibleDockables!.OfType<IDock>().Select(d => Owner(d, pane)).FirstOrDefault(o => o is not null);
+    });
+
+    [Fact]
+    public Task A_pane_closed_while_it_floats_can_be_shown_again() => Headless.RunAsync(() =>
+    {
+        var workbench = Controller();
+        workbench.Show(WorkbenchIds.Settings);
+        workbench.Factory.FloatDockable(workbench.Find(WorkbenchIds.Settings)!);
+        workbench.Factory.CloseDockable(workbench.Find(WorkbenchIds.Settings)!);
+        Assert.False(workbench.IsVisible(WorkbenchIds.Settings));
+
+        var restored = Controller();
+        Assert.True(restored.Restore(workbench.Save()), restored.RestoreWarning);
+
+        foreach (var each in new[] { workbench, restored })
+        {
+            each.Show(WorkbenchIds.Settings);
+            Assert.True(each.IsVisible(WorkbenchIds.Settings));
+            Assert.Equal(WorkbenchIds.Documents, each.Find(WorkbenchIds.Settings)!.Owner!.Id);
+            each.ResetLayout();
+        }
+    });
+
+    [Fact]
+    public Task A_pane_missing_from_the_layout_is_made_again() => Headless.RunAsync(() =>
+    {
+        var workbench = Controller();
+        workbench.Factory.RemoveDockable(workbench.Find(WorkbenchIds.Library)!, collapse: true);
+        Assert.Null(workbench.Find(WorkbenchIds.Library));
+
+        workbench.Show(WorkbenchIds.Library);
+
+        var library = workbench.Find(WorkbenchIds.Library)!;
+        Assert.Equal(WorkbenchIds.LeftDock, library.Owner!.Id);
+        Assert.Equal(WorkbenchIds.Library, library.Context);
+        Assert.Throws<ArgumentException>(() => workbench.Show("NoSuchPane"));
+    });
+
     [Fact]
     public Task The_left_pane_follows_the_shown_tool() => Headless.RunAsync(() =>
     {
