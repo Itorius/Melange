@@ -47,7 +47,7 @@ Some features need you to do something:
 
 - **Compare runs:** run audio-amplifier, *Frequency response*. Change `RE1` from 100 to 220, run again, and draw the
   earlier run over the new one from the run history.
-- **Probe:** after a run, click a wire for its voltage or a part for its current. In butterworth-filter, double-click
+- **Probe:** after a run, press B on the schematic, then click a wire for its voltage or a part for its current. In butterworth-filter, double-click
   `X2` first and probe inside it.
 - **Stop a run:** start buck-converter, *Start-up*, and cancel it halfway. The curve up to there stays.
 - **See problems on the sheet:** delete a ground in rlc-resonance, or give `Q1` in audio-amplifier a model that does not
