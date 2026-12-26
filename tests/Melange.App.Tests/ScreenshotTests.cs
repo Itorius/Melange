@@ -139,7 +139,9 @@ public sealed class ScreenshotTests
         var plot = window.GetVisualDescendants().OfType<WaveformPlot>().Single(p => p.IsEffectivelyVisible);
         Assert.True(plot.IsStacked);
         Assert.True(window.Commands.Execute(Commands.AppCommands.ToggleCursors));
+        await vm.SelectedPlot.Measured;
         window.Settle();
+        Assert.Single(vm.SelectedPlot.Response);
         using (var frame = (WriteableBitmap)window.CaptureRenderedFrame()!)
         {
             Screenshots.Save(frame, $"bode-{variantName.ToLowerInvariant()}");

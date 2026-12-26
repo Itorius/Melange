@@ -28,8 +28,50 @@
               Background="{DynamicResource MelangeSurfaceRaisedBrush}"
               IsVisible="{Binding #Plot.Readout, Converter={x:Static ObjectConverters.IsNotNull}}">
         <DockPanel>
-          <StackPanel DockPanel.Dock="Left" Spacing="4" Margin="0,0,16,0">
-            <TextBlock Text="Cursors on" Classes="muted" />
+          <!-- What the Bode plot of the cursors' vector measures, a row per step. -->
+          <StackPanel DockPanel.Dock="Bottom" x:Name="ResponsePanel" Margin="0,4,0,0" IsVisible="{Binding HasResponse, FallbackValue=False}">
+            <ScrollViewer MaxHeight="140" HorizontalScrollBarVisibility="Auto">
+              <StackPanel Grid.IsSharedSizeScope="True" Margin="0,0,0,10">
+                    <Grid Margin="0,1">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseStep" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseBandwidth" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseUnity" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponsePhaseMargin" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseGainMargin" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="1" Text="-3 dB bandwidth" Classes="muted" Margin="0,0,16,0" />
+                      <TextBlock Grid.Column="2" Text="Unity gain" Classes="muted" Margin="0,0,24,0" />
+                      <TextBlock Grid.Column="3" Text="Phase margin" Classes="muted" Margin="0,0,24,0" />
+                      <TextBlock Grid.Column="4" Text="Gain margin" Classes="muted" Margin="0,0,24,0" />
+                    </Grid>
+                <ItemsControl x:Name="ResponseTable" ItemsSource="{Binding Response, FallbackValue={x:Null}}">
+                  <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ResponseRow">
+                    <Grid Margin="0,1">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseStep" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseBandwidth" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseUnity" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponsePhaseMargin" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseGainMargin" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="{Binding Step}" Classes="muted" Margin="0,0,16,0" IsVisible="{Binding Step, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                      <TextBlock Grid.Column="1" Text="{Binding Bandwidth}" Classes="mono" Margin="0,0,16,0" />
+                      <TextBlock Grid.Column="2" Text="{Binding UnityGain}" Classes="mono" Margin="0,0,24,0" />
+                      <TextBlock Grid.Column="3" Text="{Binding PhaseMargin}" Classes="mono" Margin="0,0,24,0" />
+                      <TextBlock Grid.Column="4" Text="{Binding GainMargin}" Classes="mono" Margin="0,0,24,0" />
+                    </Grid>
+                  </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+            <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsResponseInverted, FallbackValue=False}"
+                       Text="This loop gain starts half a turn away from its slope, so it was measured inverted: the margins count to 0° instead of -180°." />
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
+            <TextBlock Text="Cursors on" Classes="muted" VerticalAlignment="Center" />
             <ComboBox x:Name="CursorTraceSelector" MinWidth="140" ItemsSource="{Binding #Plot.Traces}" SelectedItem="{Binding #Plot.CursorTrace}"
                       PlaceholderText="{Binding #Plot.Readout.TraceName, FallbackValue=''}">
               <ComboBox.ItemTemplate>
@@ -47,7 +89,7 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="plot:ReadoutRow">
-                <StackPanel Margin="0,0,24,4" MinWidth="120">
+                <StackPanel Margin="0,0,16,4" MinWidth="110">
                   <TextBlock Text="{Binding Label}" Classes="muted" />
                   <TextBlock Text="{Binding Value}" Classes="mono" />
                 </StackPanel>

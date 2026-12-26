@@ -24,6 +24,10 @@ public sealed partial class PlotView : UserControl
                 _overTrace = Plot.HoveredTrace?.Name;
                 UpdateHovered();
             }
+            else if (e.Property == WaveformPlot.CursorTraceProperty || e.Property == WaveformPlot.TracesProperty)
+            {
+                UpdateCursorVector();
+            }
         };
         LegendItems.PointerMoved += (_, e) =>
         {
@@ -35,7 +39,11 @@ public sealed partial class PlotView : UserControl
             _overLegend = null;
             UpdateHovered();
         };
-        DataContextChanged += (_, _) => (_overTrace, _overLegend) = (null, null);
+        DataContextChanged += (_, _) =>
+        {
+            (_overTrace, _overLegend) = (null, null);
+            UpdateCursorVector();
+        };
     }
 
     /// <summary>Fits the plot to its traces.</summary>
@@ -44,6 +52,15 @@ public sealed partial class PlotView : UserControl
     /// <summary>The vector whose item is under the pointer in a list of <see cref="VectorItemViewModel"/>s; null for none.</summary>
     internal static string? VectorUnder(PointerEventArgs e) =>
         (e.Source as StyledElement)?.DataContext is VectorItemViewModel item ? item.Name : null;
+
+    private void UpdateCursorVector()
+    {
+        // While the data context changes, the plot may still have the traces of the previous one.
+        if (DataContext is PlotViewModel plot && (Plot.Traces is null || ReferenceEquals(Plot.Traces, plot.Traces)))
+        {
+            plot.CursorVector = Plot.EffectiveCursorTrace?.Name;
+        }
+    }
 
     private void UpdateHovered()
     {
