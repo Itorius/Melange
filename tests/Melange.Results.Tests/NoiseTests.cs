@@ -15,8 +15,8 @@ public sealed class NoiseTests : IDisposable
     public void Dispose() => File.Delete(_path);
 
     /// <summary>
-    /// An RC low-pass as LTspice writes its noise: R1 and R2 in series, 1k together, into 1 nF. A hand-written file until
-    /// there is one from LTspice; the names are those of its documentation.
+    /// An RC low-pass as LTspice writes its noise: R1 and R2 in series, 1k together, into 1 nF. Written by hand, because its
+    /// totals have a formula.
     /// </summary>
     private Dataset Open(string inputName = "V(inoise)", string inputType = "voltage")
     {
@@ -51,6 +51,52 @@ public sealed class NoiseTests : IDisposable
         Assert.Equal(["V(r1)", "V(r2)"], noise.Shares.Select(s => s.Vector.Name));
         Assert.Equal(0.8, noise.Shares[0].Share, 9);
         Assert.Equal(0.2, noise.Shares[1].Share, 9);
+    }
+
+    /// <summary>
+    /// LTspice's own file: it has the noise of a semiconductor by source as well as in total, also inside a block.
+    /// </summary>
+    [Fact]
+    public void The_sources_inside_a_part_are_not_counted_beside_its_total()
+    {
+        using var data = LTspiceRawReader.Open(Fixtures.LTspice("noise.raw"));
+        var plot = Assert.Single(data.Plots);
+        Assert.NotNull(plot.Find("V(Q1.rb)"));
+
+        var noise = Assert.Single(NoiseSummary.Measure(plot));
+
+        Assert.Equal(["D1", "J1", "M1", "Q1", "R1", "R2", "R3", "R4", "R5", "x1:Q1", "x1:R1"],
+            noise.Shares.Select(s => s.Vector.Name[2..^1]).Order(StringComparer.Ordinal));
+        Assert.Equal((10.0, 1e6), (noise.Start, Math.Round(noise.Stop)));
+
+        // At every frequency the parts add up to the output. The totals join the points of each curve on its own,
+        // so they add up to it only nearly.
+        Assert.Equal(1, noise.Shares.Sum(s => s.Share), 2e-3);
+        for (var i = 0; i < plot.Scale!.Length; i++)
+        {
+            var output = plot.Find("V(onoise)")!.ToArray(i, 1)[0];
+            Assert.Equal(output, Math.Sqrt(noise.Shares.Sum(s => Math.Pow(s.Vector.ToArray(i, 1)[0], 2))), output * 1e-6);
+        }
+    }
+
+    [Theory]
+    [InlineData("q1.rb", "q1", "rb")]
+    [InlineData("x2:x3:Q1.sic", "x2:x3:Q1", "sic")]
+    [InlineData("q1", null, null)]
+    [InlineData("x.1:r1", null, null)]
+    [InlineData("q1.", null, null)]
+    public void The_source_of_a_detail_follows_the_part(string element, string? part, string? source) =>
+        Assert.Equal(part is null ? null : (part, source!), NoiseSummary.DetailOf(element));
+
+    [Fact]
+    public void Sources_count_when_their_total_was_not_saved()
+    {
+        var scale = new ResultVector("frequency", VectorKind.Frequency, TestVectors.Real("frequency", [10, 1000]).Storage);
+        var plot = new Plot("Noise", AnalysisKind.Noise, scale,
+            [TestVectors.Real("V(onoise)", [5, 5]), TestVectors.Real("V(q1.rb)", [3, 3]), TestVectors.Real("V(q1.sic)", [4, 4])],
+            [new StepRange(0, 0, 2, new Dictionary<string, double>())], isComplex: false);
+
+        Assert.Equal([0.64, 0.36], NoiseSummary.Measure(plot)[0].Shares.Select(s => Math.Round(s.Share, 9)));
     }
 
     [Fact]

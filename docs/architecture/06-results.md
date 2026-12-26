@@ -127,7 +127,8 @@ Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backen
   output (`V(onoise)`), the same referred to the input (`V(inoise)`), and what each part adds (`V(R1)` is the noise of
   R1, not a net's voltage). Under the plot are the totals over the simulated band and the parts with the largest shares of the
   noise power. Between points the density is a straight line on a log-log plot, so white and 1/f noise add up
-  exactly. `sqrt(integ(V(onoise)^2))` plots the running total. Probing a part plots its noise.
+  exactly. A semiconductor also has its noise by source (`V(Q1.rb)`), which can be plotted but does not count beside the
+  part's total. `sqrt(integ(V(onoise)^2))` plots the running total. Probing a part plots its noise.
 - **`.meas` results** reported by the simulator are parsed from its log and shown in
   a table under the plot beside the schematic (built in M4): a row per measurement and
   step, steps labelled with their `.step` values. `Dataset.Measurements` carries them

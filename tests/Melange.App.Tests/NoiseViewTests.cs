@@ -34,6 +34,7 @@ public sealed class NoiseViewTests : IDisposable
             Density("V(onoise)", f => 5e-9 * Filter(f)),
             Density("V(inoise)", _ => 5e-9),
             Density("V(r1)", f => 4e-9 * Filter(f)),
+            Density("v(r1.fl)", f => 4e-9 * Filter(f)),
             Density("V(c1)", f => 3e-9 * Filter(f)),
         ], [new StepRange(0, 0, f.Length, new Dictionary<string, double>())], isComplex: false, isLogScale: true);
     }
@@ -71,6 +72,8 @@ public sealed class NoiseViewTests : IDisposable
         // V(r1) is what the part R1 adds: it has its name, lights it, and probing it plots it.
         Assert.Equal("V(R1)", plot.Find("V(r1)")!.DisplayName);
         Assert.Equal([r1.Id], results.ObjectsOf("V(r1)")!);
+        Assert.Equal("V(R1.fl)", plot.Find("V(r1.fl)")!.DisplayName);
+        Assert.Equal([r1.Id], results.ObjectsOf("V(r1.fl)")!);
         Assert.Null(results.Probe(r1.Id));
         Assert.True(plot.Find("V(r1)")!.IsPlotted);
         var label = window.Editor.Sheet!.Labels.Single();

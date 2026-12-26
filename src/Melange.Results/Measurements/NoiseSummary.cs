@@ -39,7 +39,7 @@ public sealed record NoiseSummary(StepRange Step, double Start, double Stop, dou
         }
 
         var input = plot.Vectors.FirstOrDefault(v => IsInput(v.Name));
-        var parts = plot.Vectors.Where(v => !IsTotal(v.Name) && v.Name.StartsWith("V(", StringComparison.OrdinalIgnoreCase)).ToList();
+        var parts = PartsOf(plot);
         var results = new List<NoiseSummary>();
         foreach (var step in plot.Steps.Where(s => s.Count > 0))
         {
@@ -57,6 +57,28 @@ public sealed record NoiseSummary(StepRange Step, double Start, double Stop, dou
         }
 
         return results;
+    }
+
+    /// <summary>
+    /// What a vector such as <c>V(q1.rb)</c> is a detail of: the noise of one source inside a part, here <c>q1</c> and
+    /// <c>rb</c>. Null for the noise of a whole part. A part's name can have a dot of its own, so look for the part first.
+    /// </summary>
+    public static (string Part, string Source)? DetailOf(string element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        var dot = element.LastIndexOf('.');
+        return dot > element.LastIndexOf(':') + 1 && dot < element.Length - 1 ? (element[..dot], element[(dot + 1)..]) : null;
+    }
+
+    /// <summary>
+    /// The vectors that add up to the output's noise. LTspice writes a semiconductor's noise as a total, <c>V(q1)</c>, and also
+    /// by source, <c>V(q1.rb)</c>; the sources count only when their total is missing.
+    /// </summary>
+    private static List<ResultVector> PartsOf(Plot plot)
+    {
+        var parts = plot.Vectors.Where(v => !IsTotal(v.Name) && v.Name.StartsWith("V(", StringComparison.OrdinalIgnoreCase) && v.Name.EndsWith(')')).ToList();
+        var names = parts.Select(v => v.Name[2..^1]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. parts.Where(v => DetailOf(v.Name[2..^1]) is not { } detail || !names.Contains(detail.Part))];
     }
 
     /// <summary>

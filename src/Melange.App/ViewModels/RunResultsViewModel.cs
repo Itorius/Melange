@@ -399,6 +399,11 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
             return net.Objects.Length > 0 ? net.Objects.ToHashSet() : net.Pins.Select(p => p.Component).ToHashSet();
         }
 
+        if (isNoise && map.ElementOf(inner) is null && NoiseSummary.DetailOf(inner) is var (part, _))
+        {
+            inner = part;
+        }
+
         if ((!isNoise && !kind.StartsWith('I')) || ElementOf(map, kind, inner) is not ({ } element, _))
         {
             return null;
@@ -443,7 +448,12 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
 
         if (isNoise)
         {
-            return !NoiseSummary.IsTotal(vector) && map.ElementOf(inner) is { } part ? $"{kind}({part.DisplayName})" : null;
+            // LTspice writes these with a small v; elsewhere it is a V.
+            var shown = kind.ToUpperInvariant();
+            return NoiseSummary.IsTotal(vector) ? $"{shown}({inner})"
+                : map.ElementOf(inner) is { } part ? $"{shown}({part.DisplayName})"
+                : NoiseSummary.DetailOf(inner) is var (owner, source) && map.ElementOf(owner) is { } whole ? $"{shown}({whole.DisplayName}.{source})"
+                : null;
         }
 
         string? name = null;
