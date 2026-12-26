@@ -1,0 +1,341 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Melange.Analysis;
+using Melange.Application;
+using Melange.Schematic;
+
+namespace Melange.App.ViewModels;
+
+/// <summary>
+/// The Simulation pane (M4): the project's profiles, and a form for the picked one with its analysis, sweeps and
+/// measurements. The picked profile is the one Run runs, also chosen in the toolbar. Every change goes through the
+/// document session as an undo step; typing into one profile merges into one step.
+/// </summary>
+public sealed partial class SimulationPaneViewModel : ObservableObject
+{
+    private readonly SchematicEditorViewModel _editor;
+    private SimulationProfile? _shown;
+    private bool _loading;
+    private string? _active;
+
+    public SimulationPaneViewModel(SchematicEditorViewModel editor)
+    {
+        _editor = editor ?? throw new ArgumentNullException(nameof(editor));
+        editor.PropertyChanged += (_, e) =>
+        {
+            // The editor refreshes on every session change, on the UI thread; Sheet is set on each.
+            if (e.PropertyName is nameof(SchematicEditorViewModel.Sheet) or nameof(SchematicEditorViewModel.Session) or nameof(SchematicEditorViewModel.CanUndo))
+            {
+                Refresh();
+            }
+        };
+        Refresh();
+    }
+
+    private DocumentSession Session => _editor.Session;
+
+    /// <summary>The profiles' names, in order.</summary>
+    public ObservableCollection<string> Profiles { get; } = [];
+
+    /// <summary>The picked profile's name: the one shown and the one Run runs.</summary>
+    public string? ActiveProfile
+    {
+        get => _active;
+        set
+        {
+            if (value is null || string.Equals(_active, value, StringComparison.Ordinal) || _loading)
+            {
+                return;
+            }
+
+            try
+            {
+                Session.SetActiveProfile(value);
+                Error = null;
+            }
+            catch (EditException e)
+            {
+                Error = e.Message;
+            }
+
+            Refresh();
+        }
+    }
+
+    public bool HasProfile => _shown is not null;
+
+    public bool HasNoProfile => _shown is null;
+
+    /// <summary>The picked profile's name, as typed; committing renames it.</summary>
+    public FieldViewModel? Name { get; private set; }
+
+    /// <summary>Whether LTspice may compress waveforms (lossy); off keeps results exact.</summary>
+    public FieldViewModel? Compress { get; private set; }
+
+    public static IReadOnlyList<string> AnalysisTypes => AnalysisFormViewModel.Types;
+
+    public AnalysisFormViewModel? Analysis { get; private set; }
+
+    public ObservableCollection<SweepFormViewModel> Sweeps { get; } = [];
+
+    public ObservableCollection<MeasurementFormViewModel> Measurements { get; } = [];
+
+    public bool CanAddSweep => Sweeps.Count < SimulationProfile.MaxSweeps;
+
+    /// <summary>Problems with the picked profile as a whole, such as two measurements with one name.</summary>
+    public ObservableCollection<string> Problems { get; } = [];
+
+    /// <summary>The last change that could not be made; null when the last one worked.</summary>
+    [ObservableProperty]
+    public partial string? Error { get; private set; }
+
+    /// <summary>Adds a profile of the given analysis type (a transient one by default) and picks it.</summary>
+    [RelayCommand]
+    private void AddProfile(string? type)
+    {
+        SimulationAnalysis analysis = type switch
+        {
+            AnalysisFormViewModel.AcType => new Ac(AcSweepType.Decade, 100, new Melange.Core.Units.Frequency(1), new Melange.Core.Units.Frequency(1e6)),
+            AnalysisFormViewModel.DcType => new DcSweep(FirstSource() ?? "V1", 0, 5, 0.1),
+            AnalysisFormViewModel.OperatingPointType => new OperatingPoint(),
+            _ => new Tran(new Melange.Core.Units.Time(10e-3)),
+        };
+        var baseName = DirectiveToProfile.DefaultName(analysis);
+        var name = baseName;
+        for (var n = 2; Session.FindProfile(name) is not null; n++)
+        {
+            name = $"{baseName} {n}";
+        }
+
+        if (Execute(new AddProfile(new SimulationProfile(name, analysis))))
+        {
+            ActiveProfile = name;
+        }
+    }
+
+    [RelayCommand]
+    private void DuplicateProfile()
+    {
+        if (_shown is null)
+        {
+            return;
+        }
+
+        var name = Melange.Application.DuplicateProfile.FreeName(new ProjectState(Session.Schematic, Session.Project.Profiles), _shown.Name);
+        if (Execute(new DuplicateProfile(_shown.Name, name)))
+        {
+            ActiveProfile = name;
+        }
+    }
+
+    [RelayCommand]
+    private void DeleteProfile()
+    {
+        if (_shown is not null)
+        {
+            Execute(new RemoveProfile(_shown.Name));
+        }
+    }
+
+    [RelayCommand]
+    private void AddSweep()
+    {
+        if (_shown is not null && CanAddSweep)
+        {
+            Commit(_shown with { Sweeps = _shown.Sweeps.Add(SweepFormViewModel.Default) }, merge: false);
+        }
+    }
+
+    [RelayCommand]
+    private void RemoveSweep(SweepFormViewModel sweep)
+    {
+        var index = Sweeps.IndexOf(sweep);
+        if (_shown is not null && index >= 0)
+        {
+            Commit(_shown with { Sweeps = _shown.Sweeps.RemoveAt(index) }, merge: false);
+        }
+    }
+
+    [RelayCommand]
+    private void AddMeasurement()
+    {
+        if (_shown is null)
+        {
+            return;
+        }
+
+        var name = "m1";
+        for (var n = 2; _shown.Measurements.Any(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)); n++)
+        {
+            name = $"m{n}";
+        }
+
+        var measurement = _shown.Analysis is OperatingPoint ? new ValueAtMeasurement(name, "V(out)") : MeasurementFormViewModel.Default(name);
+        Commit(_shown with { Measurements = _shown.Measurements.Add(measurement) }, merge: false);
+    }
+
+    [RelayCommand]
+    private void RemoveMeasurement(MeasurementFormViewModel measurement)
+    {
+        var index = Measurements.IndexOf(measurement);
+        if (_shown is not null && index >= 0)
+        {
+            Commit(_shown with { Measurements = _shown.Measurements.RemoveAt(index) }, merge: false);
+        }
+    }
+
+    /// <summary>Builds the profile from the forms and applies it, when every field reads.</summary>
+    private void FormChanged()
+    {
+        if (_loading || _shown is null || Name is null || Compress is null || Analysis is null)
+        {
+            return;
+        }
+
+        var analysis = Analysis.Build();
+        var sweeps = Sweeps.Select(s => s.Build()).ToList();
+        var measurements = Measurements.Select(m => m.Build()).ToList();
+        if (Name.HasError || analysis is null || sweeps.Any(s => s is null) || measurements.Any(m => m is null))
+        {
+            return;
+        }
+
+        var profile = _shown with
+        {
+            Name = Name.Text.Trim(),
+            Analysis = analysis,
+            Sweeps = [.. sweeps!],
+            Measurements = [.. measurements!],
+            CompressWaveforms = Compress.IsChecked,
+        };
+        Commit(profile, merge: string.Equals(profile.Name, _shown.Name, StringComparison.Ordinal));
+    }
+
+    private void Commit(SimulationProfile profile, bool merge)
+    {
+        if (_shown is not null && !Equals(profile, _shown))
+        {
+            // Shown before it is applied, so the refresh the change causes keeps the forms (and the keyboard) as they are.
+            var name = _shown.Name;
+            _shown = profile;
+            Execute(new UpdateProfile(name, profile), merge);
+        }
+    }
+
+    private bool Execute(ProjectEdit edit, bool merge = false)
+    {
+        try
+        {
+            Session.Execute(edit, merge);
+            Error = null;
+            return true;
+        }
+        catch (EditException e)
+        {
+            Error = e.Message;
+            Refresh(force: true);
+            return false;
+        }
+    }
+
+    private string? FirstSource() =>
+        Session.Schematic.Sheets.SelectMany(s => s.Components).Select(c => c.Designator)
+            .FirstOrDefault(d => d.StartsWith('V') || d.StartsWith('I'));
+
+    private void Refresh() => Refresh(force: false);
+
+    /// <summary>Shows the session's profiles; the forms are rebuilt only when the picked profile changed elsewhere (undo, another pane).</summary>
+    private void Refresh(bool force)
+    {
+        _loading = true;
+        try
+        {
+            var names = Session.Project.Profiles.Select(p => p.Name).ToList();
+            if (!Profiles.SequenceEqual(names))
+            {
+                Profiles.Clear();
+                foreach (var name in names)
+                {
+                    Profiles.Add(name);
+                }
+            }
+
+            var active = Session.ActiveProfile;
+            if (!string.Equals(_active, active?.Name, StringComparison.Ordinal))
+            {
+                _active = active?.Name;
+                OnPropertyChanged(nameof(ActiveProfile));
+            }
+
+            if (!force && Equals(active, _shown) && (active is null || FormsMatch(active)) && (active is null) == (Analysis is null))
+            {
+                _shown = active;
+                UpdateProblems();
+                return;
+            }
+
+            Show(active);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private bool FormsMatch(SimulationProfile profile) =>
+        Sweeps.Count == profile.Sweeps.Length && Measurements.Count == profile.Measurements.Length;
+
+    private void Show(SimulationProfile? profile)
+    {
+        _shown = profile;
+        Sweeps.Clear();
+        Measurements.Clear();
+        if (profile is null)
+        {
+            Name = Compress = null;
+            Analysis = null;
+        }
+        else
+        {
+            Name = new FieldViewModel("name", "Name", FieldKind.Title, profile.Name);
+            Name.OnChanged(FormChanged);
+            Compress = new FieldViewModel("compress", "Let LTspice compress waveforms (smaller, less exact)", FieldKind.Toggle, profile.CompressWaveforms ? "true" : "false");
+            Compress.OnChanged(FormChanged);
+            Analysis = new AnalysisFormViewModel(profile.Analysis);
+            Analysis.OnChanged(FormChanged);
+            foreach (var sweep in profile.Sweeps)
+            {
+                var form = new SweepFormViewModel(sweep);
+                form.OnChanged(FormChanged);
+                Sweeps.Add(form);
+            }
+
+            foreach (var measurement in profile.Measurements)
+            {
+                var form = new MeasurementFormViewModel(measurement);
+                form.OnChanged(FormChanged);
+                Measurements.Add(form);
+            }
+        }
+
+        UpdateProblems();
+        OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(Compress));
+        OnPropertyChanged(nameof(Analysis));
+        OnPropertyChanged(nameof(HasProfile));
+        OnPropertyChanged(nameof(HasNoProfile));
+        OnPropertyChanged(nameof(CanAddSweep));
+    }
+
+    private void UpdateProblems()
+    {
+        Problems.Clear();
+        foreach (var diagnostic in _shown?.Validate() ?? [])
+        {
+            Problems.Add(diagnostic.Message);
+        }
+
+        OnPropertyChanged(nameof(CanAddSweep));
+    }
+}

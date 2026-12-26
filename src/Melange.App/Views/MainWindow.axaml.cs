@@ -41,6 +41,8 @@ public sealed partial class MainWindow : Window, ICommandHost
         Editor = new SchematicEditorViewModel(Melange.Library.Sources.LibraryCatalog.CreateBasic());
         LibraryPane = new LibraryPaneViewModel(Editor);
         Inspector = new InspectorViewModel(Editor);
+        Simulation = new SimulationPaneViewModel(Editor);
+        TitleProfilePicker.DataContext = Simulation;
         Problems = new ProblemsViewModel(Editor);
         Editor.InspectRequested += (_, _) => FocusInspector();
         Editor.PropertyChanged += (_, e) =>
@@ -148,6 +150,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         (AppCommands.ShowInspector, WorkbenchIds.Inspector),
         (AppCommands.ShowLog, WorkbenchIds.Log),
         (AppCommands.ShowProblems, WorkbenchIds.Problems),
+        (AppCommands.ShowSimulation, WorkbenchIds.Simulation),
     ];
 
     private static readonly Dictionary<string, EmptyStateViewModel> EmptyStates = new(StringComparer.Ordinal)
@@ -171,6 +174,9 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     /// <summary>The Inspector pane.</summary>
     public InspectorViewModel Inspector { get; }
+
+    /// <summary>The Simulation pane: profiles and their settings.</summary>
+    public SimulationPaneViewModel Simulation { get; }
 
     /// <summary>The Problems pane.</summary>
     public ProblemsViewModel Problems { get; }
@@ -196,6 +202,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         WorkbenchIds.SchematicDocument => Editor,
         WorkbenchIds.Library => LibraryPane,
         WorkbenchIds.Inspector => Inspector,
+        WorkbenchIds.Simulation => Simulation,
         WorkbenchIds.Problems => Problems,
         _ => EmptyStates.TryGetValue(id, out var state) ? state : DataContext,
     };
