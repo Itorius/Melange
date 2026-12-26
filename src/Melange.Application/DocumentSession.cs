@@ -18,14 +18,14 @@ public sealed class DocumentSession
     // Taken before _lock is released and held while Changed is raised, so listeners see changes
     // in the order they were made, one at a time.
     private readonly Lock _notify = new();
-    private readonly EditHistory<SchematicDocument> _history;
+    private readonly EditHistory<ProjectState> _history;
     private Project _project;
 
     private DocumentSession(Project project, string? path)
     {
         _project = project;
         Path = path;
-        _history = new EditHistory<SchematicDocument>(project.Schematic);
+        _history = new EditHistory<ProjectState>(new ProjectState(project.Schematic, project.Profiles));
     }
 
     /// <summary>Raised after every change, with the project before and after.</summary>
@@ -122,6 +122,16 @@ public sealed class DocumentSession
     public void Execute(SchematicEdit edit, bool mergeWithPrevious = false)
     {
         ArgumentNullException.ThrowIfNull(edit);
+        Execute(new SchematicChange(edit), mergeWithPrevious);
+    }
+
+    /// <summary>
+    /// Applies a project edit (profiles, or schematic and profiles together) as one undo step; throws
+    /// <see cref="EditException"/> and changes nothing when it does not apply.
+    /// </summary>
+    public void Execute(ProjectEdit edit, bool mergeWithPrevious = false)
+    {
+        ArgumentNullException.ThrowIfNull(edit);
         Change(() => _history.Execute(edit, mergeWithPrevious));
     }
 
@@ -133,15 +143,33 @@ public sealed class DocumentSession
 
     public SimulationProfile? FindProfile(string name) => Project.FindProfile(name);
 
-    /// <summary>Adds a profile, or replaces the one with the same name (ignoring case).</summary>
+    /// <summary>Adds a profile, or replaces the one with the same name (ignoring case), as an undo step.</summary>
     public void UpsertProfile(SimulationProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        ChangeProject(p =>
+        Execute(FindProfile(profile.Name) is { } existing ? new UpdateProfile(existing.Name, profile) : new AddProfile(profile));
+    }
+
+    /// <summary>
+    /// The profile the user runs (the toolbar's pick): the one set with <see cref="SetActiveProfile"/>, or the first
+    /// when that is gone or none was set; null when the project has no profiles.
+    /// </summary>
+    public SimulationProfile? ActiveProfile
+    {
+        get
         {
-            var index = p.Profiles.FindIndex(x => string.Equals(x.Name, profile.Name, StringComparison.OrdinalIgnoreCase));
-            return p with { Profiles = index < 0 ? p.Profiles.Add(profile) : p.Profiles.SetItem(index, profile) };
-        });
+            var project = Project;
+            return (project.ActiveProfile is { } name ? project.FindProfile(name) : null) ?? project.Profiles.FirstOrDefault();
+        }
+    }
+
+    /// <summary>Picks the profile to run. Not an undo step; saved with the project.</summary>
+    public void SetActiveProfile(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ChangeProject(p => p.FindProfile(name) is { } profile
+            ? string.Equals(p.ActiveProfile, profile.Name, StringComparison.Ordinal) ? p : p with { ActiveProfile = profile.Name }
+            : throw new EditException($"There is no profile named '{name}'."));
     }
 
     private T Change<T>(Func<T> action)
@@ -153,9 +181,15 @@ public sealed class DocumentSession
         {
             before = _project;
             result = action();
-            if (!ReferenceEquals(_history.Current, _project.Schematic))
+            var state = _history.Current;
+            if (!ReferenceEquals(state.Schematic, _project.Schematic) || !ReferenceEquals(state.Profiles, _project.Profiles))
             {
-                _project = _project with { Schematic = _history.Current };
+                _project = _project with
+                {
+                    Schematic = state.Schematic,
+                    Profiles = state.Profiles,
+                    ActiveProfile = FollowActive(_project, state.Profiles),
+                };
                 IsDirty = true;
             }
 
@@ -169,6 +203,21 @@ public sealed class DocumentSession
 
         Notify(before, after, wasClean: false);
         return result;
+    }
+
+    /// <summary>
+    /// The active profile's name after the profiles change: the same profile when it was renamed in place, and
+    /// none (so the first is used) when it was removed.
+    /// </summary>
+    private static string? FollowActive(Project project, System.Collections.Immutable.ImmutableList<SimulationProfile> profiles)
+    {
+        if (project.ActiveProfile is not { } active || profiles.Exists(p => string.Equals(p.Name, active, StringComparison.OrdinalIgnoreCase)))
+        {
+            return project.ActiveProfile;
+        }
+
+        var index = project.Profiles.FindIndex(p => string.Equals(p.Name, active, StringComparison.OrdinalIgnoreCase));
+        return index >= 0 && profiles.Count == project.Profiles.Count ? profiles[index].Name : null;
     }
 
     private void Notify(Project before, Project after, bool wasClean)

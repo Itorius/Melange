@@ -14,7 +14,11 @@ public sealed record ProjectFileContent(
     ImmutableList<SimulationProfile> Profiles,
     string? PreferredSimulator,
     PreservedJson Preserved,
-    bool IsNewerVersion);
+    bool IsNewerVersion)
+{
+    /// <summary>The profile picked to run, by name.</summary>
+    public string? ActiveProfile { get; init; }
+}
 
 /// <summary>Reads and writes <c>.mproj</c> files. Quantities are written in SPICE notation (<c>1m</c>, <c>10meg</c>).</summary>
 public static class ProjectSerializer
@@ -22,7 +26,7 @@ public static class ProjectSerializer
     public const string Format = "melange.project";
     public const int Version = 1;
 
-    private static readonly HashSet<string> RootKeys = ["format", "version", "name", "sheets", "profiles", "simulator"];
+    private static readonly HashSet<string> RootKeys = ["format", "version", "name", "sheets", "profiles", "activeProfile", "simulator"];
     private static readonly HashSet<string> ProfileKeys = ["name", "analysis", "options", "saves", "sweeps", "measurements", "compressWaveforms"];
 
     private static readonly Dictionary<string, AcSweepType> Sweeps = new()
@@ -57,6 +61,11 @@ public static class ProjectSerializer
             }
 
             writer.WriteEndArray();
+
+            if (content.ActiveProfile is not null)
+            {
+                writer.WriteString("activeProfile", content.ActiveProfile);
+            }
 
             if (content.PreferredSimulator is not null)
             {
@@ -124,7 +133,10 @@ public static class ProjectSerializer
             profiles.ToImmutable(),
             JsonFile.OptionalString(root, "simulator", "$"),
             preserved,
-            newer);
+            newer)
+        {
+            ActiveProfile = JsonFile.OptionalString(root, "activeProfile", "$"),
+        };
     }
 
     /// <summary>The <see cref="PreservedJson"/> key of a profile; names ignore case.</summary>
