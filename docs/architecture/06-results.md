@@ -123,6 +123,12 @@ Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backen
   It is measured apart from the drawn spectrum, over the last whole periods of the chosen time range,
   so that every harmonic falls on a point of the transform. The fundamental is the strongest frequency,
   found from how its phase moves between the two halves of the range, or typed in.
+- **Noise** (`Melange.Results.Measurements.NoiseSummary`, built in M10): a noise analysis gives densities in V/√Hz: the
+  output (`V(onoise)`), the same referred to the input (`V(inoise)`), and what each part adds (`V(R1)` is the noise of
+  R1, not a net's voltage). Under the plot are the totals over the simulated band and the parts with the largest shares of the
+  noise power. Between points the density is a straight line on a log-log plot, so white and 1/f noise add up
+  exactly. A semiconductor also has its noise by source (`V(Q1.rb)`), which can be plotted but does not count beside the
+  part's total. `sqrt(integ(V(onoise)^2))` plots the running total. Probing a part plots its noise.
 - **`.meas` results** reported by the simulator are parsed from its log and shown in
   a table under the plot beside the schematic (built in M4): a row per measurement and
   step, steps labelled with their `.step` values. `Dataset.Measurements` carries them

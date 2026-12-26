@@ -88,6 +88,37 @@
           </ScrollViewer>
         </DockPanel>
       </Border>
+      <!-- The totals of a noise analysis and what adds most, a row per step. -->
+      <Border DockPanel.Dock="Bottom" x:Name="NoisePanel" Margin="18,4,18,8" Padding="8,6" CornerRadius="4"
+              Background="{DynamicResource MelangeSurfaceRaisedBrush}" IsVisible="{Binding NoiseRows.Count, FallbackValue=False}">
+        <ScrollViewer MaxHeight="160">
+          <ItemsControl x:Name="NoiseTable" ItemsSource="{Binding NoiseRows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:NoiseRow">
+                <WrapPanel Margin="0,1">
+                  <TextBlock Text="{Binding Step}" IsVisible="{Binding Step, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" MinWidth="70" Margin="0,0,16,0" />
+                  <StackPanel MinWidth="100" Margin="0,0,16,4">
+                    <TextBlock Text="Output noise" Classes="muted" />
+                    <TextBlock Text="{Binding Output}" Classes="mono" />
+                  </StackPanel>
+                  <StackPanel MinWidth="100" Margin="0,0,16,4">
+                    <TextBlock Text="Referred to input" Classes="muted" />
+                    <TextBlock Text="{Binding Input}" Classes="mono" />
+                  </StackPanel>
+                  <StackPanel MinWidth="100" Margin="0,0,16,4">
+                    <TextBlock Text="Over" Classes="muted" />
+                    <TextBlock Text="{Binding Band}" Classes="mono" />
+                  </StackPanel>
+                  <StackPanel IsVisible="{Binding Shares, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <TextBlock Text="Share of the output noise power" Classes="muted" />
+                    <TextBlock Text="{Binding Shares}" Classes="mono" TextWrapping="Wrap" />
+                  </StackPanel>
+                </WrapPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Border>
       <!-- Cursor readout: under the plot while the cursors are shown. -->
       <Border DockPanel.Dock="Bottom" x:Name="ReadoutPanel" Margin="72,4,18,8" Padding="8,6" CornerRadius="4"
               Background="{DynamicResource MelangeSurfaceRaisedBrush}"

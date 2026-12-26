@@ -131,6 +131,12 @@ public sealed partial class PlotViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsResponseInverted { get; private set; }
 
+    /// <summary>The totals of a noise analysis, a row per selected step.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<NoiseRow> NoiseRows { get; private set; } = [];
+
+    private IReadOnlyList<NoiseSummary>? _noise;
+
     /// <summary>Completes when <see cref="Response"/> is up to date (for tests).</summary>
     public Task Measured { get; private set; } = Task.CompletedTask;
 
@@ -313,10 +319,10 @@ public sealed partial class PlotViewModel : ObservableObject
         }
     }
 
-    /// <summary>Plots the output node when the result has one: <c>V(out)</c>.</summary>
+    /// <summary>Plots the output node when the result has one: <c>V(out)</c>, or the noise there.</summary>
     public void PlotDefault()
     {
-        if (HasScale && Find("V(out)") is { } output)
+        if (HasScale && Find(NoiseSummary.OutputOf(Plot)?.Name ?? "V(out)") is { } output)
         {
             output.IsPlotted = true;
         }
@@ -476,6 +482,18 @@ public sealed partial class PlotViewModel : ObservableObject
             }
         }
 
+        if (_noise is null && Plot.Kind == AnalysisKind.Noise)
+        {
+            try
+            {
+                _noise = await Task.Run(() => NoiseSummary.Measure(Plot)).ConfigureAwait(true);
+            }
+            catch (Exception e) when (e is IOException or RawFormatException or ObjectDisposedException or UnauthorizedAccessException)
+            {
+                // The plot itself says which vector could not be read.
+            }
+        }
+
         // Only the newest request counts.
         if (measuring == _measuring)
         {
@@ -483,6 +501,9 @@ public sealed partial class PlotViewModel : ObservableObject
             DistortionRows = IsStepped
                 ? [.. steps.Where(s => s.Step.Index < distortion.Count).Select(s => DistortionRow.Of(s.Label, distortion[s.Step.Index], unit))]
                 : [.. distortion.Select(d => DistortionRow.Of("", d, unit))];
+            NoiseRows = [.. (_noise ?? [])
+                .Where(n => !IsStepped || steps.Any(s => s.Step.Index == n.Step.Index))
+                .Select(n => NoiseRow.Of(IsStepped ? Steps[n.Step.Index].Label : "", n, v => Find(v.Name)?.DisplayName ?? v.Name))];
             Response = [.. measured.Select((r, i) => ResponseRow.Of(IsStepped ? steps[i].Label : "", r))];
             IsResponseInverted = measured.Any(r => r.IsInverted && (r.PhaseMargin ?? r.GainMargin) is not null);
         }

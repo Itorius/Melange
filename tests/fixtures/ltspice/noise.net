@@ -1,0 +1,23 @@
+* Noise of a transistor, a diode, a MOSFET, a JFET and a transistor in a block
+V1 b 0 0.65 AC 1
+V2 vcc 0 5
+R1 vcc c1 1k
+Q1 c1 b 0 0 QN
+R2 c1 out 1k
+D1 out 0 DX
+X1 b out vcc stage
+R3 vcc g 40k
+R4 g 0 20k
+M1 out g 0 0 NX L=1u W=10u
+J1 out 0 js JX
+R5 js 0 1k
+.subckt stage in out vcc
+R1 vcc out 1k
+Q1 out in 0 0 QN
+.ends stage
+.model QN NPN(Is=1e-14 Bf=200 Vaf=100 Rb=100 Rc=1 Re=0.5 Cje=10p Cjc=4p Tf=400p Kf=1e-15 Af=1)
+.model DX D(Is=1e-14 Rs=10 Cjo=2p Kf=1e-15 Af=1)
+.model NX NMOS(Level=1 Vto=1 Kp=1e-4 Lambda=0.02 Rd=10 Rs=10 Tox=2e-8 Kf=1e-26 Af=1)
+.model JX NJF(Vto=-2 Beta=1m Lambda=0.01 Rd=10 Rs=10 Cgs=2p Cgd=2p Kf=1e-17 Af=1)
+.noise V(out) V1 dec 5 10 1Meg
+.end
