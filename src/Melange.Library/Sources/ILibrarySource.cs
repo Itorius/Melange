@@ -9,11 +9,14 @@ namespace Melange.Library.Sources;
 /// <param name="Source">The id of the library source, such as <c>melange-basic</c>.</param>
 /// <param name="Name">The part name within the source.</param>
 /// <param name="Description">A short description for the library pane.</param>
-/// <param name="Category">A <c>/</c>-separated group, such as <c>Passive</c> or <c>Opamps/ADI</c>; empty for none.</param>
+/// <param name="Category">A <c>/</c>-separated group, such as <c>Passives</c> (see <see cref="PartCategories"/>) or <c>Opamps/ADI</c>; empty for none.</param>
 public sealed record PartInfo(string Source, string Name, string Description = "", string Category = "")
 {
     /// <summary><c>source:name</c>, the form a schematic stores.</summary>
     public string Reference => $"{Source}:{Name}";
+
+    /// <summary>The name without its folders: <c>LT1001</c> for <c>Opamps/LT1001</c>.</summary>
+    public string ShortName => Name[(Name.LastIndexOf('/') + 1)..];
 }
 
 /// <summary>

@@ -187,6 +187,9 @@ Notes:
   `Melange.Formats.LTspice`, shared by the library source and the `.asc` importer.
 - `melange-basic` guarantees that Melange works (and its tests run) without LTspice.
   When both libraries offer a part, the UI shows both, with the source as a badge.
+- The Library pane lists every part under its category. Basic parts of all sources share
+  the categories of `PartCategories` (by SPICE prefix) and start expanded; other parts go by
+  the first two folders of their path (`OpAmps`, `Contrib/Wurth`) and start collapsed.
 - A schematic stores a reference (`ltspice:res`, `melange-basic:resistor`), never a copy
   of vendor symbol graphics. Opening a project on a machine without LTspice shows
   placeholder boxes with pins and a "library missing" diagnostic, but netlisting

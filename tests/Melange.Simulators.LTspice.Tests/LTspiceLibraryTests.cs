@@ -325,7 +325,7 @@ public sealed class LTspiceLibraryTests : IDisposable
 
         Assert.Empty(catalog.Diagnostics);
         Assert.Equal(["Misc/odd", "res", "Transistors/npn-test"], catalog.Parts.Select(p => p.Name));
-        Assert.Equal("Misc", catalog.Parts[0].Category);
+        Assert.Equal(["Misc", PartCategories.Passives, "Transistors"], catalog.Parts.Select(p => p.Category));
         Assert.Equal("A test resistor", catalog.Parts[1].Description);
         Assert.True(File.Exists(Path.Combine(State, LTspiceLibrarySource.CacheFileName)));
         var log = File.ReadAllText(Path.Combine(State, LTspiceLibrarySource.LogFileName));

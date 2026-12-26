@@ -1,7 +1,8 @@
-using System.Collections.ObjectModel;
+using Avalonia.Collections;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Melange.Core;
 using Melange.Core.Geometry;
+using Melange.Library;
 using Melange.Library.Sources;
 using Melange.Schematic;
 
@@ -12,13 +13,41 @@ public sealed record LibraryPartItem(PartInfo Part, string SourceName)
 {
     public string Name => Part.Name;
 
+    /// <summary>The name without its folder, which the category already shows.</summary>
+    public string Title => Part.ShortName;
+
     public string Description => Part.Description;
+
+    /// <summary>
+    /// The heading the part is listed under: at most two levels of its category, since LTspice's contributed parts
+    /// are up to seven folders deep (<c>Contrib/Wurth/PowerMagnetics/...</c>).
+    /// </summary>
+    public string Heading { get; } = Part.Category.Length == 0 ? PartCategories.Other : string.Join('/', Part.Category.Split('/').Take(2));
+
+    /// <summary>The rest of the category, when there is any, and the description.</summary>
+    public string Detail { get; } = string.Join(" · ", new[] { string.Join(" / ", Part.Category.Split('/').Skip(2)), Part.Description }.Where(t => t.Length > 0));
 }
 
-/// <summary>The Library pane: search every library, preview the symbol, and place the part.</summary>
+/// <summary>The heading of a category in the Library pane, with the parts it shows when expanded.</summary>
+public sealed partial class LibraryCategoryItem(string category, IReadOnlyList<LibraryPartItem> parts, bool isExpanded) : ObservableObject
+{
+    public string Category { get; } = category;
+
+    public string Title { get; } = category.Replace("/", " / ", StringComparison.Ordinal);
+
+    public IReadOnlyList<LibraryPartItem> Parts { get; } = parts;
+
+    [ObservableProperty]
+    public partial bool IsExpanded { get; set; } = isExpanded;
+}
+
+/// <summary>The Library pane: search every library by category, preview the symbol, and place the part.</summary>
 public sealed partial class LibraryPaneViewModel : ObservableObject
 {
     private readonly SchematicEditorViewModel _editor;
+
+    /// <summary>Categories the user expanded or collapsed while not searching.</summary>
+    private readonly Dictionary<string, bool> _expanded = new(StringComparer.OrdinalIgnoreCase);
 
     public LibraryPaneViewModel(SchematicEditorViewModel editor)
     {
@@ -32,18 +61,29 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
     [ObservableProperty]
     public partial string Query { get; set; } = "";
 
+    /// <summary>The selected row: a <see cref="LibraryPartItem"/> or a <see cref="LibraryCategoryItem"/>.</summary>
     [ObservableProperty]
-    public partial LibraryPartItem? Selected { get; set; }
+    [NotifyPropertyChangedFor(nameof(Selected))]
+    public partial object? SelectedRow { get; set; }
+
+    /// <summary>The selected part; null when nothing or a category is selected.</summary>
+    public LibraryPartItem? Selected => SelectedRow as LibraryPartItem;
 
     /// <summary>A sheet with just the selected part, for the preview.</summary>
     [ObservableProperty]
     public partial Sheet? Preview { get; private set; }
 
-    public ObservableCollection<LibraryPartItem> Parts { get; } = [];
+    /// <summary>Every matching part, also those in collapsed categories, in the order of the categories.</summary>
+    public IReadOnlyList<LibraryPartItem> Parts { get; private set; } = [];
+
+    /// <summary>What the list shows: each <see cref="LibraryCategoryItem"/>, followed by its parts when it is expanded.</summary>
+    public AvaloniaList<object> Rows { get; } = [];
 
     public bool IsEmpty => Parts.Count == 0;
 
-    /// <summary>Starts placing the selected part in the editor; false when nothing is selected.</summary>
+    private bool IsSearching => !string.IsNullOrWhiteSpace(Query);
+
+    /// <summary>Starts placing the selected part in the editor; false when no part is selected.</summary>
     public bool PlaceSelected()
     {
         if (Selected is not { } item)
@@ -55,24 +95,102 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
         return true;
     }
 
+    /// <summary>Shows or hides the parts of a category. Outside a search the choice is kept until the app closes.</summary>
+    public void SetExpanded(LibraryCategoryItem category, bool expanded)
+    {
+        ArgumentNullException.ThrowIfNull(category);
+        var index = Rows.IndexOf(category);
+        if (index < 0 || category.IsExpanded == expanded)
+        {
+            return;
+        }
+
+        category.IsExpanded = expanded;
+        if (!IsSearching)
+        {
+            _expanded[category.Category] = expanded;
+        }
+
+        if (expanded)
+        {
+            Rows.InsertRange(index + 1, category.Parts);
+        }
+        else
+        {
+            if (Selected is { } part && category.Parts.Contains(part))
+            {
+                SelectedRow = category;
+            }
+
+            Rows.RemoveRange(index + 1, category.Parts.Count);
+        }
+    }
+
+    /// <summary>Selects the next or previous part shown, passing over the categories.</summary>
+    public void SelectNextPart(bool forward)
+    {
+        var step = forward ? 1 : -1;
+        var start = SelectedRow is null ? -1 : Rows.IndexOf(SelectedRow);
+        for (var i = start + step; i >= 0 && i < Rows.Count; i += step)
+        {
+            if (Rows[i] is LibraryPartItem)
+            {
+                SelectedRow = Rows[i];
+                return;
+            }
+        }
+    }
+
     partial void OnQueryChanged(string value) => Refresh();
 
-    partial void OnSelectedChanged(LibraryPartItem? value) =>
-        Preview = value is null
-            ? null
-            : new Sheet(ObjectId.NewId(), "Preview").With(new ComponentInstance(ObjectId.NewId(), new ComponentRef(value.Part.Source, value.Part.Name), "", GridPoint.Origin));
+    partial void OnSelectedRowChanged(object? value) =>
+        Preview = value is LibraryPartItem { Part: var part }
+            ? new Sheet(ObjectId.NewId(), "Preview").With(new ComponentInstance(ObjectId.NewId(), new ComponentRef(part.Source, part.Name), "", GridPoint.Origin))
+            : null;
 
     private void Refresh()
     {
-        var keep = Selected?.Part;
+        var keep = SelectedRow;
         var names = Catalog.Sources.ToDictionary(s => s.Id, s => s.DisplayName, StringComparer.Ordinal);
-        Parts.Clear();
-        foreach (var part in Catalog.Search(Query.Trim()))
+        var groups = Catalog.Search(Query.Trim())
+            .Select(p => new LibraryPartItem(p, names.GetValueOrDefault(p.Source, p.Source)))
+            .GroupBy(p => p.Heading, StringComparer.OrdinalIgnoreCase);
+
+        // A search keeps the category of its best match first, so Enter places that match.
+        if (!IsSearching)
         {
-            Parts.Add(new LibraryPartItem(part, names.GetValueOrDefault(part.Source, part.Source)));
+            groups = groups.OrderBy(g => Rank(g.Key)).ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
         }
 
-        Selected = Parts.FirstOrDefault(p => p.Part == keep) ?? Parts.FirstOrDefault();
+        var categories = groups.Select(g => new LibraryCategoryItem(g.Key, [.. g], IsSearching || StartsExpanded(g.Key))).ToList();
+        Parts = [.. categories.SelectMany(c => c.Parts)];
+        Rows.Clear();
+        Rows.AddRange(categories.SelectMany(c => c.IsExpanded ? c.Parts.Prepend<object>(c) : [c]));
+
+        SelectedRow = keep switch
+        {
+            LibraryPartItem part => Rows.FirstOrDefault(r => r.Equals(part)),
+            LibraryCategoryItem category when !IsSearching => categories.Find(c => c.Category.Equals(category.Category, StringComparison.OrdinalIgnoreCase)),
+            _ => null,
+        } ?? Rows.FirstOrDefault(r => r is LibraryPartItem);
+        OnPropertyChanged(nameof(Parts));
         OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    /// <summary>Basic parts are in view at once; the long lists of a simulator's library open on demand.</summary>
+    private bool StartsExpanded(string category) =>
+        _expanded.TryGetValue(category, out var expanded) ? expanded : PartCategories.Basic.Contains(category, StringComparer.OrdinalIgnoreCase);
+
+    private static int Rank(string category)
+    {
+        for (var i = 0; i < PartCategories.Basic.Count; i++)
+        {
+            if (PartCategories.Basic[i].Equals(category, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return category == PartCategories.Other ? int.MaxValue : PartCategories.Basic.Count;
     }
 }

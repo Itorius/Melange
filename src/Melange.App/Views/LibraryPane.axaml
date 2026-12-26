@@ -1,8 +1,9 @@
-<!-- The Library pane: search, the matching parts with their library, a symbol preview, and Place. -->
+<!-- The Library pane: search, the matching parts by category, each with its library, a symbol preview, and Place. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
              xmlns:sch="using:Melange.Controls.Schematic"
+             xmlns:mc="using:Melange.Controls"
              x:Class="Melange.App.Views.LibraryPane"
              x:DataType="vm:LibraryPaneViewModel">
   <DockPanel Margin="8">
@@ -16,13 +17,24 @@
       </Grid>
     </Border>
     <Grid>
-      <ListBox x:Name="PartList" ItemsSource="{Binding Parts}" SelectedItem="{Binding Selected}" DoubleTapped="OnPlace">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:LibraryPartItem">
-            <Grid ColumnDefinitions="*,Auto" ToolTip.Tip="{Binding Description}">
+      <ListBox x:Name="PartList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Tapped="OnTapped" DoubleTapped="OnDoubleTapped">
+        <ListBox.DataTemplates>
+          <DataTemplate DataType="vm:LibraryCategoryItem">
+            <Grid ColumnDefinitions="Auto,*,Auto" Background="Transparent" ToolTip.Tip="{Binding Title}">
+              <Panel Width="16" Margin="0,0,4,0">
+                <mc:Icon Data="{StaticResource Icon.ChevronDown}" IsVisible="{Binding IsExpanded}" />
+                <mc:Icon Data="{StaticResource Icon.ChevronRight}" IsVisible="{Binding !IsExpanded}" />
+              </Panel>
+              <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="2" Text="{Binding Parts.Count}" Classes="muted" VerticalAlignment="Center" Margin="6,0,0,0" />
+            </Grid>
+          </DataTemplate>
+          <DataTemplate DataType="vm:LibraryPartItem">
+            <Grid ColumnDefinitions="*,Auto" Margin="20,0,0,0" ToolTip.Tip="{Binding Detail}">
               <StackPanel>
-                <TextBlock Text="{Binding Name}" />
-                <TextBlock Text="{Binding Description}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Detail}" Classes="muted" TextTrimming="CharacterEllipsis"
+                           IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
               </StackPanel>
               <Border Grid.Column="1" VerticalAlignment="Top" Padding="4,1" CornerRadius="3" Margin="6,0,0,0"
                       Background="{DynamicResource MelangeSurfaceRaisedBrush}">
@@ -30,7 +42,7 @@
               </Border>
             </Grid>
           </DataTemplate>
-        </ListBox.ItemTemplate>
+        </ListBox.DataTemplates>
       </ListBox>
       <TextBlock Text="No parts match." Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
                  IsVisible="{Binding IsEmpty}" />
