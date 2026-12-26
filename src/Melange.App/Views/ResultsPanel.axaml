@@ -2,6 +2,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
+             xmlns:views="using:Melange.App.Views"
              xmlns:plot="using:Melange.Controls.Plotting"
              xmlns:mc="using:Melange.Controls"
              xmlns:cmd="using:Melange.App.Commands"
@@ -34,6 +35,7 @@
         </ComboBox>
         <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                    Text="{Binding SelectedPlot.Name, FallbackValue=''}" ToolTip.Tip="{Binding Dataset.Title, FallbackValue=''}" />
+        <views:ExpressionBox DockPanel.Dock="Top" Margin="0,0,0,8" DataContext="{Binding SelectedPlot}" IsVisible="{Binding HasScale, FallbackValue=False}" />
         <TextBox DockPanel.Dock="Top" x:Name="VectorFilter" Margin="0,0,0,8" PlaceholderText="Filter vectors"
                  Text="{Binding SelectedPlot.Filter, FallbackValue=''}" IsVisible="{Binding SelectedPlot.HasScale, FallbackValue=False}" />
         <!-- Stepped runs: which steps are drawn. -->
@@ -68,13 +70,7 @@
                  IsVisible="{Binding SelectedPlot.HasScale, FallbackValue=False}" SelectionMode="Single">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:VectorItemViewModel">
-              <DockPanel>
-                <Border DockPanel.Dock="Right" Width="14" Height="3" Margin="8,0,0,0" VerticalAlignment="Center"
-                        Background="{Binding Brush}" IsVisible="{Binding IsPlotted}" />
-                <CheckBox IsChecked="{Binding IsPlotted}">
-                  <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
-                </CheckBox>
-              </DockPanel>
+              <views:VectorItem />
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>

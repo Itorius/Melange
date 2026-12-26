@@ -1,0 +1,24 @@
+<!-- Type a trace expression and press Enter to plot it; what is wrong with it shows below. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Melange.App.ViewModels"
+             xmlns:mc="using:Melange.Controls"
+             x:Class="Melange.App.Views.ExpressionBox"
+             x:DataType="vm:PlotViewModel">
+  <StackPanel Spacing="4">
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Classes="icon" x:Name="Submit" Margin="4,0,0,0" Command="{Binding SubmitExpressionCommand}"
+              ToolTip.Tip="Plot the expression (Enter)" AutomationProperties.Name="Plot the expression">
+        <Panel>
+          <mc:Icon Data="{StaticResource Icon.Plus}" IsVisible="{Binding !IsEditingExpression}" />
+          <mc:Icon Data="{StaticResource Icon.Pencil}" IsVisible="{Binding IsEditingExpression}" />
+        </Panel>
+      </Button>
+      <TextBox x:Name="Text" Classes="mono" Text="{Binding ExpressionText}" PlaceholderText="Expression"
+               AutomationProperties.Name="Trace expression"
+               ToolTip.Tip="An expression of your nets and parts, such as V(a,b)*I(R1), db(V(out)/V(in)), d(V(out)) or integ(I(R1))" />
+    </DockPanel>
+    <TextBlock x:Name="Problem" Text="{Binding ExpressionProblem}" IsVisible="{Binding HasExpressionProblem}" Classes="caption"
+               Foreground="{DynamicResource MelangeErrorBrush}" TextWrapping="Wrap" />
+  </StackPanel>
+</UserControl>
