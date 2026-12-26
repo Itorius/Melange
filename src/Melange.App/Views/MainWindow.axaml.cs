@@ -426,6 +426,38 @@ public sealed partial class MainWindow : Window, ICommandHost
         ScaleRoot.LayoutTransform = scale == 1.0 ? null : new ScaleTransform(scale, scale);
     }
 
+    /// <summary>The title text of Avalonia's drawn window decorations, once found (see <see cref="HideDecorationsTitle"/>).</summary>
+    private Control? _decorationsTitle;
+
+    /// <summary>
+    /// With the client area extended into the title bar, Avalonia's drawn window decorations draw the window title at the
+    /// top left, in a layer above the window's content: over the icon and the menu. The top bar draws the title itself
+    /// (TitleText, centred), so the decorations keep only their caption buttons. Their template sets the visibility of
+    /// the title part itself, above any style and regardless of TitleBarDecorations, so a local value hides it; the part
+    /// is looked up again when the decorations are rebuilt.
+    /// </summary>
+    private void HideDecorationsTitle(object? sender = null, EventArgs? e = null)
+    {
+        if (_decorationsTitle is { } title && title.GetVisualAncestors().Contains(this.GetVisualParent()))
+        {
+            return;
+        }
+
+        // The decorations are layers beside the window in its host; search those, not the window's own content.
+        _decorationsTitle = this.GetVisualParent()?.GetVisualChildren()
+            .Where(layer => layer != this)
+            .SelectMany(layer => layer.GetVisualDescendants())
+            .OfType<Control>()
+            .FirstOrDefault(c => c.Name == DecorationsTitlePart);
+        if (_decorationsTitle is not null)
+        {
+            _decorationsTitle.IsVisible = false;
+        }
+    }
+
+    /// <summary>The name of the title text part in Avalonia's drawn window decorations.</summary>
+    private const string DecorationsTitlePart = "PART_TitleTextPanel";
+
     private void ApplyTitleBar()
     {
         var layout = TitleBarLayout;
@@ -434,6 +466,11 @@ public sealed partial class MainWindow : Window, ICommandHost
         TitleBarGrid.ColumnDefinitions[5].Width = new GridLength(layout.RightInset);
         ExtendClientAreaToDecorationsHint = layout.IsDrawn;
         ExtendClientAreaTitleBarHeightHint = layout.IsDrawn ? layout.Height : -1;
+        LayoutUpdated -= HideDecorationsTitle;
+        if (layout.IsDrawn)
+        {
+            LayoutUpdated += HideDecorationsTitle;
+        }
 
         // A native title bar shows the icon and title already; on macOS the traffic lights take their place.
         TitleIcon.IsVisible = layout.IsDrawn && layout.LeftInset == 0;
