@@ -36,6 +36,6 @@ public sealed record ParameterDefinition(
     /// <summary>For display: the value that applies when none is given, if that is decided elsewhere (by a block's sheet).</summary>
     public string? Inherited { get; init; }
 
-    /// <summary>False for a parameter that Melange itself uses, so that no dialect writes it (the tolerance of a part).</summary>
+    /// <summary>False for a parameter that Melange itself uses, so that no dialect writes it on the part's line (its tolerance, or the file with its model).</summary>
     public bool IsWritten { get; init; } = true;
 }

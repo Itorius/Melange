@@ -185,6 +185,12 @@ public sealed class Elaborator(IComponentCatalog catalog)
                     continue;
                 }
 
+                if (definition.UnconnectedNode is { } unused && net.Pins.Length == 1 && net.Objects.IsEmpty)
+                {
+                    nodes.Add(unused);
+                    continue;
+                }
+
                 nodes.Add(_nodeNames[net.Key]);
                 _hasGround |= net.IsGround && definition.Kind == ComponentKind.Element;
 
@@ -196,7 +202,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
                 }
             }
 
-            if (definition.Kind == ComponentKind.Ground || unresolved)
+            if (definition.Kind != ComponentKind.Element || unresolved)
             {
                 return null;
             }
