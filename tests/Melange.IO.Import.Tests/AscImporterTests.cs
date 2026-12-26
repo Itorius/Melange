@@ -1,0 +1,247 @@
+using Melange.Analysis;
+using Melange.Application;
+using Melange.Core.Diagnostics;
+using Melange.Core.Geometry;
+using Melange.Formats.LTspice.Schematics;
+using Melange.Library.Sources;
+using Melange.Schematic;
+using Melange.Simulators.LTspice;
+using Melange.Simulators.LTspice.Library;
+
+namespace Melange.IO.Import.Tests;
+
+public sealed class AscImporterTests
+{
+    // Written by hand: V1 drives R1 (turned) into C1, as in an RC low-pass.
+    private const string Rc = """
+        Version 4
+        SHEET 1 880 680
+        WIRE 96 96 0 96
+        WIRE 256 96 176 96
+        WIRE 256 128 256 96
+        WIRE 0 112 0 96
+        FLAG 0 192 0
+        FLAG 256 192 0
+        FLAG 256 96 out
+        IOPIN 256 96 Out
+        FLAG 0 96 in
+        SYMBOL voltage 0 96 R0
+        SYMATTR InstName V1
+        SYMATTR Value PULSE(0 1 0 1n 1n 5M 10m)
+        SYMATTR Value2 AC 1
+        SYMBOL res 192 80 R90
+        WINDOW 0 0 56 VBottom 2
+        SYMATTR InstName R1
+        SYMATTR Value 1K
+        SYMBOL cap 240 128 R0
+        SYMATTR InstName C1
+        SYMATTR Value 100n Rser=1M
+        """;
+
+    private static readonly LibraryCatalog Catalog = CreateCatalog();
+
+    private static LibraryCatalog CreateCatalog()
+    {
+        var catalog = LibraryCatalog.CreateBasic();
+        catalog.Add(new LTspicePrimitives());
+        return catalog;
+    }
+
+    private static ImportResult Import(string text, string? file = null, params string[] files) =>
+        AscImporter.Import(AscReader.Read(text), "rc", Catalog, file, files.Contains);
+
+    private static Sheet SheetOf(ImportResult result) => Assert.Single(result.Project.Schematic.Sheets);
+
+    private static string[] Netlist(ImportResult result, int profile = 0)
+    {
+        var netlist = new NetlistService(Catalog).Netlist(result.Project.Schematic, result.Project.Profiles[profile], new LTspiceDialect(), "t");
+        Assert.DoesNotContain(netlist.Diagnostics, d => d.IsError);
+        return netlist.Artifact.Text.TrimEnd().Split('\n');
+    }
+
+    [Fact]
+    public void An_RC_filter_netlists_the_same_nodes_and_values()
+    {
+        var result = Import(Rc + "\nTEXT 0 240 Left 2 !.tran 0 20m 0 10u\n");
+
+        Assert.Equal(
+        [
+            "* t",
+            "C1 out 0 100n Rser=1M",
+            "R1 out in 1K",
+            "V1 in 0 PULSE(0 1 0 1n 1n 5m 10m) AC 1",
+            ".tran 0 20m 0 10u",
+            ".options plotwinsize=0",
+            ".end",
+        ], Netlist(result), StringComparer.OrdinalIgnoreCase);
+        Assert.Equal("ltspice", result.Project.PreferredSimulator);
+        Assert.All(result.Report, d => Assert.Equal(DiagnosticSeverity.Info, d.Severity));
+    }
+
+    [Fact]
+    public void Objects_keep_their_place_and_kind()
+    {
+        var sheet = SheetOf(Import(Rc + "\nFLAG 500 0 $G_VDD\nTEXT 8 16 Left 2 ;A note\\nin two lines\n"));
+
+        var r1 = sheet.Components.Single(c => c.Designator == "R1");
+        Assert.Equal((new GridPoint(192, 80), Orientation.R90, "ltspice:res"), (r1.Position, r1.Orientation, r1.Definition.ToString()));
+        Assert.Equal(["GND1", "GND2"], sheet.Components.Where(c => c.Definition.Name == "ground").Select(c => c.Designator));
+        Assert.Equal(("out", PortDirection.Output), (Assert.Single(sheet.Ports).Name, sheet.Ports.Single().Direction));
+        Assert.Equal([("in", LabelScope.Local), ("$G_VDD", LabelScope.Global)], sheet.Labels.OrderBy(l => l.Id).Select(l => (l.Name, l.Scope)));
+        Assert.Equal("A note\nin two lines", Assert.Single(sheet.Texts).Text);
+        Assert.Equal(4, sheet.Wires.Count());
+    }
+
+    [Theory]
+    [InlineData("voltage", "AC 1 90", "0", "AC 1 90")]
+    [InlineData("voltage", "DC 5 AC 1", "5", "AC 1")]
+    [InlineData("voltage", "SINE (0 1M 1k) AC 1 Rser=5", "SINE (0 1m 1k)", "AC 1 Rser=5")]
+    [InlineData("voltage", "{Vin * 1M}", "{Vin * 1M}", null)]
+    [InlineData("voltage", "PULSE(0 {max(a, b)} 1MEG 0 0)", "PULSE(0 {max(a, b)} 1MEG 0 0)", null)]
+    [InlineData("voltage", "PWL file=points.txt", "PWL file=points.txt", null)]
+    [InlineData("res", "4M7 tol=1", "4m7", "tol=1")]
+    [InlineData("res", "10Meg", "10Meg", null)]
+    [InlineData("res", "2.2MIL", "2.2MIL", null)]
+    [InlineData("nmos", "IRF1 M=2", "IRF1 M=2", null)]
+    public void One_typed_value_is_split_and_kept_in_scale(string symbol, string typed, string value, string? value2)
+    {
+        var result = Import($"SYMBOL {symbol} 0 0 R0\nSYMATTR InstName X1\nSYMATTR Value {typed}\n");
+
+        var part = Assert.Single(SheetOf(result).Components);
+        Assert.Equal((value, value2), (part.Properties.GetValueOrDefault("value"), part.Properties.GetValueOrDefault("value2")));
+        Assert.DoesNotContain(result.Report, d => d.Code == AscImporter.ValueCode);
+    }
+
+    [Fact]
+    public void Analyses_become_profiles_with_the_sweeps_and_measurements_that_fit()
+    {
+        var result = Import(Rc + """
+
+            TEXT 0 240 Left 2 !.tran {stop} startup\n.step param R 1k 2k 500\n.param stop=20m, k=2
+            TEXT 0 300 Left 2 ;ac dec 10 1 1Meg
+            TEXT 0 320 Left 2 ;op amp goes here
+            TEXT 0 340 Left 2 !.meas TRAN vmax\n+ MAX V(out)
+            TEXT 0 360 Left 2 !.meas AC peak MAX V(out)\n.meas TRAN odd PARAM vmax*2\n.step temp 0 50 25
+            TEXT 0 380 Left 2 !.options reltol=1m plotwinsize=0\n.end
+            """);
+
+        Assert.Equal(["Transient", "AC"], result.Project.Profiles.Select(p => p.Name));
+        var (tran, ac) = (result.Project.Profiles[0], result.Project.Profiles[1]);
+        Assert.Equal(new Tran(new(0.02)), tran.Analysis);
+        Assert.Equal(new Ac(AcSweepType.Decade, 10, new(1), new(1e6)), ac.Analysis);
+        Assert.All(result.Project.Profiles, p => Assert.Equal([ParameterSweep.Linear(SweepTargetKind.Parameter, "R", 1000, 2000, 500)], p.Sweeps));
+        Assert.Equal("vmax", Assert.Single(tran.Measurements).Name);
+        Assert.Equal("peak", Assert.Single(ac.Measurements).Name);
+
+        var sheet = SheetOf(result);
+        Assert.Equal([".param stop=20m, k=2", ".meas TRAN odd PARAM vmax*2\n.step temp 0 50 25", ".options reltol=1m"], sheet.Directives.OrderBy(d => d.Id).Select(d => d.Text));
+        Assert.Equal("op amp goes here", Assert.Single(sheet.Texts).Text);
+        Assert.Contains(result.Report, d => d.Severity == DiagnosticSeverity.Warning && d.Message.Contains("startup", StringComparison.Ordinal));
+        Assert.Contains(result.Report, d => d.Severity == DiagnosticSeverity.Info && d.Message.Contains("parameter stop", StringComparison.Ordinal));
+        Netlist(result);
+        Netlist(result, 1);
+    }
+
+    [Theory]
+    [InlineData(".noise V(out) V1 dec 10 1 1k")]
+    [InlineData(".dc V1 0 5 1 V2 0 5 1")]
+    [InlineData(".tran {later}")]
+    public void An_analysis_melange_cannot_run_is_kept_as_a_comment_and_reported(string card)
+    {
+        var result = Import(Rc + $"\nTEXT 0 240 Left 2 !{card}\n");
+
+        Assert.Empty(result.Project.Profiles);
+        Assert.Empty(SheetOf(result).Directives);
+        Assert.Equal(card, Assert.Single(SheetOf(result).Texts).Text);
+        Assert.Contains(result.Report, d => d.Code == AscImporter.AnalysisCode && d.Severity == DiagnosticSeverity.Warning && d.Location?.Line == 23);
+    }
+
+    [Fact]
+    public void A_DC_sweep_without_an_increment_gets_one()
+    {
+        var result = Import(Rc + "\nTEXT 0 240 Left 2 !.dc V1 5V -5V\n");
+
+        Assert.Equal(new DcSweep("V1", 5, -5, -0.1), Assert.Single(result.Project.Profiles).Analysis);
+    }
+
+    [Fact]
+    public void What_is_not_carried_over_is_reported()
+    {
+        var result = Import("""
+            WIRE 0 0 zero 0
+            BUSTAP 0 0 16 16
+            BUSTAP 0 16 16 32
+            FLAG 0 0 D[0:7]
+            SYMBOL Opamps\\LT1001 0 0 R45
+            SYMATTR InstName U1
+            SYMBOL own 0 0 R0
+            SYMATTR InstName X2
+            SYMBOL res 400 0 R0
+            WINDOW 3 0 0 Left 2
+            SYMATTR InstName R1
+            SYMATTR Value R=V(a)*2
+            SYMATTR Prefix X
+            SYMATTR Type resistor
+            LINE Normal 0 0 16 16
+            CIRCLE Normal 0 0 16 16
+            DATAFLAG 0 0 ""
+            TEXT 0 0 Center 4 ;Big
+            """, Path.GetFullPath("/work/top.asc"), Path.GetFullPath("/work/own.asy"));
+
+        var messages = result.Report.Select(d => d.Message).ToList();
+        void Reported(string code, string text) => Assert.Contains(result.Report, d => d.Code == code && d.Message.Contains(text, StringComparison.Ordinal));
+        Reported(AscImporter.UnreadableLineCode, "WIRE 0 0 zero 0");
+        Reported(AscImporter.BusCode, "2 bus taps");
+        Reported(AscImporter.BusCode, "D[0:7]");
+        Reported(AscImporter.UnreadableLineCode, "R45");
+        Reported(AscImporter.UnknownSymbolCode, @"Opamps\LT1001, which is not in the LTspice library");
+        Reported(AscImporter.UnknownSymbolCode, "own.asy next to the schematic");
+        Reported(AscImporter.ValueCode, "R1: 'R=V(a)*2' is not a valid value");
+        Reported(AscImporter.AttributeCode, "Prefix (X)");
+        Reported(AscImporter.AppearanceCode, "2 drawn shapes were left out");
+        Reported(AscImporter.AppearanceCode, "1 label showing a simulated value was left out");
+        Reported(AscImporter.AppearanceCode, "1 part has moved or hidden texts, which are back in their usual place");
+        Reported(AscImporter.AppearanceCode, "1 text has its own size or alignment, which is not kept");
+        Reported(AscImporter.AnalysisCode, "no analysis");
+        Assert.Equal(messages.Count, messages.Distinct().Count());
+
+        // The parts are there all the same, under the name the library gives them.
+        Assert.Contains(SheetOf(result).Components, c => c.Definition.ToString() == "ltspice:Opamps/LT1001");
+    }
+
+    [Fact]
+    public void Files_next_to_the_schematic_are_named_in_full()
+    {
+        var folder = Path.GetFullPath("/my work");
+        var model = Path.Combine(folder, "models", "a.lib");
+        var points = Path.Combine(folder, "p.txt");
+        var result = Import("""
+            SYMBOL voltage 0 0 R0
+            SYMATTR InstName V1
+            SYMATTR Value PWL file=p.txt
+            TEXT 0 0 Left 2 !.lib models\\a.lib\n.include opamp.sub\n.lib C:\\gone\\b.lib
+            """, Path.Combine(folder, "top.asc"), model, points);
+
+        var sheet = SheetOf(result);
+        Assert.Equal($".lib \"{model}\"\n.include opamp.sub\n.lib C:\\gone\\b.lib", Assert.Single(sheet.Directives).Text);
+        Assert.Equal($"PWL file=\"{points}\"", Assert.Single(sheet.Components).Properties["value"]);
+        Assert.Contains(result.Report, d => d.Code == AscImporter.FileReferenceCode && d.Severity == DiagnosticSeverity.Warning && d.Message.Contains(@"C:\gone\b.lib", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Parts_without_a_name_get_a_free_one()
+    {
+        var sheet = SheetOf(Import("SYMBOL res 0 0 R0\nSYMATTR InstName R1\nSYMBOL res 0 200 R0\nSYMBOL res 0 400 R0\n"));
+
+        Assert.Equal(["R1", "R2", "R3"], sheet.Components.Select(c => c.Designator).Order());
+    }
+
+    [Fact]
+    public void An_empty_file_makes_an_empty_project()
+    {
+        var result = Import("");
+
+        Assert.Empty(SheetOf(result).Objects);
+        Assert.Empty(result.Project.Profiles);
+    }
+}

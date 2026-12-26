@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
+using Melange.Application;
 using Melange.IO;
 
 namespace Melange.App.Services;
@@ -22,13 +23,22 @@ public sealed class StorageFileDialogs(TopLevel owner) : IFileDialogs
         Patterns = ["*.raw"],
     };
 
-    public async Task<string?> PickResultFileAsync()
+    private static readonly FilePickerFileType LTspiceSchematics = new("LTspice schematics")
+    {
+        Patterns = ["*" + ProjectImport.LTspiceExtension],
+    };
+
+    public Task<string?> PickResultFileAsync() => PickAsync("Open", [Supported, Projects, RawFiles, FilePickerFileTypes.All]);
+
+    public Task<string?> PickImportFileAsync() => PickAsync("Import LTspice schematic", [LTspiceSchematics, FilePickerFileTypes.All]);
+
+    private async Task<string?> PickAsync(string title, IReadOnlyList<FilePickerFileType> types)
     {
         var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Open",
+            Title = title,
             AllowMultiple = false,
-            FileTypeFilter = [Supported, Projects, RawFiles, FilePickerFileTypes.All],
+            FileTypeFilter = types,
         }).ConfigureAwait(true);
         return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }

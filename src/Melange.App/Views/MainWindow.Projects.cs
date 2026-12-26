@@ -5,6 +5,7 @@ using Melange.App.ViewModels;
 using Melange.App.Workbench;
 using Melange.Application;
 using Melange.Application.Autosave;
+using Melange.Core.Diagnostics;
 using Melange.IO;
 
 namespace Melange.App.Views;
@@ -121,9 +122,54 @@ public sealed partial class MainWindow
         }
 
         Replace(session);
+        ShowSchematic();
+        return null;
+    }
+
+    /// <summary>
+    /// Imports an LTspice schematic as a new, unsaved project, after asking about unsaved changes. What was not carried
+    /// over goes to the Problems pane. Answers as <see cref="OpenProjectAsync"/> does.
+    /// </summary>
+    public async Task<string?> ImportAsync(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (!await ConfirmDiscardAsync().ConfigureAwait(true))
+        {
+            return "";
+        }
+
+        DocumentSession session;
+        IReadOnlyList<Diagnostic> report;
+        try
+        {
+            (session, report) = await Task.Run(() => ProjectImport.FromLTspice(path, Editor.Library)).ConfigureAwait(true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return $"Could not import {Path.GetFileName(path)}: {e.Message}";
+        }
+
+        Replace(session);
+        Editor.ImportReport = report;
+        ShowSchematic();
+        var warnings = report.Count(d => d.Severity == DiagnosticSeverity.Warning);
+        if (warnings > 0)
+        {
+            Workbench.Show(WorkbenchIds.Problems);
+            ViewModel?.Notifications.Warning($"Imported {Path.GetFileName(path)}", $"{(warnings == 1 ? "1 thing" : $"{warnings} things")} could not be carried over as in LTspice. The Problems pane lists them.");
+        }
+        else
+        {
+            ViewModel?.Notifications.Info($"Imported {Path.GetFileName(path)}", "Save it to keep it as a Melange project. The LTspice file stays as it is.");
+        }
+
+        return null;
+    }
+
+    private void ShowSchematic()
+    {
         Workbench.Show(WorkbenchIds.SchematicDocument);
         Dispatcher.UIThread.Post(() => this.GetVisualDescendants().OfType<SchematicEditorView>().FirstOrDefault()?.SchematicCanvas.ZoomToFit(), DispatcherPriority.Loaded);
-        return null;
     }
 
     /// <summary>Saves the project to its file, asking for one when it has none; false when cancelled or it failed.</summary>

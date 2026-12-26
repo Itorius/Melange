@@ -90,6 +90,25 @@ and live in run folders ([05](05-simulators.md)). They are never the source of t
 | Export | LTspice `.asc` | Open question | Lets users hand a design to LTspice users |
 | Export | Plots | Medium | CSV, PNG, SVG |
 
+### LTspice `.asc` import (built in M7)
+
+*File > Import LTspice schematic*, dropping an `.asc` on the window, or `melange import` make a new
+project; the `.asc` is only read. `Melange.IO.Import.AscImporter` does the mapping:
+
+- Coordinates and orientations carry over 1:1. Symbols become `ltspice:` parts, flags become
+  grounds, labels and ports.
+- LTspice prints `Value`, `Value2`, `SpiceLine` and `SpiceLine2` one after the other, so a line typed in
+  one field (`SINE(0 1 1k) AC 1`) is split into the part's fields. SPICE's `1M` becomes `1m`, because
+  Melange reads `M` as mega.
+- Each analysis becomes a profile, also one that was switched off (LTspice keeps those as
+  comments). `.step` lines go to every profile and `.meas` lines to the profiles of their analysis,
+  when a profile can hold them; otherwise they stay on the sheet as directives. An analysis
+  Melange cannot run stays as a comment, so it does not get in the way of the profile's.
+- `.lib`, `.include` and `file=` names next to the schematic become full paths, since runs happen in
+  another folder.
+- Everything left out or changed is in a report (Problems pane, or the command's error output):
+  warnings for what may simulate differently, infos for looks.
+
 ## Decisions
 
 - *Proposed:* folder-based project with one JSON file per sheet.
