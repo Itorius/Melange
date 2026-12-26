@@ -20,7 +20,7 @@ public sealed class NetlistService(IComponentCatalog catalog)
     public NetlistResult Netlist(SchematicDocument schematic, SimulationProfile profile, INetlistDialect dialect, string title)
     {
         ArgumentNullException.ThrowIfNull(dialect);
-        var elaborated = _elaborator.Elaborate(schematic, profile, title);
+        var elaborated = _elaborator.Elaborate(schematic, profile, title, dialect);
         var artifact = dialect.Write(elaborated.Document);
         return new NetlistResult(artifact, [.. elaborated.Diagnostics, .. artifact.Diagnostics]);
     }

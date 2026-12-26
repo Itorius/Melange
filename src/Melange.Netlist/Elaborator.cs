@@ -32,12 +32,16 @@ public sealed class Elaborator(IComponentCatalog catalog)
         ".plot", ".print", ".width", ".text",
     };
 
-    public ElaborationResult Elaborate(SchematicDocument schematic, SimulationProfile profile, string title)
+    /// <param name="schematic">The schematic.</param>
+    /// <param name="profile">The simulation profile.</param>
+    /// <param name="title">The netlist's title.</param>
+    /// <param name="dialect">Decides which net names can stay as they are; null keeps only those every simulator takes.</param>
+    public ElaborationResult Elaborate(SchematicDocument schematic, SimulationProfile profile, string title, INetlistDialect? dialect = null)
     {
         ArgumentNullException.ThrowIfNull(schematic);
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(title);
-        return new Run(BlockCatalog.For(catalog, schematic), profile.Tolerance).Elaborate(profile, title);
+        return new Run(BlockCatalog.For(catalog, schematic), profile.Tolerance, dialect is null ? SpiceNames.IsPlain : dialect.IsNodeName).Elaborate(profile, title);
     }
 
     /// <summary>What a <c>.subckt</c> line lists for a pin, and the net the pin's port is on.</summary>
@@ -46,7 +50,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
     /// <summary>The netlist of one scope: the top level, or one sheet used as a block.</summary>
     private sealed record Scope(ImmutableArray<NetlistElement> Elements, ImmutableArray<RawDirective> Directives);
 
-    private sealed class Run(BlockCatalog catalog, ToleranceSettings? tolerance)
+    private sealed class Run(BlockCatalog catalog, ToleranceSettings? tolerance, Func<string, bool> isNodeName)
     {
         private readonly DiagnosticCollector _diagnostics = new();
         private readonly SchematicDocument _schematic = catalog.Document;
@@ -185,6 +189,12 @@ public sealed class Elaborator(IComponentCatalog catalog)
                     continue;
                 }
 
+                if (definition.UnconnectedNode is { } unused && net.Pins.Length == 1 && net.Objects.IsEmpty)
+                {
+                    nodes.Add(unused);
+                    continue;
+                }
+
                 nodes.Add(_nodeNames[net.Key]);
                 _hasGround |= net.IsGround && definition.Kind == ComponentKind.Element;
 
@@ -196,7 +206,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
                 }
             }
 
-            if (definition.Kind == ComponentKind.Ground || unresolved)
+            if (definition.Kind != ComponentKind.Element || unresolved)
             {
                 return null;
             }
@@ -311,7 +321,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
 
             // Global names go first, since they are taken in every scope. Then names that are already
             // legal, so they never lose their name to a sanitized one.
-            foreach (var net in _connectivity.Nets.OrderBy(n => n.Sheet is null ? 0 : 1).ThenBy(n => SpiceNames.Sanitize(n.Name) == n.Name ? 0 : 1))
+            foreach (var net in _connectivity.Nets.OrderBy(n => n.Sheet is null ? 0 : 1).ThenBy(n => isNodeName(n.Name) ? 0 : 1))
             {
                 if (net.IsGround)
                 {
@@ -329,7 +339,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
                     }
                 }
 
-                var node = SpiceNames.MakeUnique(SpiceNames.Sanitize(net.Name), used);
+                var node = SpiceNames.MakeUnique(isNodeName(net.Name) ? net.Name : SpiceNames.Sanitize(net.Name), used);
                 if (!string.Equals(node, net.Name, StringComparison.Ordinal) && net.NameSource != NetNameSource.Auto)
                 {
                     _diagnostics.Add(Diagnostic.Info(NetlistCodes.RenamedNode, $"Net {net.Name} is called {node} in the netlist.")

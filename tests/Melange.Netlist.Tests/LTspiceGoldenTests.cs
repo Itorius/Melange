@@ -384,6 +384,39 @@ public class LTspiceGoldenTests
         Golden.Verify("semiconductors-op", "ltspice.net", Write(Semiconductors().Document(), new SimulationProfile("Bias", new OperatingPoint()), "Semiconductors").Text);
     }
 
+    /// <summary>The lines about models in the netlist of a source with diodes of these models, with a directive on the sheet.</summary>
+    private static string[] ModelLines(string directive, params string[] diodes)
+    {
+        var c = new Circuit();
+        c.Part("voltage", "V1", 0, 0, ("value", "1"));
+        c.Label("a", 0, 0);
+        c.Part("ground", "G1", 0, 64);
+        foreach (var (i, model) in diodes.Index())
+        {
+            c.Part("diode", $"D{i}", 100 * (i + 1), 0, ("model", model));
+            c.Label("a", 100 * (i + 1), 0);
+            c.Part("ground", $"G{i + 2}", 100 * (i + 1), 64);
+        }
+
+        c.Directive(directive);
+        var text = Write(c.Document(), new SimulationProfile("Bias", new OperatingPoint()), "Models").Text;
+        return [.. text.Split('\n').Where(l => l.StartsWith(".lib", StringComparison.Ordinal) || l.StartsWith(".model", StringComparison.Ordinal))];
+    }
+
+    [Fact]
+    public void Models_the_sheet_does_not_define_are_loaded()
+    {
+        const string Own = ".model Mine D(Is=1n)";
+
+        Assert.Equal([".lib standard.dio", Own], ModelLines(Own, "1N4148"));
+        Assert.Equal([".lib standard.dio", Own], ModelLines(Own, "1N4148", "Mine", "1N914"));
+        Assert.Equal([".model D D", Own], ModelLines(Own, "D"));
+
+        // LTspice refuses a model with two definitions, so the user's own stay the only ones.
+        Assert.Equal([Own], ModelLines(Own, "mine"));
+        Assert.Equal([".model D D(Is=1n)"], ModelLines(".model D D(Is=1n)", "D"));
+    }
+
     [Fact]
     public void Semiconductors_use_their_default_models()
     {

@@ -3,6 +3,7 @@ using Melange.Core.Geometry;
 using Melange.Formats.LTspice;
 using Melange.Formats.LTspice.Models;
 using Melange.Formats.LTspice.Symbols;
+using Melange.Library;
 using Melange.Library.Sources;
 using Melange.Library.Symbols;
 using Melange.Simulation;
@@ -219,6 +220,79 @@ public sealed class LTspiceLibraryTests : IDisposable
         var odd = LTspiceSymbolMapper.MapDefinition(AsyReader.Read(Odd), "Misc/odd", log)!;
         Assert.Equal("2N0000", odd.FindParameter("value")!.Default);
         Assert.Equal("Q1 c b 2N0000", odd.Render(Melange.Core.ObjectId.NewId(), "Q1", ["c", "b"], new Dictionary<string, string>()).Text);
+    }
+
+    /// <summary>A symbol with a pin of each given SPICE order, named p1, p2, ...</summary>
+    private static ComponentDefinition Define(string prefix, int[] orders, params (string Name, string Value)[] attributes)
+    {
+        var text = "Version 4\nSymbolType CELL\n" + string.Concat(attributes.Prepend(("Prefix", prefix)).Select(a => $"SYMATTR {a.Item1} {a.Item2}\n"))
+            + string.Concat(orders.Select((o, i) => $"PIN {i * 32} 0 NONE 0\nPINATTR PinName p{o}\nPINATTR SpiceOrder {o}\n"));
+        return LTspiceSymbolMapper.MapDefinition(AsyReader.Read(text), "test", [])!;
+    }
+
+    private static string? Line(ComponentDefinition definition, params (string, string)[] properties) =>
+        definition.Render(Melange.Core.ObjectId.NewId(), definition.SpicePrefix + "1", [.. definition.Pins.Select(p => p.Name)], properties.ToDictionary(p => p.Item1, p => p.Item2)).Text;
+
+    [Fact]
+    public void A_subcircuit_named_twice_by_its_symbol_is_written_once()
+    {
+        // As LTspice 26.2.1 writes symbols with these attributes.
+        var library = Define("X", [1, 2], ("Value", "AMP"), ("Value2", "AMP"), ("SpiceModel", "amps.lib"));
+        Assert.Equal("X1 p1 p2 AMP", Line(library));
+        Assert.Equal("amps.lib", library.ValueOf("modelfile", new Dictionary<string, string>()));
+
+        var alias = Define("X", [1, 2], ("Value", "AMP-A"), ("Value2", "AMP"), ("SpiceModel", "amps.lib"));
+        Assert.Equal("X1 p1 p2 AMP", Line(alias));
+        Assert.Equal("X1 p1 p2 OTHER", Line(alias, ("value2", "OTHER")));
+
+        var file = Define("X", [1, 2], ("Value", "AMP"), ("Value2", "AMP"), ("ModelFile", "amp.sub"), ("SpiceLine", "G=2"));
+        Assert.Equal("X1 p1 p2 AMP G=2", Line(file));
+        Assert.Equal("amp.sub", file.ValueOf("modelfile", new Dictionary<string, string>()));
+    }
+
+    [Fact]
+    public void A_model_and_its_parameters_are_both_written()
+    {
+        var universal = Define("X", [1, 2], ("SpiceModel", "level2"), ("Value2", "Avol=1Meg"), ("SpiceLine", "Rail=0"), ("ModelFile", "u.lib"));
+
+        Assert.Equal("X1 p1 p2 level2 Avol=1Meg Rail=0", Line(universal));
+        Assert.Equal("X1 p1 p2 level2 Avol=5 Rail=0", Line(universal, ("value2", "Avol=5")));
+    }
+
+    [Fact]
+    public void A_special_function_has_eight_nodes_and_ground_where_nothing_is_connected()
+    {
+        var gate = Define("A", [1, 2, 7, 8], ("SpiceModel", "AND"));
+
+        Assert.Equal("A1 p1 p2 0 0 0 0 p7 p8 AND", Line(gate));
+        Assert.Equal("A1 p1 p2 0 0 0 0 p7 p8 AND Vhigh=5 Td=1n", Line(gate, ("value", "Vhigh=5"), ("value2", "Td=1n")));
+        Assert.Equal("0", gate.UnconnectedNode);
+    }
+
+    [Fact]
+    public void Pins_a_subcircuit_symbol_leaves_out_keep_their_place()
+    {
+        Assert.Equal("X1 NC_X1_1 p2 NC_X1_3 p4 AMP", Line(Define("X", [2, 4], ("Value", "AMP"))));
+        Assert.Equal("Q1 p1 p2 p4 TQ1", Line(Define("Q", [1, 2, 4], ("Value", "TQ1"))));
+    }
+
+    [Fact]
+    public void A_diode_symbol_uses_the_default_model()
+    {
+        var diode = Define("D", [1, 2], ("Value", "D"));
+
+        Assert.Equal("D1 p1 p2 D", Line(diode));
+        Assert.Equal("value", diode.ModelParameter);
+    }
+
+    [Fact]
+    public void A_two_pin_J_symbol_is_a_jumper()
+    {
+        var jumper = Define("J", [1, 2]);
+
+        Assert.Equal(ComponentKind.Jumper, jumper.Kind);
+        Assert.Null(Line(jumper));
+        Assert.Equal(ComponentKind.Element, Define("JN", [1, 2, 3], ("Value", "NJF")).Kind);
     }
 
     [Fact]

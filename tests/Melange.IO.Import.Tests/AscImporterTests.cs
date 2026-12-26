@@ -320,6 +320,65 @@ public sealed class AscImporterTests
     }
 
     [Fact]
+    public void Model_attributes_become_the_parts_model_and_file()
+    {
+        // Made-up symbols with the attributes that LTspice's op-amps and special functions have.
+        var library = Directory.CreateTempSubdirectory("melange-import-");
+        try
+        {
+            void Symbol(string name, string attributes) => File.WriteAllText(Path.Combine(library.CreateSubdirectory("sym").FullName, name + ".asy"),
+                $"Version 4\nSymbolType CELL\n{attributes}\nPIN 0 0 NONE 0\nPINATTR PinName a\nPINATTR SpiceOrder 1\nPIN 32 0 NONE 0\nPINATTR PinName b\nPINATTR SpiceOrder 2\n");
+            Symbol("amp", "SYMATTR Prefix X\nSYMATTR Value AMP\nSYMATTR Value2 AMP\nSYMATTR SpiceModel amps.lib");
+            Symbol("level", "SYMATTR Prefix X\nSYMATTR SpiceModel level1\nSYMATTR Value2 Avol=1\nSYMATTR ModelFile level.lib");
+            Symbol("gate", "SYMATTR Prefix A\nSYMATTR SpiceModel AND");
+            var catalog = LibraryCatalog.CreateBasic();
+            catalog.Add(new LTspiceLibrarySource(library.FullName));
+
+            var project = AscImporter.Import(AscReader.Read("""
+                Version 4
+                SHEET 1 880 680
+                FLAG 0 0 in
+                FLAG 32 0 0
+                FLAG 0 100 in
+                FLAG 32 100 0
+                FLAG 0 200 in
+                FLAG 32 200 0
+                FLAG 0 300 in
+                SYMBOL amp 0 0 R0
+                SYMATTR InstName U1
+                SYMBOL amp 0 100 R0
+                SYMATTR InstName U2
+                SYMATTR SpiceModel other.lib
+                SYMATTR Value2 AMP2
+                SYMBOL level 0 200 R0
+                SYMATTR InstName U3
+                SYMATTR SpiceModel level2
+                SYMATTR ModelFile new.lib
+                SYMBOL gate 0 300 R0
+                SYMATTR InstName A1
+                SYMATTR Value Vhigh=5
+                TEXT 0 400 Left 2 !.op
+                """), "t", catalog).Project;
+            var lines = new NetlistService(catalog).Netlist(project.Schematic, project.Profiles[0], new LTspiceDialect(), "t").Artifact.Text.Split('\n');
+
+            Assert.Equal(
+            [
+                "A1 in 0 0 0 0 0 0 0 AND Vhigh=5",
+                "XU1 in 0 AMP",
+                "XU2 in 0 AMP2",
+                "XU3 in 0 level2 Avol=1",
+                ".lib amps.lib",
+                ".lib new.lib",
+                ".lib other.lib",
+            ], lines[1..8]);
+        }
+        finally
+        {
+            library.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void An_empty_file_makes_an_empty_project()
     {
         var result = Import("");

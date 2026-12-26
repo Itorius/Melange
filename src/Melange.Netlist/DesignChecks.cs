@@ -50,15 +50,16 @@ public static class DesignChecks
             {
                 var pin = net.Pins[0];
                 if (components.Find(c => c.Id == pin.Component) is { } component &&
-                    catalog.Find(component.Definition.ToString()) is { Kind: not ComponentKind.Ground } definition &&
-                    pin.Index < definition.Pins.Length)
+                    catalog.Find(component.Definition.ToString()) is { Kind: ComponentKind.Element } definition &&
+                    pin.Index < definition.Pins.Length &&
+                    !(definition.UnconnectedNode is not null && net.Objects.IsEmpty))
                 {
                     diagnostics.Add(Diagnostic.Warning(UnconnectedPin, $"{component.Designator} pin {definition.Pins[pin.Index].Name} is not connected.").For(component.Id));
                 }
             }
         }
 
-        var elements = components.Where(c => catalog.Find(c.Definition.ToString()) is { Kind: not ComponentKind.Ground }).ToList();
+        var elements = components.Where(c => catalog.Find(c.Definition.ToString()) is { Kind: ComponentKind.Element }).ToList();
         if (elements.Count > 0 && !connectivity.Nets.Any(n => n.IsGround && n.Pins.Length > 0))
         {
             diagnostics.Add(Diagnostic.Error(NoGround, "The circuit has no ground. Place a ground symbol (P) or name a net 0."));

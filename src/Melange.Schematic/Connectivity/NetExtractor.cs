@@ -13,7 +13,7 @@ namespace Melange.Schematic.Connectivity;
 /// union-find over connection points, where wires join their ends, a wire end, pin or label
 /// on the inside of another wire joins it (a T-junction; plain crossings do not connect),
 /// labels with the same name join, and ground symbols and labels or ports named <c>0</c>/<c>GND</c>
-/// are node 0. Names are unique per netlist scope: each sheet used as a block has its own, the
+/// are node 0. A jumper joins the nets of its two pins, and the name at its second pin is the one that counts. Names are unique per netlist scope: each sheet used as a block has its own, the
 /// other sheets share one, and global names are unique everywhere. Results are cached per snapshot; call <see cref="ClearCache"/> when the
 /// resolver's definitions change.
 /// </summary>
@@ -47,6 +47,7 @@ public sealed class NetExtractor(IPinResolver resolver)
         // Connection points of everything except wires, each with the key of its point.
         var pinPoints = new List<(PinRef Pin, PointKey Point)>();
         var anchors = new List<(SheetObject Item, PointKey Point)>();
+        var jumpers = new List<(PointKey From, PointKey To)>();
 
         foreach (var sheet in document.Sheets)
         {
@@ -76,6 +77,11 @@ public sealed class NetExtractor(IPinResolver resolver)
                     {
                         points.Union(key, GroundKey);
                     }
+                }
+
+                if (resolved is { IsJumper: true, Pins.Count: 2 })
+                {
+                    jumpers.Add((pinPoints[^2].Point, pinPoints[^1].Point));
                 }
             }
 
@@ -134,6 +140,31 @@ public sealed class NetExtractor(IPinResolver resolver)
             }
         }
 
+        // Jumpers give a net a second name on purpose. The name at the second pin wins, as in LTspice.
+        var replaced = new HashSet<ObjectId>();
+        foreach (var (from, to) in jumpers)
+        {
+            var (first, second, zero) = (points.Find(points.Node(from)), points.Find(points.Node(to)), points.Find(groundRoot));
+            if (first == second)
+            {
+                continue;
+            }
+
+            var before = anchors.Where(a => points.Find(points.Node(a.Point)) == first).Select(a => a.Item.Id).ToList();
+            var after = anchors.Where(a => points.Find(points.Node(a.Point)) == second).Select(a => a.Item.Id).ToList();
+            if (after.Count > 0 || second == zero)
+            {
+                replaced.UnionWith(before);
+            }
+
+            if (first == zero)
+            {
+                replaced.UnionWith(after);
+            }
+
+            points.Union(from, to);
+        }
+
         // Group everything by root.
         var groups = new Dictionary<int, Group>();
         Group GroupOf(PointKey key)
@@ -185,6 +216,7 @@ public sealed class NetExtractor(IPinResolver resolver)
             if (ReferenceEquals(group, ground))
             {
                 var shorted = group.Anchors
+                    .Where(a => !replaced.Contains(a.Id))
                     .Where(a => a is NetLabel l && !IsGroundName(l.Name) || a is Port p && !IsGroundName(p.Name))
                     .ToList();
                 if (shorted.Count > 0)
@@ -198,7 +230,7 @@ public sealed class NetExtractor(IPinResolver resolver)
                 continue;
             }
 
-            if (NameOf(group, hierarchy.HasBlocks, diagnostics) is { } name)
+            if (NameOf(group, hierarchy.HasBlocks, replaced, diagnostics) is { } name)
             {
                 named.Add((group, name.Name, name.Source));
             }
@@ -255,17 +287,18 @@ public sealed class NetExtractor(IPinResolver resolver)
         return new ConnectivityResult(ordered, [.. diagnostics]);
     }
 
-    private static (string Name, NetNameSource Source)? NameOf(Group group, bool preferGlobal, DiagnosticCollector diagnostics)
+    private static (string Name, NetNameSource Source)? NameOf(Group group, bool preferGlobal, HashSet<ObjectId> replaced, DiagnosticCollector diagnostics)
     {
         var candidates = group.Anchors
             .Select(a => a switch
             {
-                NetLabel { Scope: LabelScope.Local } l => (l.Name, Source: NetNameSource.Label),
-                Port p => (p.Name, Source: NetNameSource.Port),
-                NetLabel l => (l.Name, Source: NetNameSource.GlobalLabel),
+                NetLabel { Scope: LabelScope.Local } l => (l.Name, Source: NetNameSource.Label, Replaced: replaced.Contains(l.Id)),
+                Port p => (p.Name, Source: NetNameSource.Port, Replaced: replaced.Contains(p.Id)),
+                NetLabel l => (l.Name, Source: NetNameSource.GlobalLabel, Replaced: replaced.Contains(l.Id)),
                 _ => throw new InvalidOperationException(),
             })
             .OrderBy(c => preferGlobal && c.Source == NetNameSource.GlobalLabel ? 0 : 1) // one name for all sheets
+            .ThenBy(c => c.Replaced)
             .ThenBy(c => c.Source)
             .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -275,7 +308,7 @@ public sealed class NetExtractor(IPinResolver resolver)
             return null;
         }
 
-        var distinct = candidates.Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var distinct = candidates.Where((c, i) => i == 0 || !c.Replaced).Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (distinct.Count > 1)
         {
             diagnostics.Add(Diagnostic.Warning(MultipleNamesCode,
@@ -283,7 +316,7 @@ public sealed class NetExtractor(IPinResolver resolver)
                 .For([.. group.Anchors.Select(a => a.Id)]));
         }
 
-        return candidates[0];
+        return (candidates[0].Name, candidates[0].Source);
     }
 
     private static readonly PointKey GroundKey = new(ObjectId.Empty, new GridPoint(int.MinValue, int.MinValue));
