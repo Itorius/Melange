@@ -34,6 +34,11 @@ on the command line): pick vectors to plot, zoom with the wheel (Ctrl: x only, S
 pan by dragging, right-drag to zoom to a box, double-click or Home to fit, C for cursors.
 Stepped runs get a colour per step; AC results show magnitude and phase on a log axis.
 
+## Examples
+
+[`samples`](samples/README.md) has a project for every feature: sweeps, noise, distortion, tolerances, blocks,
+stability margins and more.
+
 ## Benchmarks
 
 Run by hand, in Release, never in CI:

@@ -1,0 +1,85 @@
+{
+  "format": "melange.project",
+  "version": 1,
+  "name": "current-sink",
+  "sheets": [
+    "sheets/top.msch"
+  ],
+  "profiles": [
+    {
+      "name": "Transfer",
+      "analysis": {
+        "type": "dc",
+        "source": "VIN",
+        "start": "0",
+        "stop": "5",
+        "increment": "10m"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "i_at_2V",
+          "type": "find",
+          "vector": "I(R2)",
+          "at": "2"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Sine input",
+      "analysis": {
+        "type": "tran",
+        "stop": "20m",
+        "maxStep": "20u"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "i_pp",
+          "type": "pp",
+          "vector": "I(R2)"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Error",
+      "analysis": {
+        "type": "dc",
+        "source": "VIN",
+        "start": "0",
+        "stop": "5",
+        "increment": "10m"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Transfer",
+  "plotLayouts": {
+    "Error": {
+      "vectors": [
+        "V(in)-V(sense)"
+      ],
+      "expressions": [
+        "V(in)-V(sense)"
+      ]
+    },
+    "Sine input": {
+      "vectors": [
+        "V(in)",
+        "I(R2)"
+      ]
+    },
+    "Transfer": {
+      "vectors": [
+        "I(R2)"
+      ]
+    }
+  },
+  "simulator": "ltspice"
+}

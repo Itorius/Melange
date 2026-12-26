@@ -1,0 +1,179 @@
+{
+  "format": "melange.project",
+  "version": 1,
+  "name": "ring-oscillator",
+  "sheets": [
+    "sheets/top.msch",
+    "sheets/inverter.msch"
+  ],
+  "profiles": [
+    {
+      "name": "Oscillation",
+      "analysis": {
+        "type": "tran",
+        "stop": "20n",
+        "maxStep": "5p"
+      },
+      "options": {
+        "method": "gear"
+      },
+      "saves": [],
+      "measurements": [
+        {
+          "name": "ten_periods",
+          "type": "interval",
+          "trig": {
+            "vector": "V(out)",
+            "level": "600m",
+            "edge": "rise",
+            "occurrence": 5
+          },
+          "targ": {
+            "vector": "V(out)",
+            "level": "600m",
+            "edge": "rise",
+            "occurrence": 15
+          }
+        },
+        {
+          "name": "high_time",
+          "type": "interval",
+          "trig": {
+            "vector": "V(out)",
+            "level": "600m",
+            "edge": "rise",
+            "occurrence": 5
+          },
+          "targ": {
+            "vector": "V(out)",
+            "level": "600m",
+            "edge": "fall",
+            "occurrence": 6
+          }
+        },
+        {
+          "name": "v_a_last",
+          "type": "find",
+          "vector": "V(a)",
+          "when": {
+            "vector": "V(out)",
+            "level": "900m",
+            "edge": "fall",
+            "occurrence": "last"
+          }
+        },
+        {
+          "name": "i_supply",
+          "type": "avg",
+          "vector": "I(VDD)",
+          "from": "5n"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Supply voltage",
+      "analysis": {
+        "type": "tran",
+        "stop": "60n",
+        "maxStep": "10p"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "source": "VDD",
+          "spacing": "lin",
+          "start": "1.2",
+          "stop": "3.3",
+          "increment": "300m"
+        }
+      ],
+      "measurements": [
+        {
+          "name": "ten_periods",
+          "type": "interval",
+          "trig": {
+            "vector": "V(out)",
+            "level": "600m",
+            "edge": "rise",
+            "occurrence": 5
+          },
+          "targ": {
+            "vector": "V(out)",
+            "level": "600m",
+            "edge": "rise",
+            "occurrence": 15
+          }
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Load and supply",
+      "analysis": {
+        "type": "tran",
+        "stop": "60n",
+        "maxStep": "20p"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "Cl",
+          "spacing": "oct",
+          "start": "50f",
+          "stop": "200f",
+          "points": 1
+        },
+        {
+          "source": "VDD",
+          "spacing": "list",
+          "values": [
+            "1.5",
+            "1.8"
+          ]
+        }
+      ],
+      "measurements": [
+        {
+          "name": "ten_periods",
+          "type": "interval",
+          "trig": {
+            "vector": "V(out)",
+            "level": "600m",
+            "edge": "rise",
+            "occurrence": 5
+          },
+          "targ": {
+            "vector": "V(out)",
+            "level": "600m",
+            "edge": "rise",
+            "occurrence": 15
+          }
+        }
+      ],
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Oscillation",
+  "plotLayouts": {
+    "Load and supply": {
+      "vectors": [
+        "V(out)"
+      ]
+    },
+    "Oscillation": {
+      "vectors": [
+        "V(a)",
+        "V(out)"
+      ]
+    },
+    "Supply voltage": {
+      "vectors": [
+        "V(out)"
+      ]
+    }
+  },
+  "simulator": "ltspice"
+}

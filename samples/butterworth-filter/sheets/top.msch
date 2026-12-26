@@ -1,0 +1,246 @@
+{
+  "format": "melange.schematic",
+  "version": 1,
+  "id": "01KEX000040000000000000001",
+  "name": "top",
+  "components": [
+    {
+      "id": "01KEX000040000000000000002",
+      "definition": "melange-basic:voltage",
+      "designator": "V1",
+      "position": [
+        0,
+        160
+      ],
+      "orientation": "R0",
+      "properties": {
+        "ac": "1",
+        "value": "PULSE(0 1 100u 1u 1u 5m 10m)"
+      }
+    },
+    {
+      "id": "01KEX000040000000000000006",
+      "definition": "sheet:01KEX000050000000000000001",
+      "designator": "X1",
+      "position": [
+        128,
+        128
+      ],
+      "orientation": "R0",
+      "properties": {
+        "Cfb": "17.2n",
+        "Cgnd": "14.7n"
+      }
+    },
+    {
+      "id": "01KEX000040000000000000009",
+      "definition": "sheet:01KEX000050000000000000001",
+      "designator": "X2",
+      "position": [
+        400,
+        128
+      ],
+      "orientation": "R0",
+      "properties": {
+        "Cfb": "41.6n",
+        "Cgnd": "6.09n"
+      }
+    },
+    {
+      "id": "01KEX000040000000000000012",
+      "definition": "melange-basic:resistor",
+      "designator": "RL",
+      "position": [
+        640,
+        128
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "10k"
+      }
+    },
+    {
+      "id": "01KEX000040000000000000013",
+      "definition": "melange-basic:ground",
+      "designator": "G1",
+      "position": [
+        0,
+        224
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000040000000000000014",
+      "definition": "melange-basic:ground",
+      "designator": "G2",
+      "position": [
+        640,
+        192
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000040000000000000015",
+      "definition": "melange-basic:voltage",
+      "designator": "VP",
+      "position": [
+        0,
+        320
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "5"
+      }
+    },
+    {
+      "id": "01KEX000040000000000000017",
+      "definition": "melange-basic:voltage",
+      "designator": "VN",
+      "position": [
+        160,
+        320
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "-5"
+      }
+    },
+    {
+      "id": "01KEX000040000000000000019",
+      "definition": "melange-basic:ground",
+      "designator": "G3",
+      "position": [
+        0,
+        384
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000040000000000000020",
+      "definition": "melange-basic:ground",
+      "designator": "G4",
+      "position": [
+        160,
+        384
+      ],
+      "orientation": "R0",
+      "properties": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "01KEX000040000000000000003",
+      "a": [
+        0,
+        160
+      ],
+      "b": [
+        0,
+        128
+      ]
+    },
+    {
+      "id": "01KEX000040000000000000004",
+      "a": [
+        0,
+        128
+      ],
+      "b": [
+        128,
+        128
+      ]
+    },
+    {
+      "id": "01KEX000040000000000000007",
+      "a": [
+        288,
+        128
+      ],
+      "b": [
+        400,
+        128
+      ]
+    },
+    {
+      "id": "01KEX000040000000000000010",
+      "a": [
+        560,
+        128
+      ],
+      "b": [
+        640,
+        128
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "id": "01KEX000040000000000000005",
+      "anchor": [
+        0,
+        128
+      ],
+      "name": "in",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX000040000000000000008",
+      "anchor": [
+        336,
+        128
+      ],
+      "name": "mid",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX000040000000000000011",
+      "anchor": [
+        640,
+        128
+      ],
+      "name": "out",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX000040000000000000016",
+      "anchor": [
+        0,
+        320
+      ],
+      "name": "vcc",
+      "scope": "global"
+    },
+    {
+      "id": "01KEX000040000000000000018",
+      "anchor": [
+        160,
+        320
+      ],
+      "name": "vee",
+      "scope": "global"
+    }
+  ],
+  "ports": [],
+  "texts": [
+    {
+      "id": "01KEX000040000000000000021",
+      "anchor": [
+        0,
+        0
+      ],
+      "text": "4th-order Butterworth low-pass, 1 kHz: two uses of one block, with different capacitors"
+    },
+    {
+      "id": "01KEX000040000000000000022",
+      "anchor": [
+        0,
+        24
+      ],
+      "text": "Double-click a block to go inside; Alt+Up comes back"
+    }
+  ],
+  "directives": []
+}

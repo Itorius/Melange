@@ -1,0 +1,154 @@
+{
+  "format": "melange.project",
+  "version": 1,
+  "name": "opamp-stability",
+  "sheets": [
+    "sheets/top.msch",
+    "sheets/opamp.msch"
+  ],
+  "profiles": [
+    {
+      "name": "Loop gain",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 50,
+        "start": "10",
+        "stop": "1g"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Loop gain against Cc",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 50,
+        "start": "10",
+        "stop": "1g"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "Ccomp",
+          "spacing": "list",
+          "values": [
+            "500f",
+            "1p",
+            "2p",
+            "4p"
+          ]
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Step response against Cc",
+      "analysis": {
+        "type": "tran",
+        "stop": "1u",
+        "maxStep": "500p"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "Ccomp",
+          "spacing": "list",
+          "values": [
+            "500f",
+            "1p",
+            "2p",
+            "4p"
+          ]
+        }
+      ],
+      "measurements": [
+        {
+          "name": "peak",
+          "type": "max",
+          "vector": "V(out)",
+          "from": "0",
+          "to": "500n"
+        },
+        {
+          "name": "rise",
+          "type": "interval",
+          "trig": {
+            "vector": "V(out)",
+            "level": "-40m",
+            "edge": "rise",
+            "occurrence": 1
+          },
+          "targ": {
+            "vector": "V(out)",
+            "level": "40m",
+            "edge": "rise",
+            "occurrence": 1
+          }
+        },
+        {
+          "name": "delay",
+          "type": "interval",
+          "trig": {
+            "vector": "V(in)",
+            "level": "0",
+            "edge": "cross",
+            "occurrence": 1
+          },
+          "targ": {
+            "vector": "V(out)",
+            "level": "0",
+            "edge": "cross",
+            "occurrence": 1
+          }
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Error of the buffer",
+      "analysis": {
+        "type": "tran",
+        "stop": "1u",
+        "maxStep": "500p"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Loop gain",
+  "plotLayouts": {
+    "Error of the buffer": {
+      "vectors": [
+        "V(out)-V(in)"
+      ],
+      "expressions": [
+        "V(out)-V(in)"
+      ]
+    },
+    "Loop gain": {
+      "vectors": [
+        "V(loop)"
+      ],
+      "logX": true
+    },
+    "Loop gain against Cc": {
+      "vectors": [
+        "V(loop)"
+      ],
+      "logX": true
+    },
+    "Step response against Cc": {
+      "vectors": [
+        "V(in)",
+        "V(out)"
+      ]
+    }
+  },
+  "simulator": "ltspice"
+}

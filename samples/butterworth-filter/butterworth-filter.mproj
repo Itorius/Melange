@@ -1,0 +1,148 @@
+{
+  "format": "melange.project",
+  "version": 1,
+  "name": "butterworth-filter",
+  "sheets": [
+    "sheets/top.msch",
+    "sheets/sallen-key.msch",
+    "sheets/buffer.msch"
+  ],
+  "profiles": [
+    {
+      "name": "Frequency response",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 50,
+        "start": "10",
+        "stop": "100k"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "gain_100Hz",
+          "type": "find",
+          "vector": "V(out)",
+          "at": "100"
+        },
+        {
+          "name": "gain_1kHz",
+          "type": "find",
+          "vector": "V(out)",
+          "at": "1k"
+        },
+        {
+          "name": "gain_10kHz",
+          "type": "find",
+          "vector": "V(out)",
+          "at": "10k"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Step response",
+      "analysis": {
+        "type": "tran",
+        "stop": "4m",
+        "maxStep": "5u"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "rise",
+          "type": "interval",
+          "trig": {
+            "vector": "V(out)",
+            "level": "100m",
+            "edge": "rise",
+            "occurrence": 1
+          },
+          "targ": {
+            "vector": "V(out)",
+            "level": "900m",
+            "edge": "rise",
+            "occurrence": 1
+          }
+        },
+        {
+          "name": "peak",
+          "type": "max",
+          "vector": "V(out)"
+        },
+        {
+          "name": "delay",
+          "type": "interval",
+          "trig": {
+            "vector": "V(in)",
+            "level": "500m",
+            "edge": "rise",
+            "occurrence": 1
+          },
+          "targ": {
+            "vector": "V(out)",
+            "level": "500m",
+            "edge": "rise",
+            "occurrence": 1
+          }
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Component spread",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 30,
+        "start": "100",
+        "stop": "10k"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "gain_1kHz",
+          "type": "find",
+          "vector": "V(out)",
+          "at": "1k"
+        }
+      ],
+      "tolerance": {
+        "mode": "monteCarlo",
+        "runs": 100,
+        "seed": 7,
+        "distribution": "uniform",
+        "resistors": "1",
+        "capacitors": "5"
+      },
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Frequency response",
+  "plotLayouts": {
+    "Component spread": {
+      "vectors": [
+        "V(out)"
+      ],
+      "logX": true
+    },
+    "Frequency response": {
+      "vectors": [
+        "V(mid)",
+        "V(out)"
+      ],
+      "logX": true
+    },
+    "Step response": {
+      "vectors": [
+        "V(in)",
+        "V(mid)",
+        "V(out)"
+      ]
+    }
+  },
+  "simulator": "ltspice"
+}

@@ -1,0 +1,264 @@
+{
+  "format": "melange.schematic",
+  "version": 1,
+  "id": "01KEX000100000000000000001",
+  "name": "top",
+  "components": [
+    {
+      "id": "01KEX000100000000000000002",
+      "definition": "sheet:01KEX000110000000000000001",
+      "designator": "X1",
+      "position": [
+        0,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "Cload": "{Cl}"
+      }
+    },
+    {
+      "id": "01KEX000100000000000000004",
+      "definition": "sheet:01KEX000110000000000000001",
+      "designator": "X2",
+      "position": [
+        160,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "Cload": "{Cl}"
+      }
+    },
+    {
+      "id": "01KEX000100000000000000006",
+      "definition": "sheet:01KEX000110000000000000001",
+      "designator": "X3",
+      "position": [
+        320,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "Cload": "{Cl}"
+      }
+    },
+    {
+      "id": "01KEX000100000000000000008",
+      "definition": "sheet:01KEX000110000000000000001",
+      "designator": "X4",
+      "position": [
+        480,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "Cload": "{Cl}"
+      }
+    },
+    {
+      "id": "01KEX000100000000000000010",
+      "definition": "sheet:01KEX000110000000000000001",
+      "designator": "X5",
+      "position": [
+        640,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "Cload": "{Cl}"
+      }
+    },
+    {
+      "id": "01KEX000100000000000000018",
+      "definition": "melange-basic:voltage",
+      "designator": "VDD",
+      "position": [
+        -48,
+        192
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "1.8"
+      }
+    },
+    {
+      "id": "01KEX000100000000000000020",
+      "definition": "melange-basic:ground",
+      "designator": "G1",
+      "position": [
+        -48,
+        256
+      ],
+      "orientation": "R0",
+      "properties": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "01KEX000100000000000000003",
+      "a": [
+        96,
+        0
+      ],
+      "b": [
+        160,
+        0
+      ]
+    },
+    {
+      "id": "01KEX000100000000000000005",
+      "a": [
+        256,
+        0
+      ],
+      "b": [
+        320,
+        0
+      ]
+    },
+    {
+      "id": "01KEX000100000000000000007",
+      "a": [
+        416,
+        0
+      ],
+      "b": [
+        480,
+        0
+      ]
+    },
+    {
+      "id": "01KEX000100000000000000009",
+      "a": [
+        576,
+        0
+      ],
+      "b": [
+        640,
+        0
+      ]
+    },
+    {
+      "id": "01KEX000100000000000000011",
+      "a": [
+        736,
+        0
+      ],
+      "b": [
+        784,
+        0
+      ]
+    },
+    {
+      "id": "01KEX000100000000000000012",
+      "a": [
+        784,
+        0
+      ],
+      "b": [
+        784,
+        96
+      ]
+    },
+    {
+      "id": "01KEX000100000000000000013",
+      "a": [
+        784,
+        96
+      ],
+      "b": [
+        -48,
+        96
+      ]
+    },
+    {
+      "id": "01KEX000100000000000000014",
+      "a": [
+        -48,
+        96
+      ],
+      "b": [
+        -48,
+        0
+      ]
+    },
+    {
+      "id": "01KEX000100000000000000015",
+      "a": [
+        -48,
+        0
+      ],
+      "b": [
+        0,
+        0
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "id": "01KEX000100000000000000016",
+      "anchor": [
+        784,
+        0
+      ],
+      "name": "out",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX000100000000000000017",
+      "anchor": [
+        128,
+        0
+      ],
+      "name": "a",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX000100000000000000019",
+      "anchor": [
+        -48,
+        192
+      ],
+      "name": "vdd",
+      "scope": "global"
+    }
+  ],
+  "ports": [],
+  "texts": [
+    {
+      "id": "01KEX000100000000000000023",
+      "anchor": [
+        -48,
+        -112
+      ],
+      "text": "Ring oscillator: one inverter block used five times"
+    },
+    {
+      "id": "01KEX000100000000000000024",
+      "anchor": [
+        -48,
+        -88
+      ],
+      "text": ".ic holds node a low at the start; without it the ring can sit at its balance point"
+    }
+  ],
+  "directives": [
+    {
+      "id": "01KEX000100000000000000021",
+      "anchor": [
+        128,
+        176
+      ],
+      "text": ".param Cl=100f"
+    },
+    {
+      "id": "01KEX000100000000000000022",
+      "anchor": [
+        128,
+        200
+      ],
+      "text": ".ic V(a)=0"
+    }
+  ]
+}

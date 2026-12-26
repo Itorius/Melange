@@ -1,0 +1,510 @@
+{
+  "format": "melange.schematic",
+  "version": 1,
+  "id": "01KEX000070000000000000001",
+  "name": "top",
+  "components": [
+    {
+      "id": "01KEX000070000000000000002",
+      "definition": "sheet:01KEX000080000000000000001",
+      "designator": "X1",
+      "position": [
+        192,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {
+        "Cc": "{Ccomp}"
+      }
+    },
+    {
+      "id": "01KEX000070000000000000005",
+      "definition": "melange-basic:ground",
+      "designator": "G1",
+      "position": [
+        144,
+        80
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000070000000000000010",
+      "definition": "melange-basic:inductor",
+      "designator": "L1",
+      "position": [
+        240,
+        176
+      ],
+      "orientation": "R270",
+      "properties": {
+        "value": "1meg"
+      }
+    },
+    {
+      "id": "01KEX000070000000000000014",
+      "definition": "melange-basic:capacitor",
+      "designator": "CL1",
+      "position": [
+        480,
+        80
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "5p"
+      }
+    },
+    {
+      "id": "01KEX000070000000000000017",
+      "definition": "melange-basic:capacitor",
+      "designator": "C1",
+      "position": [
+        128,
+        176
+      ],
+      "orientation": "R90",
+      "properties": {
+        "value": "1"
+      }
+    },
+    {
+      "id": "01KEX000070000000000000020",
+      "definition": "melange-basic:voltage",
+      "designator": "V1",
+      "position": [
+        0,
+        192
+      ],
+      "orientation": "R0",
+      "properties": {
+        "ac": "1",
+        "value": "0"
+      }
+    },
+    {
+      "id": "01KEX000070000000000000022",
+      "definition": "melange-basic:ground",
+      "designator": "G2",
+      "position": [
+        480,
+        144
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000070000000000000023",
+      "definition": "melange-basic:ground",
+      "designator": "G3",
+      "position": [
+        0,
+        256
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000070000000000000024",
+      "definition": "sheet:01KEX000080000000000000001",
+      "designator": "X2",
+      "position": [
+        192,
+        352
+      ],
+      "orientation": "R0",
+      "properties": {
+        "Cc": "{Ccomp}"
+      }
+    },
+    {
+      "id": "01KEX000070000000000000025",
+      "definition": "melange-basic:voltage",
+      "designator": "V2",
+      "position": [
+        0,
+        464
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "PULSE(-50m 50m 50n 1n 1n 500n 1u)"
+      }
+    },
+    {
+      "id": "01KEX000070000000000000034",
+      "definition": "melange-basic:capacitor",
+      "designator": "CL2",
+      "position": [
+        480,
+        368
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "5p"
+      }
+    },
+    {
+      "id": "01KEX000070000000000000036",
+      "definition": "melange-basic:ground",
+      "designator": "G4",
+      "position": [
+        0,
+        528
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000070000000000000037",
+      "definition": "melange-basic:ground",
+      "designator": "G5",
+      "position": [
+        480,
+        432
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000070000000000000038",
+      "definition": "melange-basic:voltage",
+      "designator": "VDD",
+      "position": [
+        640,
+        80
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "1.65"
+      }
+    },
+    {
+      "id": "01KEX000070000000000000040",
+      "definition": "melange-basic:voltage",
+      "designator": "VSS",
+      "position": [
+        640,
+        224
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "-1.65"
+      }
+    },
+    {
+      "id": "01KEX000070000000000000042",
+      "definition": "melange-basic:ground",
+      "designator": "G6",
+      "position": [
+        640,
+        144
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000070000000000000043",
+      "definition": "melange-basic:ground",
+      "designator": "G7",
+      "position": [
+        640,
+        288
+      ],
+      "orientation": "R0",
+      "properties": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "01KEX000070000000000000003",
+      "a": [
+        144,
+        80
+      ],
+      "b": [
+        144,
+        64
+      ]
+    },
+    {
+      "id": "01KEX000070000000000000004",
+      "a": [
+        144,
+        64
+      ],
+      "b": [
+        192,
+        64
+      ]
+    },
+    {
+      "id": "01KEX000070000000000000006",
+      "a": [
+        192,
+        96
+      ],
+      "b": [
+        176,
+        96
+      ]
+    },
+    {
+      "id": "01KEX000070000000000000007",
+      "a": [
+        176,
+        96
+      ],
+      "b": [
+        176,
+        176
+      ]
+    },
+    {
+      "id": "01KEX000070000000000000009",
+      "a": [
+        176,
+        176
+      ],
+      "b": [
+        240,
+        176
+      ]
+    },
+    {
+      "id": "01KEX000070000000000000011",
+      "a": [
+        304,
+        176
+      ],
+      "b": [
+        416,
+        176
+      ]
+    },
+    {
+      "id": "01KEX000070000000000000012",
+      "a": [
+        416,
+        176
+      ],
+      "b": [
+        416,
+        80
+      ]
+    },
+    {
+      "id": "01KEX000070000000000000013",
+      "a": [
+        352,
+        80
+      ],
+      "b": [
+        480,
+        80
+      ]
+    },
+    {
+      "id": "01KEX000070000000000000016",
+      "a": [
+        176,
+        176
+      ],
+      "b": [
+        128,
+        176
+      ]
+    },
+    {
+      "id": "01KEX000070000000000000018",
+      "a": [
+        64,
+        176
+      ],
+      "b": [
+        0,
+        176
+      ]
+    },
+    {
+      "id": "01KEX000070000000000000019",
+      "a": [
+        0,
+        176
+      ],
+      "b": [
+        0,
+        192
+      ]
+    },
+    {
+      "id": "01KEX000070000000000000026",
+      "a": [
+        0,
+        464
+      ],
+      "b": [
+        0,
+        352
+      ]
+    },
+    {
+      "id": "01KEX000070000000000000027",
+      "a": [
+        0,
+        352
+      ],
+      "b": [
+        192,
+        352
+      ]
+    },
+    {
+      "id": "01KEX000070000000000000029",
+      "a": [
+        192,
+        384
+      ],
+      "b": [
+        160,
+        384
+      ]
+    },
+    {
+      "id": "01KEX000070000000000000030",
+      "a": [
+        160,
+        384
+      ],
+      "b": [
+        160,
+        448
+      ]
+    },
+    {
+      "id": "01KEX000070000000000000031",
+      "a": [
+        160,
+        448
+      ],
+      "b": [
+        416,
+        448
+      ]
+    },
+    {
+      "id": "01KEX000070000000000000032",
+      "a": [
+        416,
+        448
+      ],
+      "b": [
+        416,
+        368
+      ]
+    },
+    {
+      "id": "01KEX000070000000000000033",
+      "a": [
+        352,
+        368
+      ],
+      "b": [
+        480,
+        368
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "id": "01KEX000070000000000000008",
+      "anchor": [
+        176,
+        144
+      ],
+      "name": "fb",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX000070000000000000015",
+      "anchor": [
+        480,
+        80
+      ],
+      "name": "loop",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX000070000000000000021",
+      "anchor": [
+        0,
+        176
+      ],
+      "name": "test",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX000070000000000000028",
+      "anchor": [
+        0,
+        352
+      ],
+      "name": "in",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX000070000000000000035",
+      "anchor": [
+        480,
+        368
+      ],
+      "name": "out",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX000070000000000000039",
+      "anchor": [
+        640,
+        80
+      ],
+      "name": "vdd",
+      "scope": "global"
+    },
+    {
+      "id": "01KEX000070000000000000041",
+      "anchor": [
+        640,
+        224
+      ],
+      "name": "vss",
+      "scope": "global"
+    }
+  ],
+  "ports": [],
+  "texts": [
+    {
+      "id": "01KEX000070000000000000045",
+      "anchor": [
+        0,
+        -64
+      ],
+      "text": "Upper op-amp: the loop is closed for DC by L1 and open for AC, so V(loop) is the loop gain"
+    },
+    {
+      "id": "01KEX000070000000000000046",
+      "anchor": [
+        0,
+        -40
+      ],
+      "text": "Lower op-amp: the same circuit as a unity-gain buffer, to see the ringing the margin predicts"
+    }
+  ],
+  "directives": [
+    {
+      "id": "01KEX000070000000000000044",
+      "anchor": [
+        0,
+        576
+      ],
+      "text": ".param Ccomp=2p"
+    }
+  ]
+}

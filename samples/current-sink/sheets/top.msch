@@ -1,0 +1,351 @@
+{
+  "format": "melange.schematic",
+  "version": 1,
+  "id": "01KEX000120000000000000001",
+  "name": "top",
+  "components": [
+    {
+      "id": "01KEX000120000000000000002",
+      "definition": "ltspice:OpAmps/LT1001",
+      "designator": "U1",
+      "position": [
+        256,
+        128
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000120000000000000003",
+      "definition": "ltspice:npn",
+      "designator": "Q1",
+      "position": [
+        352,
+        144
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "2N3904"
+      }
+    },
+    {
+      "id": "01KEX000120000000000000005",
+      "definition": "ltspice:res",
+      "designator": "R1",
+      "position": [
+        400,
+        256
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "1k"
+      }
+    },
+    {
+      "id": "01KEX000120000000000000011",
+      "definition": "ltspice:voltage",
+      "designator": "VIN",
+      "position": [
+        96,
+        192
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "SINE(2.5 2 100)"
+      }
+    },
+    {
+      "id": "01KEX000120000000000000018",
+      "definition": "ltspice:diode",
+      "designator": "D1",
+      "position": [
+        400,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "1N4148"
+      }
+    },
+    {
+      "id": "01KEX000120000000000000020",
+      "definition": "ltspice:res",
+      "designator": "R2",
+      "position": [
+        400,
+        -48
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "1k"
+      }
+    },
+    {
+      "id": "01KEX000120000000000000023",
+      "definition": "ltspice:voltage",
+      "designator": "VCC",
+      "position": [
+        -64,
+        192
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "15"
+      }
+    },
+    {
+      "id": "01KEX000120000000000000025",
+      "definition": "ltspice:voltage",
+      "designator": "VEE",
+      "position": [
+        -192,
+        192
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "-15"
+      }
+    },
+    {
+      "id": "01KEX000120000000000000027",
+      "definition": "melange-basic:ground",
+      "designator": "G1",
+      "position": [
+        416,
+        352
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000120000000000000028",
+      "definition": "melange-basic:ground",
+      "designator": "G2",
+      "position": [
+        96,
+        288
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000120000000000000029",
+      "definition": "melange-basic:ground",
+      "designator": "G3",
+      "position": [
+        -64,
+        288
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000120000000000000030",
+      "definition": "melange-basic:ground",
+      "designator": "G4",
+      "position": [
+        -192,
+        288
+      ],
+      "orientation": "R0",
+      "properties": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "01KEX000120000000000000004",
+      "a": [
+        288,
+        192
+      ],
+      "b": [
+        352,
+        192
+      ]
+    },
+    {
+      "id": "01KEX000120000000000000006",
+      "a": [
+        416,
+        240
+      ],
+      "b": [
+        416,
+        272
+      ]
+    },
+    {
+      "id": "01KEX000120000000000000007",
+      "a": [
+        416,
+        256
+      ],
+      "b": [
+        192,
+        256
+      ]
+    },
+    {
+      "id": "01KEX000120000000000000008",
+      "a": [
+        192,
+        256
+      ],
+      "b": [
+        192,
+        176
+      ]
+    },
+    {
+      "id": "01KEX000120000000000000009",
+      "a": [
+        192,
+        176
+      ],
+      "b": [
+        224,
+        176
+      ]
+    },
+    {
+      "id": "01KEX000120000000000000012",
+      "a": [
+        96,
+        208
+      ],
+      "b": [
+        224,
+        208
+      ]
+    },
+    {
+      "id": "01KEX000120000000000000014",
+      "a": [
+        256,
+        224
+      ],
+      "b": [
+        256,
+        240
+      ]
+    },
+    {
+      "id": "01KEX000120000000000000016",
+      "a": [
+        256,
+        160
+      ],
+      "b": [
+        256,
+        128
+      ]
+    },
+    {
+      "id": "01KEX000120000000000000019",
+      "a": [
+        416,
+        128
+      ],
+      "b": [
+        416,
+        144
+      ]
+    },
+    {
+      "id": "01KEX000120000000000000021",
+      "a": [
+        416,
+        48
+      ],
+      "b": [
+        416,
+        64
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "id": "01KEX000120000000000000010",
+      "anchor": [
+        416,
+        256
+      ],
+      "name": "sense",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX000120000000000000013",
+      "anchor": [
+        96,
+        208
+      ],
+      "name": "in",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX000120000000000000015",
+      "anchor": [
+        256,
+        240
+      ],
+      "name": "vee",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX000120000000000000017",
+      "anchor": [
+        256,
+        128
+      ],
+      "name": "vcc",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX000120000000000000022",
+      "anchor": [
+        416,
+        -32
+      ],
+      "name": "vcc",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX000120000000000000024",
+      "anchor": [
+        -64,
+        208
+      ],
+      "name": "vcc",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX000120000000000000026",
+      "anchor": [
+        -192,
+        208
+      ],
+      "name": "vee",
+      "scope": "sheet"
+    }
+  ],
+  "ports": [],
+  "texts": [
+    {
+      "id": "01KEX000120000000000000031",
+      "anchor": [
+        -192,
+        -128
+      ],
+      "text": "Voltage-controlled current sink: I(R2) = V(in) / 1k"
+    },
+    {
+      "id": "01KEX000120000000000000032",
+      "anchor": [
+        -192,
+        -104
+      ],
+      "text": "LT1001, 2N3904 and 1N4148 come from your LTspice library, so this example needs LTspice installed"
+    }
+  ],
+  "directives": []
+}
