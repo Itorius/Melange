@@ -19,6 +19,9 @@ internal sealed class FakeBackend : ISimulatorBackend
     /// <summary>Wait for cancellation instead of finishing.</summary>
     public bool Hang { get; set; }
 
+    /// <summary>Also return R1's current, I(R1), so there is more than one trace to plot.</summary>
+    public bool WithCurrent { get; init; }
+
     public SimulationRequest? LastRequest { get; private set; }
 
     /// <summary>The start time written to run.json; now when not set.</summary>
@@ -45,7 +48,8 @@ internal sealed class FakeBackend : ISimulatorBackend
     {
         var time = new ResultVector("time", VectorKind.Time, new Storage([0, 1e-3, 2e-3]));
         var vout = new ResultVector("V(out)", VectorKind.Voltage, new Storage([0, 0.5, 0.75]));
-        var plot = new Plot("Transient Analysis", AnalysisKind.Transient, time, [vout], [new StepRange(0, 0, 3, new Dictionary<string, double>())], false);
+        var current = new ResultVector("I(R1)", VectorKind.Current, new Storage([0, 1e-3, 0.5e-3]));
+        var plot = new Plot("Transient Analysis", AnalysisKind.Transient, time, WithCurrent ? [vout, current] : [vout], [new StepRange(0, 0, 3, new Dictionary<string, double>())], false);
         return new Dataset(files.Raw[0], "fake", [plot]);
     }
 

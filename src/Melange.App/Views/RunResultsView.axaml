@@ -1,0 +1,67 @@
+<!--
+  The simulation results beside the schematic: the picked profile's last results, with its vectors to tick on the
+  left and the plot (PlotView) on the right. Marked when the circuit or the profile changed since the run.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Melange.App.ViewModels"
+             xmlns:views="using:Melange.App.Views"
+             xmlns:mc="using:Melange.Controls"
+             x:Class="Melange.App.Views.RunResultsView"
+             x:DataType="vm:RunResultsViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.stale">
+      <Setter Property="Background" Value="{DynamicResource MelangeSurfaceRaisedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MelangeWarningBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="8,3" />
+    </Style>
+  </UserControl.Styles>
+  <DockPanel Background="{DynamicResource MelangePlotBackgroundBrush}">
+    <DockPanel DockPanel.Dock="Top" Margin="10,6,10,4">
+      <ComboBox DockPanel.Dock="Right" x:Name="RunPlotSelector" MinWidth="160" IsVisible="{Binding HasSeveralPlots}"
+                ItemsSource="{Binding Plots}" SelectedItem="{Binding SelectedPlot}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:PlotViewModel">
+            <TextBlock Text="{Binding Name}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <Border DockPanel.Dock="Right" x:Name="StaleMarker" Classes="stale" Margin="8,0" IsVisible="{Binding IsStale}"
+              ToolTip.Tip="The circuit or the profile changed since this run. Run again (F5) to update.">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <mc:Icon Data="{StaticResource Icon.TriangleExclamationPoint}" Width="14" Height="14" Foreground="{DynamicResource MelangeWarningBrush}" />
+          <TextBlock Text="Out of date" VerticalAlignment="Center" />
+        </StackPanel>
+      </Border>
+      <TextBlock x:Name="RunResultsTitle" Text="{Binding Title}" Classes="subheading" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </DockPanel>
+
+    <Panel>
+      <TextBlock Text="Run the profile (F5) to see its results here." Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 IsVisible="{Binding !HasResults}" />
+      <Grid ColumnDefinitions="150,4,*" IsVisible="{Binding HasResults}">
+        <DockPanel Margin="8,0,0,8" IsVisible="{Binding SelectedPlot.HasScale, FallbackValue=False}">
+          <TextBox DockPanel.Dock="Top" x:Name="RunVectorFilter" Margin="0,0,0,6" PlaceholderText="Filter vectors"
+                   Text="{Binding SelectedPlot.Filter, FallbackValue=''}" />
+          <ListBox x:Name="RunVectorList" ItemsSource="{Binding SelectedPlot.Vectors, FallbackValue={x:Null}}" SelectionMode="Single">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:VectorItemViewModel">
+                <DockPanel>
+                  <Border DockPanel.Dock="Right" Width="14" Height="3" Margin="8,0,0,0" VerticalAlignment="Center"
+                          Background="{Binding Brush}" IsVisible="{Binding IsPlotted}" />
+                  <CheckBox IsChecked="{Binding IsPlotted}">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  </CheckBox>
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+        <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+        <views:PlotView Grid.Column="2" x:Name="RunPlotView" DataContext="{Binding SelectedPlot}" />
+      </Grid>
+    </Panel>
+  </DockPanel>
+</UserControl>

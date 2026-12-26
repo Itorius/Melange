@@ -100,6 +100,28 @@ public sealed class ProjectStoreTests : IDisposable
     }
 
     [Fact]
+    public void Plot_layouts_round_trip_and_unreadable_ones_are_dropped()
+    {
+        var profile = Samples.Profiles().First().Name;
+        var layout = new PlotLayout("Transient Analysis", ["V(out)", "I(R1)"], XLogarithmic: true);
+        ProjectStore.Save(Sample() with { PlotLayouts = Sample().PlotLayouts.Add(profile, layout).Add("Gone", layout) }, ProjectFile);
+
+        var loaded = ProjectStore.Load(ProjectFile).Project!;
+        Assert.Equal(layout, loaded.PlotLayouts[profile]);
+        Assert.False(loaded.PlotLayouts.ContainsKey("Gone"));
+
+        var json = JsonNode.Parse(File.ReadAllText(ProjectFile))!.AsObject();
+        json["plotLayouts"]!["Broken"] = 42;
+        json["plotLayouts"]![profile]!["vectors"]!.AsArray().Add(7);
+        File.WriteAllText(ProjectFile, json.ToJsonString());
+
+        var result = ProjectStore.Load(ProjectFile);
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(layout, result.Project!.PlotLayouts[profile]);
+        Assert.False(result.Project.PlotLayouts.ContainsKey("Broken"));
+    }
+
+    [Fact]
     public void Unknown_project_properties_survive_load_and_save()
     {
         ProjectStore.Save(Sample(), ProjectFile);
