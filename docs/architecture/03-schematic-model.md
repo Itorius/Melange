@@ -182,6 +182,9 @@ Notes:
   LTspice library maps onto the component model without hand-written definitions.
 - The names of a symbol's pins are drawn where its `PIN` lines put them, and not at all for
   `NONE`. A leading underscore (`_FAULT`) is LTspice's way to write a line over the name.
+- Whatever a symbol's outlines enclose is filled with the sheet's background, so the grid does not
+  show through a part. LTspice draws most bodies with separate lines and arcs, so the canvas works
+  out the enclosed area from all of them together. Wires are drawn over parts, never hidden by one.
 - The LTspice library path differs between versions (recent versions keep it under
   the user's local app data, older ones under Documents; the user can also add search
   paths). The LTspice backend's detection reports it, and Settings can override it.

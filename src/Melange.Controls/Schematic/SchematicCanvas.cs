@@ -50,6 +50,13 @@ public sealed class SchematicCanvas : Control
     public static readonly StyledProperty<bool> ShowFrameTimeProperty =
         AvaloniaProperty.Register<SchematicCanvas, bool>(nameof(ShowFrameTime));
 
+    /// <summary>
+    /// Whether the canvas is a small picture of a part, which cannot be zoomed: text that would be too small to read is
+    /// drawn larger instead of left out, and unconnected pins are not marked.
+    /// </summary>
+    public static readonly StyledProperty<bool> IsPreviewProperty =
+        AvaloniaProperty.Register<SchematicCanvas, bool>(nameof(IsPreview));
+
     public static readonly StyledProperty<SchematicTool?> ToolProperty =
         AvaloniaProperty.Register<SchematicCanvas, SchematicTool?>(nameof(Tool), defaultBindingMode: BindingMode.TwoWay);
 
@@ -83,7 +90,7 @@ public sealed class SchematicCanvas : Control
     {
         FocusableProperty.OverrideDefaultValue<SchematicCanvas>(true);
         ClipToBoundsProperty.OverrideDefaultValue<SchematicCanvas>(true);
-        AffectsRender<SchematicCanvas>(SheetProperty, LibraryProperty, SelectionProperty, HighlightProperty, ProblemsProperty, ShowFrameTimeProperty, ViewProperty);
+        AffectsRender<SchematicCanvas>(SheetProperty, LibraryProperty, SelectionProperty, HighlightProperty, ProblemsProperty, ShowFrameTimeProperty, IsPreviewProperty, ViewProperty);
     }
 
     public SchematicCanvas()
@@ -150,6 +157,12 @@ public sealed class SchematicCanvas : Control
     {
         get => GetValue(ToolProperty);
         set => SetValue(ToolProperty, value);
+    }
+
+    public bool IsPreview
+    {
+        get => GetValue(IsPreviewProperty);
+        set => SetValue(IsPreviewProperty, value);
     }
 
     /// <summary>The tool used when <see cref="Tool"/> is null.</summary>
@@ -292,7 +305,10 @@ public sealed class SchematicCanvas : Control
     /// <summary>Shows the whole sheet (the Home command).</summary>
     public void ZoomToFit()
     {
-        View = SheetBounds is { } bounds ? SheetView.Fit(bounds.Inflate(SnapStep), Bounds.Size) : SheetView.Default;
+        // A preview uses all of its little room, but does not blow up small parts.
+        View = SheetBounds is not { } bounds ? SheetView.Default
+            : IsPreview ? SheetView.Fit(bounds.Inflate(SnapStep), Bounds.Size, margin: 0, maxZoom: 1.5)
+            : SheetView.Fit(bounds.Inflate(SnapStep), Bounds.Size);
     }
 
     public override void Render(DrawingContext context)
@@ -368,12 +384,13 @@ public sealed class SchematicCanvas : Control
         }
 
         var junctions = _markers.Junctions.Where(visible.Contains).ToList();
-        var markers = _markers.DanglingEnds.Concat(_markers.UnconnectedPins).Where(visible.Contains).ToList();
+        var markers = IsPreview ? [] : _markers.DanglingEnds.Concat(_markers.UnconnectedPins).Where(visible.Contains).ToList();
         return new SchematicFrame(size, view, theme, SchematicFrame.GridStepFor(view.Zoom, SnapStep), wires, symbols, placeholders, texts, junctions, markers)
         {
             SelectionBox = _selectionBox,
             Target = _target,
             Badges = badges,
+            MinTextHeight = IsPreview ? SchematicFrame.PreviewTextPixels : 0,
         };
     }
 
