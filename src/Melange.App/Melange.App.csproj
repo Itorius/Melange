@@ -7,8 +7,6 @@
     <ApplicationIcon>..\..\assets\branding\melange.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <!-- For the source-generated Windows call that hides the native caption text (Shell/WindowsCaption.cs). -->
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
