@@ -90,6 +90,14 @@ public static class LTspiceSymbolMapper
             }
         }
 
+        foreach (var pin in asy.Pins)
+        {
+            if (PinLabel(pin, log) is { } label)
+            {
+                graphics.Add(label);
+            }
+        }
+
         var pins = ResolvePins(asy, log).Select(p => new SymbolPin(p.Name, p.Position, p.Order?.ToString(CultureInfo.InvariantCulture)));
         return new SymbolDefinition(SourceId, name, [.. pins], graphics.ToImmutable()) { Description = asy.Attribute("Description") ?? "" };
     }
@@ -266,6 +274,37 @@ public static class LTspiceSymbolMapper
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// The pin's name as LTspice draws it: aligned as the <c>PIN</c> line says and moved away from the pin by its offset.
+    /// A leading underscore stands for a line over the name. Null when the symbol hides the name (<c>NONE</c>) or has none.
+    /// </summary>
+    private static SymbolText? PinLabel(AsyPin pin, ICollection<string> log)
+    {
+        if (pin.Alignment.Name.Equals("NONE", StringComparison.OrdinalIgnoreCase) || pin.Name?.Trim() is not { Length: > 0 } name)
+        {
+            return null;
+        }
+
+        if (Text(pin.Alignment, 2, log) is not var (alignment, vertical, size))
+        {
+            return null;
+        }
+
+        // Text reads along x, or up when vertical; the offset goes the way the text lies from the pin.
+        var (along, down) = vertical ? (new GridPoint(0, -pin.Offset), new GridPoint(pin.Offset, 0)) : (new GridPoint(pin.Offset, 0), new GridPoint(0, pin.Offset));
+        var offset = alignment switch
+        {
+            TextAlignment.Left => along,
+            TextAlignment.Right => -along,
+            TextAlignment.Top => down,
+            TextAlignment.Bottom => -down,
+            _ => GridPoint.Origin,
+        };
+
+        var overline = name.Length > 1 && name[0] == '_';
+        return new SymbolText(pin.Position + offset, overline ? name[1..] : name, alignment, vertical, size, overline);
     }
 
     private static LineStyle Style(int style, ICollection<string> log)
