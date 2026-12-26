@@ -141,7 +141,23 @@ public sealed partial class MainWindow : Window, ICommandHost
             Run.Notifications = ViewModel?.Notifications;
         };
         // A run shows its output, as an IDE does for a build, and its errors on the parts they are about.
-        RunResults = new RunResultsViewModel(Editor, Run);
+        RunResults = new RunResultsViewModel(Editor, Run)
+        {
+            OpenResults = path => ViewModel?.OpenDatasetAsync(path) ?? throw new IOException("The window is closed."),
+        };
+        Log.RunsListed += (_, _) => RunResults.SetRuns([.. Log.Runs.Select(r => r.Record)]);
+        Log.Deleting += (_, run) => RunResults.Release(run);
+        Log.CompareRun = run =>
+        {
+            if (RunResults.CompareWith(run) is { } why)
+            {
+                ViewModel?.Notifications.Post(NotificationSeverity.Info, "Nothing to compare", why);
+            }
+            else
+            {
+                Workbench.Show(WorkbenchIds.SimulationResults);
+            }
+        };
         RunResults.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(RunResultsViewModel.SelectedPlot))

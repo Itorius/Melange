@@ -215,6 +215,9 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </DockPanel>
+      <!-- Which run is drawn dashed over this one, and what it does not have. -->
+      <TextBlock DockPanel.Dock="Top" x:Name="ComparisonNote" Text="{Binding ComparisonNote, FallbackValue={x:Null}}" Classes="muted" Margin="78,2,18,0" TextWrapping="Wrap"
+                 IsVisible="{Binding HasComparisonNote, FallbackValue=False}" />
       <!-- With one stepped vector plotted, each step has its own colour. -->
       <ItemsControl DockPanel.Dock="Top" x:Name="StepLegend" Margin="78,2,18,0" ItemsSource="{Binding Steps, FallbackValue={x:Null}}"
                     IsVisible="{Binding ColoursBySteps, FallbackValue=False}">

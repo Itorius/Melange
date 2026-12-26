@@ -149,6 +149,12 @@ Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backen
   trace, its legend entry or its vector lights its net (or part) on the schematic. The
   run's source map links the two, and vectors are shown in the user's names (`I(load)`
   for the netlist's `I(Rload)`), while the saved layout keeps the simulator's names.
+- **Comparing runs** (built in M10): a list above the plot draws another run of the profile over the shown one, dashed in
+  the same colours; "The run before" stays with the run before after every new run. The Log pane compares with
+  any run kept in the project that did the same kind of analysis. Traces and expressions are matched by the simulator's names, so
+  a net without a label may have another number in an older run; what the other run does not have is named. A line
+  says which parts changed in between, and measurements are listed side by side with their change. The other run is
+  read from its own raw file, which is closed when the comparison ends or the run is deleted.
 - Plot layouts (which traces, panes, axis ranges) are saved per simulation profile
   so re-running a simulation refreshes the same view.
 - Export: CSV of visible traces, PNG/SVG of plots.

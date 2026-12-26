@@ -31,6 +31,12 @@ internal sealed class FakeBackend : ISimulatorBackend
     /// <summary>The measurements the results carry.</summary>
     public IReadOnlyList<MeasuredValue> Measurements { get; init; } = [];
 
+    /// <summary>The measurements of a run, given its result files; <see cref="Measurements"/> when null.</summary>
+    public Func<ResultFiles, IReadOnlyList<MeasuredValue>>? Measured { get; set; }
+
+    /// <summary>Whether it opens result files of past runs.</summary>
+    public bool ReadsResults { get; init; }
+
     /// <summary>The results of a run, given its result files; the built-in RC transient when null.</summary>
     public Func<ResultFiles, Plot>? Results { get; set; }
 
@@ -54,13 +60,13 @@ internal sealed class FakeBackend : ISimulatorBackend
         return new Run(this, request);
     }
 
-    public bool CanReadResults(string path) => false;
+    public bool CanReadResults(string path) => ReadsResults;
 
     public Dataset OpenResults(ResultFiles files)
     {
         if (Results is { } results)
         {
-            return new Dataset(files.Raw[0], "fake", [results(files)]) { Measurements = Measurements };
+            return new Dataset(files.Raw[0], "fake", [results(files)]) { Measurements = Measured?.Invoke(files) ?? Measurements };
         }
 
         var time = new ResultVector("time", VectorKind.Time, new Storage([0, 1e-3, 2e-3]));
