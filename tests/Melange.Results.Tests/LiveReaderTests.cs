@@ -176,6 +176,24 @@ public sealed class LiveReaderTests : IDisposable
         Assert.False(reader.Poll(TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public void A_reader_that_is_behind_still_reads_up_to_the_limit()
+    {
+        var (header, data) = Unfinished("tran.raw");
+        File.WriteAllBytes(_path, [.. header, .. data]);
+        var reader = new LTspiceLiveReader(_path, maxBytes: data.Length / 2, maxNewBytes: data.Length / 8);
+
+        var looks = 0;
+        while (reader.Poll(TestContext.Current.CancellationToken))
+        {
+            looks++;
+        }
+
+        Assert.True(looks > 2);
+        Assert.True(reader.IsFull);
+        Assert.Equal(18, reader.Plot!.PointCount);
+    }
+
     [Theory]
     [InlineData("tran-fast.raw")]
     [InlineData("tran-ascii.raw")]

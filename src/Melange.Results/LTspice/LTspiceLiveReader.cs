@@ -16,17 +16,15 @@ namespace Melange.Results.LTspice;
 /// </summary>
 /// <param name="path">The file, which need not exist yet.</param>
 /// <param name="maxBytes">Stop following after this much data (<see cref="IsFull"/>).</param>
+/// <param name="maxNewBytes">The most that is read in one look beyond what the last one saw.</param>
 /// <remarks>Not thread-safe, but the plots it returned stay as they are and can be read while it goes on.</remarks>
-public sealed class LTspiceLiveReader(string path, long maxBytes = LTspiceLiveReader.DefaultMaxBytes)
+public sealed class LTspiceLiveReader(string path, long maxBytes = LTspiceLiveReader.DefaultMaxBytes, int maxNewBytes = 1 << 26)
 {
     /// <summary>512 MB, about 20 million points of 6 vectors.</summary>
     public const long DefaultMaxBytes = 512L << 20;
 
     /// <summary>How many of the newest points LTspice may still write over, by its compression window.</summary>
     private const int Provisional = 1024;
-
-    /// <summary>The most that is read in one look beyond what the last one saw.</summary>
-    private const int MaxNewBytes = 1 << 26;
 
     private readonly List<int> _starts = [0];
     private LTspiceRawReader.Header? _header;
@@ -125,8 +123,8 @@ public sealed class LTspiceLiveReader(string path, long maxBytes = LTspiceLiveRe
             // The length first: what LTspice writes over while this reads must not count as followed by enough points.
             var available = ((file.Length - header.DataOffset) / rowSize) - _settled;
             var allowed = (maxBytes / rowSize) - _settled;
-            IsFull = available > allowed;
-            rows = (int)Math.Max(0, Math.Min(Math.Min(available, allowed), _tailRows + Math.Max(1L, MaxNewBytes / rowSize)));
+            rows = (int)Math.Max(0, Math.Min(Math.Min(available, allowed), _tailRows + Math.Max(1L, maxNewBytes / rowSize)));
+            IsFull = available > allowed && rows >= allowed;
             following = (int)Math.Min(available, int.MaxValue);
             if (_next.Length < rows * rowSize)
             {
