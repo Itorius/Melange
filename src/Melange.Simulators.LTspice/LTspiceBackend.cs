@@ -169,11 +169,12 @@ public sealed class LTspiceBackend(HostEnvironment host, string? configuredPath 
             }
 
             var logText = File.Exists(log) ? LTspiceLog.ReadText(log) : null;
+            var parsedLog = logText is null ? null : LTspiceLogReader.Parse(logText);
             if (logText is not null)
             {
                 foreach (var line in logText.ReplaceLineEndings("\n").Split('\n').Where(l => l.Length > 0))
                 {
-                    yield return new SimulationEvent.LogLine(line, LTspiceLog.LevelOf(line));
+                    yield return new SimulationEvent.LogLine(line, LTspiceLog.LevelOf(line, parsedLog!.Finished));
                 }
 
                 foreach (var diagnostic in LTspiceLog.Diagnostics(logText, NetlistFileName, request.Netlist.SourceMap))
@@ -186,7 +187,6 @@ public sealed class LTspiceBackend(HostEnvironment host, string? configuredPath 
             var files = new ResultFiles(netlist, logText is null ? null : log, raw);
 
             // LTspice can give up on a run ("time step too small") and still exit 0 with partial data.
-            var parsedLog = logText is null ? null : LTspiceLogReader.Parse(logText);
             var aborted = parsedLog is not null && (parsedLog.Errors.Any() || !parsedLog.Finished);
 
             var outcome = result switch

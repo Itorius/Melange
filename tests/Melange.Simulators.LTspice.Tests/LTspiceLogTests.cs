@@ -30,6 +30,15 @@ public class LTspiceLogTests
     }
 
     [Fact]
+    public void Adjustments_of_a_finished_run_are_warnings()
+    {
+        const string Log = "C:\\runs\\netlist.net(3): Limiting rise time to 0.0001.\n";
+
+        Assert.True(Assert.Single(LTspiceLog.Diagnostics(Log, "netlist.net", SourceMap.Empty)).IsError);
+        Assert.False(Assert.Single(LTspiceLog.Diagnostics(Log + "Total elapsed time: 0.073 seconds.\n", "netlist.net", SourceMap.Empty)).IsError);
+    }
+
+    [Fact]
     public void Located_errors_map_to_the_component_through_the_source_map()
     {
         var r1 = ObjectId.NewId();
