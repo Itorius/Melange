@@ -210,4 +210,24 @@ public sealed class LTspiceProfileTests : IDisposable
             Assert.Equal(-45, corner[i].Phase!.Value, 0);
         }
     }
+
+    [Fact]
+    public async Task The_temperature_can_be_swept()
+    {
+        var sheet = new Sheet(ObjectId.NewId(), "Main").With(
+        [
+            new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("melange-basic:voltage"), "V1", new GridPoint(0, 0)) { Properties = PropertyBag.Create([("value", "1")]) },
+            new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("melange-basic:ground"), "G1", new GridPoint(0, 64)),
+            new NetLabel(ObjectId.NewId(), new GridPoint(0, 0), "in"),
+            new Directive(ObjectId.NewId(), new GridPoint(0, 200), "I1 0 out 1m\nR1 out 0 1k tc=0.01"),
+        ]);
+        var session = DocumentSession.New(new Project("temperature") { Schematic = SchematicDocument.Empty.AddSheet(sheet), Profiles = [new SimulationProfile("DC", new DcSweep("temp", -50, 100, 50))] });
+        session.Save(Path.Combine(_folder, "temperature.mproj"));
+
+        var (result, _) = await RunAsync(session, "DC");
+
+        var plot = result.Dataset!.Plots[0];
+        Assert.Equal([-50, 0, 50, 100], plot.Scale!.ToArray());
+        Assert.Equal([0.23, 0.73, 1.23, 1.73], plot.Find("V(out)")!.ToArray().Select(v => Math.Round(v, 3)));
+    }
 }

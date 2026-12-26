@@ -121,6 +121,69 @@ public sealed class AscImporterTests
         Assert.DoesNotContain(result.Report, d => d.Code == AscImporter.ValueCode);
     }
 
+    [Theory]
+    [InlineData("voltage", "SYMATTR Value2 AC 1", "0", "AC 1")]
+    [InlineData("current", "SYMATTR Value \"\"\nSYMATTR Value2 AC 2 45", "0", "AC 2 45")]
+    [InlineData("voltage", "SYMATTR SpiceLine Rser=5", "0", null)]
+    [InlineData("voltage", "", null, null)]
+    [InlineData("res", "SYMATTR SpiceLine tol=1", null, null)]
+    public void A_source_without_a_value_of_its_own_is_zero(string symbol, string attributes, string? value, string? value2)
+    {
+        var result = Import($"SYMBOL {symbol} 0 0 R0\nSYMATTR InstName X1\n{attributes}\n");
+
+        var part = Assert.Single(SheetOf(result).Components);
+        Assert.Equal((value, value2), (part.Properties.GetValueOrDefault("value"), part.Properties.GetValueOrDefault("value2")));
+    }
+
+    [Theory]
+    [InlineData("SYMATTR Value2 AC 1", null)]
+    [InlineData("SYMATTR Value \"\"\nSYMATTR Value2 AC 1", "0")]
+    public void A_source_whose_symbol_has_a_value_keeps_it(string attributes, string? value)
+    {
+        var library = Directory.CreateTempSubdirectory("melange-asc-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(library.FullName, "sym"));
+            File.WriteAllText(Path.Combine(library.FullName, "sym", "sine.asy"), "Version 4\nSymbolType CELL\nSYMATTR Prefix V\nSYMATTR Value SINE(0 2 50)\nPIN 0 16 NONE 0\nPINATTR SpiceOrder 1\nPIN 0 96 NONE 0\nPINATTR SpiceOrder 2\n");
+            var catalog = LibraryCatalog.CreateBasic();
+            catalog.Add(new LTspiceLibrarySource(library.FullName));
+
+            var result = AscImporter.Import(AscReader.Read($"SYMBOL sine 0 0 R0\nSYMATTR InstName V1\n{attributes}\n"), "top", catalog, null, _ => false);
+
+            Assert.Equal(value, Assert.Single(SheetOf(result).Components).Properties.GetValueOrDefault("value"));
+        }
+        finally
+        {
+            library.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Symbols_written_without_their_folder_are_found()
+    {
+        var library = Directory.CreateTempSubdirectory("melange-asc-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(library.FullName, "sym", "OpAmps"));
+            File.WriteAllText(Path.Combine(library.FullName, "sym", "OpAmps", "MyAmp.asy"), "Version 4\nSymbolType CELL\nSYMATTR Prefix X\nSYMATTR Value MyAmp\nPIN 0 16 NONE 0\nPINATTR PinName in\nPINATTR SpiceOrder 1\n");
+            var catalog = LibraryCatalog.CreateBasic();
+            catalog.Add(new LTspiceLibrarySource(library.FullName));
+            const string Asc = "SYMBOL myamp 0 0 R0\nSYMATTR InstName U1\nSYMBOL Old\\MyAmp 160 0 R0\nSYMATTR InstName U2\n";
+            var top = Path.GetFullPath("/work/top.asc");
+
+            var found = AscImporter.Import(AscReader.Read(Asc), "top", catalog, top, _ => false);
+            var ownSymbol = AscImporter.Import(AscReader.Read(Asc), "top", catalog, top, f => f == Path.GetFullPath("/work/myamp.asy"));
+
+            Assert.All(SheetOf(found).Components, c => Assert.Equal("ltspice:OpAmps/MyAmp", c.Definition.ToString()));
+            Assert.DoesNotContain(found.Report, d => d.Code == AscImporter.UnknownSymbolCode);
+            Assert.Contains("next to the schematic", Assert.Single(ownSymbol.Report, d => d.Code == AscImporter.UnknownSymbolCode).Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            library.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void Analyses_become_profiles_with_the_sweeps_and_measurements_that_fit()
     {

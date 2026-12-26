@@ -188,6 +188,14 @@ public static partial class AscImporter
                 var reference = new ComponentRef(LTspiceSource, part.Trim());
                 var block = _folder is null ? null : blocks.Find(_folder, part);
                 var definition = block is null ? catalog.Find(reference.ToString()) : null;
+                var own = _folder is not null && blocks.FileExists(Path.Combine(_folder, symbol.Name.Replace('\\', Path.DirectorySeparatorChar) + ".asy"));
+                if (definition is not null && definition.Name != reference.Name)
+                {
+                    // The library has a symbol of that name in another folder; LTspice looks next to the schematic first.
+                    definition = own ? null : definition;
+                    reference = definition is null ? reference : new ComponentRef(LTspiceSource, definition.Name);
+                }
+
                 var designator = symbol.Attribute("InstName")?.Trim();
                 if (designator is null)
                 {
@@ -219,7 +227,6 @@ public static partial class AscImporter
                 }
                 else if (definition is null)
                 {
-                    var own = _folder is not null && blocks.FileExists(Path.Combine(_folder, symbol.Name.Replace('\\', Path.DirectorySeparatorChar) + ".asy"));
                     Report(UnknownSymbolCode, symbol.Line, own
                         ? $"{designator} uses the symbol file {symbol.Name}.asy next to the schematic, which does not stand for a schematic; Melange cannot use it yet."
                         : $"{designator} uses the symbol {symbol.Name}, which is not in the LTspice library on this computer.", warning: true, id);
@@ -367,6 +374,13 @@ public static partial class AscImporter
             if (!has("spicemodel") && values.Remove("spicemodel", out var model))
             {
                 values["value"] = values.TryGetValue("value", out var after) ? $"{model} {after}" : model;
+            }
+
+            // A source with only an AC value (or a resistance, and so on) is 0 V or 0 A in LTspice, unless its symbol has a value.
+            if (kind == ParameterKind.SourceValue && values.Count > 0
+                && (definition?.FindParameter("value")?.Default is null || symbol.Attribute("Value")?.Trim() == "\"\""))
+            {
+                values.TryAdd("value", "0");
             }
 
             if (values.TryGetValue("value", out var value))

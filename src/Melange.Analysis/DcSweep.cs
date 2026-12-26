@@ -3,15 +3,18 @@ using Melange.Core.Diagnostics;
 namespace Melange.Analysis;
 
 /// <summary>
-/// DC sweep (<c>.dc</c>) of an independent source's value. Values are in the source's unit
-/// (volts or amperes). Sweeping down is allowed with a negative increment.
+/// DC sweep (<c>.dc</c>) of an independent source's value or the temperature. Values are in the source's unit
+/// (volts or amperes) or in °C. Sweeping down is allowed with a negative increment.
 /// </summary>
-/// <param name="Source">Designator of the swept source, for example <c>V1</c>.</param>
+/// <param name="Source">Designator of the swept source, for example <c>V1</c>, or <see cref="Temperature"/>.</param>
 /// <param name="Start">First value.</param>
 /// <param name="Stop">Last value, reached if the increment divides the range.</param>
 /// <param name="Increment">Step between values; negative to sweep down.</param>
 public sealed record DcSweep(string Source, double Start, double Stop, double Increment) : SimulationAnalysis
 {
+    /// <summary>The <see cref="Source"/> that stands for the circuit's temperature, unless a part has that name.</summary>
+    public const string Temperature = "temp";
+
     /// <summary>More points than this is almost certainly a mistake in the increment.</summary>
     public const long MaxPoints = 10_000_000;
 
@@ -35,6 +38,9 @@ public sealed record DcSweep(string Source, double Start, double Stop, double In
             return (long)Math.Floor(steps * (1 + 1e-12) + 1e-12) + 1;
         }
     }
+
+    /// <summary>Whether the temperature is swept, in a circuit without a part of that name.</summary>
+    public bool IsTemperature => string.Equals(Source, Temperature, StringComparison.OrdinalIgnoreCase);
 
     internal override void Validate(DiagnosticCollector diagnostics)
     {
