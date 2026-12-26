@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Melange.Application;
+using Melange.Controls.Schematic;
 using Melange.Controls.Schematic.Tools;
 using Melange.Core;
 using Melange.Core.Diagnostics;
@@ -215,28 +216,14 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyList<Diagnostic> ImportReport { get; set; } = [];
 
-    /// <summary>The objects to badge on the canvas: true for an error, false for a warning.</summary>
-    public IReadOnlyDictionary<ObjectId, bool> ProblemMarks
-    {
-        get
-        {
-            var marks = new Dictionary<ObjectId, bool>();
-            foreach (var diagnostic in (Checks?.Diagnostics ?? []).Concat(RunDiagnostics))
-            {
-                if (diagnostic.Severity is not (DiagnosticSeverity.Error or DiagnosticSeverity.Warning))
-                {
-                    continue;
-                }
-
-                foreach (var id in diagnostic.Objects)
-                {
-                    marks[id] = marks.GetValueOrDefault(id) || diagnostic.IsError;
-                }
-            }
-
-            return marks;
-        }
-    }
+    /// <summary>The objects to badge on the canvas, each with its errors and warnings.</summary>
+    public IReadOnlyDictionary<ObjectId, ProblemMark> ProblemMarks =>
+        (Checks?.Diagnostics ?? []).Concat(RunDiagnostics)
+            .Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
+            .OrderByDescending(d => d.IsError)
+            .SelectMany(d => d.Objects.Select(id => (Id: id, Diagnostic: d)))
+            .GroupBy(p => p.Id, p => p.Diagnostic)
+            .ToDictionary(g => g.Key, g => new ProblemMark(g.Any(d => d.IsError), [.. g.Select(d => d.Message).Distinct()]));
 
     /// <summary>The objects of the net the selected wire or label is on, drawn highlighted; empty for none.</summary>
     [ObservableProperty]

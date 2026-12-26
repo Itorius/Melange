@@ -66,6 +66,35 @@ public sealed class NotificationCenterTests
     }
 
     [Fact]
+    public void Dismissing_or_withdrawing_takes_one_off_the_unread_count()
+    {
+        var clock = new Clock();
+        var center = new NotificationCenter(clock);
+        var changes = 0;
+        var info = center.Info("One");
+        var warning = center.Warning("Two");
+        var error = center.Error("Three");
+        center.UnreadCountChanged += (_, _) => changes++;
+
+        center.Dismiss(warning);
+        center.Dismiss(warning);
+        Assert.Equal(2, center.UnreadCount);
+        center.Withdraw(error);
+        Assert.Equal(1, center.UnreadCount);
+        Assert.Equal(2, changes);
+
+        // Gone by itself, it was perhaps not seen.
+        clock.Now += NotificationCenter.ToastDuration;
+        center.ExpireDue();
+        Assert.Empty(center.Toasts);
+        Assert.Equal(1, center.UnreadCount);
+
+        center.MarkAllRead();
+        center.Dismiss(info);
+        Assert.Equal(0, center.UnreadCount);
+    }
+
+    [Fact]
     public void History_keeps_the_newest()
     {
         var center = new NotificationCenter();

@@ -186,7 +186,8 @@ bar's height.
 - **Notifications** go through `Melange.Application.Notifications.NotificationCenter`
   (framework-free, with a `TimeProvider` for tests). Toasts show bottom right above the status
   bar; info and success leave after six seconds, warnings and errors stay until dismissed. The
-  bell's list keeps the latest 50. When what an error reported no longer holds (a later open
+  bell's list keeps the latest 50. Dismissing one takes it off the unread count; one that
+  leaves by itself still counts until the list is opened. When what an error reported no longer holds (a later open
   succeeds), it is withdrawn. Notifications replace the old error banner.
 - The **start page** fills the results document while nothing is open: Open results, the
   recent files, and how to drop a file or search commands.
