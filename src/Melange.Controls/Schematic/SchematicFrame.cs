@@ -7,7 +7,7 @@ using TextAlignment = Melange.Library.Symbols.TextAlignment;
 namespace Melange.Controls.Schematic;
 
 /// <summary>Text at a sheet point, already turned upright.</summary>
-internal sealed record FrameText(GridPoint Anchor, string Text, TextAlignment Alignment, bool Vertical, int Size, Color Color);
+internal sealed record FrameText(GridPoint Anchor, string Text, TextAlignment Alignment, bool Vertical, int Size, Color Color, bool Overline = false);
 
 /// <summary>A placed symbol: its graphics come from a cached picture; its text is drawn per instance.</summary>
 internal sealed record FrameSymbol(SymbolDefinition Symbol, GridPoint Position, Orientation Orientation, Color Color);

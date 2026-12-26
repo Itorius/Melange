@@ -111,7 +111,8 @@ public sealed record SymbolPolygon : SymbolPrimitive
 /// <param name="Alignment">Where the text sits relative to the anchor.</param>
 /// <param name="Vertical">Whether the text reads bottom to top.</param>
 /// <param name="Size">The text height in grid base units.</param>
-public sealed record SymbolText(GridPoint Anchor, string Text, TextAlignment Alignment = TextAlignment.Left, bool Vertical = false, int Size = SymbolText.DefaultSize) : SymbolPrimitive
+/// <param name="Overline">Whether a line is drawn over the text, as for the name of an active-low pin.</param>
+public sealed record SymbolText(GridPoint Anchor, string Text, TextAlignment Alignment = TextAlignment.Left, bool Vertical = false, int Size = SymbolText.DefaultSize, bool Overline = false) : SymbolPrimitive
 {
     /// <summary>One snap step.</summary>
     public const int DefaultSize = 16;
