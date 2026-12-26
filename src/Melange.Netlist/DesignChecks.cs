@@ -3,6 +3,7 @@ using Melange.Core.Diagnostics;
 using Melange.Library;
 using Melange.Schematic;
 using Melange.Schematic.Connectivity;
+using Melange.Schematic.Hierarchy;
 
 namespace Melange.Netlist;
 
@@ -15,7 +16,7 @@ public sealed record CheckResult(IReadOnlyList<Diagnostic> Diagnostics, Connecti
 
 /// <summary>
 /// The schematic checks run on every change (the Problems pane): unconnected pins, no ground, duplicate
-/// designators, missing required values, unknown parts and missing symbols. Each problem names the objects
+/// designators, missing required values, unknown parts, missing symbols and blocks (<see cref="BlockChecks"/>). Each problem names the objects
 /// it is about, so the pane can select them.
 /// </summary>
 public static class DesignChecks
@@ -33,8 +34,13 @@ public static class DesignChecks
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(catalog);
+        var blocks = BlockCatalog.For(catalog, document);
+        catalog = blocks;
+        var hierarchy = SheetHierarchy.Of(document);
+        var missing = hierarchy.Missing.Select(c => c.Id).ToHashSet(); // the block checks say it better than "in no library"
         var connectivity = new NetExtractor(new CatalogPinResolver(catalog)).Extract(document);
-        var diagnostics = new List<Diagnostic>(connectivity.Diagnostics);
+        var diagnostics = new List<Diagnostic>(connectivity.Diagnostics.Where(d => !d.Objects.Any(missing.Contains)));
+        diagnostics.AddRange(BlockChecks.Run(blocks));
         var components = document.Sheets.SelectMany(s => s.Components).ToList();
 
         // Unconnected pins: alone on their net, and not named by a label (a label is a deliberate test point).
@@ -58,7 +64,10 @@ public static class DesignChecks
             diagnostics.Add(Diagnostic.Error(NoGround, "The circuit has no ground. Place a ground symbol (P) or name a net 0."));
         }
 
-        foreach (var group in components.GroupBy(c => c.Designator, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+        // Each sheet used as a block has its own designators; the top-level sheets share theirs.
+        var scopes = document.Sheets.Where(s => hierarchy.IsBlock(s.Id)).Select(s => s.Components)
+            .Prepend(hierarchy.TopSheets.SelectMany(s => s.Components));
+        foreach (var group in scopes.SelectMany(s => s.GroupBy(c => c.Designator, StringComparer.OrdinalIgnoreCase)).Where(g => g.Count() > 1))
         {
             diagnostics.Add(Diagnostic.Error(DuplicateDesignator, $"{group.Count()} parts are named {group.Key}.").For([.. group.Select(c => c.Id)]));
         }
@@ -77,7 +86,7 @@ public static class DesignChecks
                 }
             }
 
-            if (hasSymbol is not null && !hasSymbol(reference))
+            if (hasSymbol is not null && component.Definition.SheetId is null && !hasSymbol(reference))
             {
                 diagnostics.Add(Diagnostic.Warning(MissingSymbol, $"{component.Designator}: no symbol for {reference}; it is drawn as a box.").For(component.Id));
             }

@@ -1,0 +1,121 @@
+using System.Collections.Immutable;
+using System.Text;
+using System.Text.RegularExpressions;
+using Melange.Schematic;
+
+namespace Melange.Netlist;
+
+/// <summary>A parameter of a block: the value its sheet gives it, which each block can override.</summary>
+/// <param name="Name">The parameter's name.</param>
+/// <param name="Default">The value as written on the sheet, in SPICE notation.</param>
+public sealed record BlockParameter(string Name, string Default);
+
+/// <summary>
+/// The parameters of a sheet used as a block. They are the <c>.param</c> directives on the sheet that give a plain number
+/// (<c>.param R=1k</c>). A <c>.param</c> with an expression is worked out from the others inside the block, so it is
+/// not something to set from outside and stays in the block as written.
+/// </summary>
+public static partial class BlockParameters
+{
+    /// <summary>The parameters of <paramref name="sheet"/>, in the order they are written; the first of two with one name counts.</summary>
+    public static ImmutableArray<BlockParameter> Of(Sheet sheet)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        return [.. sheet.Directives.SelectMany(d => Split(d.Text).Parameters).DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>Takes the parameters out of a directive's text; the remaining text is what stays, empty when nothing does.</summary>
+    internal static (ImmutableArray<BlockParameter> Parameters, string Remaining) Split(string text)
+    {
+        var parameters = ImmutableArray.CreateBuilder<BlockParameter>();
+        var kept = new List<string>();
+        foreach (var line in LogicalLines(text))
+        {
+            if (Param().Match(line) is not { Success: true } match)
+            {
+                kept.Add(line);
+                continue;
+            }
+
+            var computed = new List<string>();
+            var found = 0;
+            foreach (var (name, value) in Assignments(match.Groups["list"].Value.ReplaceLineEndings("\n").Replace("\n+", " ", StringComparison.Ordinal)))
+            {
+                found++;
+                if (Number().IsMatch(value))
+                {
+                    parameters.Add(new BlockParameter(name, value));
+                }
+                else
+                {
+                    computed.Add($"{name}={value}");
+                }
+            }
+
+            if (found == 0 || computed.Count == found)
+            {
+                kept.Add(line); // not understood, or nothing to take out: leave it exactly as written
+            }
+            else if (computed.Count > 0)
+            {
+                kept.Add(".param " + string.Join(' ', computed));
+            }
+        }
+
+        return (parameters.ToImmutable(), string.Join('\n', kept));
+    }
+
+    /// <summary>Lines with their <c>+</c> continuation lines attached.</summary>
+    private static List<string> LogicalLines(string text)
+    {
+        var lines = new List<string>();
+        foreach (var line in text.ReplaceLineEndings("\n").Split('\n'))
+        {
+            if (lines.Count > 0 && line.StartsWith('+'))
+            {
+                lines[^1] += "\n" + line;
+            }
+            else
+            {
+                lines.Add(line);
+            }
+        }
+
+        return lines;
+    }
+
+    /// <summary><c>a=1, b = {x + 1} c=2</c> as pairs. A value ends where the next <c>name =</c> starts outside braces.</summary>
+    private static IEnumerable<(string Name, string Value)> Assignments(string text)
+    {
+        // Braces, parentheses and quotes may hold '=' (a comparison), so blank them out before looking for names.
+        var plain = new StringBuilder(text);
+        var depth = 0;
+        var quoted = false;
+        for (var i = 0; i < text.Length; i++)
+        {
+            quoted ^= text[i] == '\'';
+            depth += text[i] switch { '{' or '(' => 1, '}' or ')' => -1, _ => 0 };
+            if (depth > 0 || quoted)
+            {
+                plain[i] = '.';
+            }
+        }
+
+        var names = AssignmentName().Matches(plain.ToString());
+        for (var i = 0; i < names.Count; i++)
+        {
+            var start = names[i].Index + names[i].Length;
+            var end = i + 1 < names.Count ? names[i + 1].Index : text.Length;
+            yield return (names[i].Groups["name"].Value, text[start..end].Trim().TrimEnd(',').TrimEnd());
+        }
+    }
+
+    [GeneratedRegex(@"^\s*\.params?\s+(?<list>.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+    private static partial Regex Param();
+
+    [GeneratedRegex(@"(?<![\w.])(?<name>[A-Za-z_]\w*)\s*=(?!=)", RegexOptions.CultureInvariant)]
+    private static partial Regex AssignmentName();
+
+    [GeneratedRegex(@"^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?([a-zµ]+\d*[a-z]*)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Number();
+}

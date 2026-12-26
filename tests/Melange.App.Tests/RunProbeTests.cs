@@ -139,7 +139,7 @@ public sealed class RunProbeTests : IDisposable
         window.Editor.Apply(new Melange.Schematic.Editing.SetDesignator(window.Editor.Sheet!.Id, r1.Id, "load"));
         await window.Run.RunCommand.ExecuteAsync(null);
         await LoadedAsync(window);
-        Assert.Equal("Rload", window.RunResults.Current!.SourceMap.Elements.Single(e => e.Value == r1.Id).Key);
+        Assert.Equal("Rload", window.RunResults.Current!.SourceMap.Elements.Values.Single(e => e.Component == r1.Id).Element);
 
         window.Editor.Probe(r1.Id);
         await LoadedAsync(window);

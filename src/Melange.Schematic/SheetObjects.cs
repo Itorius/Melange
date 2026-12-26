@@ -69,6 +69,13 @@ public enum PortDirection
 /// <summary>A connection point of a sheet used as a hierarchical block; it becomes a pin of the block.</summary>
 public sealed record Port(ObjectId Id, GridPoint Anchor, string Name, PortDirection Direction = PortDirection.Bidirectional) : SheetObject(Id)
 {
+    /// <summary>
+    /// Where the pin sits on the block's symbol, relative to its origin. It is stored so that adding, removing or renaming
+    /// another port never moves this pin off the wires connected to it. Null picks a free place
+    /// (see <see cref="Hierarchy.BlockPins"/>).
+    /// </summary>
+    public GridPoint? Pin { get; init; }
+
     public override SheetObject Translate(GridPoint delta) => this with { Anchor = Anchor + delta };
 
     public override string Describe() => $"port {Name}";
