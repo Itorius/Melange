@@ -120,6 +120,87 @@ public class SchematicCanvasTests
         window.Close();
     });
 
+    [Fact]
+    public void A_body_is_what_the_outlines_enclose_however_they_are_drawn()
+    {
+        // A box of four lines with a bubble and a clock mark, a gate of lines and an arc, and a resistor's zigzag, which encloses nothing.
+        var box = Body(
+            new SymbolLine(new(-80, 0), new(80, 0)), new SymbolLine(new(-80, 0), new(-80, 144)), new SymbolLine(new(-80, 144), new(80, 144)), new SymbolLine(new(80, 144), new(80, 0)),
+            new SymbolLine(new(-80, 88), new(-72, 96)), new SymbolLine(new(-80, 104), new(-72, 96)), new SymbolEllipse(new(80, 88), new(96, 104)));
+        Assert.True(box.Contains(0, 72) && box.Contains(-78, 96) && box.Contains(88, 96));
+        Assert.False(box.Contains(88, 72) || box.Contains(0, -4));
+
+        var gate = Body(
+            new SymbolLine(new(0, 0), new(32, 0)), new SymbolLine(new(0, 0), new(0, 64)), new SymbolLine(new(0, 64), new(32, 64)),
+            new SymbolArc(new(0, 0), new(64, 64), new(32, 64), new(32, 0)));
+        Assert.True(gate.Contains(16, 32) && gate.Contains(60, 32));
+        Assert.False(gate.Contains(62, 4));
+
+        var zigzag = Body(new SymbolLine(new(0, 0), new(16, 8)), new SymbolLine(new(16, 8), new(-16, 24)), new SymbolLine(new(-16, 24), new(16, 40)));
+        Assert.False(zigzag.Contains(0, 8) || zigzag.Contains(8, 24));
+
+        static SkiaSharp.SKPath Body(params SymbolPrimitive[] graphics) => SchematicPainter.BodyPath(new SymbolDefinition("test", "part", [], [.. graphics]));
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(0.5)]
+    public Task The_grid_does_not_show_through_a_part_but_a_wire_across_it_does(double zoom) => Headless.RunAsync(() =>
+    {
+        var symbol = new SymbolDefinition("test", "box", [], [new SymbolRect(new GridPoint(-40, -40), new GridPoint(40, 40))]);
+        var part = new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse(symbol.Reference), "U1", new GridPoint(0, 0));
+        var wire = new Wire(ObjectId.NewId(), new GridPoint(-96, 16), new GridPoint(96, 16));
+        var (window, canvas) = Show(new Sheet(ObjectId.NewId(), "s").With([part, wire]), ThemeVariant.Light);
+        canvas.Library = new OneSymbol(symbol);
+        canvas.View = new SheetView(new Point(-160, -160), zoom);
+
+        foreach (var variant in (ThemeVariant[])[ThemeVariant.Light, ThemeVariant.Dark])
+        {
+            window.RequestedThemeVariant = variant;
+            using var frame = Capture(window);
+            Assert.True(IsColour(new(-64, -16), canvas.Colours.Grid), "grid beside the part");
+            Assert.True(IsColour(new(-16, -16), canvas.Colours.Background), "body");
+            Assert.False(IsColour(new(-16, -16), canvas.Colours.Grid), "grid in the part");
+
+            // The same on the part as beside it; zoomed out, the wire is a thin line that blends with what is behind.
+            var (across, beside) = (canvas.View.ToScreen(new GridPoint(-8, 16)), canvas.View.ToScreen(new GridPoint(-72, 16)));
+            Assert.Equal(Pixels.At(frame, beside.X, beside.Y), Pixels.At(frame, across.X, across.Y));
+            Assert.NotEqual(canvas.Colours.Background, Pixels.At(frame, across.X, across.Y));
+
+            bool IsColour(GridPoint at, Avalonia.Media.Color colour)
+            {
+                var screen = canvas.View.ToScreen(at);
+                return Pixels.IsNear(frame, screen.X, screen.Y, colour, tolerance: 12);
+            }
+        }
+
+        window.Close();
+    });
+
+    [Fact]
+    public Task Small_text_is_left_out_except_in_a_preview() => Headless.RunAsync(() =>
+    {
+        var symbol = new SymbolDefinition("test", "chip", [new SymbolPin("FAULT", new GridPoint(0, 0))], [new SymbolText(new GridPoint(8, 0), "FAULT")]);
+        var part = new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse(symbol.Reference), "", new GridPoint(0, 0));
+        var (window, canvas) = Show(new Sheet(ObjectId.NewId(), "s").With(part), ThemeVariant.Light);
+        canvas.Library = new OneSymbol(symbol);
+        canvas.View = new SheetView(new Point(-200, -200), 0.2);
+
+        Assert.False(HasText());
+        Assert.Single(canvas.BuildFrame(canvas.Bounds.Size).Markers);
+        canvas.IsPreview = true;
+        Assert.True(HasText());
+        Assert.Empty(canvas.BuildFrame(canvas.Bounds.Size).Markers);
+        window.Close();
+
+        bool HasText()
+        {
+            using var frame = Capture(window);
+            var at = canvas.View.ToScreen(new GridPoint(8, 0));
+            return Enumerable.Range(4, 20).Any(x => Pixels.IsNear(frame, at.X + x, at.Y, canvas.Colours.Body, tolerance: 100));
+        }
+    });
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

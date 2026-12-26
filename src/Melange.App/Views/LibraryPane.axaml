@@ -8,15 +8,12 @@
              x:DataType="vm:LibraryPaneViewModel">
   <DockPanel Margin="8">
     <TextBox x:Name="SearchBox" DockPanel.Dock="Top" PlaceholderText="Search parts" Text="{Binding Query}" Margin="0,0,0,8" />
-    <Border DockPanel.Dock="Bottom" Height="140" Margin="0,8,0,0" CornerRadius="4" ClipToBounds="True"
-            BorderThickness="1" BorderBrush="{DynamicResource MelangeBorderBrush}">
-      <Grid>
-        <sch:SchematicCanvas x:Name="PreviewCanvas" Sheet="{Binding Preview}" Library="{Binding Catalog}" IsHitTestVisible="False" Focusable="False" />
-        <Button x:Name="PlaceButton" Content="Place" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="6"
-                Click="OnPlace" IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}" />
-      </Grid>
-    </Border>
     <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="5*" MinHeight="80" />
+        <RowDefinition Height="8" />
+        <RowDefinition Height="4*" MinHeight="120" />
+      </Grid.RowDefinitions>
       <ListBox x:Name="PartList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Tapped="OnTapped" DoubleTapped="OnDoubleTapped">
         <ListBox.DataTemplates>
           <DataTemplate DataType="vm:LibraryCategoryItem">
@@ -46,6 +43,14 @@
       </ListBox>
       <TextBlock Text="No parts match." Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
                  IsVisible="{Binding IsEmpty}" />
+      <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="Transparent" />
+      <DockPanel Grid.Row="2">
+        <Button x:Name="PlaceButton" DockPanel.Dock="Bottom" Content="Place" HorizontalAlignment="Right" Margin="0,8,0,0"
+                Click="OnPlace" IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <Border CornerRadius="4" ClipToBounds="True" BorderThickness="1" BorderBrush="{DynamicResource MelangeBorderBrush}">
+          <sch:SchematicCanvas x:Name="PreviewCanvas" Sheet="{Binding Preview}" Library="{Binding Catalog}" IsPreview="True" IsHitTestVisible="False" Focusable="False" />
+        </Border>
+      </DockPanel>
     </Grid>
   </DockPanel>
 </UserControl>

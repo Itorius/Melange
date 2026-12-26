@@ -32,6 +32,13 @@ internal sealed class SchematicPainter : IDisposable
         var view = frame.View;
         var lastZoom = _lastZoom;
         _lastZoom = view.Zoom;
+        if (_background != theme.Background)
+        {
+            // Pictures and sprites have the background in them, as the fill of the symbol's body.
+            Clear();
+            _background = theme.Background;
+        }
+
         canvas.Clear(ToSkia(theme.Background));
         PaintGrid(canvas, frame);
 
@@ -39,24 +46,6 @@ internal sealed class SchematicPainter : IDisposable
         canvas.Scale((float)view.Zoom);
         canvas.Translate((float)-view.Origin.X, (float)-view.Origin.Y);
         var pixel = (float)(1 / view.Zoom);
-
-        // Wires, junctions and markers are drawn in batches, one call per colour: thousands of them on a large sheet.
-        // A wire no wider than a pixel is drawn as a hairline, which looks the same and costs a third as much.
-        _stroke.StrokeWidth = SchematicFrame.WireWidth * view.Zoom <= 1 ? 0 : Math.Max((float)SchematicFrame.WireWidth, pixel);
-        _stroke.PathEffect = null;
-        foreach (var group in frame.Wires.GroupBy(w => w.Color))
-        {
-            var points = new SKPoint[group.Count() * 2];
-            var i = 0;
-            foreach (var wire in group)
-            {
-                points[i++] = new SKPoint(wire.A.X, wire.A.Y);
-                points[i++] = new SKPoint(wire.B.X, wire.B.Y);
-            }
-
-            _stroke.Color = ToSkia(group.Key);
-            canvas.DrawPoints(SKPointMode.Lines, points, _stroke);
-        }
 
         // Quantised so zooming out does not record a new picture for every frame.
         var symbolStroke = MathF.Round(Math.Max((float)SchematicFrame.SymbolWidth, pixel) * 4) / 4;
@@ -83,6 +72,8 @@ internal sealed class SchematicPainter : IDisposable
         _stroke.PathEffect = SKPathEffect.CreateDash([6, 4], 0);
         foreach (var placeholder in frame.Placeholders)
         {
+            _fill.Color = ToSkia(theme.Background);
+            canvas.DrawRect(ToSkia(placeholder.Bounds), _fill);
             _stroke.Color = ToSkia(placeholder.Color);
             canvas.DrawRect(ToSkia(placeholder.Bounds), _stroke);
         }
@@ -96,13 +87,33 @@ internal sealed class SchematicPainter : IDisposable
             }
         }
 
+        // Wires, junctions and markers are drawn in batches, one call per colour: thousands of them on a large sheet.
+        // Wires go over the parts, whose bodies are filled, so that a wire across a part cannot hide behind it.
+        // A wire no wider than a pixel is drawn as a hairline, which looks the same and costs a third as much.
+        _stroke.StrokeWidth = SchematicFrame.WireWidth * view.Zoom <= 1 ? 0 : Math.Max((float)SchematicFrame.WireWidth, pixel);
+        _stroke.PathEffect = null;
+        foreach (var group in frame.Wires.GroupBy(w => w.Color))
+        {
+            var points = new SKPoint[group.Count() * 2];
+            var i = 0;
+            foreach (var wire in group)
+            {
+                points[i++] = new SKPoint(wire.A.X, wire.A.Y);
+                points[i++] = new SKPoint(wire.B.X, wire.B.Y);
+            }
+
+            _stroke.Color = ToSkia(group.Key);
+            canvas.DrawPoints(SKPointMode.Lines, points, _stroke);
+        }
+
         // Text too small to read is left out, as in KiCad; it costs more to draw than anything else.
         _stroke.PathEffect = null;
         foreach (var text in frame.Texts)
         {
-            if (text.Size * view.Zoom >= SchematicFrame.MinTextPixels)
+            var height = Math.Max(text.Size, frame.MinTextHeight / view.Zoom);
+            if (height * view.Zoom >= SchematicFrame.MinTextPixels)
             {
-                DrawText(canvas, text);
+                DrawText(canvas, text, (float)height);
             }
         }
 
@@ -219,6 +230,7 @@ internal sealed class SchematicPainter : IDisposable
     private static readonly SKSamplingOptions SpriteSampling = new(SKFilterMode.Linear, SKMipmapMode.None);
     private static readonly SKSamplingOptions ExactSampling = new(SKFilterMode.Nearest, SKMipmapMode.None);
     private double _lastZoom = double.NaN;
+    private Color _background;
 
     /// <summary>The scale sprites are drawn at for <paramref name="zoom"/>: the next quarter power of two up, so a sprite is never enlarged.</summary>
     internal static float SpriteScale(double zoom) => (float)Math.Pow(2, Math.Ceiling(Math.Log2(zoom) * 4) / 4);
@@ -404,10 +416,10 @@ internal sealed class SchematicPainter : IDisposable
             Clear();
         }
 
-        return _pictures.GetOrAdd((symbol, color, stroke), key => Record(key.Symbol, key.Color, key.Stroke));
+        return _pictures.GetOrAdd((symbol, color, stroke), key => Record(key.Symbol, key.Color, key.Stroke, _background));
     }
 
-    private static SKPicture Record(SymbolDefinition symbol, Color color, float stroke)
+    private static SKPicture Record(SymbolDefinition symbol, Color color, float stroke, Color background)
     {
         using var recorder = new SKPictureRecorder();
         var bounds = ToSkia(symbol.Bounds);
@@ -415,6 +427,12 @@ internal sealed class SchematicPainter : IDisposable
         var canvas = recorder.BeginRecording(bounds);
         using var line = new SKPaint { Style = SKPaintStyle.Stroke, IsAntialias = true, StrokeWidth = stroke, Color = ToSkia(color), StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
         using var fill = new SKPaint { Style = SKPaintStyle.Fill, IsAntialias = true, Color = ToSkia(color) };
+        using (var body = BodyPath(symbol))
+        using (var inside = new SKPaint { Style = SKPaintStyle.Fill, IsAntialias = true, Color = ToSkia(background) })
+        {
+            canvas.DrawPath(body, inside);
+        }
+
         foreach (var primitive in symbol.Graphics)
         {
             switch (primitive)
@@ -462,6 +480,71 @@ internal sealed class SchematicPainter : IDisposable
         return recorder.EndRecording();
     }
 
+    /// <summary>
+    /// Everything the symbol's outlines enclose. Many symbols, above all LTspice's, draw their body with separate lines
+    /// and arcs, so the area is found from the strokes together: their outer edges, with the holes filled in.
+    /// </summary>
+    internal static SKPath BodyPath(SymbolDefinition symbol)
+    {
+        using var strokes = new SKPath();
+        foreach (var primitive in symbol.Graphics)
+        {
+            switch (primitive)
+            {
+                case SymbolLine l:
+                    strokes.MoveTo(l.A.X, l.A.Y);
+                    strokes.LineTo(l.B.X, l.B.Y);
+                    break;
+                case SymbolRect r:
+                    strokes.AddRect(ToSkia(new GridRect(r.A, r.B)));
+                    break;
+                case SymbolEllipse e:
+                    strokes.AddOval(ToSkia(new GridRect(e.A, e.B)));
+                    break;
+                case SymbolArc a:
+                    using (var arc = ArcPath(a))
+                    {
+                        strokes.AddPath(arc);
+                    }
+
+                    break;
+                case SymbolPolygon p:
+                    strokes.AddPoly([.. p.Points.Select(q => new SKPoint(q.X, q.Y))], p.Closed);
+                    break;
+            }
+        }
+
+        // Narrower than the lines drawn over it, so that no edge of the fill shows.
+        using var pen = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 1, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
+        using var outline = pen.GetFillPath(strokes);
+        var body = new SKPath();
+        if (outline is null)
+        {
+            return body;
+        }
+
+        // Simplified, the outline is separate loops: outer edges and holes. A hole joined to its outer edge fills it.
+        using var loops = outline.Simplify() ?? new SKPath(outline);
+        using var measure = new SKPathMeasure(loops, forceClosed: false);
+        do
+        {
+            using var loop = new SKPath();
+            if (measure.Length > 0 && measure.GetSegment(0, measure.Length, loop, startWithMoveTo: true))
+            {
+                loop.Close();
+                using var joined = body.Op(loop, SKPathOp.Union);
+                if (joined is not null)
+                {
+                    body.Dispose();
+                    body = new SKPath(joined);
+                }
+            }
+        }
+        while (measure.NextContour());
+
+        return body;
+    }
+
     /// <summary>The arc runs counter-clockwise on screen from the start direction to the end direction.</summary>
     internal static SKPath ArcPath(SymbolArc arc)
     {
@@ -497,14 +580,14 @@ internal sealed class SchematicPainter : IDisposable
         };
     }
 
-    private void DrawText(SKCanvas canvas, FrameText text)
+    private void DrawText(SKCanvas canvas, FrameText text, float height)
     {
         if (text.Text.Length == 0)
         {
             return;
         }
 
-        _font.Size = text.Size * 0.8f;
+        _font.Size = height * 0.8f;
         _fill.Color = ToSkia(text.Color);
         var width = _font.MeasureText(text.Text);
         var metrics = _font.Metrics;

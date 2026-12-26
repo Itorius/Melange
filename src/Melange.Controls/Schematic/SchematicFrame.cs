@@ -42,6 +42,12 @@ internal sealed record SchematicFrame(
     /// <summary>Problem badges on parts with errors or warnings.</summary>
     public IReadOnlyList<FrameBadge> Badges { get; init; } = [];
 
+    /// <summary>Text is drawn at least this high, in pixels; 0 leaves out text smaller than <see cref="MinTextPixels"/> instead.</summary>
+    public double MinTextHeight { get; init; }
+
+    /// <summary><see cref="MinTextHeight"/> in a part preview.</summary>
+    public const double PreviewTextPixels = 10;
+
     /// <summary>A badge's radius in base units; on screen never smaller than <see cref="MinBadgePixels"/>.</summary>
     public const double BadgeRadius = 7;
 
