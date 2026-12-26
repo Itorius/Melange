@@ -25,6 +25,9 @@ internal sealed class FakeBackend : ISimulatorBackend
     /// <summary>The name of that current: the netlist's name for R1.</summary>
     public string CurrentName { get; init; } = "I(R1)";
 
+    /// <summary>More vectors of the results, by name, such as those inside blocks.</summary>
+    public IReadOnlyList<string> MoreVectors { get; init; } = [];
+
     /// <summary>The measurements the results carry.</summary>
     public IReadOnlyList<MeasuredValue> Measurements { get; init; } = [];
 
@@ -55,7 +58,8 @@ internal sealed class FakeBackend : ISimulatorBackend
         var time = new ResultVector("time", VectorKind.Time, new Storage([0, 1e-3, 2e-3]));
         var vout = new ResultVector("V(out)", VectorKind.Voltage, new Storage([0, 0.5, 0.75]));
         var current = new ResultVector(CurrentName, VectorKind.Current, new Storage([0, 1e-3, 0.5e-3]));
-        var plot = new Plot("Transient Analysis", AnalysisKind.Transient, time, WithCurrent ? [vout, current] : [vout], [new StepRange(0, 0, 3, new Dictionary<string, double>())], false);
+        var more = MoreVectors.Select(n => new ResultVector(n, n.StartsWith('V') ? VectorKind.Voltage : VectorKind.Current, new Storage([0, 0.1, 0.2])));
+        var plot = new Plot("Transient Analysis", AnalysisKind.Transient, time, [vout, .. WithCurrent ? [current] : (ResultVector[])[], .. more], [new StepRange(0, 0, 3, new Dictionary<string, double>())], false);
         return new Dataset(files.Raw[0], "fake", [plot]) { Measurements = Measurements };
     }
 

@@ -14,4 +14,8 @@ R1 in out 1k
 .global VCC
 .tran 5m
 .options plotwinsize=0
+.save V(*) I(*) Ix(*)
+.save V(X1:*) I(X1:*) Ix(X1:*)
+.save V(X1:X1:*) I(X1:X1:*) Ix(X1:X1:*)
+.save V(X1:X2:*) I(X1:X2:*) Ix(X1:X2:*)
 .end

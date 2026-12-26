@@ -11,6 +11,9 @@ R1 in out {R}
 .ends Filter
 .tran 5m
 .options plotwinsize=0
+.save V(*) I(*) Ix(*)
+.save V(X1:*) I(X1:*) Ix(X1:*)
+.save V(X2:*) I(X2:*) Ix(X2:*)
 .param k=3
 .options reltol=1e-4
 .end

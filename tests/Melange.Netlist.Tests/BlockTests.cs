@@ -371,4 +371,27 @@ public class BlockTests
         Assert.Equal("Filter", catalog.Find(reference)!.Description);
         Assert.NotNull(catalog.Find("melange-basic:resistor"));
     }
+
+    [Fact]
+    public void Everything_inside_blocks_is_saved_unless_the_user_chooses()
+    {
+        var (filter, _, _, _) = Filter();
+        filter.Part("npn", "Q1", 300, 0, ("model", "NPN"));
+        var top = Driven();
+        top.Block(filter.Sheet, "X1", 200, 0);
+        top.Block(filter.Sheet, "2nd", 600, 0);
+        var document = Circuit.Document(top, filter);
+        string[] Saves(SchematicDocument schematic, Analysis.SimulationProfile profile) =>
+            [.. new LTspiceDialect().Write(new Elaborator(ComponentCatalog.Basic).Elaborate(schematic, profile, "t").Document).Text.Split('\n').Where(l => l.StartsWith(".save", StringComparison.Ordinal))];
+
+        Assert.Equal(
+            [".save V(*) I(*) Ix(*) Ic(*) Ib(*) Ie(*)", ".save V(X1:*) I(X1:*) Ix(X1:*) Ic(X1:*) Ib(X1:*) Ie(X1:*)", ".save V(X2nd:*) I(X2nd:*) Ix(X2nd:*) Ic(X2nd:*) Ib(X2nd:*) Ie(X2nd:*)"],
+            Saves(document, Circuit.Tran));
+
+        // The user's own names of what is inside a block work in the profile.
+        Assert.Equal([".save V(a) I(X2nd:R1)"], Saves(document, Circuit.Tran with { Saves = ["V(a)", "I(2nd:R1)"] }));
+
+        top.Directive(".save V(a)");
+        Assert.Equal([".save V(a)"], Saves(Circuit.Document(top, filter), Circuit.Tran));
+    }
 }
