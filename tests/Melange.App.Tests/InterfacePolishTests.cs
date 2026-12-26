@@ -10,6 +10,7 @@ using Melange.App.Services;
 using Melange.App.Shell;
 using Melange.App.ViewModels;
 using Melange.App.Views;
+using Melange.App.Workbench;
 using Melange.Application;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -58,13 +59,69 @@ public sealed class InterfacePolishTests
         Assert.All(shortcuts, t => Assert.True(BoundsIn(t, window).Right <= barLeft));
 
         var thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
-        var reduced = thumb.RenderTransform!.Value;
-        Assert.True(reduced.M11 < 0.5);
-        bar.SetValue(ScrollBar.AllowAutoHideProperty, false);
-        window.Settle();
-        Assert.True(bar.IsExpanded);
-        Assert.Equal(reduced, thumb.RenderTransform!.Value);
+        Assert.Equal(3, thumb.GetVisualDescendants().OfType<Border>().Single().Bounds.Width);
+        Assert.True(bar.Bounds.Width <= 10);
         Assert.All(bar.GetVisualDescendants().OfType<RepeatButton>(), b => Assert.True(b.Opacity == 0 || !b.IsVisible));
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_scroll_bar_never_lies_over_the_list_it_scrolls() => Headless.RunAsync(() =>
+    {
+        var list = new ListBox { ItemsSource = Enumerable.Range(0, 100).ToList() };
+        var text = new TextBox { AcceptsReturn = true, Text = string.Join('\n', Enumerable.Range(0, 100)) };
+        var window = new Window { Width = 400, Height = 200, Content = new UniformGrid { Columns = 2, Children = { list, text } } };
+        window.Show();
+        window.Settle();
+
+        foreach (var control in new Control[] { list, text })
+        {
+            var viewer = control.GetVisualDescendants().OfType<ScrollViewer>().Single();
+            var bar = viewer.GetVisualDescendants().OfType<ScrollBar>().Single(b => b.IsEffectivelyVisible);
+            var content = viewer.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ScrollContentPresenter>().First();
+            Assert.True(BoundsIn(content, window).Right <= BoundsIn(bar, window).Left);
+        }
+
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(1.05)]
+    [InlineData(1.1)]
+    [InlineData(1.25)]
+    [InlineData(1.45)]
+    public void A_pane_is_drawn_on_whole_pixels_wherever_it_is(double scale)
+    {
+        for (var start = 100; start < 140; start++)
+        {
+            var (stretch, offset) = PixelSnap.Snap(start, 301, scale, 7);
+            var near = 7 + ((start + offset) * scale);
+            var far = near + (301 * stretch * scale);
+            Assert.Equal(Math.Round(near), near, 6);
+            Assert.Equal(Math.Round(far), far, 6);
+            Assert.True(Math.Abs(offset * scale) <= 0.5);
+        }
+    }
+
+    [Fact]
+    public Task Panes_are_moved_onto_whole_pixels_only_when_the_size_needs_it() => Headless.RunAsync(() =>
+    {
+        var window = new MainWindow { Width = 1203, Height = 760 };
+        window.Show();
+        window.Settle();
+        var panes = window.GetVisualDescendants().OfType<Control>().Where(PixelSnap.GetIsEnabled).ToList();
+        Assert.NotEmpty(panes);
+        Assert.All(panes, p => Assert.Null(p.RenderTransform));
+
+        window.SettingsPage.UiScale = 1.15;
+        window.Settle();
+        Assert.All(panes.Where(p => p.IsEffectivelyVisible), p =>
+        {
+            var drawn = BoundsIn(p, window);
+            Assert.Equal(Math.Round(drawn.Left), drawn.Left, 2);
+            Assert.Equal(Math.Round(drawn.Right), drawn.Right, 2);
+            Assert.Equal(Math.Round(drawn.Top), drawn.Top, 2);
+        });
         window.Close();
     });
 

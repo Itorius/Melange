@@ -5,7 +5,8 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:sys="using:System"
-        xmlns:dock="using:Dock.Avalonia.Controls">
+        xmlns:dock="using:Dock.Avalonia.Controls"
+        xmlns:workbench="using:Melange.App.Workbench">
   <Styles.Resources>
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
@@ -115,5 +116,10 @@
   -->
   <Style Selector="dock|HostWindow:toolwindow">
     <Setter Property="TransparencyLevelHint" Value="Transparent" />
+  </Style>
+
+  <!-- Pane borders stay sharp and steady while a splitter is dragged, whatever the interface size. -->
+  <Style Selector="dock|ToolChromeControl, dock|DocumentControl">
+    <Setter Property="workbench:PixelSnap.IsEnabled" Value="True" />
   </Style>
 </Styles>

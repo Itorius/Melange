@@ -474,18 +474,22 @@ public sealed partial class MainWindow : Window, ICommandHost
         TitleBarGrid.ColumnDefinitions[0].Width = new GridLength(layout.LeftInset / scale);
         TitleBarGrid.ColumnDefinitions[5].Width = new GridLength(layout.RightInset / scale);
         ExtendClientAreaTitleBarHeightHint = layout.IsDrawn ? layout.Height * scale : -1;
+        FitCaptionButtons();
     }
 
     /// <summary>The title text of Avalonia's drawn window decorations, once found (see <see cref="FitDecorations"/>).</summary>
     private Control? _decorationsTitle;
+
+    /// <summary>The panel with the caption buttons of Avalonia's drawn window decorations, once found.</summary>
+    private Panel? _captionButtons;
 
     /// <summary>
     /// With the client area extended into the title bar, Avalonia's drawn window decorations draw the window title at the
     /// top left, in a layer above the window's content: over the icon and the menu. The top bar draws the title itself
     /// (TitleText, centred), so the decorations keep only their caption buttons. Their template sets the visibility of
     /// the title part itself, above any style and regardless of TitleBarDecorations, so a local value hides it; the part
-    /// is looked up again when the decorations are rebuilt. Their caption buttons are 30 px high whatever the title bar's
-    /// height; without a height of their own they fill it, as in other Windows apps.
+    /// is looked up again when the decorations are rebuilt. Their caption buttons are 30 px high at the top of the window
+    /// whatever the title bar's height, so they are given the bar's height, as in other Windows apps.
     /// </summary>
     private void FitDecorations(object? sender = null, EventArgs? e = null)
     {
@@ -506,12 +510,15 @@ public sealed partial class MainWindow : Window, ICommandHost
             _decorationsTitle.IsVisible = false;
         }
 
-        if (parts.Find(c => c.Name == DecorationsButtonsPart) is StackPanel buttons)
+        _captionButtons = parts.Find(c => c.Name == DecorationsButtonsPart) as Panel;
+        FitCaptionButtons();
+    }
+
+    private void FitCaptionButtons()
+    {
+        foreach (var button in _captionButtons?.Children ?? [])
         {
-            foreach (var button in buttons.Children)
-            {
-                button.Height = double.NaN;
-            }
+            button.Height = ExtendClientAreaTitleBarHeightHint;
         }
     }
 

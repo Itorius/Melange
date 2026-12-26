@@ -91,8 +91,8 @@ current foreground:
 ```
 
 Every icon-only button needs a tooltip that names the action and its shortcut. Tooltips open
-below their button and never take clicks. Scroll bars stay thin under the pointer, so they don't
-cover what they scroll.
+below their button and never take clicks. Scroll bars are a thin line in a column of their own, so
+they never cover what they scroll.
 
 `GalleryTests` renders all of these in light and dark and saves
 `TestResults/screenshots/gallery-light.png` and `gallery-dark.png` (uploaded by CI).
@@ -176,8 +176,8 @@ clicks. Maximized, the content keeps to `OffScreenMargin`.
 
 The caption buttons are drawn beside the window's content, so the interface size doesn't scale
 them. `MainWindow.FitTitleBar` keeps the two together: the title bar height given to the system
-follows the size (40 px × size), the insets are divided by it, and the buttons fill the bar's
-height.
+follows the size (40 px × size), the insets are divided by it, and the buttons are given the
+bar's height.
 
 ## Status bar, notifications and start page
 
@@ -201,7 +201,8 @@ and is saved; there is no OK button.
 - **Interface size:** 90 % to 150 % in 5 % steps, applied by a `LayoutTransformControl` around
   the window's content, and to menus and tooltips (`InheritsTransform`). While the slider is
   dragged it only shows the size, which applies when it is let go. Panes floated in their own
-  window stay at 100 %.
+  window stay at 100 %. Layout rounds before the size is applied, so `PixelSnap` moves each pane
+  by less than a pixel to keep its borders sharp and steady while a splitter is dragged.
 - **Keyboard shortcuts:** every registered command with its shortcuts, filterable. Click a
   shortcut and press the new keys (Esc cancels); the page takes the keys before the window can
   run them. A shortcut used by two commands is marked on both, naming the other. Each row can be
