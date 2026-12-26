@@ -173,7 +173,7 @@ public sealed partial class ComponentDefinition
                 diagnostics.Add(Diagnostic.Warning(LibraryCodes.SuspiciousParameter, $"{designator}: {parameter.Name} '{value}': {problem}").For(instanceId));
             }
 
-            if (!template.Names.Contains(parameter.Name) && properties.ContainsKey(parameter.Name))
+            if (parameter.IsWritten && !template.Names.Contains(parameter.Name) && properties.ContainsKey(parameter.Name))
             {
                 var where = dialect is null ? "the default netlist" : $"{dialect} netlists";
                 diagnostics.Add(Diagnostic.Warning(LibraryCodes.UnusedParameter, $"{designator}: {parameter.Name} is not supported in {where} and is ignored.").For(instanceId));

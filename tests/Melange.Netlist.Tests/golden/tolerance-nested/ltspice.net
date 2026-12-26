@@ -1,0 +1,33 @@
+* Spread
+R1 a 0 {(1meg)*(1+melange_tol_R1)}
+V1 a 0 1
+X1 a Outer melange_tol_X1_R1={melange_tol_X1_X1_R1} melange_tol_X2_R1={melange_tol_X1_X2_R1}
+X2 a Outer melange_tol_X1_R1={melange_tol_X2_X1_R1} melange_tol_X2_R1={melange_tol_X2_X2_R1}
+.subckt Outer p params: melange_tol_X1_R1=0 melange_tol_X2_R1=0
+X1 p Inner R=2k melange_tol_R1={melange_tol_X1_R1}
+X2 p Inner melange_tol_R1={melange_tol_X2_R1}
+.ends Outer
+.subckt Inner p params: R=1k melange_tol_R1=0
+R1 p 0 {(R)*(1+melange_tol_R1)}
+.ends Inner
+.op
+.step param melange_run 0 12 1
+.param melange_tol_R1={table(melange_run,0,0,1,0.0091927,2,0.0041191,3,-0.0005091,4,0.0085899,5,0.0033196
++ ,6,-0.0018227,7,-0.000681,8,0.0026308,9,0.0059792,10,-0.0007976,11,-0.0066043,12,-0.0031827)}
+.param melange_tol_X1_X1_R1={table(melange_run,0,0,1,-0.0004653,2,-0.0047335,3,-0.0030268,4,0.0080456
++ ,5,0.0073951,6,0.0050682,7,0.0065527,8,-0.0000082,9,0.0079625,10,0.0074655,11,0.0075911,12,-0.0042225)}
+.param melange_tol_X1_X2_R1={table(melange_run,0,0,1,0.0040561,2,-0.0080627,3,-0.0049302,4,0.0019777,5,0.004952
++ ,6,0.0087649,7,-0.0081902,8,0.0039211,9,-0.0005822,10,0.0062214,11,0.0061133,12,-0.0078015)}
+.param melange_tol_X2_X1_R1={table(melange_run,0,0,1,0.0067278,2,0.0068839,3,0.0019098,4,0.0043821,5,-0.0048387
++ ,6,-0.0088846,7,-0.0061938,8,-0.0019707,9,0.0052111,10,0.0003098,11,-0.003668,12,-0.0064023)}
+.param melange_tol_X2_X2_R1={table(melange_run,0,0,1,0.0046771,2,0.0003748,3,0.0081886,4,0.0031754,5,0.002456
++ ,6,-0.0012695,7,0.0053574,8,0.0047546,9,-0.0051219,10,0.0096525,11,-0.000474,12,-0.0028023)}
+.options plotwinsize=0
+.save V(*) I(*) Ix(*)
+.save V(X1:*) I(X1:*) Ix(X1:*)
+.save V(X1:X1:*) I(X1:X1:*) Ix(X1:X1:*)
+.save V(X1:X2:*) I(X1:X2:*) Ix(X1:X2:*)
+.save V(X2:*) I(X2:*) Ix(X2:*)
+.save V(X2:X1:*) I(X2:X1:*) Ix(X2:X1:*)
+.save V(X2:X2:*) I(X2:X2:*) Ix(X2:X2:*)
+.end

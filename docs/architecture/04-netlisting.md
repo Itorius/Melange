@@ -79,6 +79,26 @@ to these records; the writers print them per dialect. Users who need something
 exotic use a raw directive, which is shown with a warning badge when the selected
 simulator differs from the one it was written for.
 
+### Tolerance runs (built in M10)
+
+A profile with `ToleranceSettings` repeats its analysis with the values of resistors, capacitors and inductors moved
+within their tolerances: Monte Carlo (random values) or worst case (every combination of limits, for up to 10 parts).
+A part has its own tolerance (`tol`, in percent; `tol=` in the extra parameters of a library part), else the profile's for
+its kind. It cannot be combined with sweeps.
+
+Melange chooses the values, not the simulator (`ToleranceRuns` in the IR): from a seed saved in the profile, the
+part's name and the run number, with a generator of its own. So a run can be repeated, adding a part or more runs
+leaves the other values as they were, and the values can be shown. Run 0 is nominal. In LTspice the run number is
+stepped, a `table()` per part gives its deviation in each run, and its value is multiplied by it:
+
+```spice
+R1 in out {(1k)*(1+melange_tol_R1)}
+.step param melange_run 0 100 1
+.param melange_tol_R1={table(melange_run,0,0,1,0.0091927,2,0.0041191, ...)}
+```
+
+A part inside a block gets its deviation through a parameter of the `.subckt`, so every use of the block varies on its own.
+
 ## Dialects
 
 Each simulator package provides an `INetlistDialect`:

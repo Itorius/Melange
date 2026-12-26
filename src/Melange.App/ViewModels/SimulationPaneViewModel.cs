@@ -81,6 +81,9 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
 
     public ObservableCollection<MeasurementFormViewModel> Measurements { get; } = [];
 
+    /// <summary>The tolerance runs (Monte Carlo, worst case).</summary>
+    public ToleranceFormViewModel? Tolerance { get; private set; }
+
     public bool CanAddSweep => Sweeps.Count < SimulationProfile.MaxSweeps;
 
     /// <summary>Problems with the picked profile as a whole, such as two measurements with one name.</summary>
@@ -194,7 +197,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
     /// <summary>Builds the profile from the forms and applies it, when every field reads.</summary>
     private void FormChanged()
     {
-        if (_loading || _shown is null || Name is null || Compress is null || Analysis is null)
+        if (_loading || _shown is null || Name is null || Compress is null || Analysis is null || Tolerance is null)
         {
             return;
         }
@@ -202,7 +205,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
         var analysis = Analysis.Build();
         var sweeps = Sweeps.Select(s => s.Build()).ToList();
         var measurements = Measurements.Select(m => m.Build()).ToList();
-        if (Name.HasError || analysis is null || sweeps.Any(s => s is null) || measurements.Any(m => m is null))
+        if (Name.HasError || analysis is null || sweeps.Any(s => s is null) || measurements.Any(m => m is null) || !Tolerance.IsValid)
         {
             return;
         }
@@ -213,6 +216,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
             Analysis = analysis,
             Sweeps = [.. sweeps!],
             Measurements = [.. measurements!],
+            Tolerance = Tolerance.Build(),
             CompressWaveforms = Compress.IsChecked,
         };
         Commit(profile, merge: string.Equals(profile.Name, _shown.Name, StringComparison.Ordinal));
@@ -301,6 +305,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
         {
             Name = Compress = null;
             Analysis = null;
+            Tolerance = null;
         }
         else
         {
@@ -310,6 +315,8 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
             Compress.OnChanged(FormChanged);
             Analysis = new AnalysisFormViewModel(profile.Analysis);
             Analysis.OnChanged(FormChanged);
+            Tolerance = new ToleranceFormViewModel(profile.Tolerance);
+            Tolerance.OnChanged(FormChanged);
             foreach (var sweep in profile.Sweeps)
             {
                 var form = new SweepFormViewModel(sweep);
@@ -329,6 +336,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
         OnPropertyChanged(nameof(Name));
         OnPropertyChanged(nameof(Compress));
         OnPropertyChanged(nameof(Analysis));
+        OnPropertyChanged(nameof(Tolerance));
         OnPropertyChanged(nameof(HasProfile));
         OnPropertyChanged(nameof(HasNoProfile));
         OnPropertyChanged(nameof(CanAddSweep));

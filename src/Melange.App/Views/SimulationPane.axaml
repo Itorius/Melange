@@ -136,6 +136,20 @@
             </ItemsControl>
           </StackPanel>
 
+          <!-- Monte Carlo and worst case. -->
+          <StackPanel Spacing="8" x:Name="ToleranceSection">
+            <TextBlock Text="Tolerances" Classes="section" />
+            <ItemsControl ItemsSource="{Binding Tolerance.Fields, FallbackValue={x:Null}}" ItemTemplate="{StaticResource FieldTemplate}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Spacing="8" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
+            <TextBlock Text="A part's own tolerance is set in the Inspector (tol, in percent; 0 is exact)." Classes="caption" TextWrapping="Wrap"
+                       IsVisible="{Binding !Tolerance.IsOff, FallbackValue=False}" />
+          </StackPanel>
+
           <!-- Measurements (.meas), read back after each run. -->
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="*,Auto">

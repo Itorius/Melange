@@ -29,6 +29,9 @@ public sealed record NetlistElement(
 {
     /// <summary>For a block, the sheet it stands for.</summary>
     public ObjectId? BlockSheet { get; init; }
+
+    /// <summary>In tolerance runs, how much the value may be off, as a fraction; null for an exact part.</summary>
+    public double? Tolerance { get; init; }
 }
 
 /// <summary>Text copied into the netlist as written (a directive placed on a sheet).</summary>
@@ -68,6 +71,9 @@ public sealed record NetlistDocument(string Title, SimulationProfile Profile)
     public ImmutableArray<string> GlobalNodes { get; init; } = [];
 
     public ImmutableArray<RawDirective> RawDirectives { get; init; } = [];
+
+    /// <summary>The values of the parts in each tolerance run; null when the profile has none.</summary>
+    public ToleranceRuns? Tolerance { get; init; }
 
     /// <summary>Element names and node names mapped back to the schematic; writers add line numbers.</summary>
     public SourceMap SourceMap { get; init; } = SourceMap.Empty;

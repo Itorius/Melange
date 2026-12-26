@@ -1,5 +1,6 @@
 using System.Globalization;
 using Melange.Analysis;
+using Melange.Core;
 using Melange.Core.Diagnostics;
 using Melange.Core.Units;
 using Melange.Library;
@@ -111,17 +112,19 @@ public sealed class LTspiceDialect : INetlistDialect
         var diagnostics = new DiagnosticCollector();
         diagnostics.AddRange(Validate(document));
 
+        var tolerances = new LTspiceTolerances(document);
         var text = new NetlistTextBuilder();
         text.Line("* " + OneLine(document.Title));
 
-        WriteElements(document.Elements);
+        WriteElements(document.Elements, null);
 
         // Sheets used as blocks: one .subckt each, however many blocks use it.
         foreach (var subcircuit in document.Subcircuits)
         {
+            List<string> parameters = [.. subcircuit.Parameters.Select(p => $"{p.Name}={p.Default}"), .. tolerances.ParametersOf(subcircuit)];
             text.Line(string.Join(' ', [".subckt", subcircuit.Name, .. subcircuit.Ports])
-                + (subcircuit.Parameters.IsEmpty ? "" : " params: " + string.Join(' ', subcircuit.Parameters.Select(p => $"{p.Name}={p.Default}"))));
-            WriteElements(subcircuit.Elements);
+                + (parameters.Count == 0 ? "" : " params: " + string.Join(' ', parameters)));
+            WriteElements(subcircuit.Elements, subcircuit.Sheet);
             foreach (var directive in subcircuit.RawDirectives)
             {
                 text.Line(directive.Text, directive.Origin);
@@ -143,6 +146,11 @@ public sealed class LTspiceDialect : INetlistDialect
         foreach (var sweep in document.Profile.Sweeps)
         {
             text.Line(StepLine(document, sweep));
+        }
+
+        foreach (var line in tolerances.Lines())
+        {
+            text.Line(line);
         }
 
         foreach (var measurement in document.Profile.Measurements)
@@ -182,11 +190,11 @@ public sealed class LTspiceDialect : INetlistDialect
 
         text.Line(".end");
 
-        return new NetlistArtifact(text.Text, ".net", document.SourceMap.WithLines(text.Origins), diagnostics.ToList());
+        return new NetlistArtifact(text.Text, ".net", document.SourceMap.WithLines(text.Origins), diagnostics.ToList()) { Tolerance = document.Tolerance };
 
-        void WriteElements(IEnumerable<NetlistElement> elements)
+        void WriteElements(IEnumerable<NetlistElement> elements, ObjectId? sheet)
         {
-            foreach (var element in elements)
+            foreach (var element in elements.Select(e => tolerances.Apply(e, sheet)))
             {
                 var line = element.Definition.Render(element.Origin.Object, element.Name, element.Nodes, element.Properties, DialectId);
 
@@ -194,7 +202,7 @@ public sealed class LTspiceDialect : INetlistDialect
                 diagnostics.AddRange(line.Diagnostics.Where(d => d.Code == LibraryCodes.UnusedParameter));
                 if (line.Text is not null)
                 {
-                    text.Line(line.Text, element.Origin);
+                    text.Line(line.Text + tolerances.PassedBy(element, sheet), element.Origin);
                 }
                 else
                 {

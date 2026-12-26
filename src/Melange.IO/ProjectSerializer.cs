@@ -30,7 +30,7 @@ public static class ProjectSerializer
     public const int Version = 1;
 
     private static readonly HashSet<string> RootKeys = ["format", "version", "name", "sheets", "profiles", "activeProfile", "plotLayouts", "simulator"];
-    private static readonly HashSet<string> ProfileKeys = ["name", "analysis", "options", "saves", "sweeps", "measurements", "compressWaveforms"];
+    private static readonly HashSet<string> ProfileKeys = ["name", "analysis", "options", "saves", "sweeps", "tolerance", "measurements", "compressWaveforms"];
 
     private static readonly Dictionary<string, AcSweepType> Sweeps = new()
     {
@@ -328,6 +328,11 @@ public static class ProjectSerializer
             writer.WriteEndArray();
         }
 
+        if (profile.Tolerance is { } tolerance)
+        {
+            WriteTolerance(writer, tolerance);
+        }
+
         writer.WriteBoolean("compressWaveforms", profile.CompressWaveforms);
         JsonFile.WritePreserved(writer, preserved);
         writer.WriteEndObject();
@@ -417,9 +422,52 @@ public static class ProjectSerializer
             Saves = saves.ToImmutable(),
             Sweeps = sweeps.ToImmutable(),
             Measurements = [.. JsonFile.Objects(json, "measurements", path).Select(m => ReadMeasurement(m.Item, m.Path))],
+            Tolerance = json["tolerance"] is JsonObject tolerance ? ReadTolerance(tolerance, $"{path}.tolerance") : null,
             CompressWaveforms = JsonFile.OptionalBool(json, "compressWaveforms", path),
         };
     }
+
+    private static readonly Dictionary<string, ToleranceMode> ToleranceModes = new(StringComparer.Ordinal)
+    {
+        ["monteCarlo"] = ToleranceMode.MonteCarlo,
+        ["worstCase"] = ToleranceMode.WorstCase,
+    };
+
+    private static readonly Dictionary<string, ToleranceDistribution> ToleranceDistributions = new(StringComparer.Ordinal)
+    {
+        ["uniform"] = ToleranceDistribution.Uniform,
+        ["normal"] = ToleranceDistribution.Normal,
+    };
+
+    /// <summary>All settings, whatever the mode, so that switching modes does not lose them. Percentages; one left out is exact.</summary>
+    private static void WriteTolerance(Utf8JsonWriter writer, ToleranceSettings tolerance)
+    {
+        writer.WriteStartObject("tolerance");
+        writer.WriteString("mode", ToleranceModes.Single(m => m.Value == tolerance.Mode).Key);
+        writer.WriteNumber("runs", tolerance.Runs);
+        writer.WriteNumber("seed", tolerance.Seed);
+        writer.WriteString("distribution", ToleranceDistributions.Single(d => d.Value == tolerance.Distribution).Key);
+        foreach (var (name, percent) in new[] { ("resistors", tolerance.Resistors), ("capacitors", tolerance.Capacitors), ("inductors", tolerance.Inductors) })
+        {
+            if (percent is { } value)
+            {
+                writer.WriteString(name, Spice(value));
+            }
+        }
+
+        writer.WriteEndObject();
+    }
+
+    private static ToleranceSettings ReadTolerance(JsonObject json, string path) =>
+        new(JsonFile.ParseEnum(JsonFile.RequireString(json, "mode", path), ToleranceModes, $"{path}.mode"))
+        {
+            Runs = JsonFile.RequireInt(json, "runs", path),
+            Seed = JsonFile.RequireInt(json, "seed", path),
+            Distribution = JsonFile.ParseEnum(JsonFile.RequireString(json, "distribution", path), ToleranceDistributions, $"{path}.distribution"),
+            Resistors = json["resistors"] is null ? null : Number(json, "resistors", path),
+            Capacitors = json["capacitors"] is null ? null : Number(json, "capacitors", path),
+            Inductors = json["inductors"] is null ? null : Number(json, "inductors", path),
+        };
 
     private static readonly Dictionary<string, SweepTargetKind> SweepTargets = new(StringComparer.Ordinal)
     {

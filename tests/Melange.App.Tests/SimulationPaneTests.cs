@@ -43,6 +43,40 @@ public sealed class SimulationPaneTests
     }
 
     [Fact]
+    public void Tolerance_runs_are_a_choice_with_their_settings()
+    {
+        var (editor, pane) = NewPane();
+        pane.AddProfileCommand.Execute(AnalysisFormViewModel.TranType);
+        Assert.Null(editor.Session.ActiveProfile!.Tolerance);
+        var form = pane.Tolerance!;
+        Assert.True(form.IsOff);
+        Assert.Single(form.Fields);
+
+        Field(form, "Vary").Text = ToleranceFormViewModel.MonteCarlo;
+        Assert.Equal(new ToleranceSettings(ToleranceMode.MonteCarlo), editor.Session.ActiveProfile.Tolerance);
+        Type(Field(form, "Runs"), "250");
+        Type(Field(form, "Seed"), "9");
+        Field(form, "Spread").Text = "Normal";
+        Type(Field(form, "Resistors"), "0.1");
+        Type(Field(form, "Inductors"), "");
+        var expected = new ToleranceSettings(ToleranceMode.MonteCarlo) { Runs = 250, Seed = 9, Distribution = ToleranceDistribution.Normal, Resistors = 0.1, Inductors = null };
+        Assert.Equal(expected, editor.Session.ActiveProfile.Tolerance);
+
+        // Worst case has no number of runs, and going back finds the old one.
+        Field(form, "Vary").Text = ToleranceFormViewModel.WorstCase;
+        Assert.Equal(expected with { Mode = ToleranceMode.WorstCase }, editor.Session.ActiveProfile.Tolerance);
+        Assert.DoesNotContain(form.Fields, f => f.Label == "Runs");
+        Field(form, "Vary").Text = ToleranceFormViewModel.MonteCarlo;
+        Assert.Equal(expected, editor.Session.ActiveProfile.Tolerance);
+
+        Type(Field(form, "Runs"), "5000");
+        Assert.Contains(pane.Problems, p => p.Contains("1,000", StringComparison.Ordinal));
+        Field(form, "Vary").Text = ToleranceFormViewModel.Off;
+        Assert.Null(editor.Session.ActiveProfile.Tolerance);
+        Assert.Empty(pane.Problems);
+    }
+
+    [Fact]
     public void A_typed_setting_is_one_undo_step_and_undo_shows_the_old_value()
     {
         var (editor, pane) = NewPane();
