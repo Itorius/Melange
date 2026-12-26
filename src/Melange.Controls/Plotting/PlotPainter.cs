@@ -112,6 +112,11 @@ internal static class PlotPainter
 
         void DrawTraces(bool inLowerPane)
         {
+            foreach (var band in (frame.Bands ?? []).Where(b => b.InLowerPane == inLowerPane))
+            {
+                r.FillPolygon(band.Points, band.Color);
+            }
+
             foreach (var trace in frame.Traces.Where(t => t.InLowerPane == inLowerPane))
             {
                 r.DrawPolyline(trace.Points.AsSpan(0, trace.Length), trace.Color, trace.Thickness, trace.Dashed, trace.Antialias);

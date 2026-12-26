@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Melange.Controls.Plotting;
@@ -41,10 +42,13 @@ public sealed partial class PlotViewModel : ObservableObject
         _all = [.. plot.Vectors.Select(v => new VectorItemViewModel(v, OnVectorChanged))];
         Vectors = [.. _all];
         XLogarithmic = plot.IsLogScale;
-        if (plot.IsStepped && plot.Scale is not null)
+        IsToleranceRun = AreToleranceRuns(plot);
+        Tolerance = waveform?.Tolerance;
+        if (HasCurvePerStep(plot))
         {
-            Steps = [.. plot.Steps.Select(s => new StepItemViewModel(s, TracePalette.Colors[s.Index % TracePalette.Colors.Count], OnStepsChanged))];
+            Steps = [.. plot.Steps.Select(s => new StepItemViewModel(s, IsToleranceRun ? Colors.Transparent : TracePalette.Colors[s.Index % TracePalette.Colors.Count], OnStepsChanged))];
         }
+
         if (plot.Scale is null)
         {
             Rows = [.. plot.Vectors.Select(v => new ValueRow(v.Name, Format(v)))];
@@ -76,6 +80,16 @@ public sealed partial class PlotViewModel : ObservableObject
     public IReadOnlyList<StepItemViewModel> Steps { get; } = [];
 
     public bool IsStepped => Steps.Count > 0;
+
+    /// <summary>The samples of each curve: one per step, or all.</summary>
+    private IReadOnlyList<StepRange> Ranges => IsStepped || Plot.Scale is not { } scale || !Plot.IsStepped ? Plot.Steps
+        : [new StepRange(0, 0, scale.Length, new Dictionary<string, double>())];
+
+    /// <summary>
+    /// Whether the steps are curves of their own. Those of an operating point are single values over the stepped parameter,
+    /// which together make one curve.
+    /// </summary>
+    private static bool HasCurvePerStep(Plot plot) => plot.IsStepped && plot.Scale is not null && plot.Steps.Any(s => s.Count > 1);
 
     /// <summary>
     /// With one vector plotted, each step gets its own colour and the legend lists the steps; with
@@ -383,8 +397,9 @@ public sealed partial class PlotViewModel : ObservableObject
         string? failure = null;
         try
         {
-            var bySteps = IsStepped && Legend.Count == 1;
+            var bySteps = IsStepped && !IsToleranceRun && Legend.Count == 1;
             var steps = IsStepped ? Steps.Where(s => s.IsSelected).ToList() : null;
+            var spread = (ShowsEveryRun, PickedRun);
             var traces = new List<PlotTrace>();
             foreach (var item in shown)
             {
@@ -401,9 +416,15 @@ public sealed partial class PlotViewModel : ObservableObject
                     continue;
                 }
 
+                if (IsToleranceRun)
+                {
+                    traces.AddRange(SpreadOf(item, pyramid, phase));
+                    continue;
+                }
+
                 // Steps are drawn separately so the end of one run is not joined to the start of the next.
                 var runs = steps?.Select(s => (s.Step, Color: bySteps ? s.Color : item.Color, Label: $"{item.DisplayName} {s.Label}"))
-                    ?? Plot.Steps.Select(s => (Step: s, item.Color, Label: item.DisplayName));
+                    ?? Ranges.Select(s => (Step: s, item.Color, Label: item.DisplayName));
                 foreach (var (step, color, label) in runs)
                 {
                     traces.AddRange(TracesOf(item.Name, label, color, pyramid, phase, step));
@@ -414,7 +435,7 @@ public sealed partial class PlotViewModel : ObservableObject
             var (overlay, note) = compared is null || traces.Count == 0 ? ([], null) : await CompareAsync(compared, shown, bySteps).ConfigureAwait(true);
 
             // A later change may have finished first; only the newest list counts.
-            if (shown.SequenceEqual(Legend.Where(v => !v.IsHidden)) && ReferenceEquals(compared, Compared) && (steps is null || steps.SequenceEqual(Steps.Where(s => s.IsSelected))))
+            if (shown.SequenceEqual(Legend.Where(v => !v.IsHidden)) && ReferenceEquals(compared, Compared) && spread == (ShowsEveryRun, PickedRun) && (steps is null || steps.SequenceEqual(Steps.Where(s => s.IsSelected))))
             {
                 _comparedTraces.Clear();
                 _comparedTraces.UnionWith(overlay);
@@ -447,7 +468,7 @@ public sealed partial class PlotViewModel : ObservableObject
         IReadOnlyList<FrequencyResponse> measured = [];
         IReadOnlyList<Distortion?> distortion = [];
         var unit = "";
-        var steps = Steps.Where(s => s.IsSelected).ToList();
+        var steps = MeasuredSteps;
         if (ShowCursors && HasPhase && CursorVector is { } name && Legend.FirstOrDefault(v => v.Name == name) is { Vector.IsComplex: true } item)
         {
             IReadOnlyList<StepRange> ranges = IsStepped ? [.. steps.Select(s => s.Step)] : Plot.Steps;

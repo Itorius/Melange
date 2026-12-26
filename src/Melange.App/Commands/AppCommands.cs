@@ -20,6 +20,7 @@ public static class AppCommands
     public const string ToggleLogX = "plot.toggleLogX";
     public const string ToggleBodePanes = "plot.toggleBodePanes";
     public const string ToggleSpectrum = "plot.toggleSpectrum";
+    public const string ToggleEveryRun = "plot.toggleEveryRun";
     public const string CommandPalette = "view.commandPalette";
     public const string ShortcutSheet = "help.shortcuts";
     public const string ShowResults = "view.showResults";
@@ -58,6 +59,7 @@ public static class AppCommands
         new(ToggleLogX, "Logarithmic x axis", "Plot", "L"),
         new(ToggleBodePanes, "Magnitude and phase in two panes", "Plot", icon: "Rows2"),
         new(ToggleSpectrum, "Spectrum (FFT) and distortion", "Plot", "F", "AudioLines"),
+        new(ToggleEveryRun, "Every run of a tolerance analysis", "Plot", icon: "ChartArea"),
         new(CommandPalette, "Command palette", "View", ["Ctrl+Shift+P", "Ctrl+K"], "Search"),
         new(ShortcutSheet, "Keyboard shortcuts", "Help", ["Shift+OemQuestion", "Ctrl+F1"], "Keyboard"),
 

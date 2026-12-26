@@ -16,14 +16,14 @@ namespace Melange.App.ViewModels;
 /// <summary>The results of one profile's last run: its analyses as plots, and the dataset they read from.</summary>
 public sealed class ProfileResults : IDisposable
 {
-    public ProfileResults(string profile, Dataset dataset, DateTimeOffset finished, SourceMap? sourceMap = null)
+    public ProfileResults(string profile, Dataset dataset, DateTimeOffset finished, SourceMap? sourceMap = null, ToleranceRuns? tolerance = null)
     {
         Profile = profile;
         Dataset = dataset;
         Finished = finished;
         SourceMap = sourceMap ?? SourceMap.Empty;
         var pyramids = new PyramidCache();
-        Plots = [.. dataset.Plots.Select(p => new PlotViewModel(p, pyramids))];
+        Plots = [.. dataset.Plots.Select(p => new PlotViewModel(p, pyramids) { Tolerance = tolerance })];
     }
 
     public string Profile { get; }
@@ -62,7 +62,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
             if (e.Result.Dataset is { } dataset)
             {
                 e.KeepsDataset = true;
-                Show(e.Profile, dataset, e.Result.Netlist.Artifact.SourceMap);
+                Show(e.Profile, dataset, e.Result.Netlist.Artifact.SourceMap, e.Result.Netlist.Artifact.Tolerance);
             }
             else
             {
@@ -96,13 +96,18 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
 
     /// <summary>The picked profile's results; null before it has run in this session.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasResults), nameof(Plots), nameof(HasSeveralPlots), nameof(Title), nameof(Measurements), nameof(HasMeasurements), nameof(CanCompare))]
+    [NotifyPropertyChangedFor(nameof(HasResults), nameof(Plots), nameof(HasSeveralPlots), nameof(Title), nameof(Measurements), nameof(HasMeasurements), nameof(Spreads), nameof(HasSpreads), nameof(CanCompare))]
     public partial ProfileResults? Current { get; private set; }
 
     /// <summary>The run's measurements (<c>.meas</c>), a row per measurement and step.</summary>
     public IReadOnlyList<MeasurementRow> Measurements => Current is { } results
         ? MeasurementRow.From(results.Dataset.Measurements, results.Plots.FirstOrDefault(p => p.HasScale)?.Plot, _comparedResults?.Dataset.Measurements)
         : [];
+
+    /// <summary>The measurements of a tolerance analysis over all its runs, a row each; empty for other results.</summary>
+    public IReadOnlyList<SpreadRow> Spreads => HasSpreads ? SpreadRow.From(Current!.Dataset.Measurements) : [];
+
+    public bool HasSpreads => HasMeasurements && Current!.Dataset.Plots.Any(p => p.IsStepped && p.Steps.All(s => s.Parameters.Keys.Any(PlotViewModel.IsRunNumber)));
 
     public bool HasMeasurements => Current?.Dataset.Measurements.Count > 0;
 
@@ -151,11 +156,11 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
     /// Shows new results of a profile, plotted like the ones they replace. With the run's source map, vectors are
     /// named after the user's nets and parts, and the schematic can be probed.
     /// </summary>
-    public void Show(string profile, Dataset dataset, SourceMap? sourceMap = null)
+    public void Show(string profile, Dataset dataset, SourceMap? sourceMap = null, ToleranceRuns? tolerance = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(dataset);
-        var results = new ProfileResults(profile, dataset, DateTimeOffset.Now, sourceMap);
+        var results = new ProfileResults(profile, dataset, DateTimeOffset.Now, sourceMap, tolerance);
         foreach (var plot in results.Plots)
         {
             plot.Rename(name => DisplayNameOf(results.SourceMap, name, plot.Plot.Kind == AnalysisKind.Noise));

@@ -137,6 +137,12 @@ public sealed partial class PlotViewModel
             step.IsSelected = same.IsSelected;
         }
 
+        ShowsEveryRun = other.ShowsEveryRun;
+        if (IsToleranceRun && other.PickedRun is { } run && run.Step.Index < Steps.Count)
+        {
+            PickedRun = Steps[run.Step.Index];
+        }
+
         foreach (var theirs in other.Legend)
         {
             if (Find(theirs.Name) is { } mine)

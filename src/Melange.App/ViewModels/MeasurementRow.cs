@@ -34,9 +34,8 @@ public sealed record MeasurementRow(string Name, string Step, string Value, stri
     private static MeasurementRow Row(MeasuredValue measurement, Plot? plot, string unit, MeasuredValue? compared)
     {
         var step = measurement.Step is not { } index ? ""
-            : plot?.Steps.FirstOrDefault(s => s.Index == index) is { Parameters.Count: > 0 } range
-                ? string.Join(", ", range.Parameters.Select(p => $"{p.Key}={EngineeringNotation.FormatDisplay(p.Value, null, 6)}"))
-                : "Step " + (index + 1).ToString(CultureInfo.InvariantCulture);
+            : plot?.Steps.FirstOrDefault(s => s.Index == index) is { } range ? StepItemViewModel.LabelOf(range)
+            : "Step " + (index + 1).ToString(CultureInfo.InvariantCulture);
         var at = measurement.At is { } point ? $"at {EngineeringNotation.FormatDisplay(point, null, 5)}{unit}" : "";
         return new MeasurementRow(measurement.Name, step, Format(measurement), at, measurement.Failed)
         {

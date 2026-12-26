@@ -155,6 +155,15 @@ Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backen
   a net without a label may have another number in an older run; what the other run does not have is named. A line
   says which parts changed in between, and measurements are listed side by side with their change. The other run is
   read from its own raw file, which is closed when the comparison ends or the run is deleted.
+- **Tolerance runs** (built in M10): for Monte Carlo and worst case the plot draws the nominal run as a line and, behind it,
+  a band from the lowest to the highest value of all runs, or every run as a thin line (a toggle in the toolbar). The
+  band is worked out per pixel column from the decimated runs (`Envelope`), and again only when the x axis or the
+  width changes. One run can be picked: its curve is drawn too, and the values its parts had are listed. The runs
+  left unchecked in the list of runs (for an opened file) do not count for the band. Measurements are summed up in a row each: nominal, lowest and highest
+  (and in which run), mean, sigma, and in how many runs it failed. Distortion, noise and stability margins are listed
+  for the nominal and the picked run. The part values come from the netlist of the run, so results of an earlier
+  session or opened from a file show the spread without them.
+- The steps of a stepped operating point are one value each and are drawn as one curve over the stepped parameter.
 - Plot layouts (which traces, panes, axis ranges) are saved per simulation profile
   so re-running a simulation refreshes the same view.
 - Export: CSV of visible traces, PNG/SVG of plots.
