@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Melange.Analysis;
 using Melange.Core;
 using Melange.Core.Diagnostics;
@@ -13,7 +14,7 @@ namespace Melange.Simulators.LTspice;
 /// is the title, waveforms stay exact unless the profile allows compression
 /// (<c>.options plotwinsize=0</c>), and the netlist ends with <c>.end</c>. Lines end in LF.
 /// </summary>
-public sealed class LTspiceDialect : INetlistDialect
+public sealed partial class LTspiceDialect : INetlistDialect
 {
     public const string DialectId = "ltspice";
 
@@ -30,6 +31,15 @@ public sealed class LTspiceDialect : INetlistDialect
     public const string UnknownMeasureVectorCode = "ltspice.unknown-measure-vector";
 
     private static readonly string[] AnalysisCards = [".op", ".dc", ".ac", ".tran", ".noise", ".tf", ".fra"];
+
+    /// <summary>
+    /// LTspice takes names such as <c>+V</c>, <c>-15</c>, <c>$G_VDD</c> and <c>a/b</c> everywhere, also inside <c>V(...)</c>.
+    /// Not a <c>$</c> at the end. Confirmed with LTspice 26.2.1.
+    /// </summary>
+    public bool IsNodeName(string name) => NodeName().IsMatch(name);
+
+    [GeneratedRegex(@"^[A-Za-z0-9_+\-/.#~@!&%<>^$]*[A-Za-z0-9_+\-/.#~@!&%<>^]\z", RegexOptions.CultureInvariant)]
+    private static partial Regex NodeName();
 
     public IEnumerable<Diagnostic> Validate(NetlistDocument document)
     {
