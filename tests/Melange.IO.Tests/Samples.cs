@@ -35,5 +35,27 @@ internal static class Samples
         new SimulationProfile("Bode", new Ac(AcSweepType.Decade, 100, new Frequency(1), new Frequency(10e6))) { CompressWaveforms = true },
         new SimulationProfile("Divider sweep", new DcSweep("V1", 0, 5, 0.1)),
         new SimulationProfile("Bias", new OperatingPoint()),
+        new SimulationProfile("Measured", new Tran(new Time(1e-3)))
+        {
+            Measurements =
+            [
+                new RangeMeasurement("vavg", RangeStatistic.Average, "V(out)", 1e-4, 2e-4),
+                new RangeMeasurement("vpp", RangeStatistic.PeakToPeak, "V(out)"),
+                new RangeMeasurement("q", RangeStatistic.Integral, "I(R1)", From: 1e-4),
+                new ValueAtMeasurement("v1", "V(out)", 5e-4),
+                new ValueWhenMeasurement("vw", "V(in)", new Crossing("V(out)", 0.5, CrossingEdge.Fall, null)),
+                new IntervalMeasurement("trise", new Crossing("V(out)", 0.1, CrossingEdge.Rise), new Crossing("V(out)", 0.9, CrossingEdge.Cross, 3)),
+            ],
+        },
+        new SimulationProfile("Stepped bias", new OperatingPoint())
+        {
+            Sweeps =
+            [
+                ParameterSweep.List(SweepTargetKind.Parameter, "R", [1e3, 2.2e3]),
+                ParameterSweep.Linear(SweepTargetKind.Source, "V1", 5, 1, -1),
+                ParameterSweep.Logarithmic(SweepTargetKind.Parameter, "C", SweepSpacing.Octave, 1e-9, 1e-6, 3),
+            ],
+            Measurements = [new ValueAtMeasurement("vout", "V(out)")],
+        },
     ];
 }

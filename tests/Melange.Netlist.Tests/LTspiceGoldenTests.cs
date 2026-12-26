@@ -72,6 +72,81 @@ public class LTspiceGoldenTests
     }
 
     [Fact]
+    public void Divider_with_sweeps_and_measurements()
+    {
+        var c = new Circuit();
+        c.Part("voltage", "V1", 0, 0, ("value", "10"));
+        c.Part("resistor", "R1", 100, 0, ("value", "1k"));
+        c.Part("resistor", "R2", 100, 64, ("value", "{Rload}"));
+        c.Part("ground", "G1", 0, 64);
+        c.Part("ground", "G2", 100, 128);
+        c.Wire(0, 0, 100, 0);
+        c.Label("in", 0, 0);
+        c.Label("out", 100, 64);
+        c.Directive(".param Rload=2k");
+        var profile = new SimulationProfile("Load sweep", new OperatingPoint())
+        {
+            Sweeps =
+            [
+                ParameterSweep.List(SweepTargetKind.Parameter, "Rload", [1e3, 2.2e3, 4.7e3]),
+                ParameterSweep.Linear(SweepTargetKind.Source, "V1", 5, 15, 5),
+                ParameterSweep.Logarithmic(SweepTargetKind.Parameter, "unused", SweepSpacing.Decade, 1, 100, 2),
+            ],
+            Measurements = [new ValueAtMeasurement("vout", "V(out)"), new ValueAtMeasurement("iload", "I(R2)")],
+        };
+
+        Golden.Verify("divider-stepped", "ltspice.net", Write(c.Document(), profile, "Stepped divider").Text);
+    }
+
+    [Fact]
+    public void A_swept_source_that_is_not_in_the_circuit_is_an_error()
+    {
+        var (circuit, _, _, _) = Circuit.RcLowPass();
+        var profile = Circuit.Tran with { Sweeps = [ParameterSweep.Linear(SweepTargetKind.Source, "V9", 1, 2, 1)] };
+
+        var artifact = Dialect.Write(Elaborator.Elaborate(circuit.Document(), profile, "RC").Document);
+
+        Assert.Contains(artifact.Diagnostics, d => d.Code == LTspiceDialect.UnknownStepSourceCode && d.IsError);
+    }
+
+    [Fact]
+    public void A_measurement_of_an_unknown_net_is_a_warning_and_is_written_as_typed()
+    {
+        var (circuit, _, _, _) = Circuit.RcLowPass();
+        var profile = Circuit.Tran with { Measurements = [new RangeMeasurement("vmax", RangeStatistic.Max, "V(nowhere)")] };
+
+        var artifact = Dialect.Write(Elaborator.Elaborate(circuit.Document(), profile, "RC").Document);
+
+        Assert.Contains(artifact.Diagnostics, d => d.Code == LTspiceDialect.UnknownMeasureVectorCode && !d.IsError);
+        Assert.Contains(".meas TRAN vmax MAX V(nowhere)\n", artifact.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Rc_low_pass_transient_measurements()
+    {
+        var (circuit, _, _, _) = Circuit.RcLowPass();
+        var profile = new SimulationProfile("Transient", new Tran(new Time(10e-3)))
+        {
+            Measurements =
+            [
+                new RangeMeasurement("vavg", RangeStatistic.Average, "V(out)", 1e-3, 5e-3),
+                new RangeMeasurement("vpp", RangeStatistic.PeakToPeak, "V(out)"),
+                new RangeMeasurement("vrms", RangeStatistic.Rms, "V(out)", From: 1e-3),
+                new RangeMeasurement("vmin", RangeStatistic.Min, "V(out)", To: 2e-3),
+                new RangeMeasurement("vmax", RangeStatistic.Max, "V(out)"),
+                new RangeMeasurement("charge", RangeStatistic.Integral, "I(R1)"),
+                new ValueAtMeasurement("v1ms", "V(out)", 1e-3),
+                new ValueWhenMeasurement("vhalf", "V(in)", new Crossing("V(out)", 0.5, CrossingEdge.Rise)),
+                new ValueWhenMeasurement("vlast", "V(out)", new Crossing("V(in)", 0.5, CrossingEdge.Fall, Occurrence: null)),
+                new IntervalMeasurement("trise", new Crossing("V(out)", 0.1, CrossingEdge.Rise), new Crossing("V(out)", 0.9, CrossingEdge.Rise)),
+                new IntervalMeasurement("tcross", new Crossing("V(in)", 0.5, CrossingEdge.Cross, 2), new Crossing("V(out)", 0.5, CrossingEdge.Cross, 2)),
+            ],
+        };
+
+        Golden.Verify("rc-lowpass-tran-meas", "ltspice.net", Write(circuit.Document(), profile, "RC low-pass").Text);
+    }
+
+    [Fact]
     public void Divider_operating_point()
     {
         Golden.Verify("divider-op", "ltspice.net", Write(Divider().Document(), new SimulationProfile("Bias", new OperatingPoint()), "Resistor divider").Text);

@@ -23,6 +23,8 @@ public sealed class LTspiceDialect : INetlistDialect
     public const string UnknownSaveCode = "ltspice.unknown-save";
     public const string DirectiveConflictCode = "ltspice.directive-conflict";
     public const string ElementNotWrittenCode = "ltspice.element-not-written";
+    public const string UnknownStepSourceCode = "ltspice.unknown-step-source";
+    public const string UnknownMeasureVectorCode = "ltspice.unknown-measure-vector";
 
     private static readonly string[] AnalysisCards = [".op", ".dc", ".ac", ".tran", ".noise", ".tf", ".fra"];
 
@@ -51,6 +53,22 @@ public sealed class LTspiceDialect : INetlistDialect
         foreach (var save in document.Profile.Saves.Where(s => MapVector(document, s) is null))
         {
             diagnostics.Add(Diagnostic.Warning(UnknownSaveCode, $"The saved vector {save} does not name a node or element of this circuit."));
+        }
+
+        foreach (var sweep in document.Profile.Sweeps.Where(s => s.Kind == SweepTargetKind.Source))
+        {
+            if (FindElement(document, sweep.Target) is not { Definition.SpicePrefix: "V" or "I" })
+            {
+                diagnostics.Add(Diagnostic.Error(UnknownStepSourceCode, $"The swept source {sweep.Target} is not a voltage or current source in this circuit."));
+            }
+        }
+
+        foreach (var measurement in document.Profile.Measurements)
+        {
+            foreach (var vector in Vectors(measurement).Where(v => MapVector(document, v) is null))
+            {
+                diagnostics.Add(Diagnostic.Warning(UnknownMeasureVectorCode, $"Measurement {measurement.Name} uses {vector}, which does not name a node or element of this circuit."));
+            }
         }
 
         foreach (var directive in document.RawDirectives)
@@ -103,6 +121,19 @@ public sealed class LTspiceDialect : INetlistDialect
         if (AnalysisLine(document, document.Profile.Analysis) is { } analysis)
         {
             text.Line(analysis);
+        }
+
+        foreach (var sweep in document.Profile.Sweeps)
+        {
+            text.Line(StepLine(document, sweep));
+        }
+
+        foreach (var measurement in document.Profile.Measurements)
+        {
+            if (MeasureLine(document, measurement) is { } line)
+            {
+                text.Line(line);
+            }
         }
 
         if (!document.Profile.CompressWaveforms)
@@ -207,6 +238,110 @@ public sealed class LTspiceDialect : INetlistDialect
 
         return ".tran " + string.Join(' ', parts);
     }
+
+    /// <summary>
+    /// <c>.step [dec|oct] param &lt;name&gt; &lt;start&gt; &lt;stop&gt; &lt;increment|points&gt;</c>, with the source's netlist
+    /// name in place of <c>param &lt;name&gt;</c> for a source, and <c>list v1 v2 ...</c> for a list.
+    /// </summary>
+    private static string StepLine(NetlistDocument document, ParameterSweep sweep)
+    {
+        var parts = new List<string> { ".step" };
+        if (sweep.Spacing is SweepSpacing.Decade or SweepSpacing.Octave)
+        {
+            parts.Add(sweep.Spacing == SweepSpacing.Decade ? "dec" : "oct");
+        }
+
+        if (sweep.Kind == SweepTargetKind.Source)
+        {
+            parts.Add(FindElement(document, sweep.Target)?.Name ?? sweep.Target);
+        }
+        else
+        {
+            parts.Add("param");
+            parts.Add(sweep.Target);
+        }
+
+        switch (sweep.Spacing)
+        {
+            case SweepSpacing.List:
+                parts.Add("list");
+                parts.AddRange(sweep.Values.Select(Spice));
+                break;
+            case SweepSpacing.Linear:
+                parts.Add(Spice(sweep.Start));
+                parts.Add(Spice(sweep.Stop));
+                parts.Add(Spice(sweep.Increment));
+                break;
+            default:
+                parts.Add(Spice(sweep.Start));
+                parts.Add(Spice(sweep.Stop));
+                parts.Add(sweep.PointsPerInterval.ToString(CultureInfo.InvariantCulture));
+                break;
+        }
+
+        return string.Join(' ', parts);
+    }
+
+    private static IEnumerable<string> Vectors(Measurement measurement) => measurement switch
+    {
+        RangeMeasurement range => [range.Vector],
+        ValueAtMeasurement at => [at.Vector],
+        ValueWhenMeasurement valueWhen => [valueWhen.Vector, valueWhen.When.Vector],
+        IntervalMeasurement interval => [interval.Trigger.Vector, interval.Target.Vector],
+        _ => [],
+    };
+
+    /// <summary>
+    /// <c>.meas &lt;analysis&gt; &lt;name&gt; ...</c> in LTspice's syntax, or null for a measurement or analysis it has
+    /// no form for.
+    /// </summary>
+    private static string? MeasureLine(NetlistDocument document, Measurement measurement)
+    {
+        var analysis = document.Profile.Analysis switch
+        {
+            OperatingPoint => "OP",
+            DcSweep => "DC",
+            Ac => "AC",
+            Tran => "TRAN",
+            _ => null,
+        };
+        string Vector(string vector) => MapVector(document, vector) ?? vector;
+        string WhenText(Crossing crossing) =>
+            $"{Vector(crossing.Vector)}={Spice(crossing.Level)} {Edge(crossing.Edge)}={(crossing.Occurrence is { } n ? n.ToString(CultureInfo.InvariantCulture) : "LAST")}";
+
+        var body = measurement switch
+        {
+            RangeMeasurement range => $"{Statistic(range.Statistic)} {Vector(range.Vector)}"
+                + (range.From is { } from ? $" FROM={Spice(from)}" : "")
+                + (range.To is { } to ? $" TO={Spice(to)}" : ""),
+            ValueAtMeasurement at => $"FIND {Vector(at.Vector)}" + (at.At is { } point ? $" AT={Spice(point)}" : ""),
+            ValueWhenMeasurement valueWhen => $"FIND {Vector(valueWhen.Vector)} WHEN {WhenText(valueWhen.When)}",
+            IntervalMeasurement interval => $"TRIG {TrigTarg(interval.Trigger)} TARG {TrigTarg(interval.Target)}",
+            _ => null,
+        };
+        return analysis is null || body is null ? null : $".meas {analysis} {measurement.Name} {body}";
+
+        // TRIG and TARG take the level as VAL=, unlike WHEN.
+        string TrigTarg(Crossing crossing) =>
+            $"{Vector(crossing.Vector)} VAL={Spice(crossing.Level)} {Edge(crossing.Edge)}={(crossing.Occurrence is { } n ? n.ToString(CultureInfo.InvariantCulture) : "LAST")}";
+    }
+
+    private static string Statistic(RangeStatistic statistic) => statistic switch
+    {
+        RangeStatistic.Average => "AVG",
+        RangeStatistic.Rms => "RMS",
+        RangeStatistic.Min => "MIN",
+        RangeStatistic.Max => "MAX",
+        RangeStatistic.PeakToPeak => "PP",
+        _ => "INTEG",
+    };
+
+    private static string Edge(CrossingEdge edge) => edge switch
+    {
+        CrossingEdge.Rise => "RISE",
+        CrossingEdge.Fall => "FALL",
+        _ => "CROSS",
+    };
 
     private static string Sweep(AcSweepType sweep) => sweep switch
     {

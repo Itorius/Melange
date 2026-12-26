@@ -4,7 +4,7 @@ using Melange.Core.Diagnostics;
 namespace Melange.Analysis;
 
 /// <summary>
-/// A named, saved simulation setup: one primary analysis plus options and saved vectors.
+/// A named, saved simulation setup: one primary analysis plus options, saved vectors, sweeps and measurements.
 /// A project can hold several ("Startup transient", "Loop gain AC").
 /// </summary>
 public sealed record SimulationProfile(string Name, SimulationAnalysis Analysis)
@@ -24,6 +24,28 @@ public sealed record SimulationProfile(string Name, SimulationAnalysis Analysis)
 
     /// <summary>Vectors to save, for example <c>V(out)</c> or <c>I(R1)</c>; empty saves everything.</summary>
     public ImmutableArray<string> Saves
+    {
+        get;
+        init => field = value.IsDefault ? [] : value;
+    } = [];
+
+    /// <summary>Most nested sweeps a profile can have (LTspice's limit for <c>.step</c>).</summary>
+    public const int MaxSweeps = 3;
+
+    /// <summary>
+    /// Sweeps (<c>.step</c>) that repeat the analysis, outermost first; empty runs it once.
+    /// </summary>
+    public ImmutableArray<ParameterSweep> Sweeps
+    {
+        get;
+        init => field = value.IsDefault ? [] : value;
+    } = [];
+
+    /// <summary>
+    /// Measurements (<c>.meas</c>) taken from the results of the profile's analysis. Signal names may use the
+    /// schematic's net and part names.
+    /// </summary>
+    public ImmutableArray<Measurement> Measurements
     {
         get;
         init => field = value.IsDefault ? [] : value;
@@ -77,6 +99,31 @@ public sealed record SimulationProfile(string Name, SimulationAnalysis Analysis)
             }
         }
 
+        if (Sweeps.Length > MaxSweeps)
+        {
+            diagnostics.Error(AnalysisCodes.ProfileSweeps, $"Profile '{Name}' has {Sweeps.Length} sweeps; at most {MaxSweeps} can be nested.");
+        }
+
+        foreach (var sweep in Sweeps)
+        {
+            sweep.Validate(diagnostics, Name);
+        }
+
+        foreach (var duplicate in Sweeps.GroupBy(s => (s.Kind, s.Target.ToUpperInvariant())).Where(g => g.Count() > 1))
+        {
+            diagnostics.Error(AnalysisCodes.SweepTarget, $"{duplicate.First().Target} is swept more than once in profile '{Name}'.");
+        }
+
+        foreach (var measurement in Measurements)
+        {
+            measurement.Validate(diagnostics, Analysis);
+        }
+
+        foreach (var duplicate in Measurements.GroupBy(m => m.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1 && !string.IsNullOrWhiteSpace(g.Key)))
+        {
+            diagnostics.Error(AnalysisCodes.MeasurementName, $"Two measurements are named '{duplicate.Key}' in profile '{Name}'.");
+        }
+
         return diagnostics.ToList();
     }
 
@@ -116,11 +163,12 @@ public sealed record SimulationProfile(string Name, SimulationAnalysis Analysis)
         Equals(Analysis, other.Analysis) &&
         CompressWaveforms == other.CompressWaveforms &&
         Saves.SequenceEqual(other.Saves) &&
+        Sweeps.SequenceEqual(other.Sweeps) &&
+        Measurements.SequenceEqual(other.Measurements) &&
         Options.Count == other.Options.Count &&
         Options.All(o => other.Options.TryGetValue(o.Key, out var v) && v == o.Value);
 
-    public override int GetHashCode() => HashCode.Combine(Name, Analysis, CompressWaveforms, Saves.Length, Options.Count);
+    public override int GetHashCode() => HashCode.Combine(Name, Analysis, CompressWaveforms, Saves.Length, Options.Count, Sweeps.Length, Measurements.Length);
 
-    private static bool IsOptionName(string name) =>
-        name.Length > 0 && char.IsAsciiLetter(name[0]) && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
+    private static bool IsOptionName(string name) => ParameterSweep.IsIdentifier(name);
 }
