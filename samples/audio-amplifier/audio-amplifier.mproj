@@ -129,7 +129,11 @@
     {
       "name": "Worst-case bias",
       "analysis": {
-        "type": "op"
+        "type": "dc",
+        "source": "VCC",
+        "start": "10",
+        "stop": "14",
+        "increment": "100m"
       },
       "options": {},
       "saves": [],
@@ -137,12 +141,14 @@
         {
           "name": "v_collector",
           "type": "find",
-          "vector": "V(c)"
+          "vector": "V(c)",
+          "at": "12"
         },
         {
           "name": "i_collector",
           "type": "find",
-          "vector": "Ic(Q1)"
+          "vector": "Ic(Q1)",
+          "at": "12"
         }
       ],
       "tolerance": {

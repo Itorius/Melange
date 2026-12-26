@@ -92,7 +92,7 @@
       ],
       "orientation": "R270",
       "properties": {
-        "ic": "3",
+        "ic": "0",
         "rser": "20m",
         "value": "10u"
       }
@@ -107,7 +107,7 @@
       ],
       "orientation": "R0",
       "properties": {
-        "ic": "5",
+        "ic": "0",
         "value": "47u"
       }
     },

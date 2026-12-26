@@ -1,0 +1,62 @@
+# Examples
+
+Projects to open in Melange (*File > Open*, the `.mproj` file) and run. Each has a note on its sheet, several
+simulation profiles, and the plots already chosen, so a run shows something at once. Pick a profile next to the run
+button and press F5.
+
+All of them need LTspice to run. Only `current-sink` uses parts from LTspice's library; the others use Melange's own
+parts and can be opened and edited without LTspice.
+
+| Example | The circuit | What it shows |
+|---|---|---|
+| [rc-lowpass](rc-lowpass) | RC low-pass | The smallest project: a transient and an AC profile |
+| [transistor-curves](transistor-curves) | A transistor and a diode | Operating point, DC sweep, temperature sweep, a source stepped through a list, trace expressions (`Ic(Q1)/Ib(Q1)`) |
+| [rlc-resonance](rlc-resonance) | Series RLC | Parameter sweeps: list, by decade, by octave, and two at once; peak and rise time measured for each value |
+| [audio-amplifier](audio-amplifier) | Common-emitter stage | Spectrum and THD, noise by part, random and worst-case tolerances, tolerances of single parts |
+| [butterworth-filter](butterworth-filter) | 4th-order low-pass | Blocks in blocks, block parameters, global labels, tolerances inside blocks |
+| [opamp-stability](opamp-stability) | CMOS op-amp | Loop gain with phase and gain margin, against the compensation capacitor, next to the step response |
+| [buck-converter](buck-converter) | 12 V to 5 V at 500 kHz | Live plot of a long run, saved signals, simulator options, compression, start from initial conditions, power as an expression |
+| [ring-oscillator](ring-oscillator) | Five CMOS inverters | One block used five times, an `.ic` directive, a period measured from the 5th to the 15th edge, a swept supply |
+| [current-sink](current-sink) | Op-amp and transistor | Parts and models from your LTspice library: LT1001, 2N3904, 1N4148 |
+| [ltspice-import](ltspice-import) | Two RC stages | An LTspice schematic with a block: use *File > Import LTspice schematic* on `two-stage-filter.asc` |
+
+## Where to look for a feature
+
+| Feature | Example and profile |
+|---|---|
+| Operating point | transistor-curves, *Operating point* |
+| DC sweep | transistor-curves, *Output curves* |
+| Temperature sweep | transistor-curves, *Diode over temperature* |
+| AC, magnitude over phase | butterworth-filter, *Frequency response* |
+| Bandwidth and stability margins | opamp-stability, *Loop gain* and *Loop gain against Cc* |
+| Transient | rlc-resonance, *Step response* |
+| Live plot | buck-converter, *Start-up* |
+| Noise and what each part adds | audio-amplifier, *Noise* |
+| Spectrum and distortion | audio-amplifier, *Distortion* and *Distortion against level* |
+| Parameter sweeps | rlc-resonance, *Two sweeps at once*; buck-converter, *Duty cycle* |
+| Random tolerances | audio-amplifier, *Tolerances at random*; butterworth-filter, *Component spread* |
+| Worst case | audio-amplifier, *Worst-case bias* |
+| Measurements | buck-converter, *Steady state*; ring-oscillator, *Oscillation* |
+| Expressions | transistor-curves, *Current gain*; rlc-resonance, *Impedance*; buck-converter, *Power* |
+| Sheets as blocks | butterworth-filter, ring-oscillator, opamp-stability |
+| LTspice library parts | current-sink |
+
+## Things to try
+
+Some features need you to do something:
+
+- **Compare runs:** run audio-amplifier, *Frequency response*. Change `RE1` from 100 to 220, run again, and draw the
+  earlier run over the new one from the run history.
+- **Probe:** after a run, click a wire for its voltage or a part for its current. In butterworth-filter, double-click
+  `X2` first and probe inside it.
+- **Stop a run:** start buck-converter, *Start-up*, and cancel it halfway. The curve up to there stays.
+- **See problems on the sheet:** delete a ground in rlc-resonance, or give `Q1` in audio-amplifier a model that does not
+  exist, and run.
+- **Edit and undo:** drag a part with its wires, change a value in the inspector, and undo both.
+
+## Changing an example
+
+The files are saved by Melange itself. After changing one, run the tests of `SampleProjectTests`
+(`tests/Melange.Simulation.IntegrationTests`). They check that every profile makes a netlist without a complaint, that the
+examples together still use every analysis, sweep, measurement and basic part, and, where LTspice is installed, that
+every profile runs.

@@ -169,7 +169,7 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
             foreach (var measurement in profile.Measurements)
             {
                 var values = dataset.Measurements.Where(m => string.Equals(m.Name, measurement.Name, StringComparison.OrdinalIgnoreCase)).ToList();
-                Assert.True(values.Count >= plot.Steps.Count || (plot.Kind == AnalysisKind.OperatingPoint && values.Count > 0), $"{name} / {profile.Name}: {measurement.Name} has {values.Count} values");
+                Assert.True(values.Count >= plot.Steps.Count, $"{name} / {profile.Name}: {measurement.Name} has {values.Count} values");
                 Assert.All(values, v => Assert.False(v.Failed, $"{name} / {profile.Name}: {measurement.Name} failed in step {v.Step}"));
             }
 

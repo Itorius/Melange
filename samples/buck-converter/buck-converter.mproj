@@ -11,7 +11,8 @@
       "analysis": {
         "type": "tran",
         "stop": "5m",
-        "maxStep": "20n"
+        "maxStep": "5n",
+        "uic": true
       },
       "options": {
         "reltol": "2e-3"
@@ -44,9 +45,9 @@
       "name": "Steady state",
       "analysis": {
         "type": "tran",
-        "stop": "200u",
+        "stop": "1.2m",
         "step": "10n",
-        "start": "180u",
+        "start": "1.18m",
         "maxStep": "5n",
         "uic": true
       },
@@ -90,8 +91,8 @@
       "name": "Power",
       "analysis": {
         "type": "tran",
-        "stop": "200u",
-        "start": "190u",
+        "stop": "1.2m",
+        "start": "1.19m",
         "maxStep": "5n",
         "uic": true
       },
@@ -103,7 +104,7 @@
       "name": "Duty cycle",
       "analysis": {
         "type": "tran",
-        "stop": "400u",
+        "stop": "1m",
         "maxStep": "20n",
         "uic": true
       },
@@ -123,7 +124,7 @@
           "name": "v_out",
           "type": "avg",
           "vector": "V(out)",
-          "from": "360u"
+          "from": "960u"
         }
       ],
       "compressWaveforms": false
