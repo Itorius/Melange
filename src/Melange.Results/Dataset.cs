@@ -71,14 +71,18 @@ public interface IVectorStorage
 }
 
 /// <summary>One named result vector, such as <c>V(out)</c> or <c>time</c>.</summary>
-public sealed class ResultVector(string name, VectorKind kind, IVectorStorage storage)
+/// <param name="name">The vector's name.</param>
+/// <param name="kind">What it measures.</param>
+/// <param name="storage">Its values.</param>
+/// <param name="unit">The unit symbol when it is not the one of <paramref name="kind"/> (an expression in W, say).</param>
+public sealed class ResultVector(string name, VectorKind kind, IVectorStorage storage, string? unit = null)
 {
     public string Name { get; } = name;
 
     public VectorKind Kind { get; } = kind;
 
-    /// <summary>The unit symbol: V, A, s, Hz, or empty.</summary>
-    public string Unit => Kind switch
+    /// <summary>The unit symbol: V, A, s, Hz, that of an expression (W, Ω, dB, ...), or empty.</summary>
+    public string Unit => unit ?? Kind switch
     {
         VectorKind.Voltage => "V",
         VectorKind.Current => "A",
