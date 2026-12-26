@@ -28,8 +28,8 @@ public sealed class LTspicePrimitivesTests
     [Theory]
     [InlineData("npn", "Q1 c b e NPN", "C", 64, 0, "B", 0, 48, "E", 64, 96)]
     [InlineData("pnp", "Q1 c b e PNP", "C", 64, 0, "B", 0, 48, "E", 64, 96)]
-    [InlineData("nmos", "M1 c b e NMOS", "D", 48, 0, "G", 0, 80, "S", 48, 96)]
-    [InlineData("pmos", "M1 c b e PMOS", "D", 48, 0, "G", 0, 80, "S", 48, 96)]
+    [InlineData("nmos", "M1 c b e e NMOS", "D", 48, 0, "G", 0, 80, "S", 48, 96)]
+    [InlineData("pmos", "M1 c b e e PMOS", "D", 48, 0, "G", 0, 80, "S", 48, 96)]
     public void Transistors_have_LTspice_pins_and_a_default_model(string name, string line, string pin1, int x1, int y1, string pin2, int x2, int y2, string pin3, int x3, int y3)
     {
         var source = new LTspicePrimitives();

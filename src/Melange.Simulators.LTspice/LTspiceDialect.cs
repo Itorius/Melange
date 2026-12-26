@@ -148,6 +148,11 @@ public sealed partial class LTspiceDialect : INetlistDialect
             text.Line(".global " + string.Join(' ', document.GlobalNodes));
         }
 
+        foreach (var line in LTspiceModels.Lines(document))
+        {
+            text.Line(line);
+        }
+
         if (AnalysisLine(document, document.Profile.Analysis) is { } analysis)
         {
             text.Line(analysis);

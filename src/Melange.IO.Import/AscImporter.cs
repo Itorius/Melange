@@ -329,6 +329,7 @@ public static partial class AscImporter
         private PropertyBag Properties(AscSymbol symbol, string designator, ComponentDefinition? definition, ObjectId id)
         {
             var kind = definition?.FindParameter("value")?.Kind ?? ParameterKind.Text;
+            bool has(string parameter) => definition?.FindParameter(parameter) is not null;
             var values = new Dictionary<string, string>();
             foreach (var (attribute, raw) in symbol.Attributes.OrderBy(a => a.Key, StringComparer.OrdinalIgnoreCase))
             {
@@ -345,7 +346,12 @@ public static partial class AscImporter
                     case "SPICELINE2":
                         values[attribute.ToLowerInvariant()] = WithFiles(text, symbol.Line, id);
                         break;
-                    case "SPICEMODEL" when !LibraryFile().IsMatch(text):
+                    case "MODELFILE" when has(ComponentDefinition.ModelFileParameter):
+                    case "SPICEMODEL" when has(ComponentDefinition.ModelFileParameter) && !has("spicemodel") && !has("spiceline"):
+                        // The second is a symbol that names its file there (LTspiceSymbolMapper).
+                        values[ComponentDefinition.ModelFileParameter] = Resolve(text, symbol.Line, id) ?? text;
+                        break;
+                    case "SPICEMODEL" when has("spicemodel") || !LibraryFile().IsMatch(text):
                         values["spicemodel"] = text;
                         break;
                     case "TYPE" or "DESCRIPTION":
@@ -358,7 +364,7 @@ public static partial class AscImporter
             }
 
             // LTspice prints SpiceModel, Value, Value2, SpiceLine and SpiceLine2 one after the other; so does the part's template from value on.
-            if (values.Remove("spicemodel", out var model))
+            if (!has("spicemodel") && values.Remove("spicemodel", out var model))
             {
                 values["value"] = values.TryGetValue("value", out var after) ? $"{model} {after}" : model;
             }
@@ -371,6 +377,12 @@ public static partial class AscImporter
                 {
                     values["value2"] = values.TryGetValue("value2", out var second) ? $"{rest} {second}" : rest;
                 }
+            }
+
+            // LTspice prints a subcircuit's name once when both fields have it.
+            if (definition?.SpicePrefix == "X" && has("spiceline") && values.TryGetValue("value2", out var repeated) && repeated == definition.ValueOf("value", values))
+            {
+                values.Remove("value2");
             }
 
             return PropertyBag.Create(values.Where(v => v.Value.Length > 0));

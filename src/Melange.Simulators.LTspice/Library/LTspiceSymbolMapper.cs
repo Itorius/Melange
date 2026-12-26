@@ -96,9 +96,14 @@ public static class LTspiceSymbolMapper
 
     /// <summary>
     /// The component definition, built from the symbol's <c>Prefix</c>, <c>Value</c>,
-    /// <c>Value2</c>, <c>SpiceLine</c>, <c>SpiceLine2</c> and the pins' <c>SpiceOrder</c>; null for
-    /// symbols without a usable prefix (graphics-only symbols).
+    /// <c>Value2</c>, <c>SpiceLine</c>, <c>SpiceLine2</c>, <c>SpiceModel</c>, <c>ModelFile</c> and the pins'
+    /// <c>SpiceOrder</c>; null for symbols without a usable prefix (graphics-only symbols).
     /// </summary>
+    /// <remarks>
+    /// The rules are those of LTspice's own netlists (26.2.1). They print SpiceModel, Value, Value2, SpiceLine and
+    /// SpiceLine2 one after the other and load ModelFile, with one exception: in a subcircuit symbol that has SpiceModel and
+    /// Value2 but no ModelFile, SpiceModel is the file, Value2 the subcircuit, and the others are not written.
+    /// </remarks>
     public static ComponentDefinition? MapDefinition(AsySymbol asy, string name, ICollection<string> log)
     {
         ArgumentNullException.ThrowIfNull(asy);
@@ -120,10 +125,44 @@ public static class LTspiceSymbolMapper
         }
 
         var letter = char.ToUpperInvariant(prefix[0]);
-        var value = asy.Attribute("Value") ?? asy.Attribute("SpiceModel");
+        var resolved = ResolvePins(asy, []);
+        var pins = resolved.Select(p => new PinDefinition(p.Name, p.Position)).ToImmutableArray();
+        var description = asy.Attribute("Description") ?? "";
+        var value = Given("Value");
+        var value2 = Given("Value2");
+        var model = Given("SpiceModel");
+        var file = Given("ModelFile");
 
-        // LTspice uses the prefix letter itself as a "no value yet" placeholder (res.asy has Value R).
-        if (value is not null && value.Equals(prefix, StringComparison.OrdinalIgnoreCase))
+        // A JFET has three pins; with two it is the jumper, which gives a net a second name.
+        if (letter == 'J' && pins.Length == 2)
+        {
+            return new ComponentDefinition(SourceId, name, "J", pins, [], "", ComponentKind.Jumper) { Description = description };
+        }
+
+        var nodes = Nodes(letter, resolved, model is not null);
+        if (letter == 'X' && model is not null && value2 is not null && file is null)
+        {
+            return new ComponentDefinition(
+                SourceId, name, "X", pins,
+                [
+                    new ParameterDefinition("value", ParameterKind.Text, Default: value, Description: "Name shown on the sheet (Value); the netlist has Value2") { IsWritten = false },
+                    new ParameterDefinition("value2", ParameterKind.Text, Required: true, Default: value2, Description: "Subcircuit (Value2)"),
+                    ModelFile(model, "SpiceModel"),
+                ],
+                $"{{name}} {nodes} {{value2}}")
+            {
+                Description = description,
+            };
+        }
+
+        // Symbols often repeat the subcircuit's name in Value2, and LTspice prints it once.
+        if (letter == 'X' && value == value2)
+        {
+            value2 = null;
+        }
+
+        // LTspice uses the prefix letter itself as a "no value yet" placeholder (res.asy has Value R). D is the default diode.
+        if (value is not null && letter != 'D' && value.Equals(prefix, StringComparison.OrdinalIgnoreCase))
         {
             value = null;
         }
@@ -145,19 +184,56 @@ public static class LTspiceSymbolMapper
             value = null;
         }
 
-        var parameters = ImmutableArray.Create(
-            new ParameterDefinition("value", kind, unit, required, value, "Value"),
-            new ParameterDefinition("value2", ParameterKind.Text, Default: asy.Attribute("Value2"), Description: "Second value (Value2)"),
+        ImmutableArray<ParameterDefinition> parameters =
+        [
+            .. model is null ? [] : new[] { new ParameterDefinition("spicemodel", ParameterKind.Text, Default: model, Description: "Model or kind of part (SpiceModel)") },
+            new ParameterDefinition("value", kind, unit, required && model is null, value, "Value"),
+            new ParameterDefinition("value2", ParameterKind.Text, Default: value2, Description: "Second value (Value2)"),
             new ParameterDefinition("spiceline", ParameterKind.Text, Default: asy.Attribute("SpiceLine"), Description: "Extra parameters (SpiceLine)"),
-            new ParameterDefinition("spiceline2", ParameterKind.Text, Default: asy.Attribute("SpiceLine2"), Description: "More parameters (SpiceLine2)"));
-
-        var pins = ResolvePins(asy, []).Select(p => new PinDefinition(p.Name, p.Position));
+            new ParameterDefinition("spiceline2", ParameterKind.Text, Default: asy.Attribute("SpiceLine2"), Description: "More parameters (SpiceLine2)"),
+            .. letter == 'X' ? new[] { ModelFile(file, "ModelFile") } : [],
+        ];
         return new ComponentDefinition(
-            SourceId, name, letter.ToString(), [.. pins], parameters,
-            "{name} {nodes}{?value: {value}}{?value2: {value2}}{?spiceline: {spiceline}}{?spiceline2: {spiceline2}}")
+            SourceId, name, letter.ToString(), pins, parameters,
+            $"{{name}} {nodes}{(model is null ? "" : "{?spicemodel: {spicemodel}}")}{{?value: {{value}}}}{{?value2: {{value2}}}}{{?spiceline: {{spiceline}}}}{{?spiceline2: {{spiceline2}}}}")
         {
-            Description = asy.Attribute("Description") ?? "",
+            Description = description,
+            ModelParameter = letter is 'D' or 'Q' or 'M' or 'J' ? model is null ? "value" : "spicemodel" : null,
+            UnconnectedNode = letter == 'A' ? "0" : null,
         };
+
+        string? Given(string attribute) => asy.Attribute(attribute)?.Trim() is { Length: > 0 } text ? text : null;
+
+        static ParameterDefinition ModelFile(string? file, string attribute) =>
+            new(ComponentDefinition.ModelFileParameter, ParameterKind.Text, Default: file, Description: $"File with the subcircuit ({attribute})") { IsWritten = false };
+    }
+
+    /// <summary>
+    /// The nodes of the netlist line. A subcircuit and a special function (<c>A</c>) go by <c>SpiceOrder</c>, whose gaps are
+    /// nodes too: unused ones, and ground for a special function, which always has eight. A MOSFET drawn without its body
+    /// has it at the source.
+    /// </summary>
+    private static string Nodes(char letter, List<(string Name, GridPoint Position, int? Order)> pins, bool hasModel)
+    {
+        const string All = "{nodes}";
+        if (letter == 'M' && pins.Count == 3)
+        {
+            return All + " {node_3}";
+        }
+
+        var orders = pins.Select(p => p.Order ?? 0).ToList();
+        if (letter is not ('A' or 'X') || orders.Count == 0 || orders.Exists(o => o is < 1 or > 1000) || orders.Distinct().Count() != orders.Count)
+        {
+            return All;
+        }
+
+        var count = letter == 'A' && hasModel ? Math.Max(8, orders.Max()) : orders.Max();
+        return count == orders.Count ? All : string.Join(' ', Enumerable.Range(1, count).Select(o => orders.IndexOf(o) switch
+        {
+            >= 0 and var pin => $"{{node_{(pin + 1).ToString(CultureInfo.InvariantCulture)}}}",
+            _ when letter == 'A' => "0",
+            _ => $"NC_{{name}}_{o.ToString(CultureInfo.InvariantCulture)}",
+        }));
     }
 
     /// <summary>
