@@ -134,8 +134,8 @@ registered command, and every command has a handler.
 
 The main window is a workbench built on Dock.Avalonia (12.2): an activity rail on the left,
 then the Results, Project and Library panes as tabs of one tool dock, documents in the centre
-(the results viewer today, schematics later), Log and Problems below them, and the Inspector on
-the right. Log and Problems start hidden and come back where they were when shown. Every pane
+(the results viewer today, schematics later), Log and Problems below them, and the Inspector and
+Simulation panes on the right. Log and Problems start hidden and come back where they were when shown. Every pane
 can be moved, tabbed with others, pinned to an edge (auto-hide) or floated in its own window;
 closing a pane hides it.
 
@@ -153,7 +153,7 @@ closing a pane hides it.
   another version, one that cannot be read and one missing a pane are dropped for the default.
 - `Workbench/DockTheme.axaml` maps every Dock brush to a Melange token in both variants.
 - Commands: View > Results, Project, Library, Inspector, Log and Problems (Alt+1 to Alt+6, as
-  in JetBrains IDEs) show a pane; View > Reset layout. Controls marked with `Cmd.Id` inside
+  in JetBrains IDEs) and Simulation (Alt+7) show a pane; View > Reset layout. Controls marked with `Cmd.Id` inside
   panes are wired when they are shown, also in floating windows.
 
 ## Title bar

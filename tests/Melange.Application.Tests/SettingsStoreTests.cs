@@ -33,6 +33,7 @@ public sealed class SettingsStoreTests : IDisposable
             Window = new WindowPlacement(10, 20, 1300, 850, IsMaximized: true),
             DockLayout = "{\"panes\":[]}",
             LTspiceLibraryFolder = Path.Combine(_folder, "lib"),
+            LTspiceExecutable = Path.Combine(_folder, "LTspice.exe"),
         };
         settings.KeyBindings["view.commandPalette"] = "Ctrl+Shift+P";
         settings.AddRecentFile(Path.Combine(_folder, "a.raw"));
@@ -48,6 +49,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal("Ctrl+Shift+P", loaded.Settings.KeyBindings["view.commandPalette"]);
         Assert.Equal(settings.DockLayout, loaded.Settings.DockLayout);
         Assert.Equal(settings.LTspiceLibraryFolder, loaded.Settings.LTspiceLibraryFolder);
+        Assert.Equal(settings.LTspiceExecutable, loaded.Settings.LTspiceExecutable);
         Assert.Contains("\"theme\": \"dark\"", File.ReadAllText(FilePath), StringComparison.Ordinal);
     }
 

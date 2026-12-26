@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Melange.Core;
+using Melange.IO.Json;
 using Melange.Schematic;
 
 namespace Melange.IO.Tests;
@@ -68,6 +69,34 @@ public sealed class ProjectStoreTests : IDisposable
         Assert.Equal(content.SheetPaths, read.SheetPaths);
         Assert.Contains("\"stop\": \"1m\"", ProjectSerializer.Write(content), StringComparison.Ordinal);
         Assert.Contains("\"stop\": \"10meg\"", ProjectSerializer.Write(content), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""[{ "spacing": "lin", "start": "1", "stop": "2", "increment": "1" }]""")]
+    [InlineData("""[{ "param": "R", "source": "V1", "spacing": "lin", "start": "1", "stop": "2", "increment": "1" }]""")]
+    [InlineData("""[{ "param": "R", "spacing": "sideways" }]""")]
+    [InlineData("""[{ "param": "R", "spacing": "list", "values": ["1k", "lots"] }]""")]
+    [InlineData("""{ "param": "R" }""")]
+    public void Broken_sweeps_are_a_diagnostic_not_a_crash(string sweeps)
+    {
+        var json = $$"""{ "format": "{{ProjectSerializer.Format}}", "version": 1, "name": "p", "sheets": [], "profiles": [{ "name": "a", "analysis": { "type": "op" }, "sweeps": {{sweeps}} }] }""";
+
+        var e = Assert.Throws<InvalidFileException>(() => ProjectSerializer.Read(json));
+        Assert.StartsWith("$.profiles[0].sweeps", e.JsonPath, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""[{ "type": "max", "vector": "V(out)" }]""")]
+    [InlineData("""[{ "name": "m", "type": "median", "vector": "V(out)" }]""")]
+    [InlineData("""[{ "name": "m", "type": "find", "vector": "V(out)", "at": "1m", "when": { "vector": "V(in)", "level": "1", "edge": "rise" } }]""")]
+    [InlineData("""[{ "name": "m", "type": "interval", "trig": { "vector": "V(in)", "level": "1", "edge": "up" }, "targ": { "vector": "V(in)", "level": "1", "edge": "rise" } }]""")]
+    [InlineData("""[{ "name": "m", "type": "interval", "trig": { "vector": "V(in)", "level": "1", "edge": "rise", "occurrence": "first" }, "targ": { "vector": "V(in)", "level": "1", "edge": "rise" } }]""")]
+    public void Broken_measurements_are_a_diagnostic_not_a_crash(string measurements)
+    {
+        var json = $$"""{ "format": "{{ProjectSerializer.Format}}", "version": 1, "name": "p", "sheets": [], "profiles": [{ "name": "a", "analysis": { "type": "op" }, "measurements": {{measurements}} }] }""";
+
+        var e = Assert.Throws<InvalidFileException>(() => ProjectSerializer.Read(json));
+        Assert.StartsWith("$.profiles[0].measurements", e.JsonPath, StringComparison.Ordinal);
     }
 
     [Fact]

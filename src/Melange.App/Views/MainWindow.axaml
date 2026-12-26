@@ -136,6 +136,7 @@
             <MenuItem Header="_Project" cmd:Cmd.Id="view.showProject" />
             <MenuItem Header="L_ibrary" cmd:Cmd.Id="view.showLibrary" />
             <MenuItem Header="_Inspector" cmd:Cmd.Id="view.showInspector" />
+            <MenuItem Header="Si_mulation" cmd:Cmd.Id="view.showSimulation" />
             <MenuItem Header="L_og" cmd:Cmd.Id="view.showLog" />
             <MenuItem Header="Pro_blems" cmd:Cmd.Id="view.showProblems" />
             <MenuItem Header="Reset _layout" cmd:Cmd.Id="view.resetLayout" />
@@ -151,8 +152,19 @@
         </Menu>
         <TextBlock x:Name="TitleText" Grid.Column="3" Text="{Binding $parent[Window].Title}" Classes="muted" VerticalAlignment="Center" HorizontalAlignment="Center"
                    TextTrimming="CharacterEllipsis" Margin="12,0" IsHitTestVisible="False" />
+        <!-- The simulation profile Run runs; its DataContext is the Simulation pane's, set in code. -->
+        <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+        <ComboBox x:Name="TitleProfilePicker" x:DataType="vm:SimulationPaneViewModel" ItemsSource="{Binding Profiles}"
+                  SelectedItem="{Binding ActiveProfile}" PlaceholderText="No profile" MinWidth="140" VerticalAlignment="Center"
+                  IsVisible="{Binding HasProfile}" ToolTip.Tip="Simulation profile" chrome:WindowDecorationProperties.ElementRole="User" />
+        <Button x:Name="RunButton" Classes="icon" cmd:Cmd.Id="simulation.run" Margin="4,0,0,0" chrome:WindowDecorationProperties.ElementRole="User">
+          <mc:Icon Data="{StaticResource Icon.Play}" />
+        </Button>
+        <Button x:Name="CancelRunButton" Classes="icon" cmd:Cmd.Id="simulation.cancel" chrome:WindowDecorationProperties.ElementRole="User">
+          <mc:Icon Data="{StaticResource Icon.Square}" />
+        </Button>
         <!-- Looks like a search box; opens the command palette. -->
-        <Button x:Name="SearchBox" Grid.Column="4" Classes="search" cmd:Cmd.Id="view.commandPalette" VerticalAlignment="Center" Margin="8,0"
+        <Button x:Name="SearchBox" Classes="search" cmd:Cmd.Id="view.commandPalette" VerticalAlignment="Center" Margin="8,0"
                 chrome:WindowDecorationProperties.ElementRole="User">
           <DockPanel>
             <TextBlock x:Name="SearchShortcut" DockPanel.Dock="Right" Classes="caption mono" VerticalAlignment="Center" Margin="16,0,0,0" />
@@ -160,6 +172,7 @@
             <TextBlock Text="Search commands" Classes="muted" VerticalAlignment="Center" />
           </DockPanel>
         </Button>
+        </StackPanel>
       </Grid>
     </Border>
 
@@ -204,6 +217,16 @@
             </Border>
           </Panel>
         </Button>
+        <!-- The run going on: what, how long, how far, and Cancel. Its DataContext is the window's RunViewModel, set in code. -->
+        <StackPanel DockPanel.Dock="Right" x:Name="RunStatus" x:DataType="vm:RunViewModel" Orientation="Horizontal" Spacing="8"
+                    Margin="0,0,8,0" IsVisible="{Binding IsRunning}">
+          <TextBlock x:Name="RunStatusText" Text="{Binding Status}" Classes="caption" VerticalAlignment="Center" />
+          <ProgressBar Width="100" MinWidth="0" Height="4" MinHeight="4" VerticalAlignment="Center" Minimum="0" Maximum="100"
+                       Value="{Binding Percent}" IsIndeterminate="{Binding IsIndeterminate}" />
+          <Button Classes="icon status" cmd:Cmd.Id="simulation.cancel">
+            <mc:Icon Data="{StaticResource Icon.X}" Width="14" Height="14" />
+          </Button>
+        </StackPanel>
         <TextBlock x:Name="StatusText" Text="{Binding StatusText, FallbackValue=''}" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
       </DockPanel>
     </Border>
@@ -252,6 +275,8 @@
             <StackPanel Spacing="2">
               <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
               <TextBlock Text="{Binding Message}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <Button Content="{Binding Action.Label, FallbackValue=''}" IsVisible="{Binding HasAction}" Click="OnNotificationAction"
+                      Padding="8,2" Margin="0,6,0,0" />
             </StackPanel>
           </DockPanel>
         </Border>

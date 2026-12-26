@@ -9,7 +9,7 @@ using Melange.Application.Settings;
 namespace Melange.App.ViewModels;
 
 /// <summary>
-/// The settings page: theme, interface scale and keyboard shortcuts. Every change applies at once
+/// The settings page: theme, interface scale, where LTspice is, and keyboard shortcuts. Every change applies at once
 /// and is saved; there is no OK button.
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject
@@ -26,6 +26,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _settings = settings;
         Theme = settings?.Current.Theme ?? ThemePreference.System;
         UiScale = settings?.Current.UiScale ?? 1.0;
+        LTspiceExecutable = settings?.Current.LTspiceExecutable ?? string.Empty;
         _all = [.. registry.All.Select(c => new ShortcutRowViewModel(c, this))];
         Shortcuts = [.. _all];
         registry.Changed += (_, _) => Refresh();
@@ -63,6 +64,13 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>Whether any shortcut differs from its default.</summary>
     public bool HasOverrides => _registry.Overrides.Count > 0;
+
+    /// <summary>Where LTspice is, when Melange does not find it: the program or its folder; empty to find it.</summary>
+    [ObservableProperty]
+    public partial string LTspiceExecutable { get; set; } = string.Empty;
+
+    partial void OnLTspiceExecutableChanged(string value) =>
+        _settings?.Update(s => s.LTspiceExecutable = string.IsNullOrWhiteSpace(value) ? null : value.Trim());
 
     partial void OnThemeChanged(ThemePreference value) => _settings?.Update(s => s.Theme = value);
 

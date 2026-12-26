@@ -8,7 +8,7 @@ namespace Melange.App.Workbench;
 
 /// <summary>
 /// Builds the workbench layout: the Results, Project and Library panes on the left, documents in
-/// the centre with Log and Problems below, the Inspector on the right. Panes are plain Dock tools
+/// the centre with Log and Problems below, the Inspector and Simulation panes on the right. Panes are plain Dock tools
 /// whose context comes from <see cref="Contexts"/> by id, so a saved layout holds only Dock's own
 /// types and is reattached to the live view models when it is loaded.
 /// </summary>
@@ -25,6 +25,7 @@ public sealed class WorkbenchFactory(Func<string, object?> contexts) : Factory
         var project = Pane(WorkbenchIds.Project, "Project");
         var library = Pane(WorkbenchIds.Library, "Library");
         var inspector = Pane(WorkbenchIds.Inspector, "Inspector");
+        var simulation = Pane(WorkbenchIds.Simulation, "Simulation");
         var log = Pane(WorkbenchIds.Log, "Log");
         var problems = Pane(WorkbenchIds.Problems, "Problems");
         var document = new Document { Id = WorkbenchIds.ResultsDocument, Title = "Results", CanClose = false, CanFloat = true };
@@ -68,7 +69,7 @@ public sealed class WorkbenchFactory(Func<string, object?> contexts) : Factory
             Proportion = 0.2,
             Alignment = Alignment.Right,
             ActiveDockable = inspector,
-            VisibleDockables = CreateList<IDockable>(inspector),
+            VisibleDockables = CreateList<IDockable>(inspector, simulation),
         };
         var main = new ProportionalDock
         {

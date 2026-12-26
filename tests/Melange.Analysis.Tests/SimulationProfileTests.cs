@@ -114,4 +114,129 @@ public class SimulationProfileTests
         Assert.NotEqual(a, b.WithOption("reltol", "1e-3"));
         Assert.NotEqual(a, b with { CompressWaveforms = true });
     }
+
+    [Fact]
+    public void Valid_sweeps_and_measurements_pass()
+    {
+        var profile = Startup with
+        {
+            Sweeps =
+            [
+                ParameterSweep.List(SweepTargetKind.Parameter, "R", [1e3, 2e3]),
+                ParameterSweep.Linear(SweepTargetKind.Source, "V1", 5, 1, -1),
+                ParameterSweep.Logarithmic(SweepTargetKind.Parameter, "C", SweepSpacing.Decade, 1e-9, 1e-6, 10),
+            ],
+            Measurements =
+            [
+                new RangeMeasurement("vmax", RangeStatistic.Max, "V(out)", 1e-4, 2e-4),
+                new ValueAtMeasurement("v1", "V(out)", 1e-4),
+                new ValueWhenMeasurement("vw", "V(in)", new Crossing("V(out)", 0.5)),
+                new IntervalMeasurement("trise", new Crossing("V(out)", 0.1, CrossingEdge.Rise), new Crossing("V(out)", 0.9, CrossingEdge.Rise, null)),
+            ],
+        };
+
+        Assert.Empty(profile.Validate());
+    }
+
+    [Theory]
+    [InlineData(0.0, 1.0, 0.1, 11L)]
+    [InlineData(5.0, 1.0, -1.0, 5L)]
+    [InlineData(1.0, 1.0, 1.0, 1L)]
+    [InlineData(0.0, 1.0, -1.0, null)]
+    [InlineData(0.0, 1.0, 0.0, null)]
+    public void Linear_sweeps_count_their_runs(double start, double stop, double increment, long? runs)
+    {
+        Assert.Equal(runs, ParameterSweep.Linear(SweepTargetKind.Parameter, "x", start, stop, increment).RunCount);
+    }
+
+    [Theory]
+    [InlineData(SweepSpacing.Decade, 1.0, 1000.0, 10, 31L)]
+    [InlineData(SweepSpacing.Octave, 1.0, 8.0, 1, 4L)]
+    [InlineData(SweepSpacing.Decade, 0.0, 1000.0, 10, null)]
+    public void Logarithmic_sweeps_count_their_runs(SweepSpacing spacing, double start, double stop, int points, long? runs)
+    {
+        Assert.Equal(runs, ParameterSweep.Logarithmic(SweepTargetKind.Parameter, "x", spacing, start, stop, points).RunCount);
+    }
+
+    public static TheoryData<ParameterSweep, string> BadSweeps => new()
+    {
+        { ParameterSweep.Linear(SweepTargetKind.Parameter, "", 1, 2, 1), AnalysisCodes.SweepTarget },
+        { ParameterSweep.Linear(SweepTargetKind.Parameter, "R 1", 1, 2, 1), AnalysisCodes.SweepTarget },
+        { ParameterSweep.Linear(SweepTargetKind.Parameter, "R", 1, 2, 0), AnalysisCodes.SweepIncrement },
+        { ParameterSweep.Linear(SweepTargetKind.Parameter, "R", 1, 2, -1), AnalysisCodes.SweepIncrement },
+        { ParameterSweep.Linear(SweepTargetKind.Parameter, "R", double.NaN, 2, 1), AnalysisCodes.SweepRange },
+        { ParameterSweep.Linear(SweepTargetKind.Parameter, "R", 0, 1, 1e-9), AnalysisCodes.SweepRuns },
+        { ParameterSweep.Logarithmic(SweepTargetKind.Parameter, "R", SweepSpacing.Decade, 0, 10, 5), AnalysisCodes.SweepRange },
+        { ParameterSweep.Logarithmic(SweepTargetKind.Parameter, "R", SweepSpacing.Decade, 10, 1, 5), AnalysisCodes.SweepRange },
+        { ParameterSweep.Logarithmic(SweepTargetKind.Parameter, "R", SweepSpacing.Octave, 1, 10, 0), AnalysisCodes.SweepIncrement },
+        { ParameterSweep.List(SweepTargetKind.Parameter, "R", []), AnalysisCodes.SweepValues },
+        { ParameterSweep.List(SweepTargetKind.Parameter, "R", [1, double.PositiveInfinity]), AnalysisCodes.SweepValues },
+    };
+
+    [Theory]
+    [MemberData(nameof(BadSweeps))]
+    public void Bad_sweeps_are_reported(ParameterSweep sweep, string code)
+    {
+        Assert.Equal([code], (Startup with { Sweeps = [sweep] }).Validate().Select(d => d.Code));
+    }
+
+    [Fact]
+    public void At_most_three_sweeps_and_each_target_once()
+    {
+        var sweep = ParameterSweep.List(SweepTargetKind.Parameter, "R", [1]);
+        var four = Startup with { Sweeps = [sweep, sweep with { Target = "a" }, sweep with { Target = "b" }, sweep with { Target = "c" }] };
+        var twice = Startup with { Sweeps = [sweep, sweep with { Target = "r" }] };
+
+        Assert.Equal([AnalysisCodes.ProfileSweeps], four.Validate().Select(d => d.Code));
+        Assert.Equal([AnalysisCodes.SweepTarget], twice.Validate().Select(d => d.Code));
+    }
+
+    public static TheoryData<Measurement, string> BadMeasurements => new()
+    {
+        { new RangeMeasurement("", RangeStatistic.Max, "V(out)"), AnalysisCodes.MeasurementName },
+        { new RangeMeasurement("1max", RangeStatistic.Max, "V(out)"), AnalysisCodes.MeasurementName },
+        { new RangeMeasurement("vmax", RangeStatistic.Max, ""), AnalysisCodes.MeasurementVector },
+        { new RangeMeasurement("vmax", RangeStatistic.Max, "V(out) x"), AnalysisCodes.MeasurementVector },
+        { new RangeMeasurement("vmax", RangeStatistic.Max, "V(out)", 2e-4, 1e-4), AnalysisCodes.MeasurementValue },
+        { new RangeMeasurement("vmax", RangeStatistic.Max, "V(out)", double.NaN), AnalysisCodes.MeasurementValue },
+        { new ValueAtMeasurement("v1", "V(out)"), AnalysisCodes.MeasurementValue },
+        { new ValueWhenMeasurement("vw", "V(in)", new Crossing("V(out)", double.NaN)), AnalysisCodes.MeasurementValue },
+        { new IntervalMeasurement("t", new Crossing("V(out)", 0.1, CrossingEdge.Rise, 0), new Crossing("V(out)", 0.9)), AnalysisCodes.MeasurementValue },
+        { new IntervalMeasurement("t", new Crossing("V(out)", 0.1), new Crossing("", 0.9)), AnalysisCodes.MeasurementVector },
+    };
+
+    [Theory]
+    [MemberData(nameof(BadMeasurements))]
+    public void Bad_measurements_are_reported(Measurement measurement, string code)
+    {
+        Assert.Equal([code], (Startup with { Measurements = [measurement] }).Validate().Select(d => d.Code));
+    }
+
+    [Fact]
+    public void An_operating_point_can_only_measure_a_value()
+    {
+        var bias = new SimulationProfile("Bias", new OperatingPoint());
+
+        Assert.Empty((bias with { Measurements = [new ValueAtMeasurement("vout", "V(out)")] }).Validate());
+        Assert.Equal([AnalysisCodes.MeasurementAnalysis], (bias with { Measurements = [new RangeMeasurement("vmax", RangeStatistic.Max, "V(out)")] }).Validate().Select(d => d.Code));
+    }
+
+    [Fact]
+    public void Measurement_names_are_unique_ignoring_case()
+    {
+        var profile = Startup with { Measurements = [new RangeMeasurement("vmax", RangeStatistic.Max, "V(out)"), new RangeMeasurement("VMAX", RangeStatistic.Max, "V(in)")] };
+
+        Assert.Equal([AnalysisCodes.MeasurementName], profile.Validate().Select(d => d.Code));
+    }
+
+    [Fact]
+    public void Sweeps_and_measurements_take_part_in_equality()
+    {
+        var stepped = Startup with { Sweeps = [ParameterSweep.List(SweepTargetKind.Parameter, "R", [1, 2])] };
+
+        Assert.Equal(stepped, Startup with { Sweeps = [ParameterSweep.List(SweepTargetKind.Parameter, "R", [1, 2])] });
+        Assert.NotEqual(stepped, Startup with { Sweeps = [ParameterSweep.List(SweepTargetKind.Parameter, "R", [1, 3])] });
+        Assert.NotEqual(Startup, Startup with { Measurements = [new RangeMeasurement("vmax", RangeStatistic.Max, "V(out)")] });
+        Assert.Equal(new Crossing("V(out)", 1), new Crossing("V(out)", 1, CrossingEdge.Cross, 1));
+    }
 }

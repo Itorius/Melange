@@ -12,6 +12,9 @@ using Melange.App.Services;
 using Melange.App.ViewModels;
 using Melange.App.Shell;
 using Melange.App.Workbench;
+using Melange.Application;
+using Melange.Application.Notifications;
+using Melange.Simulators.LTspice;
 
 namespace Melange.App.Views;
 
@@ -41,6 +44,16 @@ public sealed partial class MainWindow : Window, ICommandHost
         Editor = new SchematicEditorViewModel(Melange.Library.Sources.LibraryCatalog.CreateBasic());
         LibraryPane = new LibraryPaneViewModel(Editor);
         Inspector = new InspectorViewModel(Editor);
+        Simulation = new SimulationPaneViewModel(Editor);
+        TitleProfilePicker.DataContext = Simulation;
+        LocateSimulator = FindLTspiceAsync;
+        Run = new RunViewModel(Editor, new RunController(new SimulationService(new NetlistService(Editor.Library))), ct => LocateSimulator(ct))
+        {
+            SaveProject = SaveProjectAsync,
+        };
+        RunStatus.DataContext = Run;
+        Commands.Handle(AppCommands.Run, Run.RunCommand);
+        Commands.Handle(AppCommands.CancelRun, Run.CancelCommand);
         Problems = new ProblemsViewModel(Editor);
         Editor.InspectRequested += (_, _) => FocusInspector();
         Editor.PropertyChanged += (_, e) =>
@@ -100,6 +113,8 @@ public sealed partial class MainWindow : Window, ICommandHost
             {
                 viewModel.ProjectOpener = OpenProjectAsync;
             }
+
+            Run.Notifications = ViewModel?.Notifications;
         };
         InitializeProjects();
         foreach (var (command, pane) in PaneCommands)
@@ -148,6 +163,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         (AppCommands.ShowInspector, WorkbenchIds.Inspector),
         (AppCommands.ShowLog, WorkbenchIds.Log),
         (AppCommands.ShowProblems, WorkbenchIds.Problems),
+        (AppCommands.ShowSimulation, WorkbenchIds.Simulation),
     ];
 
     private static readonly Dictionary<string, EmptyStateViewModel> EmptyStates = new(StringComparer.Ordinal)
@@ -171,6 +187,15 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     /// <summary>The Inspector pane.</summary>
     public InspectorViewModel Inspector { get; }
+
+    /// <summary>The Simulation pane: profiles and their settings.</summary>
+    public SimulationPaneViewModel Simulation { get; }
+
+    /// <summary>Run and Cancel, and the run shown in the status bar.</summary>
+    public RunViewModel Run { get; }
+
+    /// <summary>Finds the simulator Run uses; LTspice, where the settings say or where it is installed.</summary>
+    public Func<CancellationToken, Task<SimulatorChoice>> LocateSimulator { get; set; }
 
     /// <summary>The Problems pane.</summary>
     public ProblemsViewModel Problems { get; }
@@ -196,6 +221,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         WorkbenchIds.SchematicDocument => Editor,
         WorkbenchIds.Library => LibraryPane,
         WorkbenchIds.Inspector => Inspector,
+        WorkbenchIds.Simulation => Simulation,
         WorkbenchIds.Problems => Problems,
         _ => EmptyStates.TryGetValue(id, out var state) ? state : DataContext,
     };
@@ -262,9 +288,35 @@ public sealed partial class MainWindow : Window, ICommandHost
     public void UseSettings(SettingsService settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        _settings = settings;
         SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings));
         Workbench.RefreshContexts();
         ApplyScale();
+    }
+
+    private SettingsService? _settings;
+
+    private Task<SimulatorChoice> FindLTspiceAsync(CancellationToken cancellationToken)
+    {
+        var configured = _settings?.Current.LTspiceExecutable;
+        return Task.Run(
+            async () =>
+            {
+                var backend = new LTspiceBackend(Melange.Simulation.HostEnvironment.Current, configured);
+                var found = await backend.DetectAsync(cancellationToken).ConfigureAwait(false);
+                return new SimulatorChoice(backend, found.FirstOrDefault());
+            },
+            cancellationToken);
+    }
+
+    /// <summary>Runs the toast's offered command and takes the toast away.</summary>
+    private void OnNotificationAction(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is Notification { Action: { } action } notification)
+        {
+            ViewModel?.Notifications.Dismiss(notification);
+            Commands.Execute(action.CommandId);
+        }
     }
 
     private SettingsViewModel WatchScale(SettingsViewModel page)

@@ -6,7 +6,7 @@ using Melange.Results;
 using Melange.Simulation;
 using Melange.Simulators.LTspice;
 
-namespace Melange.Application.Tests;
+namespace Melange.Testing;
 
 /// <summary>A simulator that does not run anything: it replays what the test asks for.</summary>
 internal sealed class FakeBackend : ISimulatorBackend
@@ -17,7 +17,7 @@ internal sealed class FakeBackend : ISimulatorBackend
     public int? ErrorLine { get; init; }
 
     /// <summary>Wait for cancellation instead of finishing.</summary>
-    public bool Hang { get; init; }
+    public bool Hang { get; set; }
 
     public SimulationRequest? LastRequest { get; private set; }
 
