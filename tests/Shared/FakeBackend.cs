@@ -16,6 +16,19 @@ internal sealed class FakeBackend : ISimulatorBackend
     /// <summary>Netlist line to report an error on, or null for a clean run.</summary>
     public int? ErrorLine { get; init; }
 
+    /// <summary>
+    /// Results to report while the run goes on, one each time <see cref="Release"/> is called; after the last one the run ends
+    /// with the next call.
+    /// </summary>
+    public IReadOnlyList<Plot> Live { get; init; } = [];
+
+    private readonly SemaphoreSlim _released = new(0);
+
+    public void Release() => _released.Release();
+
+    /// <summary>End the run as failed, with its result file.</summary>
+    public bool FailsWithResults { get; init; }
+
     /// <summary>Wait for cancellation instead of finishing.</summary>
     public bool Hang { get; set; }
 
@@ -90,6 +103,21 @@ internal sealed class FakeBackend : ISimulatorBackend
             yield return new SimulationEvent.Started(DateTimeOffset.Now, 42);
             yield return new SimulationEvent.LogLine("fake simulator running", LogLevel.Info);
 
+            if (backend.Live.Count > 0)
+            {
+                foreach (var plot in backend.Live)
+                {
+                    await backend._released.WaitAsync(CancellationToken.None);
+                    if (request.Options.LiveResults)
+                    {
+                        yield return new SimulationEvent.LiveData(Folder.File("netlist.raw"), plot, request.Netlist, request.Options.Extent?.RangeOf(plot));
+                        yield return new SimulationEvent.Progress(request.Options.Extent?.FractionOf(plot), null);
+                    }
+                }
+
+                await backend._released.WaitAsync(CancellationToken.None);
+            }
+
             if (backend.Hang)
             {
                 var cancelled = false;
@@ -121,7 +149,7 @@ internal sealed class FakeBackend : ISimulatorBackend
             var raw = Folder.File("netlist.raw");
             await File.WriteAllTextAsync(raw, "fake", CancellationToken.None);
             var files = new ResultFiles(netlist, null, [raw]);
-            var outcome = new RunOutcome(RunStatus.Succeeded, 0, TimeSpan.FromMilliseconds(5));
+            var outcome = backend.FailsWithResults ? new RunOutcome(RunStatus.Failed, 1, TimeSpan.FromMilliseconds(5), "Time step too small") : new RunOutcome(RunStatus.Succeeded, 0, TimeSpan.FromMilliseconds(5));
             Folder.WriteRunInfo(request, backend.Started ?? DateTimeOffset.Now, outcome, files);
             yield return new SimulationEvent.Completed(outcome, files);
         }

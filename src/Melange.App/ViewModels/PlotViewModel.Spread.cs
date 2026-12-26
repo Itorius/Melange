@@ -19,7 +19,7 @@ public sealed partial class PlotViewModel
     private const byte RunAlpha = 80;
 
     /// <summary>Whether the steps are the runs of a tolerance analysis.</summary>
-    public bool IsToleranceRun { get; }
+    public bool IsToleranceRun { get; private set; }
 
     /// <summary>The values of the parts in each run; null when they are not known (a result file opened by itself).</summary>
     public ToleranceRuns? Tolerance { get; init; }

@@ -42,12 +42,8 @@ public sealed partial class PlotViewModel : ObservableObject
         _all = [.. plot.Vectors.Select(v => new VectorItemViewModel(v, OnVectorChanged))];
         Vectors = [.. _all];
         XLogarithmic = plot.IsLogScale;
-        IsToleranceRun = AreToleranceRuns(plot);
         Tolerance = waveform?.Tolerance;
-        if (HasCurvePerStep(plot))
-        {
-            Steps = [.. plot.Steps.Select(s => new StepItemViewModel(s, IsToleranceRun ? Colors.Transparent : TracePalette.Colors[s.Index % TracePalette.Colors.Count], OnStepsChanged))];
-        }
+        UpdateSteps();
 
         if (plot.Scale is null)
         {
@@ -55,7 +51,7 @@ public sealed partial class PlotViewModel : ObservableObject
         }
     }
 
-    public Plot Plot { get; }
+    public Plot Plot { get; private set; }
 
     public string Name => Plot.Name;
 
@@ -77,7 +73,27 @@ public sealed partial class PlotViewModel : ObservableObject
     public IReadOnlyList<ValueRow> Rows { get; } = [];
 
     /// <summary>The runs of a stepped analysis, to choose which are drawn; empty when not stepped.</summary>
-    public IReadOnlyList<StepItemViewModel> Steps { get; } = [];
+    public IReadOnlyList<StepItemViewModel> Steps { get; private set; } = [];
+
+    /// <summary>Lists the plot's steps; those listed before stay the same items.</summary>
+    private void UpdateSteps()
+    {
+        if (!HasCurvePerStep(Plot))
+        {
+            return;
+        }
+
+        IsToleranceRun = AreToleranceRuns(Plot);
+        foreach (var (item, step) in Steps.Zip(Plot.Steps))
+        {
+            item.Step = step;
+        }
+
+        if (Steps.Count < Plot.Steps.Count)
+        {
+            Steps = [.. Steps, .. Plot.Steps.Skip(Steps.Count).Select(s => new StepItemViewModel(s, IsToleranceRun ? Colors.Transparent : TracePalette.Colors[s.Index % TracePalette.Colors.Count], OnStepsChanged))];
+        }
+    }
 
     public bool IsStepped => Steps.Count > 0;
 
@@ -280,7 +296,7 @@ public sealed partial class PlotViewModel : ObservableObject
         {
             _expressions.Add(TraceExpression.TryParse(text, Waveform.Plot, out var expression, out var problem, Waveform.FindForUser)
                 ? ItemOf(expression!)
-                : new VectorItemViewModel(new ResultVector(text.Trim(), VectorKind.Other, new MissingValues(Plot.PointCount)), OnVectorChanged)
+                : new VectorItemViewModel(Missing(text.Trim()), OnVectorChanged)
                 {
                     Expression = text.Trim(),
                     References = [],
@@ -304,6 +320,8 @@ public sealed partial class PlotViewModel : ObservableObject
 
     private ResultVector? FindForUser(string name) =>
         FindForUserItem(name)?.Vector ?? (string.Equals(Plot.Scale?.Name, name, StringComparison.OrdinalIgnoreCase) ? Plot.Scale : null);
+
+    private ResultVector Missing(string name) => new(name, VectorKind.Other, new MissingValues(Plot.PointCount));
 
     private void OnExpressionsChanged()
     {
@@ -389,11 +407,16 @@ public sealed partial class PlotViewModel : ObservableObject
         Loaded = RefreshAsync();
     }
 
-    private async Task RefreshAsync()
+    /// <param name="growing">The same traces with more points: what is shown stays until they are ready.</param>
+    private async Task RefreshAsync(bool growing = false)
     {
         var shown = Legend.Where(v => !v.IsHidden).ToList();
         _loading++;
-        Message = shown.Count == 0 ? null : "Loading...";
+        if (!growing)
+        {
+            Message = shown.Count == 0 ? null : "Loading...";
+        }
+
         string? failure = null;
         try
         {
@@ -465,6 +488,12 @@ public sealed partial class PlotViewModel : ObservableObject
     private async Task MeasureAsync()
     {
         var measuring = ++_measuring;
+        if (IsLive)
+        {
+            // Numbers about a part of the analysis would be misleading; they come when the run ends.
+            return;
+        }
+
         IReadOnlyList<FrequencyResponse> measured = [];
         IReadOnlyList<Distortion?> distortion = [];
         var unit = "";

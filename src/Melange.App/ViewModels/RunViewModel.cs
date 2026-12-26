@@ -21,6 +21,9 @@ public sealed class RunFinishedEventArgs(string profile, RunResult result) : Eve
     public bool KeepsDataset { get; set; }
 }
 
+/// <summary>What a run that goes on has got to.</summary>
+public sealed record RunLiveEventArgs(string Profile, SimulationEvent.LiveData Data);
+
 /// <summary>A simulator to run, and where it is installed; no installation when it was not found.</summary>
 public sealed record SimulatorChoice(ISimulatorBackend Backend, SimulatorInstallation? Installation);
 
@@ -35,6 +38,8 @@ public sealed partial class RunViewModel : ObservableObject
     private readonly TimeProvider _time;
     private readonly DispatcherTimer _clock;
     private bool _starting;
+    private string? _liveProfile;
+    private SimulationEvent.LiveData? _latest;
 
     /// <param name="editor">The document whose picked profile runs.</param>
     /// <param name="runs">Runs one simulation at a time.</param>
@@ -49,6 +54,22 @@ public sealed partial class RunViewModel : ObservableObject
         _clock = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _clock.Tick += (_, _) => OnPropertyChanged(nameof(Status));
         runs.StateChanged += (_, _) => Dispatcher.UIThread.Post(Update);
+        runs.EventRaised += (_, e) =>
+        {
+            // On the simulator's thread. When the UI is busy, only the newest results wait for it.
+            if (e is SimulationEvent.LiveData data && Interlocked.Exchange(ref _latest, data) is null)
+            {
+                Dispatcher.UIThread.Post(TellLive);
+            }
+        };
+    }
+
+    private void TellLive()
+    {
+        if (Interlocked.Exchange(ref _latest, null) is { } data && _liveProfile is { } profile)
+        {
+            RunLive?.Invoke(this, new RunLiveEventArgs(profile, data));
+        }
     }
 
     public RunController Runs { get; }
@@ -61,6 +82,15 @@ public sealed partial class RunViewModel : ObservableObject
 
     /// <summary>Raised on the UI thread just before a run begins, with what runs on what ("Transient on LTspice").</summary>
     public event EventHandler<string>? RunStarted;
+
+    /// <summary>Whether to show results while a run goes on, asked at the start of each; the window's setting.</summary>
+    public Func<bool>? FollowsRuns { get; set; }
+
+    /// <summary>Raised on the UI thread a few times a second during a run, with its results so far.</summary>
+    public event EventHandler<RunLiveEventArgs>? RunLive;
+
+    /// <summary>Raised on the UI thread after every run that began, also when it could not be completed; after <see cref="RunFinished"/>.</summary>
+    public event EventHandler? RunEnded;
 
     /// <summary>Raised on the UI thread when a run ends; its results are closed afterwards unless a handler keeps them.</summary>
     public event EventHandler<RunFinishedEventArgs>? RunFinished;
@@ -142,7 +172,8 @@ public sealed partial class RunViewModel : ObservableObject
 
             // The session may have been replaced by Save As; the run takes its snapshot now, before the first await.
             RunStarted?.Invoke(this, $"{profile.Name} on {choice.Backend.DisplayName}");
-            var run = Runs.RunAsync(_editor.Session, profile.Name, choice.Backend, choice.Installation);
+            _liveProfile = profile.Name;
+            var run = Runs.RunAsync(_editor.Session, profile.Name, choice.Backend, choice.Installation, new SimulationRunOptions { LiveResults = FollowsRuns?.Invoke() ?? true });
             SetStarting(false);
             RunResult result;
             try
@@ -153,6 +184,10 @@ public sealed partial class RunViewModel : ObservableObject
             {
                 Notifications?.Error($"{profile.Name} could not run", e.Message);
                 return;
+            }
+            finally
+            {
+                _liveProfile = null;
             }
 
             Tell(profile.Name, result);
@@ -173,6 +208,7 @@ public sealed partial class RunViewModel : ObservableObject
         {
             SetStarting(false);
             Update();
+            RunEnded?.Invoke(this, EventArgs.Empty);
         }
     }
 

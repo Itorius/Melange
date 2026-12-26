@@ -43,6 +43,13 @@ public sealed class WaveformPlot : Control
     public static readonly StyledProperty<bool> XLogarithmicProperty =
         AvaloniaProperty.Register<WaveformPlot, bool>(nameof(XLogarithmic));
 
+    /// <summary>
+    /// The x range the traces will have once they are complete, while they still grow: fitting the view shows all of it, so
+    /// the curves run into a plot that stands still. Null when the traces are complete.
+    /// </summary>
+    public static readonly StyledProperty<AxisRange?> ExpectedXRangeProperty =
+        AvaloniaProperty.Register<WaveformPlot, AxisRange?>(nameof(ExpectedXRange));
+
     public static readonly StyledProperty<string> Y2UnitProperty =
         AvaloniaProperty.Register<WaveformPlot, string>(nameof(Y2Unit), "");
 
@@ -169,6 +176,12 @@ public sealed class WaveformPlot : Control
     {
         get => GetValue(XLogarithmicProperty);
         set => SetValue(XLogarithmicProperty, value);
+    }
+
+    public AxisRange? ExpectedXRange
+    {
+        get => GetValue(ExpectedXRangeProperty);
+        set => SetValue(ExpectedXRangeProperty, value);
     }
 
     public bool ShowFrameTime
@@ -300,9 +313,16 @@ public sealed class WaveformPlot : Control
         return double.IsNaN(d) ? double.PositiveInfinity : d;
     }
 
-    /// <summary>The trace the cursors use: <see cref="CursorTrace"/> if it is plotted, else the first.</summary>
+    /// <summary>The trace the cursors use: <see cref="CursorTrace"/> or the one that took its place, if it is plotted, else the first.</summary>
     public PlotTrace? EffectiveCursorTrace =>
-        Traces is not { Count: > 0 } traces ? null : CursorTrace is { } chosen && traces.Contains(chosen) ? chosen : traces[0];
+        Traces is not { Count: > 0 } traces ? null : Same(traces, _chosenTrace) ?? traces[0];
+
+    // The last trace that was chosen; a list bound to CursorTrace lets go of it when the traces are replaced.
+    private PlotTrace? _chosenTrace;
+
+    /// <summary>The trace, or the one with its name in a list that replaced the list it was in; null when it is gone.</summary>
+    private static PlotTrace? Same(IReadOnlyList<PlotTrace> traces, PlotTrace? trace) =>
+        trace is null ? null : traces.Contains(trace) ? trace : traces.FirstOrDefault(t => t.Name == trace.Name && t.Label == trace.Label);
 
     /// <summary>The rectangle the traces are drawn in, inside the axis labels; the upper pane of stacked axes.</summary>
     public Rect PlotArea => PanesFor(Bounds.Size).Upper;
@@ -335,7 +355,7 @@ public sealed class WaveformPlot : Control
             return;
         }
 
-        XRange = x.Value;
+        XRange = ExpectedXRange is { } all ? new AxisRange(Math.Min(x.Value.Min, all.Min), Math.Max(x.Value.Max, all.Max)) : x.Value;
         AutoScaleY();
     }
 
@@ -580,6 +600,11 @@ public sealed class WaveformPlot : Control
             Cursor2 = Snap(x.FromPixel(2));
         }
 
+        if (change.Property == CursorTraceProperty && CursorTrace is { } chosen)
+        {
+            _chosenTrace = chosen;
+        }
+
         if (change.Property == ShowCursorsProperty || change.Property == Cursor1Property || change.Property == Cursor2Property ||
             change.Property == CursorTraceProperty || change.Property == TracesProperty || change.Property == XUnitProperty ||
             change.Property == YUnitProperty || change.Property == Y2UnitProperty)
@@ -591,7 +616,7 @@ public sealed class WaveformPlot : Control
         {
             if (HoveredTrace is { } hovered && Traces?.Contains(hovered) != true)
             {
-                HoveredTrace = null;
+                HoveredTrace = Traces is { } now ? Same(now, hovered) : null;
             }
 
             if (_viewIsUsers)
@@ -602,6 +627,10 @@ public sealed class WaveformPlot : Control
             {
                 AutoScale();
             }
+        }
+        else if (change.Property == ExpectedXRangeProperty && !_viewIsUsers)
+        {
+            AutoScale();
         }
     }
 

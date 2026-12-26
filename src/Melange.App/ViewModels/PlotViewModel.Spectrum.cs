@@ -21,8 +21,8 @@ public sealed partial class PlotViewModel
     /// <summary>The spectrum's settings, kept while they change; null until the spectrum was shown.</summary>
     public SpectrumFormViewModel? SpectrumForm { get; private set; }
 
-    /// <summary>Whether this result has a spectrum to switch to, or is one.</summary>
-    public bool CanShowSpectrum => _canShowSpectrum ??= Spectrum is not null || SpectrumPlot.IsPossible(Plot);
+    /// <summary>Whether this result has a spectrum to switch to, or is one. Not while the run goes on.</summary>
+    public bool CanShowSpectrum => !IsLive && (_canShowSpectrum ??= Spectrum is not null || SpectrumPlot.IsPossible(Plot));
 
     private bool? _canShowSpectrum;
 

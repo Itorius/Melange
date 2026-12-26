@@ -24,6 +24,7 @@ public sealed class RunController(SimulationService simulation, TimeProvider? ti
     private readonly Lock _lock = new();
     private readonly Dictionary<string, (SchematicDocument Schematic, SimulationProfile Profile)> _lastRuns = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? _cancel;
+    private (SchematicDocument Schematic, SimulationProfile Profile)? _running;
 
     /// <summary>The run going on now, or null when none is.</summary>
     public RunProgress? Current { get; private set; }
@@ -65,6 +66,7 @@ public sealed class RunController(SimulationService simulation, TimeProvider? ti
 
             cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             _cancel = cancel;
+            _running = (project.Schematic, profile);
             Current = new RunProgress(profile.Name, backend.DisplayName, _time.GetUtcNow(), null, null, false);
         }
 
@@ -88,6 +90,7 @@ public sealed class RunController(SimulationService simulation, TimeProvider? ti
             {
                 Current = null;
                 _cancel = null;
+                _running = null;
             }
 
             cancel.Dispose();
@@ -126,13 +129,20 @@ public sealed class RunController(SimulationService simulation, TimeProvider? ti
     /// Whether the schematic or the profile changed since the profile's last run, so its results no longer
     /// match what is on screen. False when the profile has not run.
     /// </summary>
-    public bool IsStale(DocumentSession session, string profileName)
+    /// <param name="session">The document.</param>
+    /// <param name="profileName">The profile.</param>
+    /// <param name="running">Ask about the run going on instead of the last one, for results shown during it.</param>
+    public bool IsStale(DocumentSession session, string profileName, bool running = false)
     {
         ArgumentNullException.ThrowIfNull(session);
         (SchematicDocument Schematic, SimulationProfile Profile) last;
         lock (_lock)
         {
-            if (!_lastRuns.TryGetValue(profileName, out last))
+            if (running && _running is { } current && string.Equals(current.Profile.Name, profileName, StringComparison.OrdinalIgnoreCase))
+            {
+                last = current;
+            }
+            else if (!_lastRuns.TryGetValue(profileName, out last))
             {
                 return false;
             }

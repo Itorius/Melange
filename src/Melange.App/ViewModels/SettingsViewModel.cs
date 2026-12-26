@@ -27,6 +27,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         Theme = settings?.Current.Theme ?? ThemePreference.System;
         UiScale = settings?.Current.UiScale ?? 1.0;
         LTspiceExecutable = settings?.Current.LTspiceExecutable ?? string.Empty;
+        PlotDuringRuns = settings?.Current.PlotDuringRuns ?? true;
         _all = [.. registry.All.Select(c => new ShortcutRowViewModel(c, this))];
         Shortcuts = [.. _all];
         registry.Changed += (_, _) => Refresh();
@@ -71,6 +72,12 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnLTspiceExecutableChanged(string value) =>
         _settings?.Update(s => s.LTspiceExecutable = string.IsNullOrWhiteSpace(value) ? null : value.Trim());
+
+    /// <summary>Plot a run's results while it goes on.</summary>
+    [ObservableProperty]
+    public partial bool PlotDuringRuns { get; set; } = true;
+
+    partial void OnPlotDuringRunsChanged(bool value) => _settings?.Update(s => s.PlotDuringRuns = value);
 
     partial void OnThemeChanged(ThemePreference value) => _settings?.Update(s => s.Theme = value);
 

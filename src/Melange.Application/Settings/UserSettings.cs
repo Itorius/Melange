@@ -48,6 +48,9 @@ public sealed class UserSettings
     /// <summary>The LTspice program to run when it is not where Melange looks for it; null to find it.</summary>
     public string? LTspiceExecutable { get; set; }
 
+    /// <summary>Plot a run's results while the simulator still works on it.</summary>
+    public bool PlotDuringRuns { get; set; } = true;
+
     /// <summary>The saved dock layout, opaque to everything but the workbench; null for the default.</summary>
     public string? DockLayout { get; set; }
 

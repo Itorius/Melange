@@ -9,7 +9,8 @@ namespace Melange.App.ViewModels;
 /// <summary>One run of a stepped analysis, in the step selector and the legend.</summary>
 public sealed partial class StepItemViewModel(StepRange step, Color color, Action changed) : ObservableObject
 {
-    public StepRange Step { get; } = step;
+    /// <summary>The step's points; the last step of a run that is going on gets more.</summary>
+    public StepRange Step { get; internal set; } = step;
 
     /// <summary>The step's parameter values (<c>R=1k</c>), or its number when the log had none.</summary>
     public string Label { get; } = LabelOf(step);

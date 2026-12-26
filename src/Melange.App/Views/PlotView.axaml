@@ -257,6 +257,7 @@
                            ShowCursors="{Binding ShowCursors, FallbackValue=False}"
                            StackedAxes="{Binding StackedAxes, FallbackValue=False}"
                            XLogarithmic="{Binding XLogarithmic, FallbackValue=False}"
+                           ExpectedXRange="{Binding ExpectedXRange, FallbackValue={x:Null}}"
                            Y2Unit="{Binding Y2Unit, FallbackValue=''}"
                            XUnit="{Binding XUnit, FallbackValue=''}" YUnit="{Binding YUnit, FallbackValue=''}"
                            Message="{Binding Message, FallbackValue={x:Null}}" />

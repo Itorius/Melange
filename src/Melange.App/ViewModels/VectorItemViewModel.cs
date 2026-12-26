@@ -9,7 +9,14 @@ namespace Melange.App.ViewModels;
 /// <summary>A vector or a trace expression in the side panel: checking it plots it.</summary>
 public sealed partial class VectorItemViewModel(ResultVector vector, Action<VectorItemViewModel> changed) : ObservableObject
 {
-    public ResultVector Vector { get; } = vector;
+    public ResultVector Vector { get; private set; } = vector;
+
+    /// <summary>Goes on with the same vector when it has more points (during a run).</summary>
+    public void Grow(ResultVector longer)
+    {
+        Vector = longer;
+        _phase = null;
+    }
 
     /// <summary>The simulator's name for the vector, such as <c>V(n001)</c>; what layouts and lookups use.</summary>
     public string Name => Vector.Name;
