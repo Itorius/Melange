@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
@@ -738,8 +739,12 @@ public sealed class SchematicCanvas : Control
             Text = request.Initial,
             AcceptsReturn = request.Multiline,
             MinWidth = 220,
-            MinHeight = request.Multiline ? 64 : double.NaN,
         };
+        if (request.Multiline)
+        {
+            box.MinHeight = 64; // one line keeps the theme's height
+        }
+
         var hint = request.Multiline ? "Ctrl+Enter to place, Esc to cancel" : "Enter to place, Esc to cancel";
         var flyout = new Flyout
         {
@@ -751,7 +756,9 @@ public sealed class SchematicCanvas : Control
                 Children = { new TextBlock { Text = request.Title }, box, new TextBlock { Text = hint, Opacity = 0.7 } },
             },
         };
-        box.KeyDown += (_, e) =>
+
+        // Before the box itself, which takes Enter for a new line, with Ctrl too.
+        box.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (e.Key == Key.Enter && (!request.Multiline || e.KeyModifiers.HasFlag(KeyModifiers.Control)))
             {
@@ -764,7 +771,7 @@ public sealed class SchematicCanvas : Control
                 flyout.Hide();
                 e.Handled = true;
             }
-        };
+        }, RoutingStrategies.Tunnel);
         flyout.Opened += (_, _) =>
         {
             box.Focus();
