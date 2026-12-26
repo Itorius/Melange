@@ -30,7 +30,11 @@ public sealed partial class WorkbenchController : ObservableObject
         Factory.ActiveDockableChanged += (_, _) => OnPropertyChanged(nameof(ActiveLeftTool));
         Factory.DockableAdded += (_, _) => OnPropertyChanged(nameof(ActiveLeftTool));
         Factory.DockableRemoved += (_, _) => OnPropertyChanged(nameof(ActiveLeftTool));
-        Factory.DockableHidden += (_, _) => OnPropertyChanged(nameof(ActiveLeftTool));
+        Factory.DockableHidden += (_, e) =>
+        {
+            KeepHiddenPane(e.Dockable);
+            OnPropertyChanged(nameof(ActiveLeftTool));
+        };
         Factory.DockableRestored += (_, _) => OnPropertyChanged(nameof(ActiveLeftTool));
         Factory.DockablePinned += (_, _) => OnPropertyChanged(nameof(ActiveLeftTool));
         Factory.DockableUnpinned += (_, _) => OnPropertyChanged(nameof(ActiveLeftTool));
@@ -75,12 +79,27 @@ public sealed partial class WorkbenchController : ObservableObject
         return elsewhere.FirstOrDefault(d => d.Id == id);
     }
 
-    /// <summary>Brings a pane into view and makes it the active one, restoring it if it was hidden.</summary>
+    /// <summary>
+    /// Brings a pane into view and makes it the active one, restoring it if it was hidden. A pane that is nowhere in
+    /// the layout is made again, so a pane of <see cref="WorkbenchIds.Dockables"/> can always be shown.
+    /// </summary>
     public void Show(string id)
     {
-        var dockable = Find(id) ?? throw new ArgumentException($"{id} is not a workbench pane.", nameof(id));
-        if (Layout.HiddenDockables?.Contains(dockable) == true)
+        var dockable = Find(id);
+        if (dockable is null)
         {
+            var (pane, home) = DefaultPane(id);
+            Factory.AddDockable(home, pane);
+            dockable = pane;
+        }
+        else if (Layout.HiddenDockables?.Contains(dockable) == true)
+        {
+            // Dock remembers where a hidden pane came from only until the layout is saved, and drops a pane without that.
+            if (dockable.OriginalOwner is not IDock origin || !IsInLayout(origin))
+            {
+                dockable.OriginalOwner = DefaultPane(id).Home;
+            }
+
             Factory.RestoreDockable(dockable);
         }
 
@@ -179,6 +198,42 @@ public sealed partial class WorkbenchController : ObservableObject
             {
                 dockable.Context = Factory.Contexts(id);
             }
+        }
+    }
+
+    /// <summary>
+    /// A new pane as the default layout has it, and the dock of the current layout it belongs in: the one it has in the
+    /// default layout, or the documents when the user's changes have removed that.
+    /// </summary>
+    private (IDockable Pane, IDock Home) DefaultPane(string id)
+    {
+        var defaults = Factory.CreateLayout();
+        if (!WorkbenchIds.Dockables.Contains(id)
+            || Factory.FindDockable(defaults, d => d.Id == id) is not { } pane
+            || Factory.FindDockable(defaults, d => d is IDock dock && dock.VisibleDockables?.Contains(pane) == true) is not { } owner)
+        {
+            throw new ArgumentException($"{id} is not a workbench pane.", nameof(id));
+        }
+
+        var home = Factory.FindDockable(Layout, d => d is IDock && d.Id == owner.Id)
+            ?? Factory.FindDockable(Layout, d => d is IDock && d.Id == WorkbenchIds.Documents)
+            ?? throw new InvalidOperationException("The layout has no documents dock.");
+        return (pane, (IDock)home);
+    }
+
+    private bool IsInLayout(IDock dock) => Factory.FindDockable(Layout, d => ReferenceEquals(d, dock)) is not null;
+
+    /// <summary>
+    /// Dock lists a pane that is hidden while it floats in the floating window, and loses it with that window; the main
+    /// layout keeps it instead.
+    /// </summary>
+    private void KeepHiddenPane(IDockable? dockable)
+    {
+        if (dockable?.Owner is IRootDock { Window: not null } floating && floating.HiddenDockables?.Remove(dockable) == true)
+        {
+            Layout.HiddenDockables ??= Factory.CreateList<IDockable>();
+            Layout.HiddenDockables.Add(dockable);
+            dockable.Owner = Layout;
         }
     }
 
