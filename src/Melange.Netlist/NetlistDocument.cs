@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Melange.Analysis;
 using Melange.Core;
 using Melange.Library;
+using Melange.Schematic.Hierarchy;
 
 namespace Melange.Netlist;
 
