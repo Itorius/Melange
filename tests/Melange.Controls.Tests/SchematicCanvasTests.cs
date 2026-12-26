@@ -304,6 +304,26 @@ public class SchematicCanvasTests
         window.Close();
     });
 
+    [Fact]
+    public Task A_still_zoom_draws_sprites_at_exactly_that_zoom() => Headless.RunAsync(() =>
+    {
+        var (window, canvas) = Show(RcSheet(out var r1, out _), ThemeVariant.Light);
+        using var renderer = new SchematicFrameRenderer();
+        using var surface = SkiaSharp.SKSurface.Create(new SkiaSharp.SKImageInfo(Width, Height));
+        var background = canvas.Colours.Background;
+
+        // 0.3 is between sprite steps: the first frame filters the 0.354 sprites down, the second draws new ones.
+        canvas.View = new SheetView(new Point(-700, -700), 0.3);
+        renderer.Render(canvas, new Size(Width, Height), surface.Canvas);
+        var moving = (Sprites: renderer.Painter.SpriteCount, Ink: Ink(surface, canvas.View, r1.Position, background));
+        renderer.Render(canvas, new Size(Width, Height), surface.Canvas);
+        var still = (Sprites: renderer.Painter.SpriteCount, Ink: Ink(surface, canvas.View, r1.Position, background));
+
+        Assert.True(still.Sprites > moving.Sprites, $"sprites: {moving.Sprites}, then {still.Sprites}");
+        Assert.True(moving.Ink > 3 && Math.Abs(still.Ink - moving.Ink) <= moving.Ink / 2, $"ink moving: {moving.Ink}, still: {still.Ink}");
+        window.Close();
+    });
+
     /// <summary>Pixels that are not background within a resistor's body (0..64 down from its pin) on screen.</summary>
     private static int Ink(SkiaSharp.SKSurface surface, SheetView view, GridPoint at, Avalonia.Media.Color background)
     {
