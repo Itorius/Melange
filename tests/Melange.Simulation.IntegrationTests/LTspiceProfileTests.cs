@@ -91,6 +91,29 @@ public sealed class LTspiceProfileTests : IDisposable
     }
 
     [Fact]
+    public async Task A_pulse_without_a_rise_time_runs_and_an_unstepped_rise_time_is_measured()
+    {
+        var profile = new SimulationProfile("Transient", new Tran(new Time(10e-3), null, null, new Time(10e-6)))
+        {
+            Measurements = [new IntervalMeasurement("rise", new Crossing("V(out)", 0.1, CrossingEdge.Rise), new Crossing("V(out)", 0.9, CrossingEdge.Rise))],
+        };
+        var session = Project(profile);
+        var sheet = session.Schematic.Sheets[0];
+        var source = sheet.Components.Single(c => c.Designator == "V1");
+        session = DocumentSession.New(session.Project with
+        {
+            Schematic = session.Schematic.UpdateSheet(sheet.Id, s => s.With([source with { Properties = PropertyBag.Create([("value", "PULSE(0 1 0 0 0 5m 10m)"), ("ac", "1")]) }])),
+        });
+        session.Save(Path.Combine(_folder, "zero.mproj"));
+
+        var (result, _) = await RunAsync(session, "Transient");
+
+        // LTspice makes the rise 0.5 ms, which it says in the log.
+        Assert.Contains(result.Diagnostics, d => !d.IsError && d.Message.Contains("Limiting rise time", StringComparison.Ordinal));
+        Assert.InRange(Assert.Single(result.Dataset!.Measurements).Value!.Value, 2e-3, 2.5e-3);
+    }
+
+    [Fact]
     public async Task Stepped_transient_measures_the_rise_time_of_each_step()
     {
         var profile = new SimulationProfile("Transient", new Tran(new Time(5e-3)))
