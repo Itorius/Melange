@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Melange.Analysis;
 using Melange.Core.Diagnostics;
 using Melange.Netlist;
 using Melange.Results;
@@ -12,7 +13,10 @@ namespace Melange.Application;
 /// <param name="Netlist">The netlist and the problems found making it.</param>
 /// <param name="Folder">The run folder, or null when the netlist had errors and nothing ran.</param>
 /// <param name="Files">The files the simulator wrote, or null when nothing ran.</param>
-/// <param name="Dataset">The results, or null when the run failed or they could not be read. Dispose it.</param>
+/// <param name="Dataset">
+/// The results; of a run that was stopped or failed, what it had got to (<see cref="IsPartial"/>). Null when there are none
+/// or they could not be read. Dispose it.
+/// </param>
 /// <param name="Diagnostics">Netlist problems and simulator errors, mapped to schematic objects where possible.</param>
 public sealed record RunResult(
     RunOutcome Outcome,
@@ -20,7 +24,11 @@ public sealed record RunResult(
     RunFolder? Folder,
     ResultFiles? Files,
     Dataset? Dataset,
-    IReadOnlyList<Diagnostic> Diagnostics);
+    IReadOnlyList<Diagnostic> Diagnostics)
+{
+    /// <summary>Whether the results stop before the end of the analysis.</summary>
+    public bool IsPartial => Dataset is not null && !Outcome.Succeeded;
+}
 
 /// <summary>The simulators this build of Melange can drive, registered by the front end.</summary>
 public sealed class SimulatorRegistry(IEnumerable<ISimulatorBackend> backends)
@@ -76,7 +84,7 @@ public sealed class SimulationService(NetlistService netlists, TimeProvider? tim
 
         var folder = RunFolder.Create(projectFolder, profile.Name, backend.Id, _time.GetUtcNow());
         options ??= new SimulationRunOptions();
-        options = options with { SnapshotHash = options.SnapshotHash ?? Hash(netlist.Artifact.Text) };
+        options = options with { SnapshotHash = options.SnapshotHash ?? Hash(netlist.Artifact.Text), Extent = options.Extent ?? ExtentOf(profile, netlist.Artifact.Tolerance) };
         var request = new SimulationRequest(installation, netlist.Artifact, folder, profile.Name, options);
 
         SimulationEvent.Completed? completed = null;
@@ -120,8 +128,50 @@ public sealed class SimulationService(NetlistService netlists, TimeProvider? tim
                 diagnostics.Add(Diagnostic.Error(ResultsUnreadableCode, $"The results could not be read: {e.Message}"));
             }
         }
+        else if (completed.Files.Raw.Count > 0)
+        {
+            dataset = OpenPartial(backend, completed.Files);
+        }
 
         return new RunResult(completed.Outcome, netlist, folder, completed.Files, dataset, diagnostics);
+    }
+
+    /// <summary>What a run that did not finish had got to; null when that is nothing to plot.</summary>
+    private static Dataset? OpenPartial(ISimulatorBackend backend, ResultFiles files)
+    {
+        try
+        {
+            var dataset = backend.OpenResults(files);
+            if (dataset.Plots.Any(p => p.Scale is not null && p.PointCount > 1))
+            {
+                return dataset;
+            }
+
+            dataset.Dispose();
+        }
+        catch (Exception e) when (e is RawFormatException or IOException or UnauthorizedAccessException)
+        {
+            // The run already says why it failed.
+        }
+
+        return null;
+    }
+
+    /// <summary>What a profile's run covers; null for an analysis without an x axis.</summary>
+    public static RunExtent? ExtentOf(SimulationProfile profile, ToleranceRuns? tolerance)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        (double Start, double Stop)? range = profile.Analysis switch
+        {
+            Tran t => (t.Start?.Value ?? 0, t.Stop.Value),
+            Ac a => (a.Start.Value, a.Stop.Value),
+            Noise n => (n.Start.Value, n.Stop.Value),
+            DcSweep d => (d.Start, d.Stop),
+            _ => null,
+        };
+        return range is var (start, stop)
+            ? new RunExtent(start, stop, tolerance?.Count ?? profile.Sweeps.Aggregate(1L, (runs, sweep) => runs * (sweep.RunCount ?? 1)))
+            : null;
     }
 
     /// <summary>

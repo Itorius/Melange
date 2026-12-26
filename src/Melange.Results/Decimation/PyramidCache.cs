@@ -10,6 +10,29 @@ public sealed class PyramidCache
 {
     private readonly ConcurrentDictionary<(ResultVector Vector, TraceQuantity Quantity), Lazy<Task<MinMaxPyramid>>> _pyramids = new();
 
+    // Pyramids of the vectors when they were shorter, to continue from.
+    private readonly ConcurrentDictionary<(ResultVector Vector, TraceQuantity Quantity), MinMaxPyramid> _shorter = new();
+
+    /// <summary>
+    /// The plot has grown: vectors were replaced by longer ones that start with the same values. Their pyramids are continued
+    /// when they are asked for; those of vectors not in <paramref name="longer"/> are dropped. Not while pyramids are being built.
+    /// </summary>
+    public void Grow(IReadOnlyDictionary<ResultVector, ResultVector> longer)
+    {
+        ArgumentNullException.ThrowIfNull(longer);
+        var kept = _shorter.ToList();
+        kept.AddRange(_pyramids.Where(p => p.Value.IsValueCreated && p.Value.Value.IsCompletedSuccessfully).Select(p => KeyValuePair.Create(p.Key, p.Value.Value.Result)));
+        _pyramids.Clear();
+        _shorter.Clear();
+        foreach (var ((vector, quantity), pyramid) in kept)
+        {
+            if (longer.TryGetValue(vector, out var next))
+            {
+                _shorter[(next, quantity)] = pyramid;
+            }
+        }
+    }
+
     /// <summary>The pyramid for <paramref name="source"/>, building it on the thread pool the first time.</summary>
     public Task<MinMaxPyramid> GetAsync(TraceSamples source)
     {
@@ -32,7 +55,7 @@ public sealed class PyramidCache
     {
         try
         {
-            return await Task.Run(() => MinMaxPyramid.Build(source)).ConfigureAwait(false);
+            return await Task.Run(() => MinMaxPyramid.Build(source, _shorter.GetValueOrDefault(key))).ConfigureAwait(false);
         }
         catch
         {
@@ -48,5 +71,9 @@ public sealed class PyramidCache
             ? lazy.Value.Result
             : null;
 
-    public void Clear() => _pyramids.Clear();
+    public void Clear()
+    {
+        _pyramids.Clear();
+        _shorter.Clear();
+    }
 }

@@ -21,7 +21,7 @@ public interface ISimulatorBackend
 public interface ISimulationRun : IAsyncDisposable
 {
     RunId Id { get; }
-    // Progress, log lines, live data chunks, diagnostics; completes when the run ends.
+    // Progress, log lines, results so far, diagnostics; completes when the run ends.
     IAsyncEnumerable<SimulationEvent> RunAsync(CancellationToken ct);
 }
 
@@ -36,7 +36,7 @@ public abstract record SimulationEvent
     public sealed record Started(DateTimeOffset At) : SimulationEvent;
     public sealed record Progress(double? Fraction, string? Stage) : SimulationEvent;
     public sealed record LogLine(string Text, LogLevel Level) : SimulationEvent;
-    public sealed record LiveData(LiveDataChunk Chunk) : SimulationEvent;      // ngspice only
+    public sealed record LiveData(string Path, Plot Plot, ...) : SimulationEvent; // everything so far
     public sealed record DiagnosticRaised(Diagnostic Diagnostic) : SimulationEvent;
     public sealed record Completed(RunOutcome Outcome, ResultFiles Files) : SimulationEvent;
 }
@@ -64,6 +64,10 @@ For LTspice, QSPICE and ngspice in CLI mode.
   backend-specific arguments, working directory = run folder.
 - Captures stdout/stderr, tails the simulator's log file, parses progress where
   the simulator prints it.
+- With `SimulationRunOptions.LiveResults`, the LTspice backend looks at the raw file every 250 ms
+  while the simulator writes it and reports the results so far, see
+  [live data](06-results.md#live-data). `RunExtent` (what the run is going to cover) turns the last
+  point into a progress fraction.
 - Cancellation kills the whole process tree. On Windows the process is put in a
   **Job Object** with kill-on-close so no orphaned simulators survive a crash of
   Melange.

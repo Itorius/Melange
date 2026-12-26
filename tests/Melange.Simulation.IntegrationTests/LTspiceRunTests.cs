@@ -126,6 +126,39 @@ public sealed class LTspiceRunTests : IDisposable
         Assert.Throws<ArgumentException>(() => System.Diagnostics.Process.GetProcessById(pid));
     }
 
+    /// <summary>Whether LTspice writes its raw file as it goes is only known from the real program; the numbers go to the test output.</summary>
+    [Fact]
+    public async Task Results_can_be_followed_while_LTspice_works()
+    {
+        var installation = (await _backend.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
+        Assert.SkipWhen(installation is null, "LTspice is not installed.");
+        var slow = RcNetlist.Replace(".tran 5m", ".tran 0 100 0 1n", StringComparison.Ordinal);
+        var folder = RunFolder.Create(_project, "test", "ltspice", DateTimeOffset.UtcNow);
+        var options = new SimulationRunOptions(TimeSpan.FromSeconds(10)) { LiveResults = true, Extent = new RunExtent(0, 100) };
+        var request = new SimulationRequest(installation!, new NetlistArtifact(slow, ".net", SourceMap.Empty, []), folder, "test", options);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var points = new List<int>();
+        var raw = "";
+        await using (var run = _backend.CreateRun(request))
+        {
+            await foreach (var item in run.RunAsync(TestContext.Current.CancellationToken))
+            {
+                if (item is SimulationEvent.LiveData live)
+                {
+                    points.Add(live.Plot.PointCount);
+                    raw = live.Path;
+                    TestContext.Current.TestOutputHelper?.WriteLine($"{clock.Elapsed.TotalSeconds:0.00} s: {live.Plot.PointCount} points");
+                }
+            }
+        }
+
+        Assert.True(points.Count > 1, $"Live results arrived {points.Count} times in 10 s.");
+        Assert.True(points[^1] > points[0]);
+        using var partial = Melange.Results.LTspice.LTspiceRawReader.Open(raw);
+        Assert.True(partial.Plots[0].PointCount >= points[^1]);
+    }
+
     [Fact]
     public async Task Timeout_stops_a_long_run()
     {
