@@ -4,7 +4,8 @@
 -->
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:sys="using:System">
+        xmlns:sys="using:System"
+        xmlns:dock="using:Dock.Avalonia.Controls">
   <Styles.Resources>
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
@@ -107,4 +108,12 @@
       <Thickness x:Key="DockToolTabItemSelectedPadding">8,2,8,2</Thickness>
     </ResourceDictionary>
   </Styles.Resources>
+
+  <!--
+    Dock shows a floating pane half transparent while it is dragged. Its theme also turns the window's transparency on for
+    the drag and off after it, which makes Windows draw the window's frame anew each time; here it is always on.
+  -->
+  <Style Selector="dock|HostWindow:toolwindow">
+    <Setter Property="TransparencyLevelHint" Value="Transparent" />
+  </Style>
 </Styles>

@@ -4,10 +4,10 @@
              x:Class="Melange.App.Views.CommandPalette"
              x:DataType="vm:CommandPaletteViewModel"
              IsVisible="{Binding IsOpen}">
-  <!-- A scrim over the window; the palette box sits near the top, like an IDE's. -->
+  <!-- A scrim over the window with the palette in its centre. The box keeps its height while the list is filtered, so the query box stays put. -->
   <Panel Background="{DynamicResource MelangeScrimBrush}" PointerPressed="OnScrimPressed">
-    <Border x:Name="Box" Width="560" MaxHeight="440" Margin="0,64,0,0"
-            HorizontalAlignment="Center" VerticalAlignment="Top"
+    <Border x:Name="Box" Width="560" MaxHeight="440" Margin="0,16"
+            HorizontalAlignment="Center" VerticalAlignment="Stretch"
             Background="{DynamicResource MelangeSurfaceRaisedBrush}" BorderBrush="{DynamicResource MelangeBorderBrush}"
             BorderThickness="1" CornerRadius="{DynamicResource MelangePanelCornerRadius}"
             BoxShadow="{DynamicResource MelangePopupShadow}" Padding="8">

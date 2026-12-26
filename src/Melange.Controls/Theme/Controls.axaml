@@ -146,6 +146,43 @@
     <Setter Property="MinHeight" Value="{DynamicResource MelangeListRowHeight}" />
   </Style>
 
+  <!--
+    Scroll bars lie over the content they scroll, so they stay a thin line: Fluent's expanded bar, with its track and
+    arrows, would cover what is under it. The line darkens under the pointer and can be dragged.
+  -->
+  <Style Selector="ScrollBar[IsExpanded=True] /template/ Grid#Root">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ScrollBar[IsExpanded=True] /template/ Rectangle#TrackRect">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="ScrollBar /template/ RepeatButton#PART_LineUpButton, ScrollBar /template/ RepeatButton#PART_LineDownButton">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="ScrollBar[IsExpanded=True] /template/ RepeatButton">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="ScrollBar:vertical /template/ Thumb">
+    <Setter Property="RenderTransform" Value="{DynamicResource VerticalSmallScrollThumbScaleTransform}" />
+  </Style>
+  <Style Selector="ScrollBar:horizontal /template/ Thumb">
+    <Setter Property="RenderTransform" Value="{DynamicResource HorizontalSmallScrollThumbScaleTransform}" />
+  </Style>
+  <Style Selector="ScrollViewer /template/ Panel#PART_ScrollBarsSeparator">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+
+  <!-- Menus, flyouts and tooltips are windows of their own; this draws them at the interface size of what opened them. -->
+  <Style Selector="Popup, MenuItem /template/ Popup#PART_Popup">
+    <Setter Property="InheritsTransform" Value="True" />
+  </Style>
+
+  <!-- A button's tooltip opens beside it. At the pointer, it covers a button near the edge of the screen. -->
+  <Style Selector=":is(Button)">
+    <Setter Property="ToolTip.Placement" Value="Bottom" />
+    <Setter Property="ToolTip.VerticalOffset" Value="0" />
+  </Style>
+
   <!-- Icon buttons: transparent until hovered, 32 px square, 16 px icon -->
   <Style Selector="Button.icon, ToggleButton.icon">
     <Setter Property="Width" Value="{DynamicResource MelangeToolbarButtonSize}" />

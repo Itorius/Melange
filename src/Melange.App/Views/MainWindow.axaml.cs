@@ -461,9 +461,22 @@ public sealed partial class MainWindow : Window, ICommandHost
     {
         var scale = SettingsPage.UiScale;
         ScaleRoot.LayoutTransform = scale == 1.0 ? null : new ScaleTransform(scale, scale);
+        FitTitleBar(scale);
     }
 
-    /// <summary>The title text of Avalonia's drawn window decorations, once found (see <see cref="HideDecorationsTitle"/>).</summary>
+    /// <summary>
+    /// Keeps the drawn title bar and the system's caption buttons together at every interface size: the bar is scaled
+    /// with the content, while the area Avalonia reserves for the buttons, and the buttons' own width, are not.
+    /// </summary>
+    private void FitTitleBar(double scale)
+    {
+        var layout = TitleBarLayout;
+        TitleBarGrid.ColumnDefinitions[0].Width = new GridLength(layout.LeftInset / scale);
+        TitleBarGrid.ColumnDefinitions[5].Width = new GridLength(layout.RightInset / scale);
+        ExtendClientAreaTitleBarHeightHint = layout.IsDrawn ? layout.Height * scale : -1;
+    }
+
+    /// <summary>The title text of Avalonia's drawn window decorations, once found (see <see cref="FitDecorations"/>).</summary>
     private Control? _decorationsTitle;
 
     /// <summary>
@@ -471,9 +484,10 @@ public sealed partial class MainWindow : Window, ICommandHost
     /// top left, in a layer above the window's content: over the icon and the menu. The top bar draws the title itself
     /// (TitleText, centred), so the decorations keep only their caption buttons. Their template sets the visibility of
     /// the title part itself, above any style and regardless of TitleBarDecorations, so a local value hides it; the part
-    /// is looked up again when the decorations are rebuilt.
+    /// is looked up again when the decorations are rebuilt. Their caption buttons are 30 px high whatever the title bar's
+    /// height; without a height of their own they fill it, as in other Windows apps.
     /// </summary>
-    private void HideDecorationsTitle(object? sender = null, EventArgs? e = null)
+    private void FitDecorations(object? sender = null, EventArgs? e = null)
     {
         if (_decorationsTitle is { } title && title.GetVisualAncestors().Contains(this.GetVisualParent()))
         {
@@ -481,32 +495,42 @@ public sealed partial class MainWindow : Window, ICommandHost
         }
 
         // The decorations are layers beside the window in its host; search those, not the window's own content.
-        _decorationsTitle = this.GetVisualParent()?.GetVisualChildren()
+        var parts = this.GetVisualParent()?.GetVisualChildren()
             .Where(layer => layer != this)
             .SelectMany(layer => layer.GetVisualDescendants())
             .OfType<Control>()
-            .FirstOrDefault(c => c.Name == DecorationsTitlePart);
+            .ToList() ?? [];
+        _decorationsTitle = parts.Find(c => c.Name == DecorationsTitlePart);
         if (_decorationsTitle is not null)
         {
             _decorationsTitle.IsVisible = false;
+        }
+
+        if (parts.Find(c => c.Name == DecorationsButtonsPart) is StackPanel buttons)
+        {
+            foreach (var button in buttons.Children)
+            {
+                button.Height = double.NaN;
+            }
         }
     }
 
     /// <summary>The name of the title text part in Avalonia's drawn window decorations.</summary>
     private const string DecorationsTitlePart = "PART_TitleTextPanel";
 
+    /// <summary>The name of the panel with the caption buttons in Avalonia's drawn window decorations.</summary>
+    private const string DecorationsButtonsPart = "PART_OverlayPanel";
+
     private void ApplyTitleBar()
     {
         var layout = TitleBarLayout;
         TitleBar.Height = layout.Height;
-        TitleBarGrid.ColumnDefinitions[0].Width = new GridLength(layout.LeftInset);
-        TitleBarGrid.ColumnDefinitions[5].Width = new GridLength(layout.RightInset);
         ExtendClientAreaToDecorationsHint = layout.IsDrawn;
-        ExtendClientAreaTitleBarHeightHint = layout.IsDrawn ? layout.Height : -1;
-        LayoutUpdated -= HideDecorationsTitle;
+        FitTitleBar(SettingsPage.UiScale);
+        LayoutUpdated -= FitDecorations;
         if (layout.IsDrawn)
         {
-            LayoutUpdated += HideDecorationsTitle;
+            LayoutUpdated += FitDecorations;
         }
 
         // A native title bar shows the icon and title already; on macOS the traffic lights take their place.

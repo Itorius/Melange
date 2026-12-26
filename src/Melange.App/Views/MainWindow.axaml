@@ -49,15 +49,22 @@
       <Setter Property="Width" Value="28" />
       <Setter Property="Height" Value="22" />
     </Style>
+    <!-- The bell grows with the unread count, so the count is never cut off. The classes are named
+         again because a style on a class wins over one on a name alone. -->
+    <Style Selector="Button.icon.status#NotificationsButton">
+      <Setter Property="Width" Value="NaN" />
+      <Setter Property="MinWidth" Value="28" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    </Style>
     <Style Selector="Border.badge">
       <Setter Property="Background" Value="{DynamicResource MelangeAccentBrush}" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="MinWidth" Value="12" />
       <Setter Property="Height" Value="12" />
       <Setter Property="Padding" Value="3,0" />
-      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
       <Setter Property="VerticalAlignment" Value="Top" />
-      <Setter Property="Margin" Value="0,-4,-8,0" />
+      <Setter Property="Margin" Value="14,1,2,0" />
     </Style>
     <Style Selector="Border.badge > TextBlock">
       <Setter Property="FontSize" Value="9" />
@@ -86,8 +93,8 @@
 
   <!-- Maximized with a drawn title bar, part of the window lies off screen; keep content on it. -->
   <!-- Interface size: everything inside is drawn at the user's scale. -->
-  <LayoutTransformControl x:Name="ScaleRoot">
-  <Panel Margin="{Binding $parent[Window].OffScreenMargin}">
+  <LayoutTransformControl x:Name="ScaleRoot" Margin="{Binding $parent[Window].OffScreenMargin}">
+  <Panel>
   <DockPanel>
     <!--
       The top bar. With a drawn title bar (Windows, macOS) it is the window's title bar: the window's
@@ -126,14 +133,15 @@
             <Separator />
             <MenuItem Header="E_xit" cmd:Cmd.Id="file.exit" />
           </MenuItem>
+          <!-- A check item flips its own IsChecked, which binds one way unless told otherwise. -->
           <MenuItem Header="_View">
             <MenuItem Header="_Zoom to fit" cmd:Cmd.Id="view.zoomToFit" />
             <MenuItem Header="Measurement _cursors" x:Name="CursorsItem" cmd:Cmd.Id="plot.toggleCursors" ToggleType="CheckBox"
-                      IsChecked="{Binding SelectedPlot.ShowCursors, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.HasScale, FallbackValue=False}" />
+                      IsChecked="{Binding SelectedPlot.ShowCursors, Mode=TwoWay, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.HasScale, FallbackValue=False}" />
             <MenuItem Header="_Logarithmic x axis" x:Name="LogXItem" cmd:Cmd.Id="plot.toggleLogX" ToggleType="CheckBox"
-                      IsChecked="{Binding SelectedPlot.XLogarithmic, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanUseLogX, FallbackValue=False}" />
+                      IsChecked="{Binding SelectedPlot.XLogarithmic, Mode=TwoWay, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanUseLogX, FallbackValue=False}" />
             <MenuItem Header="Spectru_m (FFT)" x:Name="SpectrumItem" cmd:Cmd.Id="plot.toggleSpectrum" ToggleType="CheckBox"
-                      IsChecked="{Binding SelectedPlot.IsSpectrum, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanShowSpectrum, FallbackValue=False}" />
+                      IsChecked="{Binding SelectedPlot.IsSpectrum, Mode=TwoWay, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanShowSpectrum, FallbackValue=False}" />
             <Separator />
             <MenuItem Header="_Results" cmd:Cmd.Id="view.showResults" />
             <MenuItem Header="_Project" cmd:Cmd.Id="view.showProject" />
@@ -148,7 +156,7 @@
             <MenuItem Header="Command _palette..." cmd:Cmd.Id="view.commandPalette" />
             <Separator />
             <MenuItem Header="Show _frame time" x:Name="FrameTimeItem" cmd:Cmd.Id="view.frameTime" ToggleType="CheckBox"
-                      IsChecked="{Binding ShowFrameTime}" />
+                      IsChecked="{Binding ShowFrameTime, Mode=TwoWay}" />
           </MenuItem>
           <MenuItem Header="_Help">
             <MenuItem Header="_Keyboard shortcuts" cmd:Cmd.Id="help.shortcuts" />
@@ -215,7 +223,7 @@
             </Flyout>
           </Button.Flyout>
           <Panel>
-            <mc:Icon Data="{StaticResource Icon.Bell}" Width="14" Height="14" />
+            <mc:Icon Data="{StaticResource Icon.Bell}" Width="14" Height="14" Margin="6,0" HorizontalAlignment="Left" VerticalAlignment="Center" />
             <Border x:Name="UnreadBadge" Classes="badge" IsVisible="{Binding UnreadNotifications, Converter={x:Static vm:NotificationConverters.IsPositive}, FallbackValue=False}">
               <TextBlock Text="{Binding UnreadNotifications, Converter={x:Static vm:NotificationConverters.Badge}}" />
             </Border>

@@ -90,7 +90,9 @@ current foreground:
 </Button>
 ```
 
-Every icon-only button needs a tooltip that names the action and its shortcut.
+Every icon-only button needs a tooltip that names the action and its shortcut. Tooltips open
+below their button and never take clicks. Scroll bars stay thin under the pointer, so they don't
+cover what they scroll.
 
 `GalleryTests` renders all of these in light and dark and saves
 `TestResults/screenshots/gallery-light.png` and `gallery-dark.png` (uploaded by CI).
@@ -172,6 +174,11 @@ bar for hit-testing (`WindowDecorationProperties.ElementRole="TitleBar"`), so it
 window and double-click maximizes; the menu and search box are marked `User` so they get
 clicks. Maximized, the content keeps to `OffScreenMargin`.
 
+The caption buttons are drawn beside the window's content, so the interface size doesn't scale
+them. `MainWindow.FitTitleBar` keeps the two together: the title bar height given to the system
+follows the size (40 px × size), the insets are divided by it, and the buttons fill the bar's
+height.
+
 ## Status bar, notifications and start page
 
 - The **status bar** at the bottom says what is open (file, analysis, vector count) or what is
@@ -191,8 +198,10 @@ as a document tab (`WorkbenchIds.Settings`; closing it hides it). Every change a
 and is saved; there is no OK button.
 
 - **Theme:** follow the system, light or dark.
-- **Interface size:** 90 % to 150 % in 5 % steps, applied live by a `LayoutTransformControl`
-  around the window's content.
+- **Interface size:** 90 % to 150 % in 5 % steps, applied by a `LayoutTransformControl` around
+  the window's content, and to menus and tooltips (`InheritsTransform`). While the slider is
+  dragged it only shows the size, which applies when it is let go. Panes floated in their own
+  window stay at 100 %.
 - **Keyboard shortcuts:** every registered command with its shortcuts, filterable. Click a
   shortcut and press the new keys (Esc cancels); the page takes the keys before the window can
   run them. A shortcut used by two commands is marked on both, naming the other. Each row can be
