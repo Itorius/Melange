@@ -138,6 +138,8 @@ reports a clear diagnostic. It never silently drops it.
 
 Designators and net names are mapped to legal SPICE identifiers per dialect
 (reserved names, case, characters like `/` and spaces, hierarchical separators).
+A net name the simulator takes as it is stays unchanged (LTspice takes `+V` and `$G_VDD`), so
+expressions and directives that use it keep working.
 The mapping is recorded in the source map so the UI always shows the user's names.
 
 ## Source map

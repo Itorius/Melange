@@ -13,6 +13,9 @@ public enum ComponentKind
 
     /// <summary>A ground symbol: its pin is SPICE node 0 and it adds no netlist line.</summary>
     Ground,
+
+    /// <summary>A jumper: its two pins are one net, called what it is called at the second pin, and it adds no netlist line.</summary>
+    Jumper,
 }
 
 /// <summary>
@@ -30,6 +33,12 @@ public sealed partial class ComponentDefinition
     /// <c>{pin_S}</c> is the node of pin S, for parts that name a node twice (a MOSFET whose body is its source).
     /// </summary>
     public const string PinPlaceholderPrefix = "pin_";
+
+    /// <summary><c>{node_2}</c> is the node of the second pin, for parts whose nodes are not simply their pins in order.</summary>
+    public const string NodePlaceholderPrefix = "node_";
+
+    /// <summary>The parameter with the file that defines the part's model or subcircuit; the netlist loads it.</summary>
+    public const string ModelFileParameter = "modelfile";
 
     public ComponentDefinition(
         string source,
@@ -99,6 +108,21 @@ public sealed partial class ComponentDefinition
 
     public string Description { get; init; } = "";
 
+    /// <summary>The parameter that names the part's <c>.model</c>; null for parts without one.</summary>
+    public string? ModelParameter { get; init; }
+
+    /// <summary>The node of a pin with nothing on it, for parts that tell unused pins that way; null when it gets a node of its own.</summary>
+    public string? UnconnectedNode { get; init; }
+
+    /// <summary>The value of a parameter: the one given, else the default; null when there is none.</summary>
+    public string? ValueOf(string parameter, IReadOnlyDictionary<string, string> properties)
+    {
+        ArgumentNullException.ThrowIfNull(properties);
+        return FindParameter(parameter) is not { } definition ? null
+            : properties.TryGetValue(definition.Name, out var given) && !string.IsNullOrWhiteSpace(given) ? given.Trim()
+            : definition.Default;
+    }
+
     public ParameterDefinition? FindParameter(string name) =>
         Parameters.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
 
@@ -127,7 +151,7 @@ public sealed partial class ComponentDefinition
         ArgumentNullException.ThrowIfNull(properties);
 
         var diagnostics = new DiagnosticCollector();
-        if (Kind == ComponentKind.Ground)
+        if (Kind != ComponentKind.Element)
         {
             return new ElementLine(null, []);
         }
@@ -151,7 +175,7 @@ public sealed partial class ComponentDefinition
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var parameter in Parameters)
         {
-            var value = properties.TryGetValue(parameter.Name, out var given) && !string.IsNullOrWhiteSpace(given) ? given.Trim() : parameter.Default;
+            var value = ValueOf(parameter.Name, properties);
             if (value is null)
             {
                 if (parameter.Required)
@@ -359,9 +383,16 @@ public sealed partial class ComponentDefinition
         }
     }
 
-    /// <summary>The index of the pin a <c>{pin_X}</c> placeholder names, or null.</summary>
+    /// <summary>The index of the pin a <c>{pin_X}</c> or <c>{node_2}</c> placeholder names, or null.</summary>
     private int? PinIndex(string key)
     {
+        if (key.StartsWith(NodePlaceholderPrefix, StringComparison.OrdinalIgnoreCase) &&
+            int.TryParse(key.AsSpan(NodePlaceholderPrefix.Length), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number) &&
+            number >= 1 && number <= Pins.Length)
+        {
+            return number - 1;
+        }
+
         if (!key.StartsWith(PinPlaceholderPrefix, StringComparison.OrdinalIgnoreCase))
         {
             return null;
@@ -396,7 +427,7 @@ public sealed partial class ComponentDefinition
     }
 }
 
-/// <summary>A rendered netlist line (null when there were errors, or for a ground) and the problems found.</summary>
+/// <summary>A rendered netlist line (null when there were errors, or for a ground or jumper) and the problems found.</summary>
 public sealed record ElementLine(string? Text, IReadOnlyList<Diagnostic> Diagnostics);
 
 /// <summary>Diagnostic codes reported by component definitions.</summary>

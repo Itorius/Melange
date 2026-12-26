@@ -114,22 +114,37 @@ public static partial class LTspiceLogReader
                 var at = match.Groups["at"].Success ? Number(match.Groups["at"].Value) : null;
                 measurements.Add(new Measurement(match.Groups["name"].Value, null, value, line, at, phase));
             }
+            else if ((match = Interval().Match(line)).Success)
+            {
+                measurements.Add(new Measurement(match.Groups["name"].Value, null, Number(match.Groups["value"].Value), line));
+            }
             else if ((match = Elapsed().Match(line)).Success && Number(match.Groups["seconds"].Value) is { } seconds)
             {
                 elapsed = TimeSpan.FromSeconds(seconds);
             }
         }
 
-        return new LTspiceLog(messages, steps, measurements, elapsed);
+        return new LTspiceLog(elapsed is null ? messages : [.. messages.Select(AfterFinishedRun)], steps, measurements, elapsed);
     }
 
     /// <summary>Whether one log line is an error, a warning, or neither (null), by the same rules as <see cref="Parse"/>.</summary>
-    public static bool? Classify(string line)
+    /// <param name="line">The line.</param>
+    /// <param name="finished">Whether the run it belongs to finished (<see cref="LTspiceLog.Finished"/>).</param>
+    public static bool? Classify(string line, bool finished = false)
     {
         ArgumentNullException.ThrowIfNull(line);
         var messages = Parse(line).Messages;
-        return messages.Count == 0 ? null : messages[0].IsError;
+        return messages.Count == 0 ? null : (finished ? AfterFinishedRun(messages[0]) : messages[0]).IsError;
     }
+
+    /// <summary>
+    /// LTspice points at a line both for what is wrong with it and for what it adjusted (<c>Limiting rise time to 5e-05.</c>), in
+    /// the same form. Only an error keeps it from running, so after a finished run the message was about an adjustment.
+    /// </summary>
+    private static LogMessage AfterFinishedRun(LogMessage message) =>
+        message is { File: not null, IsError: true } && !AbortMarkers.Any(m => message.Text.Contains(m, StringComparison.OrdinalIgnoreCase))
+            ? message with { IsError = false }
+            : message;
 
     /// <summary>
     /// The dataset with what the log adds: each plot's steps labelled with the log's <c>.step</c> values (when the
@@ -246,6 +261,10 @@ public static partial class LTspiceLogReader
     // The space after the colon tells these apart from "Options:plotwinsize=0".
     [GeneratedRegex(@"^(?<name>[A-Za-z_][\w.]*):\s+(?<expr>.+?)=(?<value>[-+]?[\d.]+(?:[eE][-+]?\d+)?|\([^)]*\))(?:\s+AT\s+(?<at>[-+]?[\d.]+(?:[eE][-+]?\d+)?))?(?:\s.*)?$", RegexOptions.IgnoreCase)]
     private static partial Regex Single();
+
+    // "rise=0.000587 FROM 0.000156 TO 0.000743", the time between two crossings (TRIG ... TARG), printed without an expression.
+    [GeneratedRegex(@"^(?<name>[A-Za-z_][\w.]*)=(?<value>[-+]?[\d.]+(?:[eE][-+]?\d+)?)\s+FROM\s+\S+\s+TO\s+\S+$", RegexOptions.IgnoreCase)]
+    private static partial Regex Interval();
 
     [GeneratedRegex(@"^Total elapsed time:\s*(?<seconds>[\d.]+)\s*seconds", RegexOptions.IgnoreCase)]
     private static partial Regex Elapsed();

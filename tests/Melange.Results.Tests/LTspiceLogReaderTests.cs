@@ -96,6 +96,33 @@ public class LTspiceLogReaderTests
     }
 
     [Fact]
+    public void The_time_between_two_crossings_is_read()
+    {
+        // From LTspice 26.2.1: .meas tran rise TRIG V(out) VAL=0.1 RISE=1 TARG V(out) VAL=0.5 RISE=1, and the other way round.
+        var log = LTspiceLogReader.Parse("""
+            Options:plotwinsize=0
+            rise=0.000587621995416 FROM 0.000156058055996 TO 0.000743680051412
+            back=-0.000587621995416 FROM 0.000743680051412 TO 0.000156058055996
+            av: AVG(V(out))=0.48354585036 FROM 0 TO 0.005
+            """);
+
+        Assert.Equal([("rise", 0.000587621995416), ("back", -0.000587621995416), ("av", 0.48354585036)], log.Measurements.Select(m => (m.Name, m.Value!.Value)));
+        Assert.All(log.Measurements, m => Assert.Null(m.Step));
+    }
+
+    [Theory]
+    [InlineData("Limiting rise time to 0.0001.", true, false)]
+    [InlineData("Limiting rise time to 0.0001.", false, true)]
+    [InlineData("Time step too small", true, true)]
+    public void What_a_finished_run_says_about_a_line_is_no_error(string message, bool finished, bool isError)
+    {
+        var line = @"C:\runs\netlist.net(2): " + message;
+
+        Assert.Equal(isError, Assert.Single(LTspiceLogReader.Parse(line + (finished ? "\n\nTotal elapsed time: 0.073 seconds." : "")).Messages).IsError);
+        Assert.Equal(isError, LTspiceLogReader.Classify(line, finished));
+    }
+
+    [Fact]
     public void Utf16_logs_from_older_versions_are_decoded()
     {
         var text = File.ReadAllText(Fixtures.LTspice("meas.log"));

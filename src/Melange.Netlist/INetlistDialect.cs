@@ -24,6 +24,12 @@ public interface INetlistDialect
     string Id { get; }
 
     /// <summary>
+    /// Whether the simulator takes a net's name as it is, on element lines as in expressions. Other names are changed
+    /// (<see cref="SpiceNames.Sanitize"/>), and then expressions and directives that use them no longer match.
+    /// </summary>
+    bool IsNodeName(string name) => SpiceNames.IsPlain(name);
+
+    /// <summary>
     /// Problems with expressing the document in this dialect. Only dialect-specific ones: what
     /// elaboration already reported is not repeated.
     /// </summary>

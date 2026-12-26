@@ -16,11 +16,14 @@ public static partial class LTspiceLog
     /// <summary>Decodes log bytes; see <see cref="LTspiceLogReader.Decode"/>.</summary>
     public static string Decode(byte[] bytes) => LTspiceLogReader.Decode(bytes);
 
-    /// <summary>The level of one log line, by the rules of <see cref="LTspiceLogReader"/> (abort messages are errors).</summary>
-    public static LogLevel LevelOf(string line)
+    /// <summary>
+    /// The level of one log line, by the rules of <see cref="LTspiceLogReader"/> (abort messages are errors; what a
+    /// <paramref name="finished"/> run says about a netlist line is a warning).
+    /// </summary>
+    public static LogLevel LevelOf(string line, bool finished = false)
     {
         ArgumentNullException.ThrowIfNull(line);
-        return LTspiceLogReader.Classify(line) switch
+        return LTspiceLogReader.Classify(line, finished) switch
         {
             true => LogLevel.Error,
             false => LogLevel.Warning,
@@ -37,9 +40,11 @@ public static partial class LTspiceLog
         ArgumentNullException.ThrowIfNull(logText);
         ArgumentNullException.ThrowIfNull(sourceMap);
 
+        var finished = LTspiceLogReader.Parse(logText).Finished;
         foreach (var line in logText.ReplaceLineEndings("\n").Split('\n'))
         {
-            var match = LocatedMessage().Match(line.Trim());
+            var trimmed = line.Trim();
+            var match = LocatedMessage().Match(trimmed);
             var file = match.Groups["file"].Value.Trim();
 
             // Split on both separators: LTspice under Wine or on macOS may still write Windows paths.
@@ -52,7 +57,7 @@ public static partial class LTspiceLog
             var lineNumber = int.Parse(match.Groups["line"].Value, System.Globalization.CultureInfo.InvariantCulture);
             var message = match.Groups["message"].Value.Trim();
             var text = $"LTspice: {message}";
-            var diagnostic = (message.StartsWith("Warning", StringComparison.OrdinalIgnoreCase)
+            var diagnostic = (LevelOf(trimmed, finished) != LogLevel.Error
                     ? Diagnostic.Warning(SimulatorErrorCode, text)
                     : Diagnostic.Error(SimulatorErrorCode, text))
                 .At(new SourceLocation(netlistFileName, lineNumber, 1));

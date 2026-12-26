@@ -21,6 +21,9 @@ public static class SpiceNames
         return builder.Length == 0 ? "_" : builder.ToString();
     }
 
+    /// <summary>Whether <see cref="Sanitize"/> leaves the name as it is, so that every supported simulator takes it.</summary>
+    public static bool IsPlain(string name) => string.Equals(Sanitize(name), name, StringComparison.Ordinal);
+
     /// <summary>Returns <paramref name="name"/>, or it with <c>_2</c>, <c>_3</c>... added, so it is not in <paramref name="used"/>; then adds it.</summary>
     public static string MakeUnique(string name, ISet<string> used)
     {

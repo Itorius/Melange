@@ -188,6 +188,14 @@ public static partial class AscImporter
                 var reference = new ComponentRef(LTspiceSource, part.Trim());
                 var block = _folder is null ? null : blocks.Find(_folder, part);
                 var definition = block is null ? catalog.Find(reference.ToString()) : null;
+                var own = _folder is not null && blocks.FileExists(Path.Combine(_folder, symbol.Name.Replace('\\', Path.DirectorySeparatorChar) + ".asy"));
+                if (definition is not null && definition.Name != reference.Name)
+                {
+                    // The library has a symbol of that name in another folder; LTspice looks next to the schematic first.
+                    definition = own ? null : definition;
+                    reference = definition is null ? reference : new ComponentRef(LTspiceSource, definition.Name);
+                }
+
                 var designator = symbol.Attribute("InstName")?.Trim();
                 if (designator is null)
                 {
@@ -219,7 +227,6 @@ public static partial class AscImporter
                 }
                 else if (definition is null)
                 {
-                    var own = _folder is not null && blocks.FileExists(Path.Combine(_folder, symbol.Name.Replace('\\', Path.DirectorySeparatorChar) + ".asy"));
                     Report(UnknownSymbolCode, symbol.Line, own
                         ? $"{designator} uses the symbol file {symbol.Name}.asy next to the schematic, which does not stand for a schematic; Melange cannot use it yet."
                         : $"{designator} uses the symbol {symbol.Name}, which is not in the LTspice library on this computer.", warning: true, id);
@@ -329,6 +336,7 @@ public static partial class AscImporter
         private PropertyBag Properties(AscSymbol symbol, string designator, ComponentDefinition? definition, ObjectId id)
         {
             var kind = definition?.FindParameter("value")?.Kind ?? ParameterKind.Text;
+            bool has(string parameter) => definition?.FindParameter(parameter) is not null;
             var values = new Dictionary<string, string>();
             foreach (var (attribute, raw) in symbol.Attributes.OrderBy(a => a.Key, StringComparer.OrdinalIgnoreCase))
             {
@@ -345,7 +353,12 @@ public static partial class AscImporter
                     case "SPICELINE2":
                         values[attribute.ToLowerInvariant()] = WithFiles(text, symbol.Line, id);
                         break;
-                    case "SPICEMODEL" when !LibraryFile().IsMatch(text):
+                    case "MODELFILE" when has(ComponentDefinition.ModelFileParameter):
+                    case "SPICEMODEL" when has(ComponentDefinition.ModelFileParameter) && !has("spicemodel") && !has("spiceline"):
+                        // The second is a symbol that names its file there (LTspiceSymbolMapper).
+                        values[ComponentDefinition.ModelFileParameter] = Resolve(text, symbol.Line, id) ?? text;
+                        break;
+                    case "SPICEMODEL" when has("spicemodel") || !LibraryFile().IsMatch(text):
                         values["spicemodel"] = text;
                         break;
                     case "TYPE" or "DESCRIPTION":
@@ -358,9 +371,16 @@ public static partial class AscImporter
             }
 
             // LTspice prints SpiceModel, Value, Value2, SpiceLine and SpiceLine2 one after the other; so does the part's template from value on.
-            if (values.Remove("spicemodel", out var model))
+            if (!has("spicemodel") && values.Remove("spicemodel", out var model))
             {
                 values["value"] = values.TryGetValue("value", out var after) ? $"{model} {after}" : model;
+            }
+
+            // A source with only an AC value (or a resistance, and so on) is 0 V or 0 A in LTspice, unless its symbol has a value.
+            if (kind == ParameterKind.SourceValue && values.Count > 0
+                && (definition?.FindParameter("value")?.Default is null || symbol.Attribute("Value")?.Trim() == "\"\""))
+            {
+                values.TryAdd("value", "0");
             }
 
             if (values.TryGetValue("value", out var value))
@@ -371,6 +391,12 @@ public static partial class AscImporter
                 {
                     values["value2"] = values.TryGetValue("value2", out var second) ? $"{rest} {second}" : rest;
                 }
+            }
+
+            // LTspice prints a subcircuit's name once when both fields have it.
+            if (definition?.SpicePrefix == "X" && has("spiceline") && values.TryGetValue("value2", out var repeated) && repeated == definition.ValueOf("value", values))
+            {
+                values.Remove("value2");
             }
 
             return PropertyBag.Create(values.Where(v => v.Value.Length > 0));
