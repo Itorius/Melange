@@ -100,10 +100,36 @@ public sealed class LibraryCatalogTests : IDisposable
         var catalog = LibraryCatalog.CreateBasic();
 
         Assert.Equal(["current", "voltage"], catalog.Search("source").Select(p => p.Name));
-        Assert.Equal(["capacitor"], catalog.Search("cap basic").Select(p => p.Name));
+        Assert.Equal(["capacitor"], catalog.Search("cap passive").Select(p => p.Name));
         Assert.Equal("inductor", catalog.Search("IND")[0].Name);
         Assert.Equal(BasicLibrary.All.Count, catalog.Search("  ").Count);
         Assert.Empty(catalog.Search("zzz"));
+    }
+
+    [Fact]
+    public async Task Search_gives_every_match_and_ranks_by_the_name_without_folders()
+    {
+        var catalog = new LibraryCatalog();
+        catalog.Add(new FakeSource("many", [[.. Enumerable.Range(0, 5000).Select(i => $"LongFolder/part{i}"), "A/xpart1", "LongFolder/part"]]));
+        await catalog.ScanAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(5002, catalog.Search("").Count);
+        var found = catalog.Search("part");
+        Assert.Equal(5002, found.Count);
+        Assert.Equal("LongFolder/part", found[0].Name);
+        Assert.Equal("A/xpart1", found[^1].Name);
+    }
+
+    [Fact]
+    public void Basic_parts_have_a_category_of_their_kind()
+    {
+        var categories = LibraryCatalog.CreateBasic().Parts.ToDictionary(p => p.Name, p => p.Category);
+
+        Assert.Equal(PartCategories.Passives, categories["inductor"]);
+        Assert.Equal(PartCategories.Sources, categories["voltage"]);
+        Assert.Equal(PartCategories.Ground, categories["ground"]);
+        Assert.Equal(PartCategories.Semiconductors, categories["nmos"]);
+        Assert.All(categories.Values, c => Assert.Contains(c, PartCategories.Basic));
     }
 
     [Fact]

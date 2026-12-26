@@ -13,7 +13,8 @@ public sealed class LibraryScanCache
 {
     public const string Format = "melange.library-cache";
     // 2: LTspice symbols with two-letter prefixes (QN, MP, ...) became parts; older caches list them as none.
-    public const int Version = 2;
+    // 3: LTspice symbols outside any folder got a category.
+    public const int Version = 3;
 
     private readonly string _path;
     private readonly string _sourceId;

@@ -130,27 +130,26 @@ public sealed class LibraryCatalog : ISymbolCatalog
 
     /// <summary>
     /// Parts whose name, description or category contains every word of <paramref name="query"/>,
-    /// ignoring case. Names that start with the first word come first, then shorter names.
+    /// ignoring case. Names that start with the first word come first, then shorter names, both without folders.
+    /// An empty query gives every part.
     /// </summary>
-    public IReadOnlyList<PartInfo> Search(string query, int limit = 200)
+    public IReadOnlyList<PartInfo> Search(string query)
     {
         ArgumentNullException.ThrowIfNull(query);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
         var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var parts = Parts;
         if (words.Length == 0)
         {
-            return [.. parts.Take(limit)];
+            return parts;
         }
 
         return
         [
             .. parts
                 .Where(p => words.All(w => Matches(p, w)))
-                .OrderBy(p => p.Name.StartsWith(words[0], StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-                .ThenBy(p => p.Name.Length)
-                .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
-                .Take(limit),
+                .OrderBy(p => p.ShortName.StartsWith(words[0], StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(p => p.ShortName.Length)
+                .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase),
         ];
     }
 
