@@ -1,0 +1,229 @@
+{
+  "format": "melange.schematic",
+  "version": 1,
+  "id": "01KEX000110000000000000001",
+  "name": "inverter",
+  "components": [
+    {
+      "id": "01KEX000110000000000000008",
+      "definition": "melange-basic:pmos",
+      "designator": "M1",
+      "position": [
+        64,
+        16
+      ],
+      "orientation": "R0",
+      "properties": {
+        "l": "0.18u",
+        "model": "PM",
+        "w": "4u"
+      }
+    },
+    {
+      "id": "01KEX000110000000000000009",
+      "definition": "melange-basic:nmos",
+      "designator": "M2",
+      "position": [
+        64,
+        112
+      ],
+      "orientation": "R0",
+      "properties": {
+        "l": "0.18u",
+        "model": "NM",
+        "w": "2u"
+      }
+    },
+    {
+      "id": "01KEX000110000000000000014",
+      "definition": "melange-basic:capacitor",
+      "designator": "C1",
+      "position": [
+        208,
+        112
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "{Cload}"
+      }
+    },
+    {
+      "id": "01KEX000110000000000000016",
+      "definition": "melange-basic:ground",
+      "designator": "G1",
+      "position": [
+        96,
+        176
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000110000000000000017",
+      "definition": "melange-basic:ground",
+      "designator": "G2",
+      "position": [
+        208,
+        176
+      ],
+      "orientation": "R0",
+      "properties": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "01KEX000110000000000000004",
+      "a": [
+        0,
+        96
+      ],
+      "b": [
+        48,
+        96
+      ]
+    },
+    {
+      "id": "01KEX000110000000000000005",
+      "a": [
+        48,
+        48
+      ],
+      "b": [
+        48,
+        144
+      ]
+    },
+    {
+      "id": "01KEX000110000000000000006",
+      "a": [
+        48,
+        48
+      ],
+      "b": [
+        64,
+        48
+      ]
+    },
+    {
+      "id": "01KEX000110000000000000007",
+      "a": [
+        48,
+        144
+      ],
+      "b": [
+        64,
+        144
+      ]
+    },
+    {
+      "id": "01KEX000110000000000000010",
+      "a": [
+        96,
+        -16
+      ],
+      "b": [
+        96,
+        16
+      ]
+    },
+    {
+      "id": "01KEX000110000000000000012",
+      "a": [
+        96,
+        80
+      ],
+      "b": [
+        96,
+        112
+      ]
+    },
+    {
+      "id": "01KEX000110000000000000013",
+      "a": [
+        96,
+        96
+      ],
+      "b": [
+        288,
+        96
+      ]
+    },
+    {
+      "id": "01KEX000110000000000000015",
+      "a": [
+        208,
+        96
+      ],
+      "b": [
+        208,
+        112
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "id": "01KEX000110000000000000011",
+      "anchor": [
+        96,
+        -16
+      ],
+      "name": "vdd",
+      "scope": "global"
+    }
+  ],
+  "ports": [
+    {
+      "id": "01KEX000110000000000000002",
+      "anchor": [
+        0,
+        96
+      ],
+      "name": "in",
+      "direction": "input",
+      "pin": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "01KEX000110000000000000003",
+      "anchor": [
+        288,
+        96
+      ],
+      "name": "out",
+      "direction": "output",
+      "pin": [
+        96,
+        0
+      ]
+    }
+  ],
+  "texts": [],
+  "directives": [
+    {
+      "id": "01KEX000110000000000000018",
+      "anchor": [
+        0,
+        240
+      ],
+      "text": ".param Cload=100f"
+    },
+    {
+      "id": "01KEX000110000000000000019",
+      "anchor": [
+        0,
+        264
+      ],
+      "text": ".model NM NMOS(VTO=0.45 KP=200u LAMBDA=0.05)"
+    },
+    {
+      "id": "01KEX000110000000000000020",
+      "anchor": [
+        0,
+        288
+      ],
+      "text": ".model PM PMOS(VTO=-0.45 KP=80u LAMBDA=0.05)"
+    }
+  ]
+}

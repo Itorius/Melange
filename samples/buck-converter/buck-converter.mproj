@@ -1,0 +1,163 @@
+{
+  "format": "melange.project",
+  "version": 1,
+  "name": "buck-converter",
+  "sheets": [
+    "sheets/top.msch"
+  ],
+  "profiles": [
+    {
+      "name": "Start-up",
+      "analysis": {
+        "type": "tran",
+        "stop": "5m",
+        "maxStep": "20n"
+      },
+      "options": {
+        "reltol": "2e-3"
+      },
+      "saves": [
+        "V(out)",
+        "I(L1)"
+      ],
+      "measurements": [
+        {
+          "name": "peak",
+          "type": "max",
+          "vector": "V(out)"
+        },
+        {
+          "name": "current_at_4V5",
+          "type": "find",
+          "vector": "I(L1)",
+          "when": {
+            "vector": "V(out)",
+            "level": "4.5",
+            "edge": "rise",
+            "occurrence": 1
+          }
+        }
+      ],
+      "compressWaveforms": true
+    },
+    {
+      "name": "Steady state",
+      "analysis": {
+        "type": "tran",
+        "stop": "200u",
+        "step": "10n",
+        "start": "180u",
+        "maxStep": "5n",
+        "uic": true
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "v_out",
+          "type": "avg",
+          "vector": "V(out)"
+        },
+        {
+          "name": "ripple",
+          "type": "pp",
+          "vector": "V(out)"
+        },
+        {
+          "name": "i_rms",
+          "type": "rms",
+          "vector": "I(L1)"
+        },
+        {
+          "name": "i_peak",
+          "type": "max",
+          "vector": "I(L1)"
+        },
+        {
+          "name": "i_valley",
+          "type": "min",
+          "vector": "I(L1)"
+        },
+        {
+          "name": "charge_in",
+          "type": "integ",
+          "vector": "I(VIN)"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Power",
+      "analysis": {
+        "type": "tran",
+        "stop": "200u",
+        "start": "190u",
+        "maxStep": "5n",
+        "uic": true
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Duty cycle",
+      "analysis": {
+        "type": "tran",
+        "stop": "400u",
+        "maxStep": "20n",
+        "uic": true
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "D",
+          "spacing": "lin",
+          "start": "200m",
+          "stop": "600m",
+          "increment": "100m"
+        }
+      ],
+      "measurements": [
+        {
+          "name": "v_out",
+          "type": "avg",
+          "vector": "V(out)",
+          "from": "360u"
+        }
+      ],
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Start-up",
+  "plotLayouts": {
+    "Duty cycle": {
+      "vectors": [
+        "V(out)"
+      ]
+    },
+    "Power": {
+      "vectors": [
+        "-V(vin)*I(VIN)",
+        "V(out)*I(RL)"
+      ],
+      "expressions": [
+        "-V(vin)*I(VIN)",
+        "V(out)*I(RL)"
+      ]
+    },
+    "Start-up": {
+      "vectors": [
+        "V(out)",
+        "I(L1)"
+      ]
+    },
+    "Steady state": {
+      "vectors": [
+        "V(sw)",
+        "I(L1)"
+      ]
+    }
+  },
+  "simulator": "ltspice"
+}

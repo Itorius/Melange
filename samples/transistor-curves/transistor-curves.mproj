@@ -1,0 +1,171 @@
+{
+  "format": "melange.project",
+  "version": 1,
+  "name": "transistor-curves",
+  "sheets": [
+    "sheets/top.msch"
+  ],
+  "profiles": [
+    {
+      "name": "Output curves",
+      "analysis": {
+        "type": "dc",
+        "source": "VCE",
+        "start": "0",
+        "stop": "10",
+        "increment": "50m"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "source": "IB",
+          "spacing": "list",
+          "values": [
+            "20u",
+            "40u",
+            "60u",
+            "80u",
+            "100u"
+          ]
+        }
+      ],
+      "measurements": [
+        {
+          "name": "ic_at_5V",
+          "type": "find",
+          "vector": "Ic(Q1)",
+          "at": "5"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Power in the transistor",
+      "analysis": {
+        "type": "dc",
+        "source": "VCE",
+        "start": "0",
+        "stop": "10",
+        "increment": "50m"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "source": "IB",
+          "spacing": "lin",
+          "start": "20u",
+          "stop": "100u",
+          "increment": "20u"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Current gain",
+      "analysis": {
+        "type": "dc",
+        "source": "IB",
+        "start": "1u",
+        "stop": "1m",
+        "increment": "1u"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "ic_at_100uA",
+          "type": "find",
+          "vector": "Ic(Q1)",
+          "at": "100u"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Diode over temperature",
+      "analysis": {
+        "type": "dc",
+        "source": "temp",
+        "start": "-40",
+        "stop": "125",
+        "increment": "1"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "vd_25C",
+          "type": "find",
+          "vector": "V(d)",
+          "at": "25"
+        },
+        {
+          "name": "vd_125C",
+          "type": "find",
+          "vector": "V(d)",
+          "at": "125"
+        },
+        {
+          "name": "vd_range",
+          "type": "pp",
+          "vector": "V(d)"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Operating point",
+      "analysis": {
+        "type": "op"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "ic",
+          "type": "find",
+          "vector": "Ic(Q1)"
+        },
+        {
+          "name": "vbe",
+          "type": "find",
+          "vector": "V(b)"
+        }
+      ],
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Output curves",
+  "plotLayouts": {
+    "Current gain": {
+      "vectors": [
+        "Ic(Q1)/Ib(Q1)"
+      ],
+      "expressions": [
+        "Ic(Q1)/Ib(Q1)"
+      ],
+      "logX": true
+    },
+    "Diode over temperature": {
+      "vectors": [
+        "V(d)"
+      ]
+    },
+    "Output curves": {
+      "vectors": [
+        "Ic(Q1)"
+      ]
+    },
+    "Power in the transistor": {
+      "vectors": [
+        "V(c)*Ic(Q1)"
+      ],
+      "expressions": [
+        "V(c)*Ic(Q1)"
+      ]
+    }
+  },
+  "simulator": "ltspice"
+}

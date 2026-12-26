@@ -1,0 +1,273 @@
+{
+  "format": "melange.schematic",
+  "version": 1,
+  "id": "01KEX000010000000000000001",
+  "name": "top",
+  "components": [
+    {
+      "id": "01KEX000010000000000000002",
+      "definition": "melange-basic:voltage",
+      "designator": "VCE",
+      "position": [
+        416,
+        96
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "5"
+      }
+    },
+    {
+      "id": "01KEX000010000000000000003",
+      "definition": "melange-basic:current",
+      "designator": "IB",
+      "position": [
+        128,
+        192
+      ],
+      "orientation": "R180",
+      "properties": {
+        "value": "50u"
+      }
+    },
+    {
+      "id": "01KEX000010000000000000004",
+      "definition": "melange-basic:npn",
+      "designator": "Q1",
+      "position": [
+        256,
+        96
+      ],
+      "orientation": "R0",
+      "properties": {
+        "model": "QN"
+      }
+    },
+    {
+      "id": "01KEX000010000000000000009",
+      "definition": "melange-basic:ground",
+      "designator": "G1",
+      "position": [
+        288,
+        160
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000010000000000000010",
+      "definition": "melange-basic:ground",
+      "designator": "G2",
+      "position": [
+        416,
+        160
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000010000000000000011",
+      "definition": "melange-basic:ground",
+      "designator": "G3",
+      "position": [
+        128,
+        192
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000010000000000000014",
+      "definition": "melange-basic:current",
+      "designator": "ID",
+      "position": [
+        576,
+        160
+      ],
+      "orientation": "R180",
+      "properties": {
+        "value": "1m"
+      }
+    },
+    {
+      "id": "01KEX000010000000000000015",
+      "definition": "melange-basic:diode",
+      "designator": "D1",
+      "position": [
+        704,
+        96
+      ],
+      "orientation": "R0",
+      "properties": {
+        "model": "DS"
+      }
+    },
+    {
+      "id": "01KEX000010000000000000019",
+      "definition": "melange-basic:ground",
+      "designator": "G4",
+      "position": [
+        576,
+        160
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000010000000000000020",
+      "definition": "melange-basic:ground",
+      "designator": "G5",
+      "position": [
+        704,
+        160
+      ],
+      "orientation": "R0",
+      "properties": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "01KEX000010000000000000005",
+      "a": [
+        288,
+        96
+      ],
+      "b": [
+        288,
+        64
+      ]
+    },
+    {
+      "id": "01KEX000010000000000000006",
+      "a": [
+        288,
+        64
+      ],
+      "b": [
+        416,
+        64
+      ]
+    },
+    {
+      "id": "01KEX000010000000000000007",
+      "a": [
+        416,
+        64
+      ],
+      "b": [
+        416,
+        96
+      ]
+    },
+    {
+      "id": "01KEX000010000000000000008",
+      "a": [
+        128,
+        128
+      ],
+      "b": [
+        256,
+        128
+      ]
+    },
+    {
+      "id": "01KEX000010000000000000016",
+      "a": [
+        576,
+        96
+      ],
+      "b": [
+        576,
+        64
+      ]
+    },
+    {
+      "id": "01KEX000010000000000000017",
+      "a": [
+        576,
+        64
+      ],
+      "b": [
+        704,
+        64
+      ]
+    },
+    {
+      "id": "01KEX000010000000000000018",
+      "a": [
+        704,
+        64
+      ],
+      "b": [
+        704,
+        96
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "id": "01KEX000010000000000000012",
+      "anchor": [
+        352,
+        64
+      ],
+      "name": "c",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX000010000000000000013",
+      "anchor": [
+        192,
+        128
+      ],
+      "name": "b",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX000010000000000000021",
+      "anchor": [
+        640,
+        64
+      ],
+      "name": "d",
+      "scope": "sheet"
+    }
+  ],
+  "ports": [],
+  "texts": [
+    {
+      "id": "01KEX000010000000000000024",
+      "anchor": [
+        128,
+        -32
+      ],
+      "text": "Transistor curves: a DC sweep of VCE, repeated for a list of base currents"
+    },
+    {
+      "id": "01KEX000010000000000000025",
+      "anchor": [
+        128,
+        -8
+      ],
+      "text": "The diode at the right is a thermometer: about -2 mV per degree at a fixed current"
+    }
+  ],
+  "directives": [
+    {
+      "id": "01KEX000010000000000000022",
+      "anchor": [
+        128,
+        256
+      ],
+      "text": ".model QN NPN(IS=10f BF=200 VAF=80 IKF=100m RB=50 RC=1 RE=0.2)"
+    },
+    {
+      "id": "01KEX000010000000000000023",
+      "anchor": [
+        128,
+        280
+      ],
+      "text": ".model DS D(IS=5n N=1.8 RS=0.5 EG=1.11 XTI=3)"
+    }
+  ]
+}

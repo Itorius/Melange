@@ -1,0 +1,263 @@
+{
+  "format": "melange.schematic",
+  "version": 1,
+  "id": "01KEX000060000000000000001",
+  "name": "buffer",
+  "components": [
+    {
+      "id": "01KEX000060000000000000004",
+      "definition": "melange-basic:pnp",
+      "designator": "Q1",
+      "position": [
+        96,
+        96
+      ],
+      "orientation": "R0",
+      "properties": {
+        "model": "QP"
+      }
+    },
+    {
+      "id": "01KEX000060000000000000008",
+      "definition": "melange-basic:current",
+      "designator": "I1",
+      "position": [
+        128,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "200u"
+      }
+    },
+    {
+      "id": "01KEX000060000000000000013",
+      "definition": "melange-basic:npn",
+      "designator": "Q2",
+      "position": [
+        256,
+        48
+      ],
+      "orientation": "R0",
+      "properties": {
+        "model": "QN"
+      }
+    },
+    {
+      "id": "01KEX000060000000000000017",
+      "definition": "melange-basic:current",
+      "designator": "I2",
+      "position": [
+        288,
+        160
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "1m"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "01KEX000060000000000000005",
+      "a": [
+        0,
+        128
+      ],
+      "b": [
+        96,
+        128
+      ]
+    },
+    {
+      "id": "01KEX000060000000000000006",
+      "a": [
+        128,
+        160
+      ],
+      "b": [
+        128,
+        256
+      ]
+    },
+    {
+      "id": "01KEX000060000000000000009",
+      "a": [
+        128,
+        -32
+      ],
+      "b": [
+        128,
+        0
+      ]
+    },
+    {
+      "id": "01KEX000060000000000000011",
+      "a": [
+        128,
+        64
+      ],
+      "b": [
+        128,
+        96
+      ]
+    },
+    {
+      "id": "01KEX000060000000000000012",
+      "a": [
+        128,
+        80
+      ],
+      "b": [
+        256,
+        80
+      ]
+    },
+    {
+      "id": "01KEX000060000000000000014",
+      "a": [
+        288,
+        48
+      ],
+      "b": [
+        288,
+        -32
+      ]
+    },
+    {
+      "id": "01KEX000060000000000000016",
+      "a": [
+        288,
+        112
+      ],
+      "b": [
+        288,
+        160
+      ]
+    },
+    {
+      "id": "01KEX000060000000000000018",
+      "a": [
+        288,
+        224
+      ],
+      "b": [
+        288,
+        256
+      ]
+    },
+    {
+      "id": "01KEX000060000000000000020",
+      "a": [
+        288,
+        128
+      ],
+      "b": [
+        400,
+        128
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "id": "01KEX000060000000000000007",
+      "anchor": [
+        128,
+        256
+      ],
+      "name": "vee",
+      "scope": "global"
+    },
+    {
+      "id": "01KEX000060000000000000010",
+      "anchor": [
+        128,
+        -32
+      ],
+      "name": "vcc",
+      "scope": "global"
+    },
+    {
+      "id": "01KEX000060000000000000015",
+      "anchor": [
+        288,
+        -32
+      ],
+      "name": "vcc",
+      "scope": "global"
+    },
+    {
+      "id": "01KEX000060000000000000019",
+      "anchor": [
+        288,
+        256
+      ],
+      "name": "vee",
+      "scope": "global"
+    }
+  ],
+  "ports": [
+    {
+      "id": "01KEX000060000000000000002",
+      "anchor": [
+        0,
+        128
+      ],
+      "name": "in",
+      "direction": "input",
+      "pin": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "01KEX000060000000000000003",
+      "anchor": [
+        400,
+        128
+      ],
+      "name": "out",
+      "direction": "output",
+      "pin": [
+        160,
+        0
+      ]
+    }
+  ],
+  "texts": [
+    {
+      "id": "01KEX000060000000000000023",
+      "anchor": [
+        0,
+        -96
+      ],
+      "text": "Unity-gain buffer: Q2 takes back the offset of Q1"
+    },
+    {
+      "id": "01KEX000060000000000000024",
+      "anchor": [
+        0,
+        -72
+      ],
+      "text": "vcc and vee are global labels, so the block needs no supply pins"
+    }
+  ],
+  "directives": [
+    {
+      "id": "01KEX000060000000000000021",
+      "anchor": [
+        0,
+        320
+      ],
+      "text": ".model QN NPN(IS=50f BF=200 VAF=100 CJE=10p CJC=4p TF=400p)"
+    },
+    {
+      "id": "01KEX000060000000000000022",
+      "anchor": [
+        0,
+        344
+      ],
+      "text": ".model QP PNP(IS=10f BF=200 VAF=100 CJE=10p CJC=4p TF=600p)"
+    }
+  ]
+}

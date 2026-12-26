@@ -1,0 +1,248 @@
+using Melange.Analysis;
+using Melange.Application;
+using Melange.Core.Diagnostics;
+using Melange.Library.Basic;
+using Melange.Library.Sources;
+using Melange.Results;
+using Melange.Results.Expressions;
+using Melange.Results.Measurements;
+using Melange.Results.Spectra;
+using Melange.Simulators.LTspice;
+using Melange.Simulators.LTspice.Library;
+
+namespace Melange.Simulation.IntegrationTests;
+
+/// <summary>
+/// The projects in <c>samples/</c>: they open, netlist without a complaint, are saved the way Melange saves them, and together
+/// use every analysis, sweep, measurement and basic part. Where LTspice is installed, every profile runs.
+/// </summary>
+public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
+{
+    /// <summary>Uses parts of the LTspice library, so it cannot be netlisted without LTspice.</summary>
+    private const string NeedsLTspiceLibrary = "current-sink";
+
+    private static readonly string Samples = Path.Combine(RepositoryRoot(), "samples");
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "melange-samples", Guid.NewGuid().ToString("N"));
+
+    /// <summary>Written by hand before Melange could save.</summary>
+    private const string HandWritten = "rc-lowpass";
+
+    public static TheoryData<string> Projects { get; } = [.. Names()];
+
+    public static TheoryData<string> SavedProjects { get; } = [.. Names().Where(n => n != HandWritten)];
+
+    public static TheoryData<string> BasicProjects { get; } = [.. Names().Where(n => n != NeedsLTspiceLibrary)];
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_folder))
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(SavedProjects))]
+    public void Files_are_written_as_Melange_saves_them(string name)
+    {
+        var session = Open(name);
+        if (Environment.GetEnvironmentVariable("MELANGE_UPDATE_GOLDENS") == "1")
+        {
+            session.Save();
+        }
+
+        var copy = Path.Combine(_folder, name + ".mproj");
+        session.Save(copy);
+
+        foreach (var file in Directory.EnumerateFiles(_folder, "*.m*", SearchOption.AllDirectories))
+        {
+            var original = Path.Combine(Samples, name, Path.GetRelativePath(_folder, file));
+            Assert.Equal(File.ReadAllText(original).ReplaceLineEndings("\n"), File.ReadAllText(file).ReplaceLineEndings("\n"));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(BasicProjects))]
+    public void Every_profile_netlists_without_a_diagnostic(string name)
+    {
+        var session = Open(name);
+        Assert.NotNull(session.ActiveProfile);
+        foreach (var profile in session.Profiles)
+        {
+            Assert.Empty(new NetlistService(LibraryCatalog.CreateBasic()).Netlist(session.Schematic, profile, new LTspiceDialect(), name).Diagnostics);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Projects))]
+    public void Every_plot_layout_belongs_to_a_profile(string name)
+    {
+        var project = Open(name).Project;
+        Assert.All(project.PlotLayouts, l => Assert.NotNull(project.FindProfile(l.Key)));
+        Assert.All(project.PlotLayouts.Values, l => Assert.All(l.Expressions, e => Assert.Contains(e, l.Vectors)));
+    }
+
+    [Fact]
+    public void Together_they_use_everything_a_profile_can_do()
+    {
+        var sessions = Names().Select(Open).ToList();
+        var profiles = sessions.SelectMany(s => s.Profiles).ToList();
+        var sweeps = profiles.SelectMany(p => p.Sweeps).ToList();
+        var measurements = profiles.SelectMany(p => p.Measurements).ToList();
+        var tolerances = profiles.Select(p => p.Tolerance).OfType<ToleranceSettings>().ToList();
+
+        Covers([typeof(OperatingPoint), typeof(DcSweep), typeof(Ac), typeof(Noise), typeof(Tran)], profiles.Select(p => p.Analysis.GetType()));
+        Covers(Enum.GetValues<SweepTargetKind>(), sweeps.Select(s => s.Kind));
+        Covers(Enum.GetValues<SweepSpacing>(), sweeps.Select(s => s.Spacing));
+        Covers([typeof(RangeMeasurement), typeof(ValueAtMeasurement), typeof(ValueWhenMeasurement), typeof(IntervalMeasurement)], measurements.Select(m => m.GetType()));
+        Covers(Enum.GetValues<RangeStatistic>(), measurements.OfType<RangeMeasurement>().Select(m => m.Statistic));
+        Covers(Enum.GetValues<ToleranceMode>(), tolerances.Select(t => t.Mode));
+        Covers(Enum.GetValues<ToleranceDistribution>(), tolerances.Where(t => t.Mode == ToleranceMode.MonteCarlo).Select(t => t.Distribution));
+        Covers(BasicLibrary.All.Select(d => d.Name), sessions.SelectMany(s => s.Schematic.Sheets).SelectMany(s => s.Components).Where(c => c.Definition.Source == BasicLibrary.SourceId).Select(c => c.Definition.Name));
+
+        Assert.Contains(profiles, p => p.Sweeps.Length > 1);
+        Assert.Contains(profiles, p => p.CompressWaveforms);
+        Assert.Contains(profiles, p => !p.Saves.IsEmpty);
+        Assert.Contains(profiles, p => !p.Options.IsEmpty);
+        Assert.Contains(profiles, p => p.Analysis is DcSweep { IsTemperature: true });
+        Assert.Contains(profiles, p => p.Analysis is Tran { UseInitialConditions: true });
+
+        void Covers<T>(IEnumerable<T> all, IEnumerable<T> used) => Assert.Empty(all.Except(used));
+    }
+
+    [Fact]
+    public void The_LTspice_schematic_imports_with_its_block_and_analyses()
+    {
+        var (session, report) = Import();
+
+        Assert.DoesNotContain(report, d => d.Severity != DiagnosticSeverity.Info);
+        Assert.Equal(["two-stage-filter", "rc-stage"], session.Schematic.Sheets.Select(s => s.Name));
+        Assert.Equal([typeof(Tran), typeof(Ac)], session.Profiles.Select(p => p.Analysis.GetType()));
+        Assert.All(session.Profiles, p => Assert.Single(p.Sweeps));
+        Assert.Single(session.Profiles[0].Measurements);
+    }
+
+    [Theory]
+    [Trait("Requires", "ltspice")]
+    [MemberData(nameof(Projects))]
+    public async Task Every_profile_runs_in_LTspice(string name)
+    {
+        var session = Open(name);
+        session.Save(Path.Combine(_folder, name + ".mproj"));
+        await RunAllAsync(session, name);
+    }
+
+    [Fact]
+    [Trait("Requires", "ltspice")]
+    public async Task The_imported_schematic_runs_in_LTspice()
+    {
+        var (session, _) = Import();
+        session.Save(Path.Combine(_folder, "imported.mproj"));
+        await RunAllAsync(session, "imported");
+    }
+
+    private async Task RunAllAsync(DocumentSession session, string name)
+    {
+        var backend = new LTspiceBackend();
+        var installation = (await backend.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
+        var library = LTspiceLibrarySource.For(installation, null, null);
+        Assert.SkipWhen(library is null, "LTspice or its library is not installed.");
+        var catalog = LibraryCatalog.CreateBasic();
+        catalog.Add(library!);
+        var simulation = new SimulationService(new NetlistService(catalog));
+
+        foreach (var profile in session.Profiles)
+        {
+            var result = await simulation.RunAsync(session, profile.Name, backend, installation!, new SimulationRunOptions(TimeSpan.FromMinutes(2)), cancellationToken: TestContext.Current.CancellationToken);
+            using var dataset = result.Dataset;
+            output.WriteLine($"{name} / {profile.Name}: {result.Outcome.Status} in {result.Outcome.Duration.TotalSeconds:0.00} s, {dataset?.Plots[0].PointCount} points, {dataset?.Plots[0].Steps.Count} steps");
+            foreach (var diagnostic in result.Diagnostics)
+            {
+                output.WriteLine($"  {diagnostic}");
+            }
+
+            Assert.True(result.Outcome.Succeeded, $"{name} / {profile.Name}: {result.Outcome.Message}\n{result.Netlist.Artifact.Text}");
+            Assert.DoesNotContain(result.Diagnostics, d => d.Severity != DiagnosticSeverity.Info);
+            var plot = dataset!.Plots[0];
+            Describe(plot, dataset, profile);
+
+            foreach (var measurement in profile.Measurements)
+            {
+                var values = dataset.Measurements.Where(m => string.Equals(m.Name, measurement.Name, StringComparison.OrdinalIgnoreCase)).ToList();
+                Assert.True(values.Count >= plot.Steps.Count || (plot.Kind == AnalysisKind.OperatingPoint && values.Count > 0), $"{name} / {profile.Name}: {measurement.Name} has {values.Count} values");
+                Assert.All(values, v => Assert.False(v.Failed, $"{name} / {profile.Name}: {measurement.Name} failed in step {v.Step}"));
+            }
+
+            if (session.PlotLayoutOf(profile.Name) is { } layout)
+            {
+                foreach (var vector in layout.Vectors)
+                {
+                    Assert.True(layout.Expressions.Contains(vector) ? TraceExpression.TryParse(vector, plot, out _, out _) : plot.Find(vector) is not null,
+                        $"{name} / {profile.Name}: {vector} cannot be plotted. There are: {string.Join(", ", plot.Vectors.Select(v => v.Name))}");
+                }
+            }
+        }
+    }
+
+    /// <summary>Writes what Melange reads off the results to the test's output, to look at after changing a sample.</summary>
+    private void Describe(Plot plot, Dataset dataset, SimulationProfile profile)
+    {
+        foreach (var spread in dataset.Measurements.GroupBy(m => m.Name))
+        {
+            var values = spread.Where(v => v.Value is not null).Select(v => v.Value!.Value).ToList();
+            output.WriteLine(values.Count > 12
+                ? $"  {spread.Key}: {values[0]:G5}, from {values.Min():G5} to {values.Max():G5}"
+                : $"  {spread.Key}: {string.Join(", ", spread.Select(v => $"{v.Value:G5}{(v.Phase is { } phase ? $" at {phase:0.0} deg" : "")}"))}");
+        }
+
+        if (plot.Kind == AnalysisKind.Noise)
+        {
+            var noise = NoiseSummary.Measure(plot)[0];
+            output.WriteLine($"  noise: {noise.Output:G4} V out, {noise.Input:G4} in; {string.Join(", ", noise.Shares.Take(5).Select(s => $"{s.Vector.Name} {s.Share:P1}"))}");
+        }
+
+        var signal = plot.Find("V(loop)") ?? plot.Find("V(out)");
+        if (plot.Kind == AnalysisKind.Ac && profile.Tolerance is null && signal is not null)
+        {
+            foreach (var response in FrequencyResponse.Measure(plot.Scale!, signal, plot.Steps))
+            {
+                output.WriteLine($"  -3 dB {response.UpperCutoff:G4} Hz, unity {response.UnityGain:G4} Hz, phase margin {response.PhaseMargin:0.0}, gain margin {response.GainMargin:0.0}");
+            }
+        }
+
+        if (profile.Name.StartsWith("Distortion", StringComparison.Ordinal) && SpectrumPlot.Of(plot, new SpectrumSettings(SpectrumWindow.BlackmanHarris), out _) is { } spectrum)
+        {
+            output.WriteLine($"  THD {string.Join(", ", Distortion.Measure(spectrum, signal!).Select(d => $"{d?.Thd:P2} at {d?.Fundamental:G5} Hz"))}");
+        }
+    }
+
+    private static DocumentSession Open(string name)
+    {
+        var (session, diagnostics) = DocumentSession.Open(Path.Combine(Samples, name, name + ".mproj"));
+        Assert.Empty(diagnostics);
+        return session!;
+    }
+
+    private static (DocumentSession Session, IReadOnlyList<Diagnostic> Report) Import()
+    {
+        var catalog = LibraryCatalog.CreateBasic();
+        catalog.Add(new LTspicePrimitives());
+        return ProjectImport.FromLTspice(Path.Combine(Samples, "ltspice-import", "two-stage-filter.asc"), catalog);
+    }
+
+    private static IEnumerable<string> Names() =>
+        Directory.EnumerateFiles(Samples, "*.mproj", SearchOption.AllDirectories).Select(f => Path.GetFileNameWithoutExtension(f)!).Order(StringComparer.Ordinal);
+
+    private static string RepositoryRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "Melange.slnx")))
+            {
+                return dir.FullName;
+            }
+        }
+
+        throw new InvalidOperationException("Repository root not found.");
+    }
+}

@@ -1,0 +1,196 @@
+{
+  "format": "melange.project",
+  "version": 1,
+  "name": "audio-amplifier",
+  "sheets": [
+    "sheets/top.msch"
+  ],
+  "profiles": [
+    {
+      "name": "Distortion",
+      "analysis": {
+        "type": "tran",
+        "stop": "20m",
+        "start": "10m",
+        "maxStep": "1u"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "out_pp",
+          "type": "pp",
+          "vector": "V(out)"
+        },
+        {
+          "name": "out_rms",
+          "type": "rms",
+          "vector": "V(out)"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Distortion against level",
+      "analysis": {
+        "type": "tran",
+        "stop": "20m",
+        "start": "10m",
+        "maxStep": "1u"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "A",
+          "spacing": "list",
+          "values": [
+            "10m",
+            "50m",
+            "100m",
+            "150m"
+          ]
+        }
+      ],
+      "measurements": [
+        {
+          "name": "out_pp",
+          "type": "pp",
+          "vector": "V(out)"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Frequency response",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 20,
+        "start": "1",
+        "stop": "100meg"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "gain_1kHz",
+          "type": "find",
+          "vector": "V(out)",
+          "at": "1k"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Noise",
+      "analysis": {
+        "type": "noise",
+        "output": "V(out)",
+        "source": "V1",
+        "sweep": "dec",
+        "points": 20,
+        "start": "10",
+        "stop": "100k"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Tolerances at random",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 10,
+        "start": "10",
+        "stop": "10meg"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "gain_1kHz",
+          "type": "find",
+          "vector": "V(out)",
+          "at": "1k"
+        }
+      ],
+      "tolerance": {
+        "mode": "monteCarlo",
+        "runs": 200,
+        "seed": 1,
+        "distribution": "normal",
+        "resistors": "1",
+        "capacitors": "20"
+      },
+      "compressWaveforms": false
+    },
+    {
+      "name": "Worst-case bias",
+      "analysis": {
+        "type": "op"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "v_collector",
+          "type": "find",
+          "vector": "V(c)"
+        },
+        {
+          "name": "i_collector",
+          "type": "find",
+          "vector": "Ic(Q1)"
+        }
+      ],
+      "tolerance": {
+        "mode": "worstCase",
+        "runs": 100,
+        "seed": 1,
+        "distribution": "uniform",
+        "resistors": "1"
+      },
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Distortion",
+  "plotLayouts": {
+    "Distortion": {
+      "vectors": [
+        "V(out)"
+      ],
+      "spectrum": {
+        "window": "BlackmanHarris"
+      }
+    },
+    "Distortion against level": {
+      "vectors": [
+        "V(out)"
+      ],
+      "spectrum": {
+        "window": "BlackmanHarris",
+        "fundamental": "1k"
+      }
+    },
+    "Frequency response": {
+      "vectors": [
+        "V(out)"
+      ],
+      "logX": true
+    },
+    "Tolerances at random": {
+      "vectors": [
+        "V(out)"
+      ],
+      "logX": true
+    },
+    "Worst-case bias": {
+      "vectors": [
+        "V(c)"
+      ]
+    }
+  },
+  "simulator": "ltspice"
+}

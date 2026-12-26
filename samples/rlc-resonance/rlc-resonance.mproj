@@ -1,0 +1,164 @@
+{
+  "format": "melange.project",
+  "version": 1,
+  "name": "rlc-resonance",
+  "sheets": [
+    "sheets/top.msch"
+  ],
+  "profiles": [
+    {
+      "name": "Step response",
+      "analysis": {
+        "type": "tran",
+        "stop": "600u",
+        "maxStep": "500n"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "Rs",
+          "spacing": "list",
+          "values": [
+            "20",
+            "50",
+            "100",
+            "200",
+            "500"
+          ]
+        }
+      ],
+      "measurements": [
+        {
+          "name": "peak",
+          "type": "max",
+          "vector": "V(out)"
+        },
+        {
+          "name": "rise",
+          "type": "interval",
+          "trig": {
+            "vector": "V(out)",
+            "level": "100m",
+            "edge": "rise",
+            "occurrence": 1
+          },
+          "targ": {
+            "vector": "V(out)",
+            "level": "900m",
+            "edge": "rise",
+            "occurrence": 1
+          }
+        },
+        {
+          "name": "at_100us",
+          "type": "find",
+          "vector": "V(out)",
+          "at": "100u"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Frequency response",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 100,
+        "start": "1k",
+        "stop": "1meg"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "Rs",
+          "spacing": "dec",
+          "start": "10",
+          "stop": "1k",
+          "points": 2
+        }
+      ],
+      "measurements": [
+        {
+          "name": "peak",
+          "type": "max",
+          "vector": "V(out)"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Two sweeps at once",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 100,
+        "start": "1k",
+        "stop": "1meg"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "Rs",
+          "spacing": "list",
+          "values": [
+            "20",
+            "100"
+          ]
+        },
+        {
+          "param": "Cp",
+          "spacing": "oct",
+          "start": "25n",
+          "stop": "400n",
+          "points": 1
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Impedance",
+      "analysis": {
+        "type": "ac",
+        "sweep": "lin",
+        "points": 2001,
+        "start": "1k",
+        "stop": "40k"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Step response",
+  "plotLayouts": {
+    "Frequency response": {
+      "vectors": [
+        "V(out)"
+      ],
+      "logX": true
+    },
+    "Impedance": {
+      "vectors": [
+        "V(in)/I(R1)"
+      ],
+      "expressions": [
+        "V(in)/I(R1)"
+      ]
+    },
+    "Step response": {
+      "vectors": [
+        "V(out)"
+      ]
+    },
+    "Two sweeps at once": {
+      "vectors": [
+        "V(out)"
+      ],
+      "logX": true
+    }
+  },
+  "simulator": "ltspice"
+}
