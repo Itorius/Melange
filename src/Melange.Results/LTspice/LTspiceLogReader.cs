@@ -4,10 +4,19 @@ using System.Text.RegularExpressions;
 
 namespace Melange.Results.LTspice;
 
-/// <summary>A <c>.meas</c> result. <see cref="Step"/> is set for stepped runs; <see cref="Value"/> is null when it failed.</summary>
-public sealed record Measurement(string Name, int? Step, double? Value, string Text)
+/// <summary>A <c>.meas</c> result.</summary>
+/// <param name="Name">The measurement's name, as LTspice prints it.</param>
+/// <param name="Step">The step (from 1) of a stepped run; null when not stepped.</param>
+/// <param name="Value">Null when the measurement failed. The value printed: for <c>t50: V(out)=0.5 AT 7e-5</c>, 0.5. For a complex (AC) value, its magnitude in dB.</param>
+/// <param name="At">Where it was taken (<c>AT</c>): the crossing a <c>WHEN</c> found, or the point a <c>FIND ... AT</c> named; null when none is printed.</param>
+/// <param name="Phase">For a complex (AC) value, its phase in degrees; null for a real value.</param>
+/// <param name="Text">The log line it was read from.</param>
+public sealed record Measurement(string Name, int? Step, double? Value, string Text, double? At = null, double? Phase = null)
 {
     public bool Failed => Value is null;
+
+    /// <summary>Whether the value is complex: <see cref="Value"/> is a magnitude in dB and <see cref="Phase"/> is set.</summary>
+    public bool IsComplex => Phase is not null;
 }
 
 /// <summary>A message from the log; <see cref="File"/> and <see cref="Line"/> are set for located errors.</summary>
@@ -101,8 +110,9 @@ public static partial class LTspiceLogReader
             }
             else if ((match = Single().Match(line)).Success)
             {
-                var value = match.Groups["at"].Success ? match.Groups["at"].Value : match.Groups["value"].Value;
-                measurements.Add(new Measurement(match.Groups["name"].Value, null, Number(value), line));
+                var (value, phase) = Value(match.Groups["value"].Value);
+                var at = match.Groups["at"].Success ? Number(match.Groups["at"].Value) : null;
+                measurements.Add(new Measurement(match.Groups["name"].Value, null, value, line, at, phase));
             }
             else if ((match = Elapsed().Match(line)).Success && Number(match.Groups["seconds"].Value) is { } seconds)
             {
@@ -121,7 +131,10 @@ public static partial class LTspiceLogReader
         return messages.Count == 0 ? null : messages[0].IsError;
     }
 
-    /// <summary>The dataset with each plot's steps labelled with the log's <c>.step</c> values, when the counts match.</summary>
+    /// <summary>
+    /// The dataset with what the log adds: each plot's steps labelled with the log's <c>.step</c> values (when the
+    /// counts match), and the log's measurements.
+    /// </summary>
     public static Dataset WithStepParameters(Dataset dataset, LTspiceLog log)
     {
         ArgumentNullException.ThrowIfNull(dataset);
@@ -129,7 +142,11 @@ public static partial class LTspiceLogReader
         var plots = dataset.Plots.Select(plot => plot.IsStepped && plot.Steps.Count == log.Steps.Count
             ? new Plot(plot.Name, plot.Kind, plot.Scale, plot.Vectors, [.. plot.Steps.Select((s, i) => s with { Parameters = log.Steps[i] })], plot.IsComplex, plot.IsLogScale)
             : plot).ToList();
-        return new Dataset(dataset.Path, dataset.Title, plots, () => dataset.DataReads, dataset);
+        return new Dataset(dataset.Path, dataset.Title, plots, () => dataset.DataReads, dataset)
+        {
+            // LTspice numbers steps from 1.
+            Measurements = [.. log.Measurements.Select(m => new MeasuredValue(m.Name, m.Step - 1, m.Value, m.At, m.Phase))],
+        };
     }
 
     // Messages with which LTspice gives up on a run without an "Error" prefix.
@@ -154,20 +171,62 @@ public static partial class LTspiceLogReader
         return values;
     }
 
-    /// <summary>"Measurement: name", a column header, then "step value ..." rows until a blank line.</summary>
+    /// <summary>
+    /// "Measurement: name", a column header (<c>step V(out) at</c>, <c>step MAX(V(out)) FROM TO</c>), then
+    /// "step value ..." rows until a blank line.
+    /// </summary>
     private static int ParseTable(string[] lines, int start, string name, List<Measurement> measurements)
     {
+        var header = start + 1 < lines.Length ? lines[start + 1].Split('\t', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [];
+        var atColumn = Array.FindIndex(header, h => h.Equals("at", StringComparison.OrdinalIgnoreCase));
         var i = start + 2;
         for (; i < lines.Length && lines[i].Trim().Length > 0; i++)
         {
             var columns = lines[i].Split(['\t', ' '], StringSplitOptions.RemoveEmptyEntries);
             if (columns.Length >= 2 && int.TryParse(columns[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var step))
             {
-                measurements.Add(new Measurement(name, step, Number(columns[1]), lines[i].Trim()));
+                var (value, phase) = Value(columns[1]);
+                var at = atColumn > 1 && atColumn < columns.Length ? Number(columns[atColumn]) : null;
+                measurements.Add(new Measurement(name, step, value, lines[i].Trim(), at, phase));
             }
         }
 
         return i;
+    }
+
+    /// <summary>
+    /// A printed value: a number, or a complex one as LTspice prints AC values, <c>(-3.01dB,-45°)</c> (magnitude in
+    /// dB and phase) or <c>(0.5,-0.5)</c> (real and imaginary parts). Complex values come back as dB and degrees.
+    /// </summary>
+    private static (double? Value, double? Phase) Value(string text)
+    {
+        text = text.Trim();
+        if (!text.StartsWith('(') || !text.EndsWith(')'))
+        {
+            return (Number(text), null);
+        }
+
+        var parts = text[1..^1].Split(',');
+        if (parts.Length != 2)
+        {
+            return (null, null);
+        }
+
+        var first = parts[0].Trim();
+        // The degree sign may arrive in any encoding; the number before it is what counts.
+        var second = new string([.. parts[1].Trim().TakeWhile(c => char.IsAsciiDigit(c) || c is '-' or '+' or '.' or 'e' or 'E')]);
+        if (first.EndsWith("dB", StringComparison.OrdinalIgnoreCase))
+        {
+            return Number(first[..^2]) is { } db && Number(second) is { } degrees ? (db, degrees) : (null, null);
+        }
+
+        if (Number(first) is not { } re || Number(second) is not { } im)
+        {
+            return (null, null);
+        }
+
+        var magnitude = Math.Sqrt((re * re) + (im * im));
+        return (20 * Math.Log10(magnitude), Math.Atan2(im, re) * 180 / Math.PI);
     }
 
     private static double? Number(string text) =>
@@ -185,7 +244,7 @@ public static partial class LTspiceLogReader
 
     // "vmax: MAX(V(out))=0.99 FROM 0 TO 5e-4" or "t50: V(out)=0.5 AT 7.03e-05" (the result is the AT value).
     // The space after the colon tells these apart from "Options:plotwinsize=0".
-    [GeneratedRegex(@"^(?<name>[A-Za-z_][\w.]*):\s+(?<expr>.+?)=(?<value>[-+]?[\d.]+(?:[eE][-+]?\d+)?)(?:\s+AT\s+(?<at>[-+]?[\d.]+(?:[eE][-+]?\d+)?))?(?:\s.*)?$")]
+    [GeneratedRegex(@"^(?<name>[A-Za-z_][\w.]*):\s+(?<expr>.+?)=(?<value>[-+]?[\d.]+(?:[eE][-+]?\d+)?|\([^)]*\))(?:\s+AT\s+(?<at>[-+]?[\d.]+(?:[eE][-+]?\d+)?))?(?:\s.*)?$", RegexOptions.IgnoreCase)]
     private static partial Regex Single();
 
     [GeneratedRegex(@"^Total elapsed time:\s*(?<seconds>[\d.]+)\s*seconds", RegexOptions.IgnoreCase)]

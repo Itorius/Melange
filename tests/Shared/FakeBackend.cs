@@ -25,6 +25,9 @@ internal sealed class FakeBackend : ISimulatorBackend
     /// <summary>The name of that current: the netlist's name for R1.</summary>
     public string CurrentName { get; init; } = "I(R1)";
 
+    /// <summary>The measurements the results carry.</summary>
+    public IReadOnlyList<MeasuredValue> Measurements { get; init; } = [];
+
     public SimulationRequest? LastRequest { get; private set; }
 
     /// <summary>The start time written to run.json; now when not set.</summary>
@@ -53,7 +56,7 @@ internal sealed class FakeBackend : ISimulatorBackend
         var vout = new ResultVector("V(out)", VectorKind.Voltage, new Storage([0, 0.5, 0.75]));
         var current = new ResultVector(CurrentName, VectorKind.Current, new Storage([0, 1e-3, 0.5e-3]));
         var plot = new Plot("Transient Analysis", AnalysisKind.Transient, time, WithCurrent ? [vout, current] : [vout], [new StepRange(0, 0, 3, new Dictionary<string, double>())], false);
-        return new Dataset(files.Raw[0], "fake", [plot]);
+        return new Dataset(files.Raw[0], "fake", [plot]) { Measurements = Measurements };
     }
 
     private sealed class Run(FakeBackend backend, SimulationRequest request) : ISimulationRun
@@ -106,7 +109,7 @@ internal sealed class FakeBackend : ISimulatorBackend
         }
     }
 
-    private sealed class Storage(double[] values) : IVectorStorage
+    internal sealed class Storage(double[] values) : IVectorStorage
     {
         public int Length => values.Length;
 
