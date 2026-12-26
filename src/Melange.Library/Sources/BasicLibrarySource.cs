@@ -10,7 +10,7 @@ public sealed class BasicLibrarySource : ILibrarySource
 
     private BasicLibrarySource()
     {
-        ImmediateParts = [.. BasicLibrary.All.Select(d => new PartInfo(Id, d.Name, d.Description, d.Kind == ComponentKind.Ground ? "Ground" : "Basic"))];
+        ImmediateParts = [.. BasicLibrary.All.Select(d => new PartInfo(Id, d.Name, d.Description, PartCategories.Of(d)))];
     }
 
     public string Id => BasicLibrary.SourceId;

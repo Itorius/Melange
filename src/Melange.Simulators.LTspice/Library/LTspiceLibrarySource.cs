@@ -146,7 +146,7 @@ public sealed class LTspiceLibrarySource : ILibrarySource
         }
 
         var slash = name.LastIndexOf('/');
-        return [new PartInfo(Id, name, definition.Description, slash < 0 ? "" : name[..slash])];
+        return [new PartInfo(Id, name, definition.Description, slash < 0 ? PartCategories.Of(definition) : name[..slash])];
     }
 
     /// <summary>The symbol of a part name, or else the one with that file name in another folder, and its full name.</summary>
