@@ -206,6 +206,31 @@ public class ElaboratorTests
         Assert.Contains(result.Diagnostics, d => d.Code == NetlistCodes.RenamedNode);
     }
 
+    [Theory]
+    [InlineData("+V", "+V")]
+    [InlineData("-15", "-15")]
+    [InlineData("$G_VDD", "$G_VDD")]
+    [InlineData("bus/a.1", "bus/a.1")]
+    [InlineData("V$", "V_")]
+    [InlineData("V+ rail", "V__rail")]
+    [InlineData("in*", "in_")]
+    [InlineData("a:b", "a_b")]
+    public void Net_names_that_LTspice_takes_stay_so_expressions_match(string name, string node)
+    {
+        var c = new Circuit();
+        c.Part("resistor", "R1", 0, 0, ("value", "1k"));
+        c.Part("ground", "G1", 0, 64);
+        c.Label(name, 0, 0);
+        c.Directive($"B1 x 0 V=V({name})");
+
+        var result = Elaborator.Elaborate(c.Document(), Circuit.Tran, "t", new Melange.Simulators.LTspice.LTspiceDialect());
+
+        Assert.Equal(node, Assert.Single(result.Document.Elements).Nodes[0]);
+        Assert.Equal(name, result.Document.SourceMap.NodeOf(node)!.DisplayName);
+        Assert.Equal(node != name, result.Diagnostics.Any(d => d.Code is NetlistCodes.RenamedNode));
+        Assert.Equal(node != name, result.Diagnostics.Any(d => d.Code is NetlistCodes.DirectiveUsesRenamedName));
+    }
+
     [Fact]
     public void Directives_and_profile_problems_are_included()
     {
