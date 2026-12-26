@@ -123,7 +123,22 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
 
     /// <summary>The objects of the net the selected wire or label is on, drawn highlighted; empty for none.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Highlight))]
     public partial IReadOnlySet<ObjectId> HighlightedNet { get; private set; } = new HashSet<ObjectId>();
+
+    /// <summary>What the trace under the pointer in the results is about: its net, or its part; null for none.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Highlight))]
+    public partial IReadOnlySet<ObjectId>? TraceHighlight { get; set; }
+
+    /// <summary>What the canvas draws highlighted: a hovered trace's net or part, else the selected net.</summary>
+    public IReadOnlySet<ObjectId> Highlight => TraceHighlight ?? HighlightedNet;
+
+    /// <summary>Raised when the probe tool or Alt+click asks to plot what an object carries (cross-probing).</summary>
+    public event EventHandler<ObjectId>? ProbeRequested;
+
+    /// <summary>Plots the net's voltage or the part's current of <paramref name="id"/>, if there are results to plot from.</summary>
+    public void Probe(ObjectId id) => ProbeRequested?.Invoke(this, id);
 
     /// <summary>The name of the highlighted net, for the status line; null for none.</summary>
     [ObservableProperty]
@@ -153,6 +168,9 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
 
     /// <summary>Shows why something could not be done in the status line.</summary>
     public void ShowError(string message) => Error = message;
+
+    /// <summary>Takes down the last error once what it was about worked.</summary>
+    public void ClearError() => Error = null;
 
     public bool CanUndo => Session.UndoLabel is not null;
 

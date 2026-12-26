@@ -126,6 +126,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         };
         // A run shows its output, as an IDE does for a build, and its errors on the parts they are about.
         RunResults = new RunResultsViewModel(Editor, Run);
+        RunResults.Probed += (_, _) => Workbench.Show(WorkbenchIds.SimulationResults);
         Run.RunStarted += (_, _) =>
         {
             Editor.RunDiagnostics = [];

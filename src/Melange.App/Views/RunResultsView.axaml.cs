@@ -24,6 +24,18 @@ public sealed partial class RunResultsView : UserControl
                 _viewModel.FitRequested += OnFitRequested;
             }
         };
+
+        // Pointing at a vector in the list lights up its net or part on the schematic, as pointing at its trace does.
+        RunVectorList.PointerMoved += (_, e) => SetHovered(PlotView.VectorUnder(e));
+        RunVectorList.PointerExited += (_, _) => SetHovered(null);
+    }
+
+    private void SetHovered(string? vector)
+    {
+        if (_viewModel?.SelectedPlot is { } plot)
+        {
+            plot.HoveredVector = vector;
+        }
     }
 
     private void OnFitRequested(object? sender, EventArgs e) =>

@@ -19,6 +19,8 @@ public readonly record struct ToolPointer(GridPoint Position, GridPoint Snapped,
 
     /// <summary>Ctrl, or Cmd on macOS.</summary>
     public bool Control => Modifiers.HasFlag(KeyModifiers.Control) || Modifiers.HasFlag(KeyModifiers.Meta);
+
+    public bool Alt => Modifiers.HasFlag(KeyModifiers.Alt);
 }
 
 /// <summary>A selection rectangle being dragged out.</summary>
@@ -70,6 +72,11 @@ public interface ISchematicToolHost
 
     /// <summary>The tool to switch to when this one is done (Esc in an idle tool).</summary>
     void EndTool();
+
+    /// <summary>Asks to plot what an object carries: a net's voltage, a part's current (cross-probing).</summary>
+    void Probe(ObjectId id)
+    {
+    }
 }
 
 /// <summary>

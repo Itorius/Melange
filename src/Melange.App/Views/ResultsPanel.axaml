@@ -72,7 +72,7 @@
                 <Border DockPanel.Dock="Right" Width="14" Height="3" Margin="8,0,0,0" VerticalAlignment="Center"
                         Background="{Binding Brush}" IsVisible="{Binding IsPlotted}" />
                 <CheckBox IsChecked="{Binding IsPlotted}">
-                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
                 </CheckBox>
               </DockPanel>
             </DataTemplate>

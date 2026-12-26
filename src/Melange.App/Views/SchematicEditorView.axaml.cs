@@ -11,6 +11,7 @@ public sealed partial class SchematicEditorView : UserControl
     {
         InitializeComponent();
         Canvas.EditRequested += (_, e) => (DataContext as SchematicEditorViewModel)?.Apply(e.Edit);
+        Canvas.ProbeRequested += (_, id) => (DataContext as SchematicEditorViewModel)?.Probe(id);
         Canvas.DoubleTapped += (_, e) =>
         {
             if (Canvas.Selection.Count == 1 && Canvas.ActiveTool is Melange.Controls.Schematic.Tools.SelectTool)
