@@ -102,7 +102,7 @@
       the native title bar and holds the menu and the search box.
     -->
     <Border x:Name="TitleBar" DockPanel.Dock="Top" Background="{DynamicResource MelangeBackgroundBrush}"
-            BorderBrush="{DynamicResource MelangeBorderBrush}" BorderThickness="0,0,0,1"
+            BorderBrush="{DynamicResource MelangeDividerBrush}" BorderThickness="0,0,0,1"
             chrome:WindowDecorationProperties.ElementRole="TitleBar">
       <Grid x:Name="TitleBarGrid" ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto">
         <Image x:Name="TitleIcon" Grid.Column="1" Source="/Assets/icon-256.png" Width="18" Height="18" Margin="10,0,2,0" VerticalAlignment="Center" />
@@ -190,7 +190,7 @@
 
     <!-- Status bar: what is open or going on, and the notifications bell. -->
     <Border x:Name="StatusBar" DockPanel.Dock="Bottom" Height="26" Padding="10,0,4,0"
-            Background="{DynamicResource MelangeBackgroundBrush}" BorderBrush="{DynamicResource MelangeBorderBrush}" BorderThickness="0,1,0,0">
+            Background="{DynamicResource MelangeBackgroundBrush}" BorderBrush="{DynamicResource MelangeDividerBrush}" BorderThickness="0,1,0,0">
       <DockPanel>
         <Button DockPanel.Dock="Right" x:Name="NotificationsButton" Classes="icon status" cmd:Cmd.Id="view.notifications">
           <Button.Flyout>
@@ -245,7 +245,7 @@
 
     <!-- Activity rail: switches the left pane between Results, Project and Library. -->
     <Border DockPanel.Dock="Left" x:Name="ActivityRail" Background="{DynamicResource MelangeBackgroundBrush}"
-            BorderBrush="{DynamicResource MelangeBorderBrush}" BorderThickness="0,0,1,0" Padding="4">
+            BorderBrush="{DynamicResource MelangeDividerBrush}" BorderThickness="0,0,1,0" Padding="4">
       <DockPanel>
         <Button DockPanel.Dock="Bottom" Classes="icon rail" x:Name="RailSettings" cmd:Cmd.Id="app.settings">
           <mc:Icon Data="{StaticResource Icon.Settings}" />

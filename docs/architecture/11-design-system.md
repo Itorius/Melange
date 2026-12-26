@@ -35,10 +35,11 @@ Each colour has a `Melange<Name>Color` key and a `Melange<Name>Brush` key.
 
 | Token | Dark | Light | Use |
 |---|---|---|---|
-| Background | `#151311` | `#FAF8F5` | Window, canvas surround |
-| Surface | `#1E1B18` | `#FFFFFF` | Panels, cards |
-| SurfaceRaised | `#272320` | `#F3EFEA` | Hover, popups, menus |
-| Border | `#3A3430` | `#E2DCD4` | Dividers, control outlines |
+| Background | `#1D1A17` | `#FAF8F5` | Window, canvas surround |
+| Surface | `#262220` | `#FFFFFF` | Panels, cards |
+| SurfaceRaised | `#302B28` | `#F3EFEA` | Hover, popups, menus |
+| Border | `#453E39` | `#E2DCD4` | Control outlines, popups |
+| Divider | `#332E2B` | `#E2DCD4` | Lines between panes and bars |
 | Text | `#EDE8E3` | `#1C1917` | Primary text |
 | TextMuted | `#A39A92` | `#6B625A` | Labels, units, hints |
 | Accent | `#F2681C` | `#C2410C` | Selection, focus ring, primary button, active tool |
@@ -48,6 +49,11 @@ Each colour has a `Melange<Name>Color` key and a `Melange<Name>Brush` key.
 
 The light warning and success colours are darker than the first draft (`#B45309`, `#15803D`)
 because those fell just under 4.5:1 on Surface raised.
+
+The dark backgrounds are not near black, and Divider is close to them, because of VA monitors.
+These change slowly between very dark shades, so a thin line much lighter than its background
+shimmers while the window moves. Keep Divider within 24 levels per channel of Background and
+Surface in the dark theme; a test checks it.
 
 Type: `MelangeUiFont` (Inter), `MelangeMonoFont` (Cascadia Mono, then JetBrains Mono, then the
 platform's monospace); sizes `MelangeFontSizeCaption` 11, `Dense` 12, `Body` 13, `Subheading` 15,

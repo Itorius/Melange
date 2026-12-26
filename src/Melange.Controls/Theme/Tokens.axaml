@@ -11,6 +11,7 @@
       <Color x:Key="MelangeSurfaceColor">#FFFFFF</Color>
       <Color x:Key="MelangeSurfaceRaisedColor">#F3EFEA</Color>
       <Color x:Key="MelangeBorderColor">#E2DCD4</Color>
+      <Color x:Key="MelangeDividerColor">#E2DCD4</Color>
       <Color x:Key="MelangeTextColor">#1C1917</Color>
       <Color x:Key="MelangeTextMutedColor">#6B625A</Color>
       <Color x:Key="MelangeAccentColor">#C2410C</Color>
@@ -44,6 +45,7 @@
       <SolidColorBrush x:Key="MelangeSurfaceBrush" Color="{DynamicResource MelangeSurfaceColor}" />
       <SolidColorBrush x:Key="MelangeSurfaceRaisedBrush" Color="{DynamicResource MelangeSurfaceRaisedColor}" />
       <SolidColorBrush x:Key="MelangeBorderBrush" Color="{DynamicResource MelangeBorderColor}" />
+      <SolidColorBrush x:Key="MelangeDividerBrush" Color="{DynamicResource MelangeDividerColor}" />
       <SolidColorBrush x:Key="MelangeTextBrush" Color="{DynamicResource MelangeTextColor}" />
       <SolidColorBrush x:Key="MelangeTextMutedBrush" Color="{DynamicResource MelangeTextMutedColor}" />
       <SolidColorBrush x:Key="MelangeAccentBrush" Color="{DynamicResource MelangeAccentColor}" />
@@ -74,10 +76,11 @@
       <SolidColorBrush x:Key="MelangeScrimBrush" Color="{DynamicResource MelangeScrimColor}" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
-      <Color x:Key="MelangeBackgroundColor">#151311</Color>
-      <Color x:Key="MelangeSurfaceColor">#1E1B18</Color>
-      <Color x:Key="MelangeSurfaceRaisedColor">#272320</Color>
-      <Color x:Key="MelangeBorderColor">#3A3430</Color>
+      <Color x:Key="MelangeBackgroundColor">#1D1A17</Color>
+      <Color x:Key="MelangeSurfaceColor">#262220</Color>
+      <Color x:Key="MelangeSurfaceRaisedColor">#302B28</Color>
+      <Color x:Key="MelangeBorderColor">#453E39</Color>
+      <Color x:Key="MelangeDividerColor">#332E2B</Color>
       <Color x:Key="MelangeTextColor">#EDE8E3</Color>
       <Color x:Key="MelangeTextMutedColor">#A39A92</Color>
       <Color x:Key="MelangeAccentColor">#F2681C</Color>
@@ -87,13 +90,13 @@
       <Color x:Key="MelangeSuccessColor">#4ADE80</Color>
       <Color x:Key="MelangeInfoColor">#60A5FA</Color>
       <Color x:Key="MelangeErrorSubtleColor">#2EF87171</Color>
-      <Color x:Key="MelangePlotBackgroundColor">#1E1B18</Color>
+      <Color x:Key="MelangePlotBackgroundColor">#262220</Color>
       <Color x:Key="MelangePlotTextColor">#A39A92</Color>
-      <Color x:Key="MelangePlotGridColor">#302B27</Color>
+      <Color x:Key="MelangePlotGridColor">#38332F</Color>
       <Color x:Key="MelangePlotAxisColor">#A39A92</Color>
       <Color x:Key="MelangePlotCursorColor">#EDE8E3</Color>
       <Color x:Key="MelangePlotSelectionColor">#40F2681C</Color>
-      <Color x:Key="MelangeSchematicBackgroundColor">#1E1B18</Color>
+      <Color x:Key="MelangeSchematicBackgroundColor">#262220</Color>
       <Color x:Key="MelangeSchematicGridColor">#4A433D</Color>
       <Color x:Key="MelangeSchematicWireColor">#60A5FA</Color>
       <Color x:Key="MelangeSchematicJunctionColor">#60A5FA</Color>
@@ -110,6 +113,7 @@
       <SolidColorBrush x:Key="MelangeSurfaceBrush" Color="{DynamicResource MelangeSurfaceColor}" />
       <SolidColorBrush x:Key="MelangeSurfaceRaisedBrush" Color="{DynamicResource MelangeSurfaceRaisedColor}" />
       <SolidColorBrush x:Key="MelangeBorderBrush" Color="{DynamicResource MelangeBorderColor}" />
+      <SolidColorBrush x:Key="MelangeDividerBrush" Color="{DynamicResource MelangeDividerColor}" />
       <SolidColorBrush x:Key="MelangeTextBrush" Color="{DynamicResource MelangeTextColor}" />
       <SolidColorBrush x:Key="MelangeTextMutedBrush" Color="{DynamicResource MelangeTextMutedColor}" />
       <SolidColorBrush x:Key="MelangeAccentBrush" Color="{DynamicResource MelangeAccentColor}" />

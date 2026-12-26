@@ -9,7 +9,7 @@
   <FluentTheme>
     <FluentTheme.Palettes>
       <ColorPaletteResources x:Key="Light" Accent="#C2410C" RegionColor="#FAF8F5" ErrorText="#B91C1C" />
-      <ColorPaletteResources x:Key="Dark" Accent="#F2681C" RegionColor="#151311" ErrorText="#F87171" />
+      <ColorPaletteResources x:Key="Dark" Accent="#F2681C" RegionColor="#1D1A17" ErrorText="#F87171" />
     </FluentTheme.Palettes>
   </FluentTheme>
   <StyleInclude Source="avares://Melange.Controls/Theme/Controls.axaml" />
