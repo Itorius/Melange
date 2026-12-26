@@ -113,11 +113,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool ShowFrameTime { get; set; }
 
-    /// <summary>Raised to ask the results view to fit the plot to its traces.</summary>
-    public event EventHandler? ZoomToFitRequested;
-
-    public void RequestZoomToFit() => ZoomToFitRequested?.Invoke(this, EventArgs.Empty);
-
     [RelayCommand]
     private async Task OpenAsync()
     {

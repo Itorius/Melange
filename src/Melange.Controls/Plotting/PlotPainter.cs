@@ -12,6 +12,7 @@ internal static class PlotPainter
     {
         var theme = frame.Theme;
         var area = frame.PlotArea;
+        var lower = frame.LowerArea;
         r.FillRectangle(new Rect(frame.Size), theme.Background);
         if (area.Width <= 0 || area.Height <= 0)
         {
@@ -26,22 +27,27 @@ internal static class PlotPainter
         foreach (var tick in frame.XTicks)
         {
             var px = Snap(x.ToPixel(tick.Value));
-            r.DrawLine(new Point(px, area.Top), new Point(px, area.Bottom), tick.IsMajor ? theme.Grid : minorGrid, 1);
+            var line = tick.IsMajor ? theme.Grid : minorGrid;
+            r.DrawLine(new Point(px, area.Top), new Point(px, area.Bottom), line, 1);
+            if (lower is { } pane)
+            {
+                r.DrawLine(new Point(px, pane.Top), new Point(px, pane.Bottom), line, 1);
+            }
+
             if (tick.IsMajor)
             {
-                r.DrawText(Ticks.Label(tick.Value, tick.Step, frame.XUnit), new Point(px, area.Bottom + 4), TextAnchor.TopCenter, theme.Foreground, FontSize);
+                r.DrawText(Ticks.Label(tick.Value, tick.Step, frame.XUnit), new Point(px, (lower ?? area).Bottom + 4), TextAnchor.TopCenter, theme.Foreground, FontSize);
             }
         }
 
-        foreach (var tick in frame.YTicks)
-        {
-            var py = Snap(y.ToPixel(tick.Value));
-            r.DrawLine(new Point(area.Left, py), new Point(area.Right, py), theme.Grid, 1);
-            r.DrawText(Ticks.Label(tick.Value, tick.Step, frame.YUnit), new Point(area.Left - 6, py), TextAnchor.MiddleRight, theme.Foreground, FontSize);
-        }
+        LeftAxis(area, y, frame.YTicks, frame.YUnit);
 
-        // The right axis has labels and tick marks but no grid of its own.
-        if (frame.Y2 is { } y2Range && frame.Y2Ticks is { } y2Ticks)
+        // In a pane of its own the right axis is a left axis too; else it has labels and tick marks but no grid.
+        if (frame.Y2 is { } lowerRange && frame.Y2Ticks is { } lowerTicks && lower is { } lowerPane)
+        {
+            LeftAxis(lowerPane, new AxisMapping(lowerRange, lowerPane.Bottom, lowerPane.Top), lowerTicks, frame.Y2Unit);
+        }
+        else if (frame.Y2 is { } y2Range && frame.Y2Ticks is { } y2Ticks)
         {
             var y2 = new AxisMapping(y2Range, area.Bottom, area.Top);
             foreach (var tick in y2Ticks)
@@ -52,36 +58,37 @@ internal static class PlotPainter
             }
         }
 
-        r.PushClip(area);
-        foreach (var trace in frame.Traces)
+        if (lower is { } clip)
         {
-            r.DrawPolyline(trace.Points.AsSpan(0, trace.Length), trace.Color, trace.Thickness, trace.Dashed, trace.Antialias);
-        }
-
-        foreach (var cursor in frame.Cursors)
-        {
-            var px = Math.Round(cursor.X) + 0.5;
-            r.DrawLine(new Point(px, area.Top), new Point(px, area.Bottom), theme.Cursor, 1, dashed: true);
-            if (!double.IsNaN(cursor.MarkerY))
+            r.PushClip(clip);
+            DrawTraces(inLowerPane: true);
+            foreach (var cursor in frame.Cursors)
             {
-                r.FillRectangle(new Rect(px - 4, cursor.MarkerY - 4, 8, 8), theme.Cursor);
-                r.FillRectangle(new Rect(px - 2.5, cursor.MarkerY - 2.5, 5, 5), cursor.MarkerColor);
+                DrawCursor(clip, cursor, cursor.LowerMarkerY);
             }
 
+            r.PopClip();
+            r.DrawRectangle(clip, theme.Axis, 1);
+        }
+
+        r.PushClip(area);
+        DrawTraces(inLowerPane: false);
+        foreach (var cursor in frame.Cursors)
+        {
+            var px = DrawCursor(area, cursor, cursor.MarkerY);
             var size = r.MeasureText(cursor.Label, FontSize);
             var tag = new Rect(px - (size.Width / 2) - 4, area.Top, size.Width + 8, size.Height + 4);
             r.FillRectangle(tag, theme.Cursor);
             r.DrawText(cursor.Label, new Point(px, area.Top + 2), TextAnchor.TopCenter, theme.Background, FontSize, bold: true);
         }
 
+        r.PopClip();
+        r.DrawRectangle(area, theme.Axis, 1);
         if (frame.ZoomBox is { } box)
         {
             r.FillRectangle(box, theme.Selection);
             r.DrawRectangle(box, theme.Axis, 1, dashed: true);
         }
-
-        r.PopClip();
-        r.DrawRectangle(area, theme.Axis, 1);
 
         if (frame.Stats is { } stats)
         {
@@ -91,6 +98,38 @@ internal static class PlotPainter
         if (frame.Message is { } message)
         {
             r.DrawText(message, area.Center, TextAnchor.TopCenter, theme.Axis, FontSize + 2);
+        }
+
+        void LeftAxis(Rect pane, AxisMapping map, IReadOnlyList<Tick> ticks, string unit)
+        {
+            foreach (var tick in ticks)
+            {
+                var py = Snap(map.ToPixel(tick.Value));
+                r.DrawLine(new Point(pane.Left, py), new Point(pane.Right, py), theme.Grid, 1);
+                r.DrawText(Ticks.Label(tick.Value, tick.Step, unit), new Point(pane.Left - 6, py), TextAnchor.MiddleRight, theme.Foreground, FontSize);
+            }
+        }
+
+        void DrawTraces(bool inLowerPane)
+        {
+            foreach (var trace in frame.Traces.Where(t => t.InLowerPane == inLowerPane))
+            {
+                r.DrawPolyline(trace.Points.AsSpan(0, trace.Length), trace.Color, trace.Thickness, trace.Dashed, trace.Antialias);
+            }
+        }
+
+        // Its line through a pane, and the marker on its trace; returns the pixel it is drawn at.
+        double DrawCursor(Rect pane, CursorMark cursor, double markerY)
+        {
+            var px = Math.Round(cursor.X) + 0.5;
+            r.DrawLine(new Point(px, pane.Top), new Point(px, pane.Bottom), theme.Cursor, 1, dashed: true);
+            if (!double.IsNaN(markerY))
+            {
+                r.FillRectangle(new Rect(px - 4, markerY - 4, 8, 8), theme.Cursor);
+                r.FillRectangle(new Rect(px - 2.5, markerY - 2.5, 5, 5), cursor.MarkerColor);
+            }
+
+            return px;
         }
     }
 

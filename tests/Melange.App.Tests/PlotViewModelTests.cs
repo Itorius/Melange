@@ -109,7 +109,9 @@ public sealed class PlotViewModelTests
         var (magnitude, phase) = (vm.Traces[0], vm.Traces[1]);
         Assert.Equal(TraceQuantity.MagnitudeDb, magnitude.Source.Quantity);
         Assert.Equal(PlotAxis.Left, magnitude.Axis);
-        Assert.Equal(TraceQuantity.PhaseDegrees, phase.Source.Quantity);
+        Assert.Equal("°", phase.Source.Vector.Unit);
+        Assert.True(vm.HasPhase);
+        Assert.True(vm.StackedAxes);
         Assert.Equal(PlotAxis.Right, phase.Axis);
         Assert.True(phase.Dashed);
         Assert.Same(phase, magnitude.Paired);

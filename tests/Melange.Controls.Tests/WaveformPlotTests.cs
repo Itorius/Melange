@@ -163,6 +163,55 @@ public class WaveformPlotTests
     });
 
 
+    [Fact]
+    public Task Stacked_axes_draw_the_right_axis_in_a_pane_below() => Headless.RunAsync(() =>
+    {
+        var x = Enumerable.Range(0, 101).Select(i => i / 100.0).ToArray();
+        var gain = Traces.Make(x, [.. x.Select(_ => 0.5)], Colors.Blue);
+        var phase = new PlotTrace("V(out)", Colors.Red, Traces.Make(x, [.. x.Select(_ => -45.0)]).Pyramid) { Axis = PlotAxis.Right };
+        var (window, plot) = Show(gain);
+        plot.Traces = [gain, phase];
+        plot.StackedAxes = true;
+        plot.SetView(new AxisRange(0, 1), new AxisRange(0, 1), new AxisRange(-90, 0));
+
+        var lower = Assert.NotNull(plot.LowerPlotArea);
+        Assert.True(lower.Top > plot.PlotArea.Bottom);
+        Assert.Equal((plot.PlotArea.Left, plot.PlotArea.Right), (lower.Left, lower.Right));
+        var middle = new Point(lower.Center.X, new AxisMapping(plot.Y2Range, lower.Bottom, lower.Top).ToPixel(-45));
+        using (var frame = Capture(window))
+        {
+            Assert.True(IsRed(frame, middle.X, middle.Y));
+        }
+
+        window.MouseMove(middle);
+        Assert.Same(phase, plot.HoveredTrace);
+
+        // Panning and zooming in a pane moves the shared x axis and that pane's y axis only.
+        window.MouseDown(middle, MouseButton.Left);
+        window.MouseMove(middle + new Point(-40, 20));
+        window.MouseUp(middle + new Point(-40, 20), MouseButton.Left);
+        Assert.True(plot.XRange.Min > 0);
+        Assert.Equal(new AxisRange(0, 1), plot.YRange);
+        Assert.True(plot.Y2Range.Min > -90);
+        var y2 = plot.Y2Range;
+        window.MouseWheel(plot.PlotArea.Center, new Vector(0, 1), RawInputModifiers.None);
+        Assert.True(plot.YRange.Span < 1);
+        Assert.Equal(y2, plot.Y2Range);
+
+        window.MouseDown(lower.TopLeft + new Point(10, 10), MouseButton.Right);
+        window.MouseMove(new Point(lower.Left + 100, plot.PlotArea.Top));
+        window.MouseMove(lower.TopLeft + new Point(100, 60));
+        var y = plot.YRange;
+        window.MouseUp(lower.TopLeft + new Point(100, 60), MouseButton.Right);
+        Assert.Equal(y, plot.YRange);
+        Assert.True(plot.Y2Range.Span < y2.Span);
+
+        // Nothing for the lower pane: one pane.
+        plot.Traces = [gain];
+        Assert.Null(plot.LowerPlotArea);
+        window.Close();
+    });
+
     private static WriteableBitmap Capture(Window window) =>
         window.CaptureRenderedFrame() as WriteableBitmap ?? throw new InvalidOperationException("No frame was rendered.");
 

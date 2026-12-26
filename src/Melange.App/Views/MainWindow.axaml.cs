@@ -85,14 +85,18 @@ public sealed partial class MainWindow : Window, ICommandHost
         Commands.Handle(AppCommands.New, new RelayCommand(() => _ = NewProjectAsync()));
         Commands.Handle(AppCommands.Save, new RelayCommand(() => _ = SaveProjectAsync()));
         Commands.Handle(AppCommands.SaveAs, new RelayCommand(() => _ = SaveProjectAsAsync()));
-        Commands.Handle(AppCommands.ZoomToFit, new RelayCommand(() => ViewModel?.RequestZoomToFit(), () => ViewModel?.SelectedPlot?.HasScale == true));
+        _zoomToFit = new RelayCommand(() => ActivePlotView?.AutoScale(), () => ActivePlot?.HasScale == true);
+        Commands.Handle(AppCommands.ZoomToFit, _zoomToFit);
         Commands.Handle(AppCommands.FrameTime, new RelayCommand(() => ViewModel!.ShowFrameTime = !ViewModel.ShowFrameTime, () => ViewModel is not null));
         Commands.Handle(AppCommands.ToggleCursors, new RelayCommand(
-            () => ViewModel!.SelectedPlot!.ShowCursors = !ViewModel.SelectedPlot.ShowCursors,
-            () => ViewModel?.SelectedPlot?.HasScale == true));
+            () => ActivePlot!.ShowCursors = !ActivePlot.ShowCursors,
+            () => ActivePlot?.HasScale == true));
         Commands.Handle(AppCommands.ToggleLogX, new RelayCommand(
-            () => ViewModel!.SelectedPlot!.XLogarithmic = !ViewModel.SelectedPlot.XLogarithmic,
-            () => ViewModel?.SelectedPlot?.CanUseLogX == true));
+            () => ActivePlot!.XLogarithmic = !ActivePlot.XLogarithmic,
+            () => ActivePlot?.CanUseLogX == true));
+        Commands.Handle(AppCommands.ToggleBodePanes, new RelayCommand(
+            () => ActivePlot!.StackedAxes = !ActivePlot.StackedAxes,
+            () => ActivePlot?.HasPhase == true));
         PaletteViewModel = new CommandPaletteViewModel(
             Commands,
             () => ViewModel?.RecentFiles ?? (IReadOnlyList<string>)[],
@@ -120,12 +124,26 @@ public sealed partial class MainWindow : Window, ICommandHost
             if (ViewModel is { } viewModel)
             {
                 viewModel.ProjectOpener = OpenProjectAsync;
+                viewModel.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(MainWindowViewModel.SelectedPlot))
+                    {
+                        _zoomToFit.NotifyCanExecuteChanged();
+                    }
+                };
             }
 
             Run.Notifications = ViewModel?.Notifications;
         };
         // A run shows its output, as an IDE does for a build, and its errors on the parts they are about.
         RunResults = new RunResultsViewModel(Editor, Run);
+        RunResults.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(RunResultsViewModel.SelectedPlot))
+            {
+                _zoomToFit.NotifyCanExecuteChanged();
+            }
+        };
         RunResults.Probed += (_, _) => Workbench.Show(WorkbenchIds.SimulationResults);
         Run.RunStarted += (_, _) =>
         {
@@ -184,6 +202,27 @@ public sealed partial class MainWindow : Window, ICommandHost
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Bubble);
     }
 
+    /// <summary>
+    /// The plot that plot commands act on: the one with the keyboard focus, else one that is on screen (the opened
+    /// result file's before the simulation's).
+    /// </summary>
+    private PlotView? ActivePlotView
+    {
+        get
+        {
+            if ((FocusManager?.GetFocusedElement() as Avalonia.Visual)?.FindAncestorOfType<PlotView>(includeSelf: true) is { } focused)
+            {
+                return focused;
+            }
+
+            var shown = this.GetVisualDescendants().OfType<PlotView>().Where(v => v.IsEffectivelyVisible && v.DataContext is PlotViewModel).ToList();
+            return shown.Find(v => ReferenceEquals(v.DataContext, ViewModel?.SelectedPlot)) ?? shown.FirstOrDefault();
+        }
+    }
+
+    /// <summary>What <see cref="ActivePlotView"/> shows; without one on screen, the opened result file's or the simulation's plot.</summary>
+    private PlotViewModel? ActivePlot => ActivePlotView?.DataContext as PlotViewModel ?? ViewModel?.SelectedPlot ?? RunResults?.SelectedPlot;
+
     private static readonly (string Command, string Pane)[] PaneCommands =
     [
         (AppCommands.ShowResults, WorkbenchIds.Results),
@@ -207,6 +246,7 @@ public sealed partial class MainWindow : Window, ICommandHost
     /// <summary>The settings page; <see cref="UseSettings"/> gives it the settings to save to.</summary>
     public SettingsViewModel SettingsPage { get; private set; }
 
+    private readonly RelayCommand _zoomToFit;
     private readonly RelayCommand? _undo;
     private readonly RelayCommand? _redo;
     private readonly RelayCommand? _inspect;

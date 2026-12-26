@@ -115,7 +115,10 @@ Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backen
 ## Viewer UX (target)
 
 - Plot window with multiple stacked panes sharing an X axis; drag traces between panes.
-- AC plots: magnitude (dB) + phase on dual Y axes, or Nyquist; log frequency axis.
+- AC plots (built in M7): magnitude in dB over phase in two panes that share the log frequency
+  axis, pan, zoom and cursors; a toggle in the plot toolbar puts both on one pane with two Y
+  axes, and the choice is saved with the layout. Phase is continuous: it runs through ±180°
+  instead of jumping, and starts again at each step. Nyquist plots are not built yet.
 - Stepped results: one colour per step, a step selector, legend with parameter values.
 - **Cross-probing** (built in M4): Alt+click in the select tool, or any click with the
   probe tool (B; P is ground), on a wire, label or port plots `V(net)`; on a part, its

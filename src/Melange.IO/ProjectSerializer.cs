@@ -104,6 +104,11 @@ public static class ProjectSerializer
                         writer.WriteBoolean("logX", true);
                     }
 
+                    if (!layout.StackedAxes)
+                    {
+                        writer.WriteBoolean("stacked", false);
+                    }
+
                     writer.WriteEndObject();
                 }
 
@@ -201,7 +206,11 @@ public static class ProjectSerializer
 
             var plot = layout["plot"] is JsonValue p && p.TryGetValue<string>(out var plotName) ? plotName : null;
             var logX = layout["logX"] is JsonValue l && l.TryGetValue<bool>(out var log) && log;
-            layouts[profile] = new PlotLayout(plot, Strings(vectors), logX) { Expressions = layout["expressions"] is JsonArray expressions ? Strings(expressions) : [] };
+            layouts[profile] = new PlotLayout(plot, Strings(vectors), logX)
+            {
+                Expressions = layout["expressions"] is JsonArray expressions ? Strings(expressions) : [],
+                StackedAxes = layout["stacked"] is not JsonValue s || !s.TryGetValue<bool>(out var stacked) || stacked,
+            };
         }
 
         return layouts.ToImmutable();
