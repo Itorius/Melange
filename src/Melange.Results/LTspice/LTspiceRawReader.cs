@@ -332,7 +332,8 @@ public static class LTspiceRawReader
     /// <param name="storages">The values of every variable.</param>
     /// <param name="points">How many points there are.</param>
     /// <param name="findSteps">Finds the steps along the scale; null when there is one run.</param>
-    internal static Plot PlotOf(Header header, IReadOnlyList<IVectorStorage> storages, int points, Func<ResultVector, IReadOnlyList<StepRange>?> findSteps)
+    /// <param name="settled">How many of the points will not change; null for all.</param>
+    internal static Plot PlotOf(Header header, IReadOnlyList<IVectorStorage> storages, int points, Func<ResultVector, IReadOnlyList<StepRange>?> findSteps, int? settled = null)
     {
         var kind = header.Kind;
         var vectors = header.Variables.Select((v, i) => kind == AnalysisKind.Noise && i > 0 ? NoiseVector(v, storages[i]) : new ResultVector(v.Name, KindOf(v), storages[i])).ToList();
@@ -347,7 +348,7 @@ public static class LTspiceRawReader
         IReadOnlyList<StepRange> steps = parameterAxis
             ? [.. Enumerable.Range(0, points).Select(i => new StepRange(i, i, 1, new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase) { [scale!.Name] = scale[i] }))]
             : (scale is null ? null : findSteps(scale)) ?? [new StepRange(0, 0, points, new Dictionary<string, double>())];
-        return new Plot(header.PlotName, kind, scale, results, steps, header.IsComplex, header.Flags.Contains("log"));
+        return new Plot(header.PlotName, kind, scale, results, steps, header.IsComplex, header.Flags.Contains("log"), settled);
     }
 
     /// <summary>

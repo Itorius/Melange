@@ -42,23 +42,24 @@ public sealed class MinMaxPyramid
     public long SizeInBytes => _levels.Sum(l => (long)l.Length) * 16;
 
     /// <summary>Reads the whole trace once. Large traces take a while: build them off the UI thread.</summary>
-    public static MinMaxPyramid Build(TraceSamples source, CancellationToken cancellationToken = default) => Build(source, null, cancellationToken);
+    public static MinMaxPyramid Build(TraceSamples source, CancellationToken cancellationToken = default) => Build(source, null, 0, cancellationToken);
 
-    /// <summary>Builds the pyramid of a trace that got longer, from the one it had.</summary>
+    /// <summary>Builds the pyramid of a trace that got other points at its end, from the one it had.</summary>
     /// <param name="source">The trace.</param>
-    /// <param name="shorter">
-    /// The pyramid of the same trace when it had fewer points (during a run): only what came after is read. Its last point may
-    /// have changed since, as a derivative does when the next point is known.
+    /// <param name="earlier">The pyramid of the same trace before (during a run): only what came after is read.</param>
+    /// <param name="same">
+    /// How many of its first points are the same. The last of them may have changed, as a derivative does when the next
+    /// point is another one.
     /// </param>
     /// <param name="cancellationToken">Stops reading.</param>
-    public static MinMaxPyramid Build(TraceSamples source, MinMaxPyramid? shorter, CancellationToken cancellationToken = default)
+    public static MinMaxPyramid Build(TraceSamples source, MinMaxPyramid? earlier, int same, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
         var blocks = new MinMax[(source.Length + BlockSize - 1) / BlockSize];
-        var known = shorter is null || shorter.Source.Length > source.Length ? 0 : Math.Max(0, shorter.Source.Length - 1) / BlockSize;
+        var known = earlier is null ? 0 : Math.Max(0, Math.Min(same, Math.Min(earlier.Source.Length, source.Length)) - 1) / BlockSize;
         if (known > 0)
         {
-            Array.Copy(shorter!._levels[0], blocks, known);
+            Array.Copy(earlier!._levels[0], blocks, known);
         }
 
         var buffer = ArrayPool<double>.Shared.Rent(ChunkSize);

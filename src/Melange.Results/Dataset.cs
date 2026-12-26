@@ -130,7 +130,7 @@ public sealed class ResultVector(string name, VectorKind kind, IVectorStorage st
 public sealed record StepRange(int Index, int Start, int Count, IReadOnlyDictionary<string, double> Parameters);
 
 /// <summary>The results of one analysis.</summary>
-public sealed class Plot(string name, AnalysisKind kind, ResultVector? scale, IReadOnlyList<ResultVector> vectors, IReadOnlyList<StepRange> steps, bool isComplex, bool isLogScale = false)
+public sealed class Plot(string name, AnalysisKind kind, ResultVector? scale, IReadOnlyList<ResultVector> vectors, IReadOnlyList<StepRange> steps, bool isComplex, bool isLogScale = false, int? settledCount = null)
 {
     public string Name { get; } = name;
 
@@ -151,6 +151,12 @@ public sealed class Plot(string name, AnalysisKind kind, ResultVector? scale, IR
     public bool IsLogScale { get; } = isLogScale;
 
     public bool IsStepped => Steps.Count > 1;
+
+    /// <summary>
+    /// How many of the first points stay as they are in later plots of the same run; the ones after them may still change
+    /// or go. All of them when the run is over.
+    /// </summary>
+    public int SettledCount => settledCount ?? PointCount;
 
     public int PointCount => Scale?.Length ?? (Vectors.Count > 0 ? Vectors[0].Length : 0);
 

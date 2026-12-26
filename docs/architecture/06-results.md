@@ -57,6 +57,10 @@ useful standalone viewer early on.
 - The file is opened briefly for each look, shared for reading, writing and deleting, so LTspice can
   rewrite it. New complete rows are copied into growing columns in memory. The header's point count is
   ignored, because it is only filled in at the end; trailing rows of zeros are held back.
+- With waveform compression on, LTspice writes the newest points in full and later writes the fewer
+  points it keeps over them, up to 1024 at a time (seen with 26.2.1). So the end of the file is read
+  again on every look. `Plot.SettledCount` says how many points are final; the ones after it are true
+  samples too, but the next plot may have others in their place, or fewer.
 - Every look gives an immutable `Plot`. `PlotViewModel.Grow` swaps it in and keeps traces,
   expressions, zoom and cursors. Min/max pyramids continue from the previous ones.
 - The x axis covers the whole expected run from the start (`RunExtent`), so the curve fills it.
