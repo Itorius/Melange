@@ -408,7 +408,7 @@ public sealed class SchematicCanvas : Control
 
             var (turned, nowVertical) = TextPlacement.Resolve(alignment, vertical, component.Orientation);
             var textColour = selected ? theme.Selection : primitive is SymbolField ? theme.Text : colour;
-            texts.Add(new FrameText(component.Orientation.Apply(anchor) + component.Position, text, turned, nowVertical, size, textColour));
+            texts.Add(new FrameText(component.Orientation.Apply(anchor) + component.Position, text, turned, nowVertical, size, textColour, primitive is SymbolText { Overline: true }));
         }
     }
 

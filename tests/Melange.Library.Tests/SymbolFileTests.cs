@@ -20,6 +20,7 @@ public class SymbolFileTests
             new SymbolPolygon([new(0, 0), new(4, 4), new(-4, 4)], closed: true, filled: true),
             new SymbolPolygon([new(0, -16), new(8, -24)], style: LineStyle.Dash),
             new SymbolText(new GridPoint(0, 24), "µA \"quoted\" Ω", TextAlignment.Center, Vertical: true, Size: 24),
+            new SymbolText(new GridPoint(8, 24), "RESET", TextAlignment.Right, Overline: true),
             new SymbolField(new GridPoint(0, -24), SymbolField.Designator, TextAlignment.Bottom),
             new SymbolField(new GridPoint(0, 32), "value"),
         ])

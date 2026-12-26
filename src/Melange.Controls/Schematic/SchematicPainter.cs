@@ -526,6 +526,12 @@ internal sealed class SchematicPainter : IDisposable
         }
 
         canvas.DrawText(text.Text, dx, dy, _font, _fill);
+        if (text.Overline)
+        {
+            var thickness = _font.Size / 14;
+            canvas.DrawRect(dx, dy - capHeight - 2.5f * thickness, width, thickness, _fill);
+        }
+
         canvas.Restore();
     }
 

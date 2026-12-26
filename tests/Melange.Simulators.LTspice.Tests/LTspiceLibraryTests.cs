@@ -222,6 +222,60 @@ public sealed class LTspiceLibraryTests : IDisposable
         Assert.Equal("Q1 c b 2N0000", odd.Render(Melange.Core.ObjectId.NewId(), "Q1", ["c", "b"], new Dictionary<string, string>()).Text);
     }
 
+    [Theory]
+    [InlineData("LEFT 8", "IN", 8, 0, TextAlignment.Left, false)]
+    [InlineData("RIGHT 20", "Q", -20, 0, TextAlignment.Right, false)]
+    [InlineData("TOP 8", "VCC", 0, 8, TextAlignment.Top, false)]
+    [InlineData("BOTTOM 4", "GND", 0, -4, TextAlignment.Bottom, false)]
+    [InlineData("VLEFT 8", "IN", 0, -8, TextAlignment.Left, true)]
+    [InlineData("VRIGHT 8", "IN", 0, 8, TextAlignment.Right, true)]
+    [InlineData("VTOP 8", "IN", 8, 0, TextAlignment.Top, true)]
+    [InlineData("VBOTTOM 8", "IN", -8, 0, TextAlignment.Bottom, true)]
+    public void Pin_names_are_drawn_where_the_symbol_puts_them(string place, string name, int x, int y, TextAlignment alignment, bool vertical)
+    {
+        var log = new List<string>();
+        var symbol = LTspiceSymbolMapper.MapSymbol(AsyReader.Read($"Version 4\nPIN 32 48 {place}\nPINATTR PinName {name}\nPINATTR SpiceOrder 1\n"), "part", log);
+
+        Assert.Empty(log);
+        Assert.Equal(new SymbolText(new GridPoint(32 + x, 48 + y), name, alignment, vertical), Assert.Single(symbol.Graphics));
+    }
+
+    [Fact]
+    public void Pin_names_can_be_overlined_hidden_missing_or_repeated()
+    {
+        var symbol = LTspiceSymbolMapper.MapSymbol(
+            AsyReader.Read("""
+                Version 4
+                PIN 0 0 LEFT 8
+                PINATTR PinName _FAULT
+                PINATTR SpiceOrder 1
+                PIN 0 16 NONE 8
+                PINATTR PinName com
+                PINATTR SpiceOrder 2
+                PIN 0 32 LEFT 8
+                PINATTR SpiceOrder 3
+                PIN 0 48 LEFT 8
+                PINATTR PinName GND
+                PINATTR SpiceOrder 4
+                PIN 0 64 LEFT 8
+                PINATTR PinName GND
+                PINATTR SpiceOrder 5
+                """),
+            "part",
+            []);
+
+        Assert.Equal(
+            [
+                new SymbolText(new GridPoint(8, 0), "FAULT", Overline: true),
+                new SymbolText(new GridPoint(8, 48), "GND"),
+                new SymbolText(new GridPoint(8, 64), "GND"),
+            ],
+            symbol.Graphics.OfType<SymbolText>());
+
+        // Wires and netlists keep the name as LTspice has it.
+        Assert.Equal(["_FAULT", "com", "3", "GND", "GND#5"], symbol.Pins.Select(p => p.Name));
+    }
+
     /// <summary>A symbol with a pin of each given SPICE order, named p1, p2, ...</summary>
     private static ComponentDefinition Define(string prefix, int[] orders, params (string Name, string Value)[] attributes)
     {

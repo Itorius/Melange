@@ -8,6 +8,7 @@ using Avalonia.Styling;
 using Melange.Controls.Schematic;
 using Melange.Core;
 using Melange.Core.Geometry;
+using Melange.Library;
 using Melange.Library.Sources;
 using Melange.Library.Symbols;
 using Melange.Schematic;
@@ -116,6 +117,29 @@ public class SchematicCanvasTests
 
         // Far from everything is background.
         Assert.True(Pixels.IsNear(frame, 5, Height - 5, theme.Background, tolerance: 4), "background");
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task An_overlined_text_has_a_line_above_its_capitals(bool overline) => Headless.RunAsync(() =>
+    {
+        var symbol = new SymbolDefinition("test", "chip", [], [new SymbolText(new GridPoint(0, 0), "FAULT", Overline: overline)]);
+        var part = new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse(symbol.Reference), "U1", new GridPoint(0, 0));
+        var (window, canvas) = Show(new Sheet(ObjectId.NewId(), "s").With(part), ThemeVariant.Light);
+        canvas.Library = new OneSymbol(symbol);
+        canvas.View = new SheetView(new Point(-20, -20), 8);
+
+        using var frame = Capture(window);
+
+        // Capitals 16 units high reach about 4.6 above the middle; the line is at about 6.5.
+        var ink = Enumerable.Range(4, 24).Count(x =>
+        {
+            var at = canvas.View.ToScreen(new Point(x, -6.5));
+            return Pixels.IsNear(frame, at.X, at.Y, canvas.Colours.Body);
+        });
+        Assert.Equal(overline ? 24 : 0, ink);
         window.Close();
     });
 
@@ -409,6 +433,13 @@ public class SchematicCanvasTests
         window.Show();
         window.UpdateLayout();
         return (window, canvas);
+    }
+
+    private sealed class OneSymbol(SymbolDefinition symbol) : ISymbolCatalog
+    {
+        public ComponentDefinition? Find(string reference) => null;
+
+        public SymbolDefinition? FindSymbol(string reference) => reference == symbol.Reference ? symbol : null;
     }
 
     private static WriteableBitmap Capture(Window window) =>

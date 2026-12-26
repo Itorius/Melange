@@ -187,7 +187,7 @@ public static class SymbolFile
             "ellipse" => new SymbolEllipse(RequirePoint(item, "a", path), RequirePoint(item, "b", path), OptionalBool(item, "filled", path), ReadStyle(item, path)),
             "arc" => new SymbolArc(RequirePoint(item, "a", path), RequirePoint(item, "b", path), RequirePoint(item, "start", path), RequirePoint(item, "end", path), ReadStyle(item, path)),
             "polygon" => ReadPolygon(item, path),
-            "text" => new SymbolText(RequirePoint(item, "anchor", path), RequireString(item, "text", path), ReadAlignment(item, path), OptionalBool(item, "vertical", path), ReadSize(item, path)),
+            "text" => new SymbolText(RequirePoint(item, "anchor", path), RequireString(item, "text", path), ReadAlignment(item, path), OptionalBool(item, "vertical", path), ReadSize(item, path), OptionalBool(item, "overline", path)),
             "field" => new SymbolField(RequirePoint(item, "anchor", path), RequireString(item, "field", path), ReadAlignment(item, path), OptionalBool(item, "vertical", path), ReadSize(item, path)),
             _ => null,
         };
@@ -309,6 +309,7 @@ public static class SymbolFile
                 WritePoint(w, "anchor", text.Anchor);
                 w.WriteString("text", text.Text);
                 WriteText(w, text.Alignment, text.Vertical, text.Size);
+                WriteFlag(w, "overline", text.Overline);
                 break;
             case SymbolField field:
                 w.WriteString("type", "field");
