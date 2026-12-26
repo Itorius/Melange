@@ -164,8 +164,8 @@ public static class CliApp
         }
 
         error.WriteLine($"Running {profile.Name} on {backend.DisplayName} {installation.Version} ({installation.Executable})");
-        var service = new SimulationService(Netlists());
-        var result = await service.RunAsync(session, profile.Name, backend, installation, new SimulationRunOptions(timeout), cancellationToken: cancellationToken).ConfigureAwait(false);
+        var runs = new RunController(new SimulationService(Netlists()));
+        var result = await runs.RunAsync(session, profile.Name, backend, installation, new SimulationRunOptions(timeout), cancellationToken).ConfigureAwait(false);
 
         WriteDiagnostics(result.Diagnostics, session.Schematic, error);
         output.WriteLine($"Outcome: {result.Outcome.Status.ToString().ToLowerInvariant()}{(result.Outcome.Message is { } m ? $" ({m})" : "")}");

@@ -6,7 +6,7 @@ using Melange.Results;
 using Melange.Simulation;
 using Melange.Simulators.LTspice;
 
-namespace Melange.Application.Tests;
+namespace Melange.Testing;
 
 /// <summary>A simulator that does not run anything: it replays what the test asks for.</summary>
 internal sealed class FakeBackend : ISimulatorBackend
@@ -17,9 +17,12 @@ internal sealed class FakeBackend : ISimulatorBackend
     public int? ErrorLine { get; init; }
 
     /// <summary>Wait for cancellation instead of finishing.</summary>
-    public bool Hang { get; init; }
+    public bool Hang { get; set; }
 
     public SimulationRequest? LastRequest { get; private set; }
+
+    /// <summary>The start time written to run.json; now when not set.</summary>
+    public DateTimeOffset? Started { get; set; }
 
     public string Id => "fake";
 
@@ -86,9 +89,13 @@ internal sealed class FakeBackend : ISimulatorBackend
                 yield break;
             }
 
+            yield return new SimulationEvent.Progress(0.5, "halfway");
             var raw = Folder.File("netlist.raw");
             await File.WriteAllTextAsync(raw, "fake", CancellationToken.None);
-            yield return new SimulationEvent.Completed(new RunOutcome(RunStatus.Succeeded, 0, TimeSpan.FromMilliseconds(5)), new ResultFiles(netlist, null, [raw]));
+            var files = new ResultFiles(netlist, null, [raw]);
+            var outcome = new RunOutcome(RunStatus.Succeeded, 0, TimeSpan.FromMilliseconds(5));
+            Folder.WriteRunInfo(request, backend.Started ?? DateTimeOffset.Now, outcome, files);
+            yield return new SimulationEvent.Completed(outcome, files);
         }
     }
 
