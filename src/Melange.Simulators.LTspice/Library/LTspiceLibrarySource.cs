@@ -15,7 +15,8 @@ namespace Melange.Simulators.LTspice.Library;
 /// The <c>ltspice</c> library: symbols read in place from <c>lib/sym/**/*.asy</c> of the user's
 /// LTspice installation, never copied (docs/architecture/03-schematic-model.md). A part's name is
 /// its path under <c>lib/sym</c> without the extension, with <c>/</c> between folders
-/// (<c>res</c>, <c>Opamps/LT1001</c>). Symbols without a SPICE prefix are not listed. Scans are
+/// (<c>res</c>, <c>Opamps/LT1001</c>). Like in LTspice, a part is also found when its folder is missing or
+/// another one (<c>LT1001</c>); its definition then has the full name. Symbols without a SPICE prefix are not listed. Scans are
 /// cached in the per-user state folder, and the items of each symbol that did not map are
 /// written to <see cref="LogFileName"/> there. The models of the standard component databases
 /// (<c>lib/cmp</c>) are offered by <see cref="Models"/> for the model picker.
@@ -33,6 +34,7 @@ public sealed class LTspiceLibrarySource : ILibrarySource
     private readonly string? _stateFolder;
     private readonly ConcurrentDictionary<string, AsySymbol?> _parsed = new(StringComparer.Ordinal);
     private readonly Lazy<IReadOnlyList<ModelEntry>> _models;
+    private readonly Lazy<Dictionary<string, string>> _byFileName;
 
     /// <param name="libraryFolder">LTspice's <c>lib</c> folder.</param>
     /// <param name="stateFolder">Where to keep the scan cache and log; null to keep neither.</param>
@@ -43,6 +45,7 @@ public sealed class LTspiceLibrarySource : ILibrarySource
         _symbolFolder = Path.Combine(LibraryFolder, "sym");
         _stateFolder = stateFolder;
         _models = new(LoadModels);
+        _byFileName = new(LoadFileNames);
     }
 
     public string LibraryFolder { get; }
@@ -83,11 +86,7 @@ public sealed class LTspiceLibrarySource : ILibrarySource
         var cache = _stateFolder is null ? null : LibraryScanCache.Load(Path.Combine(_stateFolder, CacheFileName), Id);
         var log = new StringBuilder();
         var batch = new List<PartInfo>(BatchSize);
-        var files = new DirectoryInfo(_symbolFolder)
-            .EnumerateFiles("*.asy", new EnumerationOptions { RecurseSubdirectories = true, MatchCasing = MatchCasing.CaseInsensitive, IgnoreInaccessible = true })
-            .OrderBy(f => f.FullName, StringComparer.OrdinalIgnoreCase);
-
-        foreach (var file in files)
+        foreach (var file in SymbolFiles())
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (cache is null || !cache.TryGet(file, out var parts))
@@ -114,10 +113,10 @@ public sealed class LTspiceLibrarySource : ILibrarySource
     }
 
     public ComponentDefinition? LoadDefinition(string name) =>
-        Parse(name) is { } asy ? LTspiceSymbolMapper.MapDefinition(asy, name, []) : null;
+        Find(name) is var (found, asy) ? LTspiceSymbolMapper.MapDefinition(asy, found, []) : null;
 
     public SymbolDefinition? LoadSymbol(string name) =>
-        Parse(name) is { } asy ? LTspiceSymbolMapper.MapSymbol(asy, name, []) : null;
+        Find(name) is var (found, asy) ? LTspiceSymbolMapper.MapSymbol(asy, found, []) : null;
 
     private async Task<IReadOnlyList<PartInfo>> ParseAsync(FileInfo file, StringBuilder log, CancellationToken cancellationToken)
     {
@@ -149,6 +148,32 @@ public sealed class LTspiceLibrarySource : ILibrarySource
         var slash = name.LastIndexOf('/');
         return [new PartInfo(Id, name, definition.Description, slash < 0 ? "" : name[..slash])];
     }
+
+    /// <summary>The symbol of a part name, or else the one with that file name in another folder, and its full name.</summary>
+    private (string Name, AsySymbol Symbol)? Find(string name)
+    {
+        if (Parse(name) is { } asy)
+        {
+            return (name, asy);
+        }
+
+        return _byFileName.Value.TryGetValue(name[(name.LastIndexOf('/') + 1)..], out var other) && Parse(other) is { } moved ? (other, moved) : null;
+    }
+
+    private Dictionary<string, string> LoadFileNames()
+    {
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in SymbolFiles())
+        {
+            names.TryAdd(Path.GetFileNameWithoutExtension(file.Name), NameOf(file));
+        }
+
+        return names;
+    }
+
+    private IEnumerable<FileInfo> SymbolFiles() => !Directory.Exists(_symbolFolder) ? [] : new DirectoryInfo(_symbolFolder)
+        .EnumerateFiles("*.asy", new EnumerationOptions { RecurseSubdirectories = true, MatchCasing = MatchCasing.CaseInsensitive, IgnoreInaccessible = true })
+        .OrderBy(f => f.FullName, StringComparer.OrdinalIgnoreCase);
 
     private AsySymbol? Parse(string name) =>
         _parsed.GetOrAdd(name, n =>

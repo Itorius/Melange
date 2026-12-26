@@ -216,6 +216,19 @@ public class LTspiceGoldenTests
     }
 
     [Theory]
+    [InlineData("temp")]
+    [InlineData("TEMP")]
+    public void Dc_sweep_can_be_of_the_temperature(string source)
+    {
+        var (circuit, _, _, _) = Circuit.RcLowPass();
+
+        var artifact = WriteAllowingProblems(circuit.Document(), new SimulationProfile("s", new DcSweep(source, -55, 125, 1)));
+
+        Assert.Contains($"\n.dc {source} -55 125 1\n", artifact.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(artifact.Diagnostics, d => d.IsError);
+    }
+
+    [Theory]
     [InlineData("V9")]
     [InlineData("R1")]
     public void Dc_sweep_of_something_that_is_not_a_source_is_an_error(string source)

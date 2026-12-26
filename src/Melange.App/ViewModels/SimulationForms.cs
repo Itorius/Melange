@@ -184,7 +184,7 @@ public sealed class AnalysisFormViewModel : FormViewModel
             ],
             DcType =>
             [
-                new FieldViewModel("source", "Source", FieldKind.Text, TextOf("source", "V1"), hint: "A voltage or current source, such as V1"),
+                new FieldViewModel("source", "Source", FieldKind.Text, TextOf("source", "V1"), hint: "A voltage or current source, such as V1, or temp for the temperature"),
                 new FieldViewModel("dcstart", "Start", FieldKind.Number, TextOf("dcstart", "0")),
                 new FieldViewModel("dcstop", "Stop", FieldKind.Number, TextOf("dcstop", "5")),
                 new FieldViewModel("increment", "Increment", FieldKind.Number, TextOf("increment", "100m")),

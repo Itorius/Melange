@@ -112,6 +112,19 @@ public sealed class LTspiceLibraryTests : IDisposable
 
     public void Dispose() => _root.Delete(recursive: true);
 
+    [Theory]
+    [InlineData("Transistors/npn-test", "Transistors/npn-test")]
+    [InlineData("npn-test", "Transistors/npn-test")]
+    [InlineData("Old/NPN-Test", "Transistors/npn-test")]
+    [InlineData("npn", null)]
+    public void Parts_are_found_by_their_file_name_in_any_folder(string name, string? found)
+    {
+        var library = new LTspiceLibrarySource(Lib);
+
+        Assert.Equal(found, library.LoadDefinition(name)?.Name);
+        Assert.Equal(found is null, library.LoadSymbol(name) is null);
+    }
+
     [Fact]
     public void Asy_reader_keeps_shapes_windows_attributes_and_pins()
     {

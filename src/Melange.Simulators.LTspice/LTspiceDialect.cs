@@ -42,9 +42,9 @@ public sealed class LTspiceDialect : INetlistDialect
             case null or OperatingPoint or Ac or Tran:
                 break;
             case DcSweep dc:
-                if (FindElement(document, dc.Source) is not { Definition.SpicePrefix: "V" or "I" })
+                if (!(FindElement(document, dc.Source) is { } swept ? swept.Definition.SpicePrefix is "V" or "I" : dc.IsTemperature))
                 {
-                    diagnostics.Add(Diagnostic.Error(UnknownSweepSourceCode, $"The DC sweep source {dc.Source} is not a voltage or current source in this circuit."));
+                    diagnostics.Add(Diagnostic.Error(UnknownSweepSourceCode, $"The DC sweep source {dc.Source} is not a voltage or current source in this circuit, or temp for the temperature."));
                 }
 
                 break;
