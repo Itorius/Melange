@@ -64,12 +64,13 @@ public static class DesignChecks
             diagnostics.Add(Diagnostic.Error(NoGround, "The circuit has no ground. Place a ground symbol (P) or name a net 0."));
         }
 
-        // Each sheet used as a block has its own designators; the top-level sheets share theirs.
-        var scopes = document.Sheets.Where(s => hierarchy.IsBlock(s.Id)).Select(s => s.Components)
-            .Prepend(hierarchy.TopSheets.SelectMany(s => s.Components));
-        foreach (var group in scopes.SelectMany(s => s.GroupBy(c => c.Designator, StringComparer.OrdinalIgnoreCase)).Where(g => g.Count() > 1))
+        foreach (var group in hierarchy.DesignatorScopes.SelectMany(s => s.GroupBy(c => c.Designator, StringComparer.OrdinalIgnoreCase)).Where(g => g.Count() > 1))
         {
-            diagnostics.Add(Diagnostic.Error(DuplicateDesignator, $"{group.Count()} parts are named {group.Key}.").For([.. group.Select(c => c.Id)]));
+            var sheets = document.Sheets.Where(s => group.Any(c => s.Objects.ContainsKey(c.Id))).Select(s => s.Name).ToList();
+            diagnostics.Add(Diagnostic.Error(DuplicateDesignator, sheets.Count == 1
+                ? $"{group.Count()} parts are named {group.Key}."
+                : $"{group.Count()} parts are named {group.Key}, on the sheets {string.Join(" and ", sheets)}, which are simulated together. Rename one, or place its sheet as a block.")
+                .For([.. group.Select(c => c.Id)]));
         }
 
         foreach (var component in components)

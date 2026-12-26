@@ -1,11 +1,70 @@
-<!-- The schematic document: the canvas, and a status line with the pointer position, the tool and what to do next. -->
+<!-- The schematic document: the sheets, the canvas, and a status line with the pointer position, the tool and what to do next. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
+             xmlns:cmd="using:Melange.App.Commands"
+             xmlns:mc="using:Melange.Controls"
              xmlns:sch="using:Melange.Controls.Schematic"
              x:Class="Melange.App.Views.SchematicEditorView"
              x:DataType="vm:SchematicEditorViewModel">
+  <UserControl.Styles>
+    <!-- A sheet's button: plain text, underlined in the accent colour for the sheet that is shown. -->
+    <Style Selector="Button.sheet">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0,0,0,2" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="10,4" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="Foreground" Value="{DynamicResource MelangeTextMutedBrush}" />
+    </Style>
+    <Style Selector="Button.sheet.current">
+      <Setter Property="BorderBrush" Value="{DynamicResource MelangeAccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MelangeTextBrush}" />
+    </Style>
+  </UserControl.Styles>
   <DockPanel>
+    <!-- The sheets: where the current one is, one button per sheet (double click renames), and adding or placing one. -->
+    <Border DockPanel.Dock="Top" Padding="4,2" BorderThickness="0,0,0,1"
+            BorderBrush="{DynamicResource MelangeBorderBrush}" Background="{DynamicResource MelangeSurfaceBrush}">
+      <DockPanel>
+        <Button DockPanel.Dock="Left" x:Name="SheetUpButton" Classes="icon" cmd:Cmd.Id="schematic.sheetUp" IsVisible="{Binding CanGoUp}">
+          <mc:Icon Data="{StaticResource Icon.ChevronUp}" />
+        </Button>
+        <TextBlock DockPanel.Dock="Left" x:Name="PathTextBlock" Text="{Binding PathText}" Classes="muted" Margin="4,0,8,0" VerticalAlignment="Center"
+                   IsVisible="{Binding CanGoUp}" />
+        <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+          <StackPanel Orientation="Horizontal">
+            <ItemsControl x:Name="SheetTabs" ItemsSource="{Binding Sheets}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SheetTab">
+                  <Button Classes="sheet" Classes.current="{Binding IsCurrent}" Content="{Binding Name}" Click="OnSheetClick" DoubleTapped="OnSheetDoubleTapped">
+                    <Button.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="Place as block" Click="OnPlaceSheet" IsEnabled="{Binding CanPlace}" />
+                        <MenuItem Header="Rename…" Click="OnRenameSheet" />
+                        <MenuItem Header="Delete" Click="OnDeleteSheet" />
+                      </ContextMenu>
+                    </Button.ContextMenu>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button x:Name="AddSheetButton" Classes="icon" cmd:Cmd.Id="schematic.addSheet">
+              <mc:Icon Data="{StaticResource Icon.Plus}" />
+            </Button>
+            <Button x:Name="PlaceBlockButton" Classes="icon" ToolTip.Tip="Place a sheet as a block" Click="OnPlaceBlock">
+              <mc:Icon Data="{StaticResource Icon.Cpu}" />
+            </Button>
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
     <Border DockPanel.Dock="Bottom" Padding="8,3" BorderThickness="0,1,0,0"
             BorderBrush="{DynamicResource MelangeBorderBrush}" Background="{DynamicResource MelangeSurfaceBrush}">
       <Grid ColumnDefinitions="Auto,Auto,Auto,*">
@@ -17,7 +76,7 @@
     </Border>
     <sch:SchematicCanvas x:Name="Canvas"
                          Sheet="{Binding Sheet}"
-                         Library="{Binding Library}"
+                         Library="{Binding Catalog}"
                          Selection="{Binding Selection, Mode=TwoWay}"
                          Highlight="{Binding Highlight}"
                          Problems="{Binding ProblemMarks}"

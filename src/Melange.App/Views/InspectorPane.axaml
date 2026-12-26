@@ -6,10 +6,24 @@
              x:DataType="vm:InspectorViewModel">
   <Grid Margin="10">
     <TextBlock Text="{Binding Summary}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
-               TextWrapping="Wrap" IsVisible="{Binding !HasComponent}" />
+               TextWrapping="Wrap" IsVisible="{Binding HasNothing}" />
+    <StackPanel Spacing="10" IsVisible="{Binding HasPort}">
+      <TextBlock Text="Port" Classes="subheading" />
+      <StackPanel Spacing="2">
+        <TextBlock Text="Name" Classes="muted" />
+        <TextBox x:Name="PortNameBox" Text="{Binding PortName}" />
+      </StackPanel>
+      <StackPanel Spacing="2">
+        <TextBlock Text="Direction" Classes="muted" />
+        <ComboBox x:Name="PortDirectionBox" HorizontalAlignment="Stretch"
+                  ItemsSource="{x:Static vm:InspectorViewModel.PortDirections}" SelectedIndex="{Binding PortDirectionIndex}" />
+      </StackPanel>
+      <TextBlock Classes="muted" TextWrapping="Wrap" Text="A port is a pin of the block when this sheet is placed on another one." />
+    </StackPanel>
     <ScrollViewer IsVisible="{Binding HasComponent}">
       <StackPanel Spacing="10">
         <TextBlock Text="{Binding Title}" Classes="subheading" TextWrapping="Wrap" />
+        <Button x:Name="OpenBlockButton" Content="Open sheet" Command="{Binding OpenBlockCommand}" IsVisible="{Binding IsBlock}" />
         <StackPanel Spacing="2">
           <TextBlock Text="Designator" Classes="muted" />
           <TextBox x:Name="DesignatorBox" Text="{Binding Designator}" />

@@ -74,7 +74,7 @@ public sealed class BlockCatalog(IComponentCatalog library, SchematicDocument do
         var values = string.Concat(parameters.Select(p => $"{{?{p.Name}: {p.Name}={{{p.Name}}}}}"));
         return new ComponentDefinition(ComponentRef.SheetSource, sheet.Id.ToString(), "X",
             [.. pins.Select(p => new PinDefinition(p.Name, p.Position))],
-            [.. parameters.Select(p => new ParameterDefinition(p.Name, Description: $"{p.Default} when left empty"))],
+            [.. parameters.Select(p => new ParameterDefinition(p.Name) { Inherited = p.Default })],
             $"{{name}} {(pins.IsEmpty ? "0" : "{nodes}")} {SubcircuitName(sheet.Id)}{values}") // LTspice wants at least one node
         {
             Description = sheet.Name,
