@@ -43,6 +43,10 @@ public sealed class SchematicCanvas : Control
     public static readonly StyledProperty<IReadOnlySet<ObjectId>> HighlightProperty =
         AvaloniaProperty.Register<SchematicCanvas, IReadOnlySet<ObjectId>>(nameof(Highlight), new HashSet<ObjectId>());
 
+    /// <summary>Parts with problems, badged on the canvas: true for an error, false for a warning.</summary>
+    public static readonly StyledProperty<IReadOnlyDictionary<ObjectId, bool>?> ProblemsProperty =
+        AvaloniaProperty.Register<SchematicCanvas, IReadOnlyDictionary<ObjectId, bool>?>(nameof(Problems));
+
     public static readonly StyledProperty<bool> ShowFrameTimeProperty =
         AvaloniaProperty.Register<SchematicCanvas, bool>(nameof(ShowFrameTime));
 
@@ -79,7 +83,7 @@ public sealed class SchematicCanvas : Control
     {
         FocusableProperty.OverrideDefaultValue<SchematicCanvas>(true);
         ClipToBoundsProperty.OverrideDefaultValue<SchematicCanvas>(true);
-        AffectsRender<SchematicCanvas>(SheetProperty, LibraryProperty, SelectionProperty, HighlightProperty, ShowFrameTimeProperty, ViewProperty);
+        AffectsRender<SchematicCanvas>(SheetProperty, LibraryProperty, SelectionProperty, HighlightProperty, ProblemsProperty, ShowFrameTimeProperty, ViewProperty);
     }
 
     public SchematicCanvas()
@@ -112,6 +116,12 @@ public sealed class SchematicCanvas : Control
     }
 
     /// <summary>The selected objects, drawn in the selection colour; the select tool changes it.</summary>
+    public IReadOnlyDictionary<ObjectId, bool>? Problems
+    {
+        get => GetValue(ProblemsProperty);
+        set => SetValue(ProblemsProperty, value);
+    }
+
     public IReadOnlySet<ObjectId> Selection
     {
         get => GetValue(SelectionProperty);
@@ -336,12 +346,26 @@ public sealed class SchematicCanvas : Control
             }
         }
 
+        var badges = new List<FrameBadge>();
+        foreach (var (id, isError) in Problems ?? new Dictionary<ObjectId, bool>())
+        {
+            if (sheet.Find(id) is ComponentInstance component && ComponentBounds(component) is { } bounds)
+            {
+                var corner = new GridPoint(bounds.Max.X, bounds.Min.Y);
+                if (visible.Contains(corner))
+                {
+                    badges.Add(new FrameBadge(corner, isError ? theme.Marker : theme.Highlight));
+                }
+            }
+        }
+
         var junctions = _markers.Junctions.Where(visible.Contains).ToList();
         var markers = _markers.DanglingEnds.Concat(_markers.UnconnectedPins).Where(visible.Contains).ToList();
         return new SchematicFrame(size, view, theme, SchematicFrame.GridStepFor(view.Zoom, SnapStep), wires, symbols, placeholders, texts, junctions, markers)
         {
             SelectionBox = _selectionBox,
             Target = _target,
+            Badges = badges,
         };
     }
 

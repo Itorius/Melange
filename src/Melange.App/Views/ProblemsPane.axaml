@@ -1,4 +1,4 @@
-<!-- The Problems pane: the schematic's live checks. Clicking a line selects what it is about. -->
+<!-- The Problems pane: the schematic's live checks and the last run's errors. Clicking a line selects what it is about. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
@@ -9,11 +9,14 @@
     <ListBox x:Name="ProblemList" ItemsSource="{Binding Items}" SelectionChanged="OnSelectionChanged">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:ProblemItem">
-          <Grid ColumnDefinitions="Auto,*,Auto" ToolTip.Tip="{Binding Code}">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ToolTip.Tip="{Binding Code}">
             <Ellipse Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center"
                      Classes.error="{Binding IsError}" Classes="severity" />
-            <TextBlock Grid.Column="1" Text="{Binding Message}" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="2" Text="{Binding Severity}" Classes="muted" Margin="8,0,0,0" />
+            <TextBlock Grid.Column="1" Text="{Binding Message}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <Button Grid.Column="2" Content="{Binding FixLabel}" Command="{Binding Fix}" IsVisible="{Binding HasFix}"
+                    Padding="8,1" Margin="8,0,0,0" />
+            <TextBlock Grid.Column="3" Text="{Binding Source}" Classes="muted" Margin="8,0,0,0" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="4" Text="{Binding Severity}" Classes="muted" Margin="8,0,0,0" VerticalAlignment="Center" />
           </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>
