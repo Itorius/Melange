@@ -370,8 +370,9 @@ public static partial class AscImporter
                 values["value"] = values.TryGetValue("value", out var after) ? $"{model} {after}" : model;
             }
 
-            // A source with only an AC value (or a resistance, and so on) is 0 V or 0 A in LTspice.
-            if (kind == ParameterKind.SourceValue && values.Count > 0)
+            // A source with only an AC value (or a resistance, and so on) is 0 V or 0 A in LTspice, unless its symbol has a value.
+            if (kind == ParameterKind.SourceValue && values.Count > 0
+                && (definition?.FindParameter("value")?.Default is null || symbol.Attribute("Value")?.Trim() == "\"\""))
             {
                 values.TryAdd("value", "0");
             }

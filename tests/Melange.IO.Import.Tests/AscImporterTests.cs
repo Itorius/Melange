@@ -135,6 +135,29 @@ public sealed class AscImporterTests
         Assert.Equal((value, value2), (part.Properties.GetValueOrDefault("value"), part.Properties.GetValueOrDefault("value2")));
     }
 
+    [Theory]
+    [InlineData("SYMATTR Value2 AC 1", null)]
+    [InlineData("SYMATTR Value \"\"\nSYMATTR Value2 AC 1", "0")]
+    public void A_source_whose_symbol_has_a_value_keeps_it(string attributes, string? value)
+    {
+        var library = Directory.CreateTempSubdirectory("melange-asc-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(library.FullName, "sym"));
+            File.WriteAllText(Path.Combine(library.FullName, "sym", "sine.asy"), "Version 4\nSymbolType CELL\nSYMATTR Prefix V\nSYMATTR Value SINE(0 2 50)\nPIN 0 16 NONE 0\nPINATTR SpiceOrder 1\nPIN 0 96 NONE 0\nPINATTR SpiceOrder 2\n");
+            var catalog = LibraryCatalog.CreateBasic();
+            catalog.Add(new LTspiceLibrarySource(library.FullName));
+
+            var result = AscImporter.Import(AscReader.Read($"SYMBOL sine 0 0 R0\nSYMATTR InstName V1\n{attributes}\n"), "top", catalog, null, _ => false);
+
+            Assert.Equal(value, Assert.Single(SheetOf(result).Components).Properties.GetValueOrDefault("value"));
+        }
+        finally
+        {
+            library.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void Symbols_written_without_their_folder_are_found()
     {
