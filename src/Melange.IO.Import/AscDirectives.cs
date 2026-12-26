@@ -223,10 +223,11 @@ internal sealed partial class AscDirectives
         Tran => "tran",
         Ac => "ac",
         DcSweep => "dc",
+        Noise => "noise",
         _ => "op",
     };
 
-    private static bool IsUnsupportedAnalysis(string card) => card is ".noise" or ".tf" or ".fra" or ".pss";
+    private static bool IsUnsupportedAnalysis(string card) => card is ".tf" or ".fra" or ".pss";
 
     private static string Card(string line) => line.TrimStart().Split([' ', '\t'], 2)[0].ToLowerInvariant();
 

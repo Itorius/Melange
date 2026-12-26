@@ -3,13 +3,13 @@ using Melange.Core.Units;
 namespace Melange.Analysis;
 
 /// <summary>
-/// Reads an analysis card typed as a SPICE directive (<c>.op</c>, <c>.dc</c>, <c>.ac</c>, <c>.tran</c>) into an
+/// Reads an analysis card typed as a SPICE directive (<c>.op</c>, <c>.dc</c>, <c>.ac</c>, <c>.tran</c>, <c>.noise</c>) into an
 /// analysis, so a directive placed on the sheet can become a profile. Values use SPICE's notation, where
 /// <c>M</c> is milli, because the directive was written for the simulator.
 /// </summary>
 public static class AnalysisDirective
 {
-    private static readonly string[] Cards = [".op", ".dc", ".ac", ".tran"];
+    private static readonly string[] Cards = [".op", ".dc", ".ac", ".tran", ".noise"];
 
     /// <summary>Whether the line starts with one of the analysis cards this class reads.</summary>
     public static bool IsAnalysisCard(string line)
@@ -56,31 +56,20 @@ public static class AnalysisDirective
                     return null;
                 }
 
-                AcSweepType? sweep = tokens[1].ToLowerInvariant() switch
+                return FrequencySweep(tokens[1..], ref reason) is var (sweep, points, from, to) ? new Ac(sweep, points, from, to) : null;
+
+            case ".noise":
+                // The output may have spaces after its comma: V(a, b).
+                var close = line.IndexOf(')', StringComparison.Ordinal);
+                var output = close < 0 ? "" : string.Concat(line[..(close + 1)].Trim()[".noise".Length..].Where(c => !char.IsWhiteSpace(c)));
+                var settings = line[(close + 1)..].Split([' ', '\t', ','], StringSplitOptions.RemoveEmptyEntries);
+                if (Noise.Nets(output) is null || settings.Length != 5)
                 {
-                    "dec" => AcSweepType.Decade,
-                    "oct" => AcSweepType.Octave,
-                    "lin" => AcSweepType.Linear,
-                    _ => null,
-                };
-                if (sweep is null)
-                {
-                    reason = $"'{tokens[1]}' is not an AC sweep type; use dec, oct or lin.";
+                    reason = ".noise needs an output such as V(out), an input source, a sweep type (dec, oct or lin), a number of points, and start and stop frequencies.";
                     return null;
                 }
 
-                if (!Number(tokens[2], out var points, ref reason) || !Number(tokens[3], out var fStart, ref reason) || !Number(tokens[4], out var fStop, ref reason))
-                {
-                    return null;
-                }
-
-                if (points != Math.Floor(points) || points is < 1 or > int.MaxValue)
-                {
-                    reason = $"'{tokens[2]}' is not a whole number of points.";
-                    return null;
-                }
-
-                return new Ac(sweep.Value, (int)points, new Frequency(fStart), new Frequency(fStop));
+                return FrequencySweep(settings[1..], ref reason) is var (type, count, first, last) ? new Noise(output, settings[0], type, count, first, last) : null;
 
             case ".tran":
                 var uic = false;
@@ -120,19 +109,50 @@ public static class AnalysisDirective
                 };
 
             default:
-                reason = "This is not an .op, .dc, .ac or .tran directive.";
+                reason = "This is not an .op, .dc, .ac, .tran or .noise directive.";
                 return null;
         }
     }
 
-    /// <summary>A profile name for the analysis: "Transient", "AC", "DC sweep" or "Operating point".</summary>
+    /// <summary>A profile name for the analysis: "Transient", "AC", "Noise", "DC sweep" or "Operating point".</summary>
     public static string DefaultProfileName(SimulationAnalysis analysis) => analysis switch
     {
         Tran => "Transient",
         Ac => "AC",
+        Noise => "Noise",
         DcSweep => "DC sweep",
         _ => "Operating point",
     };
+
+    /// <summary>The sweep type, points, start and stop that end an <c>.ac</c> and a <c>.noise</c> line.</summary>
+    private static (AcSweepType Sweep, int Points, Frequency Start, Frequency Stop)? FrequencySweep(string[] tokens, ref string? reason)
+    {
+        AcSweepType? sweep = tokens[0].ToLowerInvariant() switch
+        {
+            "dec" => AcSweepType.Decade,
+            "oct" => AcSweepType.Octave,
+            "lin" => AcSweepType.Linear,
+            _ => null,
+        };
+        if (sweep is null)
+        {
+            reason = $"'{tokens[0]}' is not an AC sweep type; use dec, oct or lin.";
+            return null;
+        }
+
+        if (!Number(tokens[1], out var points, ref reason) || !Number(tokens[2], out var start, ref reason) || !Number(tokens[3], out var stop, ref reason))
+        {
+            return null;
+        }
+
+        if (points != Math.Floor(points) || points is < 1 or > int.MaxValue)
+        {
+            reason = $"'{tokens[1]}' is not a whole number of points.";
+            return null;
+        }
+
+        return (sweep.Value, (int)points, new Frequency(start), new Frequency(stop));
+    }
 
     private static SimulationAnalysis? Fail(string why, out string? reason)
     {

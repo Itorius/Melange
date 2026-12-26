@@ -262,6 +262,15 @@ public static class ProjectSerializer
                 writer.WriteString("start", Spice(ac.Start.Value));
                 writer.WriteString("stop", Spice(ac.Stop.Value));
                 break;
+            case Noise noise:
+                writer.WriteString("type", "noise");
+                writer.WriteString("output", noise.Output);
+                writer.WriteString("source", noise.Source);
+                writer.WriteString("sweep", Sweeps.Single(s => s.Value == noise.Sweep).Key);
+                writer.WriteNumber("points", noise.Points);
+                writer.WriteString("start", Spice(noise.Start.Value));
+                writer.WriteString("stop", Spice(noise.Stop.Value));
+                break;
             case Tran tran:
                 writer.WriteString("type", "tran");
                 writer.WriteString("stop", Spice(tran.Stop.Value));
@@ -340,6 +349,13 @@ public static class ProjectSerializer
                 Number(analysisJson, "stop", analysisPath),
                 Number(analysisJson, "increment", analysisPath)),
             "ac" => new Ac(
+                JsonFile.ParseEnum(JsonFile.RequireString(analysisJson, "sweep", analysisPath), Sweeps, $"{analysisPath}.sweep"),
+                JsonFile.RequireInt(analysisJson, "points", analysisPath),
+                new Frequency(Number(analysisJson, "start", analysisPath)),
+                new Frequency(Number(analysisJson, "stop", analysisPath))),
+            "noise" => new Noise(
+                JsonFile.RequireString(analysisJson, "output", analysisPath),
+                JsonFile.RequireString(analysisJson, "source", analysisPath),
                 JsonFile.ParseEnum(JsonFile.RequireString(analysisJson, "sweep", analysisPath), Sweeps, $"{analysisPath}.sweep"),
                 JsonFile.RequireInt(analysisJson, "points", analysisPath),
                 new Frequency(Number(analysisJson, "start", analysisPath)),

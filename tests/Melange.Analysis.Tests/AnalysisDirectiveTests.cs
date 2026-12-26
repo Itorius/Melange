@@ -38,6 +38,10 @@ public class AnalysisDirectiveTests
     [InlineData(".tran 1 2 3 4 5")]
     [InlineData(".tran 1..2")]
     [InlineData(".param R=1k")]
+    [InlineData(".noise V(out) V1 dec 10 1")]
+    [InlineData(".noise I(R1) V1 dec 10 1 1k")]
+    [InlineData(".noise V(a,b,c) V1 dec 10 1 1k")]
+    [InlineData(".noise V(out) V1 log 10 1 1k")]
     public void Other_forms_give_a_reason(string line)
     {
         Assert.Null(AnalysisDirective.Parse(line, out var reason));
@@ -45,10 +49,20 @@ public class AnalysisDirectiveTests
     }
 
     [Theory]
-    [InlineData(".noise V(out) V1 dec 10 1 1k")]
+    [InlineData(".noise V(out) V1 dec 10 1 1k", "V(out)")]
+    [InlineData(".NOISE V(a, b) V1 dec 10 1 1k", "V(a,b)")]
+    [InlineData("  .noise V( out ) V1 dec 10 1 1k", "V(out)")]
+    public void Noise(string line, string output)
+    {
+        Assert.Equal(new Noise(output, "V1", AcSweepType.Decade, 10, new Frequency(1), new Frequency(1e3)), AnalysisDirective.Parse(line, out var reason));
+        Assert.Null(reason);
+    }
+
+    [Theory]
+    [InlineData(".tf V(out) V1")]
     [InlineData(".model D1 D")]
     [InlineData("* .tran 1m")]
-    public void Only_op_dc_ac_and_tran_are_analysis_cards(string line)
+    public void Only_op_dc_ac_tran_and_noise_are_analysis_cards(string line)
     {
         Assert.False(AnalysisDirective.IsAnalysisCard(line));
     }

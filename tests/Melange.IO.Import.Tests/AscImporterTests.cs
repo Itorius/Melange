@@ -1,4 +1,5 @@
 using Melange.Analysis;
+using Melange.Core.Units;
 using Melange.Application;
 using Melange.Core.Diagnostics;
 using Melange.Core.Geometry;
@@ -151,7 +152,7 @@ public sealed class AscImporterTests
     }
 
     [Theory]
-    [InlineData(".noise V(out) V1 dec 10 1 1k")]
+    [InlineData(".tf V(out) V1")]
     [InlineData(".dc V1 0 5 1 V2 0 5 1")]
     [InlineData(".tran {later}")]
     public void An_analysis_melange_cannot_run_is_kept_as_a_comment_and_reported(string card)
@@ -162,6 +163,17 @@ public sealed class AscImporterTests
         Assert.Empty(SheetOf(result).Directives);
         Assert.Equal(card, Assert.Single(SheetOf(result).Texts).Text);
         Assert.Contains(result.Report, d => d.Code == AscImporter.AnalysisCode && d.Severity == DiagnosticSeverity.Warning && d.Location?.Line == 23);
+    }
+
+    [Fact]
+    public void A_noise_analysis_becomes_a_profile_with_its_measurements()
+    {
+        var result = Import(Rc + "\nTEXT 0 240 Left 2 !.noise V(out) V1 dec 10 1 1k\nTEXT 0 260 Left 2 !.meas noise total INTEG V(onoise)\n");
+
+        var profile = Assert.Single(result.Project.Profiles);
+        Assert.Equal("Noise", profile.Name);
+        Assert.Equal(new Noise("V(out)", "V1", AcSweepType.Decade, 10, new Frequency(1), new Frequency(1e3)), profile.Analysis);
+        Assert.Equal(new RangeMeasurement("total", RangeStatistic.Integral, "V(onoise)"), Assert.Single(profile.Measurements));
     }
 
     [Fact]

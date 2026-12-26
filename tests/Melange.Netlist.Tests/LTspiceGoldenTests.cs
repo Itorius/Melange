@@ -301,6 +301,32 @@ public class LTspiceGoldenTests
     /// Every semiconductor of melange-basic once: an NPN, a PNP, an NMOS and a PMOS share the input, the PNP and
     /// the MOSFETs drive "out", and a diode feeds the NPN's collector from the supply.
     /// </summary>
+    [Fact]
+    public void Divider_noise()
+    {
+        var profile = new SimulationProfile("Noise", new Noise("V(OUT)", "v1", AcSweepType.Decade, 20, new Frequency(10), new Frequency(100e3)))
+        {
+            Measurements = [new RangeMeasurement("total", RangeStatistic.Integral, "V(onoise)"), new RangeMeasurement("part", RangeStatistic.Integral, "V(r1)")],
+        };
+        Golden.Verify("divider-noise", "ltspice.net", Write(Divider().Document(), profile, "Divider noise").Text);
+    }
+
+    [Theory]
+    [InlineData("V(nowhere)", "V1", "V(onoise)", LTspiceDialect.UnknownNoiseOutputCode, true)]
+    [InlineData("V(out)", "R1", "V(onoise)", LTspiceDialect.UnknownNoiseSourceCode, true)]
+    [InlineData("V(out)", "V9", "V(onoise)", LTspiceDialect.UnknownNoiseSourceCode, true)]
+    [InlineData("V(out)", "V1", "V(out)", LTspiceDialect.UnknownMeasureVectorCode, false)]
+    public void Noise_settings_that_name_nothing_are_reported(string output, string source, string measured, string code, bool isError)
+    {
+        var profile = new SimulationProfile("Noise", new Noise(output, source, AcSweepType.Decade, 20, new Frequency(10), new Frequency(100e3)))
+        {
+            Measurements = [new RangeMeasurement("total", RangeStatistic.Integral, measured)],
+        };
+        var diagnostic = Assert.Single(Dialect.Write(Elaborator.Elaborate(Divider().Document(), profile, "Noise").Document).Diagnostics);
+        Assert.Equal(code, diagnostic.Code);
+        Assert.Equal(isError, diagnostic.IsError);
+    }
+
     private static Circuit Semiconductors()
     {
         var c = new Circuit();
