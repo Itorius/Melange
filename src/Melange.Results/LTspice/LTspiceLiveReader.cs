@@ -8,23 +8,33 @@ namespace Melange.Results.LTspice;
 /// header first and then a row per point; the header's number of points is filled in at the end, so the rows are counted
 /// from the file's size. Each <see cref="Poll"/> copies the new rows to memory and closes the file again: LTspice must be
 /// free to rewrite or replace it.
+/// <para>
+/// With waveform compression on, the newest points are provisional: LTspice writes them in full and then writes over them
+/// with the fewer points it keeps, 1024 at a time. So the end of the file is read again on every look, and a point counts
+/// as settled (<see cref="Results.Plot.SettledCount"/>) when two looks saw the same and enough points follow it.
+/// </para>
 /// </summary>
 /// <param name="path">The file, which need not exist yet.</param>
 /// <param name="maxBytes">Stop following after this much data (<see cref="IsFull"/>).</param>
+/// <param name="maxNewBytes">The most that is read in one look beyond what the last one saw.</param>
 /// <remarks>Not thread-safe, but the plots it returned stay as they are and can be read while it goes on.</remarks>
-public sealed class LTspiceLiveReader(string path, long maxBytes = LTspiceLiveReader.DefaultMaxBytes)
+public sealed class LTspiceLiveReader(string path, long maxBytes = LTspiceLiveReader.DefaultMaxBytes, int maxNewBytes = 1 << 26)
 {
     /// <summary>512 MB, about 20 million points of 6 vectors.</summary>
     public const long DefaultMaxBytes = 512L << 20;
 
-    private const int BufferSize = 1 << 22;
+    /// <summary>How many of the newest points LTspice may still write over, by its compression window.</summary>
+    private const int Provisional = 1024;
 
     private readonly List<int> _starts = [0];
     private LTspiceRawReader.Header? _header;
     private Column[] _columns = [];
-    private byte[] _buffer = [];
-    private int _rows;
+    private int _settled;
     private double _first, _last;
+
+    // The rows after the settled ones, as the last look saw them, and room for the next look.
+    private byte[] _tail = [], _next = [];
+    private int _tailRows;
 
     /// <summary>The parameter values of a step by its index; none when null, because LTspice only logs them at the end.</summary>
     public Func<int, IReadOnlyDictionary<string, double>>? StepParameters { get; init; }
@@ -39,7 +49,7 @@ public sealed class LTspiceLiveReader(string path, long maxBytes = LTspiceLiveRe
     public bool IsFull { get; private set; }
 
     /// <summary>Reads what was added since the last call.</summary>
-    /// <returns>Whether there are new points, in a new <see cref="Plot"/>.</returns>
+    /// <returns>Whether there are new or other points, in a new <see cref="Plot"/>.</returns>
     public bool Poll(CancellationToken cancellationToken = default)
     {
         if (IsUnsupported || IsFull)
@@ -47,27 +57,29 @@ public sealed class LTspiceLiveReader(string path, long maxBytes = LTspiceLiveRe
             return false;
         }
 
-        var before = _rows;
         try
         {
-            if (_header is null && !ReadHeader())
+            if ((_header is null && !ReadHeader()) || cancellationToken.IsCancellationRequested || !ReadTail(_header!))
             {
                 return false;
             }
-
-            ReadRows(_header!, cancellationToken);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // Not there yet, or LTspice has it to itself for a moment. Rows read before that count.
+            // Not there yet, or LTspice has it to itself for a moment.
+            return false;
         }
 
-        if (_rows == before || _rows < 2)
+        var points = _settled + _tailRows;
+        if (points < 2)
         {
             return false;
         }
 
-        Plot = LTspiceRawReader.PlotOf(_header!, [.. _columns.Select(c => c.Take(_rows))], _rows, _ => Steps());
+        // The steps that start in the tail are found again next time.
+        var starts = new List<int>(_starts);
+        AddStarts(starts, _tailRows, _first, _last);
+        Plot = LTspiceRawReader.PlotOf(_header!, [.. Offsets(_header!).Select((offset, c) => _columns[c].Take(_settled, _tail.AsSpan(offset), _header!.RowSize, _tailRows))], points, _ => Steps(starts, points), _settled);
         return true;
     }
 
@@ -100,40 +112,39 @@ public sealed class LTspiceLiveReader(string path, long maxBytes = LTspiceLiveRe
         return true;
     }
 
-    private void ReadRows(LTspiceRawReader.Header header, CancellationToken cancellationToken)
+    /// <summary>Reads the rows after the settled ones, and settles those that qualify.</summary>
+    /// <returns>Whether anything is different from the last look.</returns>
+    private bool ReadTail(LTspiceRawReader.Header header)
     {
         var rowSize = header.RowSize;
-        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0);
-        while (!cancellationToken.IsCancellationRequested)
+        int rows, following;
+        using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0))
         {
-            var available = ((file.Length - header.DataOffset) / rowSize) - _rows;
-            if (available <= 0)
+            // The length first: what LTspice writes over while this reads must not count as followed by enough points.
+            var available = ((file.Length - header.DataOffset) / rowSize) - _settled;
+            var allowed = (maxBytes / rowSize) - _settled;
+            rows = (int)Math.Max(0, Math.Min(Math.Min(available, allowed), _tailRows + Math.Max(1L, maxNewBytes / rowSize)));
+            IsFull = available > allowed && rows >= allowed;
+            following = (int)Math.Min(available, int.MaxValue);
+            if (_next.Length < rows * rowSize)
             {
-                return;
+                _next = new byte[Math.Max(rows * rowSize, (int)Math.Min(_next.Length * 2L, maxBytes))];
             }
 
-            if ((_rows + 1L) * rowSize > maxBytes)
-            {
-                IsFull = true;
-                return;
-            }
-
-            var wanted = (int)Math.Min(Math.Min(available, Math.Max(1, BufferSize / rowSize)), (maxBytes / rowSize) - _rows);
-            if (_buffer.Length < wanted * rowSize)
-            {
-                _buffer = new byte[wanted * rowSize];
-            }
-
-            file.Position = header.DataOffset + ((long)_rows * rowSize);
-            var bytes = file.ReadAtLeast(_buffer.AsSpan(0, wanted * rowSize), wanted * rowSize, throwOnEndOfStream: false);
-            var rows = Written(_buffer.AsSpan(0, bytes / rowSize * rowSize), rowSize);
-            if (rows == 0)
-            {
-                return;
-            }
-
-            Append(header, _buffer.AsSpan(0, rows * rowSize), rowSize, rows);
+            file.Position = header.DataOffset + ((long)_settled * rowSize);
+            rows = file.ReadAtLeast(_next.AsSpan(0, rows * rowSize), rows * rowSize, throwOnEndOfStream: false) / rowSize;
         }
+
+        rows = InOrder(header, Written(_next.AsSpan(0, rows * rowSize), rowSize));
+        var same = _next.AsSpan(0, rows * rowSize).CommonPrefixLength(_tail.AsSpan(0, _tailRows * rowSize)) / rowSize;
+        if (same == rows && rows == _tailRows)
+        {
+            return false;
+        }
+
+        (_tail, _next, _tailRows) = (_next, _tail, rows);
+        Settle(header, Math.Min(same, following - Provisional));
+        return true;
     }
 
     /// <summary>
@@ -158,45 +169,106 @@ public sealed class LTspiceLiveReader(string path, long maxBytes = LTspiceLiveRe
         return written;
     }
 
-    private void Append(LTspiceRawReader.Header header, ReadOnlySpan<byte> data, int rowSize, int rows)
+    /// <summary>
+    /// The rows up to where time goes back: from there on they are left over from before LTspice wrote over the ones in
+    /// front of them, and the row before may be half of each. The start of a step goes back to the first time, though.
+    /// </summary>
+    private int InOrder(LTspiceRawReader.Header header, int rows)
     {
-        var offset = 0;
-        for (var c = 0; c < _columns.Length; c++)
+        if (header.Kind != AnalysisKind.Transient)
         {
-            _columns[c].Append(data[offset..], rowSize, _rows, rows);
-            offset += LTspiceRawReader.SizeOf(header.TypeOf(c));
+            return rows;
         }
 
-        var scale = _columns[0].Take(_rows + rows);
-        for (var i = _rows; i < _rows + rows; i++)
+        var (first, last) = (_first, _last);
+        for (var row = 0; row < rows; row++)
         {
-            var x = scale.GetReal(i);
-            if (i == 0)
+            var x = Scale(_next, row);
+            if (_settled + row == 0)
             {
-                _first = x;
+                first = x;
             }
-            else if (header.CanHaveSteps && x == _first && _last != _first)
+            else if (x < last && !(header.CanHaveSteps && x == first))
             {
-                _starts.Add(i);
+                return Math.Max(0, row - 1);
             }
 
-            _last = x;
+            last = x;
         }
 
-        _rows += rows;
+        return rows;
     }
 
-    private List<StepRange> Steps() =>
-        [.. _starts.Select((start, i) => new StepRange(i, start, (i + 1 < _starts.Count ? _starts[i + 1] : _rows) - start, StepParameters?.Invoke(i) ?? new Dictionary<string, double>()))];
+    /// <summary>Moves the first <paramref name="count"/> rows of the tail to the settled ones.</summary>
+    private void Settle(LTspiceRawReader.Header header, int count)
+    {
+        if (count <= 0)
+        {
+            return;
+        }
 
-    /// <summary>The values of one variable, which only get more.</summary>
+        foreach (var (offset, c) in Offsets(header).Select((offset, c) => (offset, c)))
+        {
+            _columns[c].Append(_tail.AsSpan(offset), header.RowSize, _settled, count);
+        }
+
+        (_first, _last) = AddStarts(_starts, count, _first, _last);
+        _settled += count;
+        _tailRows -= count;
+        _tail.AsSpan(count * header.RowSize, _tailRows * header.RowSize).CopyTo(_tail);
+    }
+
+    /// <summary>Adds the steps that start in the first <paramref name="count"/> rows of the tail.</summary>
+    /// <returns>The first and the last x value of all rows until then.</returns>
+    private (double First, double Last) AddStarts(List<int> starts, int count, double first, double last)
+    {
+        for (var row = 0; row < count; row++)
+        {
+            var x = Scale(_tail, row);
+            if (_settled + row == 0)
+            {
+                first = x;
+            }
+            else if (_header!.CanHaveSteps && x == first && last != first)
+            {
+                starts.Add(_settled + row);
+            }
+
+            last = x;
+        }
+
+        return (first, last);
+    }
+
+    private double Scale(byte[] rows, int row) => _columns[0].Value(rows.AsSpan(row * _header!.RowSize));
+
+    /// <summary>Where each variable is in a row.</summary>
+    private static IEnumerable<int> Offsets(LTspiceRawReader.Header header)
+    {
+        var offset = 0;
+        for (var c = 0; c < header.Variables.Count; c++)
+        {
+            yield return offset;
+            offset += LTspiceRawReader.SizeOf(header.TypeOf(c));
+        }
+    }
+
+    private List<StepRange> Steps(List<int> starts, int points) =>
+        [.. starts.Select((start, i) => new StepRange(i, start, (i + 1 < starts.Count ? starts[i + 1] : points) - start, StepParameters?.Invoke(i) ?? new Dictionary<string, double>()))];
+
+    /// <summary>The values of one variable. The settled ones only get more.</summary>
     private abstract class Column
     {
         /// <summary>Adds <paramref name="count"/> values, the first at the start of <paramref name="data"/> and the others <paramref name="stride"/> bytes apart.</summary>
         public abstract void Append(ReadOnlySpan<byte> data, int stride, int length, int count);
 
-        /// <summary>The first <paramref name="length"/> values, which later additions leave alone.</summary>
-        public abstract IVectorStorage Take(int length);
+        /// <summary>
+        /// The first <paramref name="length"/> values, which later additions leave alone, and a copy of <paramref name="count"/> more.
+        /// </summary>
+        public abstract IVectorStorage Take(int length, ReadOnlySpan<byte> data, int stride, int count);
+
+        /// <summary>The (real) value at the start of <paramref name="data"/>.</summary>
+        public abstract double Value(ReadOnlySpan<byte> data);
     }
 
     private sealed class Column<T>(Func<T, double> real, Func<T, Complex>? complex) : Column
@@ -214,28 +286,54 @@ public sealed class LTspiceLiveReader(string path, long maxBytes = LTspiceLiveRe
                 _values = grown;
             }
 
-            for (var i = 0; i < count; i++)
-            {
-                _values[length + i] = MemoryMarshal.Read<T>(data[(i * stride)..]);
-            }
+            Copy(data, stride, _values.AsSpan(length, count));
         }
 
-        public override IVectorStorage Take(int length) => new Taken<T>(_values, length, real, complex);
+        public override IVectorStorage Take(int length, ReadOnlySpan<byte> data, int stride, int count)
+        {
+            var tail = new T[count];
+            Copy(data, stride, tail);
+            return new Taken<T>(_values, length, tail, real, complex);
+        }
+
+        public override double Value(ReadOnlySpan<byte> data) => real(MemoryMarshal.Read<T>(data));
+
+        private static void Copy(ReadOnlySpan<byte> data, int stride, Span<T> values)
+        {
+            for (var i = 0; i < values.Length; i++)
+            {
+                values[i] = MemoryMarshal.Read<T>(data[(i * stride)..]);
+            }
+        }
     }
 
-    private sealed class Taken<T>(T[] values, int length, Func<T, double> real, Func<T, Complex>? complex) : IVectorStorage
+    /// <param name="values">The settled values, and maybe others after them.</param>
+    /// <param name="settled">How many are settled.</param>
+    /// <param name="tail">The values after those.</param>
+    /// <param name="real">Gives the real part.</param>
+    /// <param name="complex">Gives the value of a complex variable; null for a real one.</param>
+    private sealed class Taken<T>(T[] values, int settled, T[] tail, Func<T, double> real, Func<T, Complex>? complex) : IVectorStorage
     {
-        public int Length => length;
+        public int Length => settled + tail.Length;
 
         public bool IsComplex => complex is not null;
 
-        public double GetReal(int index) => real(values.AsSpan(0, length)[index]);
+        public double GetReal(int index) => real(At(index));
 
-        public Complex GetComplex(int index) => complex is null ? GetReal(index) : complex(values.AsSpan(0, length)[index]);
+        public Complex GetComplex(int index) => complex is null ? GetReal(index) : complex(At(index));
 
         public void ReadReal(int start, Span<double> destination)
         {
-            var source = values.AsSpan(0, length).Slice(start, destination.Length);
+            ArgumentOutOfRangeException.ThrowIfNegative(start);
+            var front = Math.Clamp(settled - start, 0, destination.Length);
+            Convert(values.AsSpan(Math.Min(start, settled), front), destination);
+            Convert(tail.AsSpan(Math.Max(0, start - settled), destination.Length - front), destination[front..]);
+        }
+
+        private T At(int index) => index < settled ? values[index] : tail[index - settled];
+
+        private void Convert(ReadOnlySpan<T> source, Span<double> destination)
+        {
             for (var i = 0; i < source.Length; i++)
             {
                 destination[i] = real(source[i]);

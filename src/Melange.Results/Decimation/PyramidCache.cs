@@ -10,25 +10,27 @@ public sealed class PyramidCache
 {
     private readonly ConcurrentDictionary<(ResultVector Vector, TraceQuantity Quantity), Lazy<Task<MinMaxPyramid>>> _pyramids = new();
 
-    // Pyramids of the vectors when they were shorter, to continue from.
-    private readonly ConcurrentDictionary<(ResultVector Vector, TraceQuantity Quantity), MinMaxPyramid> _shorter = new();
+    // Earlier pyramids of the vectors, to continue from, and how many of their points are still the same.
+    private readonly ConcurrentDictionary<(ResultVector Vector, TraceQuantity Quantity), (MinMaxPyramid Pyramid, int Same)> _earlier = new();
 
     /// <summary>
-    /// The plot has grown: vectors were replaced by longer ones that start with the same values. Their pyramids are continued
+    /// The plot has grown: vectors were replaced by ones that start with the same values. Their pyramids are continued
     /// when they are asked for; those of vectors not in <paramref name="longer"/> are dropped. Not while pyramids are being built.
     /// </summary>
-    public void Grow(IReadOnlyDictionary<ResultVector, ResultVector> longer)
+    /// <param name="longer">The vectors and what takes their place.</param>
+    /// <param name="same">How many of the first points are the same in both.</param>
+    public void Grow(IReadOnlyDictionary<ResultVector, ResultVector> longer, int same)
     {
         ArgumentNullException.ThrowIfNull(longer);
-        var kept = _shorter.ToList();
-        kept.AddRange(_pyramids.Where(p => p.Value.IsValueCreated && p.Value.Value.IsCompletedSuccessfully).Select(p => KeyValuePair.Create(p.Key, p.Value.Value.Result)));
+        var kept = _earlier.Select(p => KeyValuePair.Create(p.Key, (p.Value.Pyramid, Math.Min(p.Value.Same, same)))).ToList();
+        kept.AddRange(_pyramids.Where(p => p.Value.IsValueCreated && p.Value.Value.IsCompletedSuccessfully).Select(p => KeyValuePair.Create(p.Key, (p.Value.Value.Result, same))));
         _pyramids.Clear();
-        _shorter.Clear();
+        _earlier.Clear();
         foreach (var ((vector, quantity), pyramid) in kept)
         {
             if (longer.TryGetValue(vector, out var next))
             {
-                _shorter[(next, quantity)] = pyramid;
+                _earlier[(next, quantity)] = pyramid;
             }
         }
     }
@@ -55,7 +57,8 @@ public sealed class PyramidCache
     {
         try
         {
-            return await Task.Run(() => MinMaxPyramid.Build(source, _shorter.GetValueOrDefault(key))).ConfigureAwait(false);
+            var (earlier, same) = _earlier.GetValueOrDefault(key);
+            return await Task.Run(() => MinMaxPyramid.Build(source, earlier, same)).ConfigureAwait(false);
         }
         catch
         {
@@ -74,6 +77,6 @@ public sealed class PyramidCache
     public void Clear()
     {
         _pyramids.Clear();
-        _shorter.Clear();
+        _earlier.Clear();
     }
 }

@@ -29,9 +29,9 @@ public sealed partial class PlotViewModel
     }
 
     /// <summary>
-    /// Goes on with the same analysis when it has more points. What is plotted, typed and picked stays as it is.
+    /// Goes on with the same analysis when it has more points; the newest ones may also have changed. What is plotted, typed and picked stays as it is.
     /// </summary>
-    /// <param name="longer">The same vectors, starting with the same values.</param>
+    /// <param name="longer">The same vectors, starting with the same values up to <see cref="Plot.SettledCount"/>.</param>
     public void Grow(Plot longer)
     {
         ArgumentNullException.ThrowIfNull(longer);
@@ -47,6 +47,7 @@ public sealed partial class PlotViewModel
 
         var (steps, tolerance) = (Steps.Count, IsToleranceRun);
         var grown = new Dictionary<ResultVector, ResultVector>(ReferenceEqualityComparer.Instance);
+        var same = Plot.SettledCount;
         Plot = longer;
         foreach (var (item, vector) in _all.Zip(longer.Vectors))
         {
@@ -59,7 +60,7 @@ public sealed partial class PlotViewModel
             Replace(item, !item.HasProblem && TraceExpression.TryParse(item.Name, longer, out var expression, out _, FindForUser) ? expression!.Vector : Missing(item.Name));
         }
 
-        _pyramids.Grow(grown);
+        _pyramids.Grow(grown, same);
         UpdateSteps();
         if (Steps.Count != steps)
         {

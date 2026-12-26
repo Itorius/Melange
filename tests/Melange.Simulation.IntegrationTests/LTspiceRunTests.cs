@@ -156,7 +156,49 @@ public sealed class LTspiceRunTests : IDisposable
         Assert.True(points.Count > 1, $"Live results arrived {points.Count} times in 10 s.");
         Assert.True(points[^1] > points[0]);
         using var partial = Melange.Results.LTspice.LTspiceRawReader.Open(raw);
-        Assert.True(partial.Plots[0].PointCount >= points[^1]);
+        // LTspice counts the points in the header in blocks of 4 KB, so the count of a stopped run can miss the last ones.
+        var left = partial.Plots[0];
+        Assert.True(left.PointCount + (4096 / (8 + (4 * left.Vectors.Count))) >= points[^1], $"{points[^1]} live points, {left.PointCount} left.");
+    }
+
+    [Fact]
+    public async Task Compressed_results_can_be_followed()
+    {
+        var installation = (await _backend.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
+        Assert.SkipWhen(installation is null, "LTspice is not installed.");
+        const string netlist = "* compressed\nV1 in 0 SINE(0 1 1k)\nR1 in out 1k\nC1 out 0 100n\n.tran 0 1.5 0 1u\n.end\n";
+        var folder = RunFolder.Create(_project, "test", "ltspice", DateTimeOffset.UtcNow);
+        var options = new SimulationRunOptions(TimeSpan.FromSeconds(60)) { LiveResults = true, Extent = new RunExtent(0, 1.5) };
+        var request = new SimulationRequest(installation!, new NetlistArtifact(netlist, ".net", SourceMap.Empty, []), folder, "test", options);
+
+        var plots = new List<Melange.Results.Plot>();
+        var raw = "";
+        await using (var run = _backend.CreateRun(request))
+        {
+            await foreach (var item in run.RunAsync(TestContext.Current.CancellationToken))
+            {
+                if (item is SimulationEvent.LiveData live)
+                {
+                    plots.Add(live.Plot);
+                    raw = live.Path;
+                }
+            }
+        }
+
+        Assert.True(plots.Count > 1, $"Live results arrived {plots.Count} times.");
+        using var final = Melange.Results.LTspice.LTspiceRawReader.Open(raw);
+        var (time, v) = (final.Plots[0].Scale!, final.Plots[0].Find("V(in)")!);
+        Assert.True(plots[^1].SettledCount > 1000);
+        foreach (var plot in plots)
+        {
+            Assert.Equal(time.ToArray(0, plot.SettledCount), plot.Scale!.ToArray(0, plot.SettledCount));
+            Assert.Equal(v.ToArray(0, plot.SettledCount), plot.Find("V(in)")!.ToArray(0, plot.SettledCount));
+
+            // The points after those are true ones too, in order.
+            var times = plot.Scale!.ToArray();
+            Assert.All(times.Zip(times.Skip(1)), t => Assert.True(t.First <= t.Second));
+            Assert.All(times.Zip(plot.Find("V(in)")!.ToArray()), p => Assert.Equal(Math.Sin(2000 * Math.PI * p.First), p.Second, 0.02));
+        }
     }
 
     [Fact]
