@@ -11,6 +11,9 @@ public enum AnalysisKind
     OperatingPoint,
     Noise,
     TransferFunction,
+
+    /// <summary>Worked out from a transient result (<see cref="Spectra.SpectrumPlot"/>), not read from a file.</summary>
+    Spectrum,
 }
 
 public enum VectorKind
