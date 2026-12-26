@@ -419,7 +419,7 @@
         0,
         -72
       ],
-      "text": "Start-up is a long run: press F5 and watch the output settle while LTspice works"
+      "text": "Start-up is a long run: watch it settle live. With no control loop or soft start, it overshoots to 7.6 V"
     }
   ],
   "directives": [
