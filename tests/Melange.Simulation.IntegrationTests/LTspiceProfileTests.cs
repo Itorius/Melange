@@ -91,30 +91,6 @@ public sealed class LTspiceProfileTests : IDisposable
     }
 
     [Fact]
-    public async Task Expressions_can_use_nets_named_like_supplies()
-    {
-        var profile = new SimulationProfile("Bias", new OperatingPoint())
-        {
-            Measurements = [new ValueAtMeasurement("supply", "V(+V)")],
-        };
-        var sheet = new Sheet(ObjectId.NewId(), "Main").With(
-        [
-            new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("melange-basic:voltage"), "V1", new GridPoint(0, 0)) { Properties = PropertyBag.Create([("value", "5")]) },
-            new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("melange-basic:ground"), "G1", new GridPoint(0, 64)),
-            new NetLabel(ObjectId.NewId(), new GridPoint(0, 0), "+V"),
-            new Directive(ObjectId.NewId(), new GridPoint(0, 200), "B1 -V 0 V=-V(+V)\nB2 out 0 V=V(+V,-V)*2"),
-        ]);
-        var session = DocumentSession.New(new Project("supplies") { Schematic = SchematicDocument.Empty.AddSheet(sheet), Profiles = [profile] });
-        session.Save(Path.Combine(_folder, "supplies.mproj"));
-
-        var (result, _) = await RunAsync(session, "Bias");
-
-        var plot = result.Dataset!.Plots[0];
-        Assert.Equal(5, plot.Find("V(+V)")![0], 6);
-        Assert.Equal(20, plot.Find("V(out)")![0], 6);
-    }
-
-    [Fact]
     public async Task Stepped_transient_measures_the_rise_time_of_each_step()
     {
         var profile = new SimulationProfile("Transient", new Tran(new Time(5e-3)))
@@ -144,6 +120,30 @@ public sealed class LTspiceProfileTests : IDisposable
         var end = log.Measurements.Where(m => m.Name.Equals("vend", StringComparison.OrdinalIgnoreCase)).OrderBy(m => m.Step).Select(m => m.Value!.Value).ToList();
         Assert.Equal(1 - Math.Exp(-4e-3 / 500e-6), end[0], 2);
         Assert.True(end[0] > end[1] && end[1] > end[2]);
+    }
+
+    [Fact]
+    public async Task Expressions_can_use_nets_named_like_supplies()
+    {
+        var profile = new SimulationProfile("Bias", new OperatingPoint())
+        {
+            Measurements = [new ValueAtMeasurement("supply", "V(+V)")],
+        };
+        var sheet = new Sheet(ObjectId.NewId(), "Main").With(
+        [
+            new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("melange-basic:voltage"), "V1", new GridPoint(0, 0)) { Properties = PropertyBag.Create([("value", "5")]) },
+            new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("melange-basic:ground"), "G1", new GridPoint(0, 64)),
+            new NetLabel(ObjectId.NewId(), new GridPoint(0, 0), "+V"),
+            new Directive(ObjectId.NewId(), new GridPoint(0, 200), "B1 -V 0 V=-V(+V)\nB2 out 0 V=V(+V,-V)*2"),
+        ]);
+        var session = DocumentSession.New(new Project("supplies") { Schematic = SchematicDocument.Empty.AddSheet(sheet), Profiles = [profile] });
+        session.Save(Path.Combine(_folder, "supplies.mproj"));
+
+        var (result, _) = await RunAsync(session, "Bias");
+
+        var plot = result.Dataset!.Plots[0];
+        Assert.Equal(5, plot.Find("V(+V)")![0], 6);
+        Assert.Equal(20, plot.Find("V(out)")![0], 6);
     }
 
     [Fact]
