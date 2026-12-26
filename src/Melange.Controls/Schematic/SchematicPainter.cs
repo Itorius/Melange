@@ -30,6 +30,8 @@ internal sealed class SchematicPainter : IDisposable
     {
         var theme = frame.Theme;
         var view = frame.View;
+        var lastZoom = _lastZoom;
+        _lastZoom = view.Zoom;
         canvas.Clear(ToSkia(theme.Background));
         PaintGrid(canvas, frame);
 
@@ -39,7 +41,8 @@ internal sealed class SchematicPainter : IDisposable
         var pixel = (float)(1 / view.Zoom);
 
         // Wires, junctions and markers are drawn in batches, one call per colour: thousands of them on a large sheet.
-        _stroke.StrokeWidth = Math.Max((float)SchematicFrame.WireWidth, pixel);
+        // A wire no wider than a pixel is drawn as a hairline, which looks the same and costs a third as much.
+        _stroke.StrokeWidth = SchematicFrame.WireWidth * view.Zoom <= 1 ? 0 : Math.Max((float)SchematicFrame.WireWidth, pixel);
         _stroke.PathEffect = null;
         foreach (var group in frame.Wires.GroupBy(w => w.Color))
         {
@@ -61,7 +64,10 @@ internal sealed class SchematicPainter : IDisposable
         {
             // Zoomed out, each symbol is a small image drawn once per orientation and zoom step, then copied:
             // far cheaper than stroking every symbol's paths again.
-            PaintSprites(canvas, frame.Symbols, symbolStroke, SpriteScale(view.Zoom));
+            // While the zoom changes, sprites come in steps and are filtered to size. Once it holds still for a
+            // second frame, they are drawn at exactly this zoom and copied pixel for pixel, which is cheaper.
+            var still = view.Zoom == lastZoom;
+            PaintSprites(canvas, frame.Symbols, symbolStroke, still ? (float)view.Zoom : SpriteScale(view.Zoom), still ? ExactSampling : SpriteSampling);
         }
         else
         {
@@ -102,7 +108,8 @@ internal sealed class SchematicPainter : IDisposable
 
         var radius = Math.Max((float)SchematicFrame.JunctionRadius, 2 * pixel);
 
-        // Round points: one call, and cheaper than a path of circles.
+        // Round points: one call, and cheaper than a path of circles. Five pixels across or less, a square
+        // looks the same and is several times cheaper.
         var dots = new SKPoint[frame.Junctions.Count];
         for (var i = 0; i < dots.Length; i++)
         {
@@ -111,11 +118,16 @@ internal sealed class SchematicPainter : IDisposable
 
         _stroke.Color = ToSkia(theme.Junction);
         _stroke.StrokeWidth = 2 * radius;
+        _stroke.StrokeCap = radius * view.Zoom <= 2.5 ? SKStrokeCap.Square : SKStrokeCap.Round;
         canvas.DrawPoints(SKPointMode.Points, dots, _stroke);
+        _stroke.StrokeCap = SKStrokeCap.Round;
 
         // Zoomed out, markers are one-pixel hairlines: as clear at that size, and far cheaper by the thousand.
+        // They are squares, so without antialiasing they only snap to whole pixels, for a little less again.
+        var hairline = view.Zoom <= SchematicFrame.MaxSpriteZoom;
         _stroke.Color = ToSkia(theme.Marker);
-        _stroke.StrokeWidth = view.Zoom <= SchematicFrame.MaxSpriteZoom ? 0 : pixel * 1.5f;
+        _stroke.StrokeWidth = hairline ? 0 : pixel * 1.5f;
+        _stroke.IsAntialias = !hairline;
         var size = Math.Max((float)SchematicFrame.MarkerSize, 3 * pixel);
         var edges = new SKPoint[frame.Markers.Count * 8];
         var e = 0;
@@ -127,6 +139,7 @@ internal sealed class SchematicPainter : IDisposable
         }
 
         canvas.DrawPoints(SKPointMode.Lines, edges, _stroke);
+        _stroke.IsAntialias = true;
 
         // Problem badges: a filled disc with an exclamation mark, over the part's top right corner.
         var badgeRadius = Math.Max((float)SchematicFrame.BadgeRadius, (float)SchematicFrame.MinBadgePixels * pixel);
@@ -204,6 +217,8 @@ internal sealed class SchematicPainter : IDisposable
     public int SpriteCount => _sprites.Count;
 
     private static readonly SKSamplingOptions SpriteSampling = new(SKFilterMode.Linear, SKMipmapMode.None);
+    private static readonly SKSamplingOptions ExactSampling = new(SKFilterMode.Nearest, SKMipmapMode.None);
+    private double _lastZoom = double.NaN;
 
     /// <summary>The scale sprites are drawn at for <paramref name="zoom"/>: the next quarter power of two up, so a sprite is never enlarged.</summary>
     internal static float SpriteScale(double zoom) => (float)Math.Pow(2, Math.Ceiling(Math.Log2(zoom) * 4) / 4);
@@ -246,7 +261,7 @@ internal sealed class SchematicPainter : IDisposable
     private SpriteAtlas? _atlas;
     private readonly SKPaint _atlasPaint = new();
 
-    private void PaintSprites(SKCanvas canvas, IReadOnlyList<FrameSymbol> symbols, float stroke, float scale)
+    private void PaintSprites(SKCanvas canvas, IReadOnlyList<FrameSymbol> symbols, float stroke, float scale, SKSamplingOptions sampling)
     {
         var atlas = _atlas;
         if (atlas is null || atlas.Scale != scale || symbols.Any(s => !atlas.Entries.ContainsKey((s.Symbol, s.Color, stroke, s.Orientation))))
@@ -269,7 +284,7 @@ internal sealed class SchematicPainter : IDisposable
                 var sprite = SpriteFor(symbol.Symbol, symbol.Color, stroke, symbol.Orientation, scale);
                 var at = sprite.Bounds;
                 at.Offset(symbol.Position.X, symbol.Position.Y);
-                canvas.DrawImage(sprite.Image, at, SpriteSampling);
+                canvas.DrawImage(sprite.Image, at, sampling);
             }
 
             return;
@@ -285,7 +300,7 @@ internal sealed class SchematicPainter : IDisposable
             transforms[i] = new SKRotationScaleMatrix(1 / scale, 0, symbol.Position.X + bounds.Left, symbol.Position.Y + bounds.Top);
         }
 
-        canvas.DrawAtlas(atlas.Image, sources, transforms, SpriteSampling, _atlasPaint);
+        canvas.DrawAtlas(atlas.Image, sources, transforms, sampling, _atlasPaint);
     }
 
     private SpriteAtlas? BuildAtlas(IReadOnlyCollection<(SymbolDefinition Symbol, Color Color, float Stroke, Orientation Orientation)> keys, float scale)
