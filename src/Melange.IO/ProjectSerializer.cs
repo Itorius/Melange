@@ -109,6 +109,16 @@ public static class ProjectSerializer
                         writer.WriteBoolean("stacked", false);
                     }
 
+                    if (layout.Spectrum is { } spectrum)
+                    {
+                        writer.WriteStartObject("spectrum");
+                        writer.WriteString("window", spectrum.Window);
+                        WriteOptional(writer, "start", spectrum.Start);
+                        WriteOptional(writer, "stop", spectrum.Stop);
+                        WriteOptional(writer, "fundamental", spectrum.Fundamental);
+                        writer.WriteEndObject();
+                    }
+
                     writer.WriteEndObject();
                 }
 
@@ -210,13 +220,19 @@ public static class ProjectSerializer
             {
                 Expressions = layout["expressions"] is JsonArray expressions ? Strings(expressions) : [],
                 StackedAxes = layout["stacked"] is not JsonValue s || !s.TryGetValue<bool>(out var stacked) || stacked,
+                Spectrum = layout["spectrum"] is JsonObject spectrum
+                    ? new SpectrumLayout(Text(spectrum["window"]) ?? "", Value(spectrum["start"]), Value(spectrum["stop"]), Value(spectrum["fundamental"]))
+                    : null,
             };
         }
 
         return layouts.ToImmutable();
 
-        static ImmutableArray<string> Strings(JsonArray items) =>
-            [.. items.Select(v => v is JsonValue value && value.TryGetValue<string>(out var text) ? text : null).OfType<string>()];
+        static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+        static double? Value(JsonNode? node) => Text(node) is { } text && EngineeringNotation.TryParseNumber(text, out var number, out _) ? number : null;
+
+        static ImmutableArray<string> Strings(JsonArray items) => [.. items.Select(Text).OfType<string>()];
     }
 
     /// <summary>The <see cref="PreservedJson"/> key of a profile; names ignore case.</summary>

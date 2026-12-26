@@ -31,6 +31,9 @@ internal sealed class FakeBackend : ISimulatorBackend
     /// <summary>The measurements the results carry.</summary>
     public IReadOnlyList<MeasuredValue> Measurements { get; init; } = [];
 
+    /// <summary>The results of a run, given its result files; the built-in RC transient when null.</summary>
+    public Func<ResultFiles, Plot>? Results { get; set; }
+
     public SimulationRequest? LastRequest { get; private set; }
 
     /// <summary>The start time written to run.json; now when not set.</summary>
@@ -55,6 +58,11 @@ internal sealed class FakeBackend : ISimulatorBackend
 
     public Dataset OpenResults(ResultFiles files)
     {
+        if (Results is { } results)
+        {
+            return new Dataset(files.Raw[0], "fake", [results(files)]) { Measurements = Measurements };
+        }
+
         var time = new ResultVector("time", VectorKind.Time, new Storage([0, 1e-3, 2e-3]));
         var vout = new ResultVector("V(out)", VectorKind.Voltage, new Storage([0, 0.5, 0.75]));
         var current = new ResultVector(CurrentName, VectorKind.Current, new Storage([0, 1e-3, 0.5e-3]));

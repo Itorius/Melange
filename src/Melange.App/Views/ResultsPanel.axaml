@@ -26,7 +26,7 @@
       <DockPanel Margin="8">
         <ComboBox DockPanel.Dock="Top" x:Name="PlotSelector" HorizontalAlignment="Stretch" Margin="0,0,0,8"
                   IsVisible="{Binding HasSeveralPlots}"
-                  ItemsSource="{Binding PlotViews}" SelectedItem="{Binding SelectedPlot}">
+                  ItemsSource="{Binding PlotViews}" SelectedItem="{Binding SelectedAnalysis}">
           <ComboBox.ItemTemplate>
             <DataTemplate x:DataType="vm:PlotViewModel">
               <TextBlock Text="{Binding Name}" />

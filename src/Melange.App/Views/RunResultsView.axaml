@@ -21,7 +21,7 @@
   <DockPanel Background="{DynamicResource MelangePlotBackgroundBrush}">
     <DockPanel DockPanel.Dock="Top" Margin="10,6,10,4">
       <ComboBox DockPanel.Dock="Right" x:Name="RunPlotSelector" MinWidth="160" IsVisible="{Binding HasSeveralPlots}"
-                ItemsSource="{Binding Plots}" SelectedItem="{Binding SelectedPlot}">
+                ItemsSource="{Binding Plots}" SelectedItem="{Binding SelectedAnalysis}">
         <ComboBox.ItemTemplate>
           <DataTemplate x:DataType="vm:PlotViewModel">
             <TextBlock Text="{Binding Name}" />

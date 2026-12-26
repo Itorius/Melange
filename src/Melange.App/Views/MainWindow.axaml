@@ -132,6 +132,8 @@
                       IsChecked="{Binding SelectedPlot.ShowCursors, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.HasScale, FallbackValue=False}" />
             <MenuItem Header="_Logarithmic x axis" x:Name="LogXItem" cmd:Cmd.Id="plot.toggleLogX" ToggleType="CheckBox"
                       IsChecked="{Binding SelectedPlot.XLogarithmic, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanUseLogX, FallbackValue=False}" />
+            <MenuItem Header="Spectru_m (FFT)" x:Name="SpectrumItem" cmd:Cmd.Id="plot.toggleSpectrum" ToggleType="CheckBox"
+                      IsChecked="{Binding SelectedPlot.IsSpectrum, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanShowSpectrum, FallbackValue=False}" />
             <Separator />
             <MenuItem Header="_Results" cmd:Cmd.Id="view.showResults" />
             <MenuItem Header="_Project" cmd:Cmd.Id="view.showProject" />

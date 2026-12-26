@@ -20,9 +20,15 @@ public sealed record PlotLayout(string? Plot, ImmutableArray<string> Vectors, bo
     /// <summary>Whether AC results show magnitude over phase in two panes, rather than in one with two axes.</summary>
     public bool StackedAxes { get; init; } = true;
 
+    /// <summary>How the spectrum of a transient result is taken when that is what was shown; null for the waveforms.</summary>
+    public SpectrumLayout? Spectrum { get; init; }
+
     public bool Equals(PlotLayout? other) =>
         other is not null && Plot == other.Plot && XLogarithmic == other.XLogarithmic && StackedAxes == other.StackedAxes && Vectors.SequenceEqual(other.Vectors) &&
-        Expressions.SequenceEqual(other.Expressions);
+        Expressions.SequenceEqual(other.Expressions) && Spectrum == other.Spectrum;
 
     public override int GetHashCode() => HashCode.Combine(Plot, XLogarithmic, Vectors.Length, Expressions.Length);
 }
+
+/// <summary>The settings of a spectrum: the window's name, the time range in seconds and the fundamental in Hz; null for what Melange picks.</summary>
+public sealed record SpectrumLayout(string Window, double? Start = null, double? Stop = null, double? Fundamental = null);
