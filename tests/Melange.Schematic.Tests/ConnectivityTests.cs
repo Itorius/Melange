@@ -21,6 +21,7 @@ public class ConnectivityTests
         {
             "resistor" => new([new("1", GridPoint.Origin), new("2", new GridPoint(0, 64))]),
             "ground" => new([new("0", GridPoint.Origin)], IsGround: true),
+            "jumper" => new([new("1", GridPoint.Origin), new("2", new GridPoint(0, 64))], IsJumper: true),
             "nc2" => new([new("NC", GridPoint.Origin), new("NC", new GridPoint(0, 64))]),
             _ => null,
         };
@@ -51,6 +52,44 @@ public class ConnectivityTests
         new AddObjects(_sheet.Id, [.. _objects]).Apply(new AddSheet(_sheet).Apply(SchematicDocument.Empty));
 
     private static ConnectivityResult Extract(SchematicDocument document) => new NetExtractor(new Resolver()).Extract(document);
+
+    [Theory]
+    [InlineData("a", "b", "b")]
+    [InlineData("b", "a", "a")]
+    [InlineData("a", null, "a")]
+    [InlineData("a", "0", "0")]
+    [InlineData("0", "a", "0")]
+    public void A_jumper_joins_two_nets_under_the_name_at_its_second_pin(string first, string? second, string name)
+    {
+        Part("J1", 0, 0, ComponentRef.Parse("test:jumper"));
+        Part("R1", 0, 64);
+        Label(first, 0, 0);
+        if (second is not null)
+        {
+            Label(second, 0, 64);
+        }
+
+        var result = Extract(Document());
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(name, Assert.Single(result.Nets, n => n.Pins.Length > 1).Name);
+        Assert.Equal(2, result.Nets.Length); // and the free end of R1
+    }
+
+    [Fact]
+    public void Jumpers_in_a_row_keep_the_last_name()
+    {
+        Part("J1", 0, 0, ComponentRef.Parse("test:jumper"));
+        Part("J2", 0, 64, ComponentRef.Parse("test:jumper"));
+        Label("a", 0, 0);
+        Label("c", 0, 64);
+        Label("b", 0, 128);
+
+        var result = Extract(Document());
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal("b", Assert.Single(result.Nets).Name);
+    }
 
     [Fact]
     public void Series_circuit_has_one_net_per_junction()

@@ -80,7 +80,7 @@ public static class BasicLibrary
         SourceId, "diode", "D", [new("A", new GridPoint(0, 0)), new("K", new GridPoint(0, 4 * Step))],
         [Model("D", "diode"), new("area", Description: "Area factor")],
         "{name} {nodes} {model}{?area: {area}}")
-    { Description = "Diode" };
+    { Description = "Diode", ModelParameter = "model" };
 
     private static readonly ImmutableArray<PinDefinition> NpnPins =
         [new("C", new GridPoint(2 * Step, 0)), new("B", new GridPoint(0, 2 * Step)), new("E", new GridPoint(2 * Step, 4 * Step))];
@@ -91,12 +91,12 @@ public static class BasicLibrary
     public static ComponentDefinition Npn { get; } = new(
         SourceId, "npn", "Q", NpnPins, [Model("NPN", "NPN transistor"), new("area", Description: "Area factor")],
         "{name} {nodes} {model}{?area: {area}}")
-    { Description = "NPN bipolar transistor" };
+    { Description = "NPN bipolar transistor", ModelParameter = "model" };
 
     public static ComponentDefinition Pnp { get; } = new(
         SourceId, "pnp", "Q", PnpPins, [Model("PNP", "PNP transistor"), new("area", Description: "Area factor")],
         "{name} {nodes} {model}{?area: {area}}")
-    { Description = "PNP bipolar transistor" };
+    { Description = "PNP bipolar transistor", ModelParameter = "model" };
 
     private static readonly ParameterDefinition[] MosfetSize =
     [
@@ -109,14 +109,14 @@ public static class BasicLibrary
         [new("D", new GridPoint(2 * Step, 0)), new("G", new GridPoint(0, 2 * Step)), new("S", new GridPoint(2 * Step, 4 * Step))],
         [Model("NMOS", "N-channel MOSFET"), .. MosfetSize],
         "{name} {nodes} {pin_S} {model}{?l: l={l}}{?w: w={w}}")
-    { Description = "N-channel MOSFET (three-terminal)" };
+    { Description = "N-channel MOSFET (three-terminal)", ModelParameter = "model" };
 
     public static ComponentDefinition Pmos { get; } = new(
         SourceId, "pmos", "M",
         [new("D", new GridPoint(2 * Step, 4 * Step)), new("G", new GridPoint(0, 2 * Step)), new("S", new GridPoint(2 * Step, 0))],
         [Model("PMOS", "P-channel MOSFET"), .. MosfetSize],
         "{name} {nodes} {pin_S} {model}{?l: l={l}}{?w: w={w}}")
-    { Description = "P-channel MOSFET (three-terminal)" };
+    { Description = "P-channel MOSFET (three-terminal)", ModelParameter = "model" };
 
     public static IReadOnlyList<ComponentDefinition> All { get; } = [Resistor, Capacitor, Inductor, VoltageSource, CurrentSource, Ground, Diode, Npn, Pnp, Nmos, Pmos];
 
