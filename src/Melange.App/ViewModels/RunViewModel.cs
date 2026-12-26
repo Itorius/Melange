@@ -48,6 +48,9 @@ public sealed partial class RunViewModel : ObservableObject
     /// <summary>Saves an untitled project (Save As), since runs are kept in the project folder; false when not saved.</summary>
     public Func<Task<bool>>? SaveProject { get; set; }
 
+    /// <summary>Raised on the UI thread just before a run begins, with what runs on what ("Transient on LTspice").</summary>
+    public event EventHandler<string>? RunStarted;
+
     /// <summary>Raised on the UI thread when a run ends, before its results are closed.</summary>
     public event EventHandler<RunResult>? RunFinished;
 
@@ -127,6 +130,7 @@ public sealed partial class RunViewModel : ObservableObject
             }
 
             // The session may have been replaced by Save As; the run takes its snapshot now, before the first await.
+            RunStarted?.Invoke(this, $"{profile.Name} on {choice.Backend.DisplayName}");
             var run = Runs.RunAsync(_editor.Session, profile.Name, choice.Backend, choice.Installation);
             SetStarting(false);
             RunResult result;

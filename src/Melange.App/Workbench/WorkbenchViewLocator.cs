@@ -31,6 +31,7 @@ public sealed class WorkbenchViewLocator : IDataTemplate
             WorkbenchIds.Library => new LibraryPane(),
             WorkbenchIds.Inspector => new InspectorPane(),
             WorkbenchIds.Simulation => new SimulationPane(),
+            WorkbenchIds.Log => new LogPane(),
             WorkbenchIds.Problems => new ProblemsPane(),
             _ => new EmptyStateView(),
         };
