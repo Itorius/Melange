@@ -74,6 +74,7 @@ public sealed class SchematicCanvas : Control
     private readonly FrameStats _stats = new();
     private SpatialIndex? _index;
     private SheetMarkers _markers = SheetMarkers.Empty;
+    private PartStack _stack = PartStack.Empty;
     private SchematicTheme? _theme;
     private SheetView _view = SheetView.Default;
     private GridPoint? _pointerPosition;
@@ -85,6 +86,7 @@ public sealed class SchematicCanvas : Control
     private GridPoint? _target;
     private SchematicTool _activeTool;
     private string _toolHint = string.Empty;
+    private readonly SymbolPins _pins;
     private readonly ToolHost _host;
 
     static SchematicCanvas()
@@ -96,6 +98,7 @@ public sealed class SchematicCanvas : Control
 
     public SchematicCanvas()
     {
+        _pins = new SymbolPins(this);
         _host = new ToolHost(this);
         _activeTool = SelectTool;
         SelectTool.HintChanged += OnToolHintChanged;
@@ -334,6 +337,7 @@ public sealed class SchematicCanvas : Control
         var symbols = new List<FrameSymbol>();
         var placeholders = new List<FramePlaceholder>();
         var texts = new List<FrameText>();
+        var coveredPins = new Dictionary<GridPoint, int>();
         if (_index is null)
         {
             return new SchematicFrame(size, view, theme, SchematicFrame.GridStepFor(view.Zoom, SnapStep), wires, symbols, placeholders, texts, [], []) { SelectionBox = _selectionBox, Target = _target };
@@ -355,7 +359,7 @@ public sealed class SchematicCanvas : Control
                     wires.Add(new FrameWire(wire.A, wire.B, selected ? theme.Selection : lit ? theme.Highlight : theme.Wire));
                     break;
                 case ComponentInstance component:
-                    AddComponent(component, selected, lit, theme, symbols, placeholders, texts);
+                    AddComponent(component, selected, lit, theme, symbols, placeholders, texts, coveredPins);
                     break;
                 case NetLabel label:
                     texts.Add(new FrameText(label.Anchor + new GridPoint(4, -8), label.Name, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : lit ? theme.Highlight : theme.Label));
@@ -363,8 +367,9 @@ public sealed class SchematicCanvas : Control
                 case Port port:
                     var portColour = selected ? theme.Selection : lit ? theme.Highlight : theme.Label;
                     var (offset, alignment) = PortSymbols.NameOf(port.Direction);
-                    symbols.Add(new FrameSymbol(PortSymbols.For(port.Direction), port.Anchor, Orientation.R0, portColour));
-                    texts.Add(new FrameText(port.Anchor + offset, port.Name, alignment, false, SymbolText.DefaultSize, portColour));
+                    var (portLayer, portCovered) = _stack[id];
+                    symbols.Add(new FrameSymbol(PortSymbols.For(port.Direction), port.Anchor, Orientation.R0, portColour, portLayer));
+                    texts.Add(new FrameText(port.Anchor + offset, port.Name, alignment, false, SymbolText.DefaultSize, portColour, Layer: portCovered ? portLayer : null));
                     break;
                 case TextItem text:
                     texts.Add(new FrameText(text.Anchor, text.Text, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : theme.Text));
@@ -386,8 +391,18 @@ public sealed class SchematicCanvas : Control
 
         var junctions = _markers.Junctions.Where(visible.Contains).ToList();
         var markers = IsPreview ? [] : _markers.DanglingEnds.Concat(_markers.UnconnectedPins).Where(visible.Contains).ToList();
+        var coveredMarkers = new List<FrameCoveredMarker>();
+        if (coveredPins.Count > 0)
+        {
+            // An unconnected pin is alone on its point, so the point tells whose marker it is.
+            var unconnected = _markers.UnconnectedPins.ToHashSet();
+            coveredMarkers.AddRange(markers.Where(m => coveredPins.ContainsKey(m) && unconnected.Contains(m)).Select(m => new FrameCoveredMarker(m, coveredPins[m])));
+            markers.RemoveAll(m => coveredPins.ContainsKey(m) && unconnected.Contains(m));
+        }
+
         return new SchematicFrame(size, view, theme, SchematicFrame.GridStepFor(view.Zoom, SnapStep), wires, symbols, placeholders, texts, junctions, markers)
         {
+            CoveredMarkers = coveredMarkers,
             SelectionBox = _selectionBox,
             Target = _target,
             Badges = badges,
@@ -395,20 +410,30 @@ public sealed class SchematicCanvas : Control
         };
     }
 
-    private void AddComponent(ComponentInstance component, bool selected, bool lit, SchematicTheme theme, List<FrameSymbol> symbols, List<FramePlaceholder> placeholders, List<FrameText> texts)
+    private void AddComponent(ComponentInstance component, bool selected, bool lit, SchematicTheme theme, List<FrameSymbol> symbols, List<FramePlaceholder> placeholders, List<FrameText> texts, Dictionary<GridPoint, int> coveredPins)
     {
+        var (layer, covered) = _stack[component.Id];
+        int? textLayer = covered ? layer : null;
+        if (covered && _pins.Resolve(component) is { } resolved)
+        {
+            foreach (var pin in resolved.Pins)
+            {
+                coveredPins[component.Orientation.Apply(pin.Offset) + component.Position] = layer;
+            }
+        }
+
         // A lit part is one whose current is pointed at in the results.
         var colour = selected ? theme.Selection : lit ? theme.Highlight : theme.Body;
         var reference = component.Definition.ToString();
         if (Library?.FindSymbol(reference) is not { } symbol)
         {
             var pins = Library?.Find(reference)?.Pins.Select(p => component.Orientation.Apply(p.Position) + component.Position).ToList() ?? [];
-            placeholders.Add(new FramePlaceholder(_index!.ShapeOf(component.Id)!.Value.Bounds, colour, pins));
-            texts.Add(new FrameText(component.Position + new GridPoint(SnapStep + 4, 0), component.Designator, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : theme.Text));
+            placeholders.Add(new FramePlaceholder(_index!.ShapeOf(component.Id)!.Value.Bounds, colour, pins, layer));
+            texts.Add(new FrameText(component.Position + new GridPoint(SnapStep + 4, 0), component.Designator, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : theme.Text, Layer: textLayer));
             return;
         }
 
-        symbols.Add(new FrameSymbol(symbol, component.Position, component.Orientation, colour));
+        symbols.Add(new FrameSymbol(symbol, component.Position, component.Orientation, colour, layer));
         var definition = Library.Find(reference);
         foreach (var primitive in symbol.Graphics)
         {
@@ -426,7 +451,7 @@ public sealed class SchematicCanvas : Control
 
             var (turned, nowVertical) = TextPlacement.Resolve(alignment, vertical, component.Orientation);
             var textColour = selected ? theme.Selection : primitive is SymbolField ? theme.Text : colour;
-            texts.Add(new FrameText(component.Orientation.Apply(anchor) + component.Position, text, turned, nowVertical, size, textColour, primitive is SymbolText { Overline: true }));
+            texts.Add(new FrameText(component.Orientation.Apply(anchor) + component.Position, text, turned, nowVertical, size, textColour, primitive is SymbolText { Overline: true }, textLayer));
         }
     }
 
@@ -472,6 +497,10 @@ public sealed class SchematicCanvas : Control
         tool.HintChanged += OnToolHintChanged;
         tool.Activate(_host);
         ToolHint = tool.Hint;
+        if (tool is PlacementTool)
+        {
+            ShowProblemAt(null);
+        }
     }
 
     private void OnToolHintChanged(object? sender, EventArgs e) => ToolHint = _activeTool.Hint;
@@ -495,6 +524,7 @@ public sealed class SchematicCanvas : Control
         {
             _index = null;
             _markers = SheetMarkers.Empty;
+            _stack = PartStack.Empty;
             return;
         }
 
@@ -507,7 +537,14 @@ public sealed class SchematicCanvas : Control
             _index.Update(sheet);
         }
 
-        _markers = SheetMarkers.Compute(sheet, new SymbolPins(this));
+        _markers = SheetMarkers.Compute(sheet, _pins);
+
+        // In drawing order, as the index gives what is visible: components under ports, older ones under newer.
+        _stack = PartStack.Compute([.. sheet.Objects.Values
+            .Where(o => o is ComponentInstance or Port)
+            .OrderBy(o => o is Port)
+            .ThenBy(o => o.Id)
+            .Select(o => (o.Id, _index.ShapeOf(o.Id)!.Value.Bounds))]);
     }
 
     /// <summary>The symbol's bounds; without a symbol, a box around the definition's pins (the placeholder).</summary>
@@ -640,9 +677,10 @@ public sealed class SchematicCanvas : Control
 
     private string? _shownProblem;
 
+    /// <summary>Shows what is wrong at a screen point, or nothing; a tool that places objects is not interrupted by it.</summary>
     private void ShowProblemAt(Point? screen)
     {
-        var problem = screen is { } point ? ProblemAt(point) : null;
+        var problem = screen is { } point && _activeTool is not PlacementTool ? ProblemAt(point) : null;
         if (problem == _shownProblem)
         {
             return;
@@ -804,13 +842,11 @@ public sealed class SchematicCanvas : Control
     /// <summary>What tools see of the canvas.</summary>
     private sealed class ToolHost(SchematicCanvas canvas) : ISchematicToolHost
     {
-        private readonly SymbolPins _pins = new(canvas);
-
         public Sheet? Sheet => canvas.Sheet;
 
         public SpatialIndex? Index => canvas._index;
 
-        public IPinResolver Pins => _pins;
+        public IPinResolver Pins => canvas._pins;
 
         public IReadOnlySet<ObjectId> Selection
         {

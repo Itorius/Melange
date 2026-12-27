@@ -6,6 +6,7 @@ using Melange.App.ViewModels;
 using Melange.App.Views;
 using Melange.App.Workbench;
 using Melange.Controls.Schematic;
+using Melange.Controls.Schematic.Tools;
 using Melange.Core;
 using Melange.Core.Geometry;
 using Melange.Core.Units;
@@ -116,6 +117,17 @@ public sealed class LiveChecksTests
         PointAt(new GridPoint(300, 0));
         Assert.True(ToolTip.GetIsOpen(canvas));
         Assert.Equal("This wire end is not connected.", ToolTip.GetTip(canvas));
+
+        // Not while placing a part: what is open closes, and nothing opens over the part, whose own pins are unconnected.
+        canvas.Tool = new PlaceTool(part.Definition, "R", "Resistor");
+        Assert.False(ToolTip.GetIsOpen(canvas));
+        PointAt(new GridPoint(bounds.Max.X, bounds.Min.Y));
+        Assert.False(ToolTip.GetIsOpen(canvas));
+        PointAt(new GridPoint(400, 0));
+        Assert.False(ToolTip.GetIsOpen(canvas));
+        canvas.Tool = null;
+        PointAt(new GridPoint(300, 0));
+        Assert.True(ToolTip.GetIsOpen(canvas));
 
         PointAt(new GridPoint(250, 0));
         Assert.False(ToolTip.GetIsOpen(canvas));

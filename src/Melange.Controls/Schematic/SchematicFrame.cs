@@ -6,14 +6,20 @@ using TextAlignment = Melange.Library.Symbols.TextAlignment;
 
 namespace Melange.Controls.Schematic;
 
-/// <summary>Text at a sheet point, already turned upright.</summary>
-internal sealed record FrameText(GridPoint Anchor, string Text, TextAlignment Alignment, bool Vertical, int Size, Color Color, bool Overline = false);
+/// <summary>
+/// Text at a sheet point, already turned upright. Text of a part that another covers is drawn with its part's
+/// <paramref name="Layer"/>, under the next one; all other text (null) is drawn over the parts and wires.
+/// </summary>
+internal sealed record FrameText(GridPoint Anchor, string Text, TextAlignment Alignment, bool Vertical, int Size, Color Color, bool Overline = false, int? Layer = null);
 
 /// <summary>A placed symbol: its graphics come from a cached picture; its text is drawn per instance.</summary>
-internal sealed record FrameSymbol(SymbolDefinition Symbol, GridPoint Position, Orientation Orientation, Color Color);
+internal sealed record FrameSymbol(SymbolDefinition Symbol, GridPoint Position, Orientation Orientation, Color Color, int Layer = 0);
 
 /// <summary>A component whose symbol is missing: a box where it would be, with its definition's pins marked.</summary>
-internal sealed record FramePlaceholder(GridRect Bounds, Color Color, IReadOnlyList<GridPoint> Pins);
+internal sealed record FramePlaceholder(GridRect Bounds, Color Color, IReadOnlyList<GridPoint> Pins, int Layer = 0);
+
+/// <summary>The marker of an unconnected pin on a part that another covers, drawn with its part's layer.</summary>
+internal sealed record FrameCoveredMarker(GridPoint At, int Layer);
 
 internal sealed record FrameWire(GridPoint A, GridPoint B, Color Color);
 
@@ -38,6 +44,12 @@ internal sealed record SchematicFrame(
 {
     /// <summary>The selection rectangle being dragged out, drawn over everything.</summary>
     public Tools.SelectionBox? SelectionBox { get; init; }
+
+    /// <summary>Markers of covered parts; those in <see cref="Markers"/> are drawn over everything.</summary>
+    public IReadOnlyList<FrameCoveredMarker> CoveredMarkers { get; init; } = [];
+
+    /// <summary>How many layers the parts are drawn in: one, unless parts overlap (<see cref="PartStack"/>).</summary>
+    public int LayerCount => 1 + Math.Max(Symbols.Select(s => s.Layer).DefaultIfEmpty().Max(), Placeholders.Select(p => p.Layer).DefaultIfEmpty().Max());
 
     /// <summary>Problem badges on parts with errors or warnings.</summary>
     public IReadOnlyList<FrameBadge> Badges { get; init; } = [];

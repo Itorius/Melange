@@ -6,6 +6,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Melange.Controls.Schematic;
+using Melange.Controls.Schematic.Tools;
 using Melange.Core;
 using Melange.Core.Geometry;
 using Melange.Library;
@@ -176,6 +177,76 @@ public class SchematicCanvasTests
 
         window.Close();
     });
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(0.5)]
+    public Task A_part_being_placed_hides_the_pins_and_text_of_the_part_under_it(double zoom) => Headless.RunAsync(() =>
+    {
+        // Text and a pin at the right of a box, which the part being placed covers with its empty left half.
+        var symbol = new SymbolDefinition("test", "chip", [new SymbolPin("OUT", new GridPoint(96, 0))],
+            [new SymbolRect(new GridPoint(-96, -96), new GridPoint(96, 96)), new SymbolText(new GridPoint(88, 0), "HHHH", TextAlignment.Right)]);
+        var reference = ComponentRef.Parse(symbol.Reference);
+        var placed = new ComponentInstance(ObjectId.NewId(), reference, "U1", new GridPoint(0, 0));
+        var (window, canvas) = Show(new Sheet(ObjectId.NewId(), "s").With(placed), ThemeVariant.Dark);
+        canvas.Library = new OneSymbol(symbol);
+        canvas.View = new SheetView(new Point(-160, -160), zoom);
+        var (text, pin) = (new GridRect(new GridPoint(50, -6), new GridPoint(86, 6)), new GridRect(new GridPoint(92, -4), new GridPoint(100, 4)));
+        Assert.True(HasInk(text) && HasInk(pin), "text and pin before");
+
+        canvas.Tool = new PlaceTool(reference, "U", "chip");
+        window.MouseMove(canvas.View.ToScreen(new GridPoint(96, 16)));
+
+        // Twice, for the sprites of a still zoom; the part that is placed is newer than the tool, and still under the next one.
+        Assert.False(HasInk(text) || HasInk(pin), "text or pin through the part being placed");
+        Assert.False(HasInk(text) || HasInk(pin), "text or pin in the second frame");
+        Assert.True(HasInk(new GridRect(new GridPoint(146, 10), new GridPoint(182, 22))), "text of the part being placed");
+        using (var frame = Capture(window))
+        {
+            Screenshots.Save(frame, $"placing-over-a-part-{zoom * 100:0}");
+        }
+
+        // Placed, they look the same.
+        canvas.Sheet = canvas.Sheet!.With(new ComponentInstance(ObjectId.NewId(), reference, "U2", new GridPoint(96, 16)));
+        canvas.Tool = null;
+        Assert.False(HasInk(text) || HasInk(pin), "text or pin through the placed part");
+        window.Close();
+
+        bool HasInk(GridRect area)
+        {
+            using var frame = Capture(window);
+            var (a, b) = (canvas.View.ToScreen(area.Min), canvas.View.ToScreen(area.Max));
+            for (var y = a.Y; y <= b.Y; y++)
+            {
+                for (var x = a.X; x <= b.X; x++)
+                {
+                    var (c, background) = (Pixels.At(frame, x, y), canvas.Colours.Background);
+                    if (Math.Abs(c.R - background.R) + Math.Abs(c.G - background.G) + Math.Abs(c.B - background.B) > 60)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+    });
+
+    [Fact]
+    public void Only_parts_that_overlap_are_stacked()
+    {
+        var ids = Enumerable.Range(0, 5).Select(_ => ObjectId.NewId()).ToArray();
+        var stack = PartStack.Compute(
+        [
+            (ids[0], new(new(100, 0), new(200, 100))),
+            (ids[1], new(new(0, 0), new(110, 100))), // over the first
+            (ids[2], new(new(200, 0), new(300, 100))), // beside the first
+            (ids[3], new(new(50, 50), new(150, 60))), // over the first two
+            (ids[4], new(new(0, 100), new(100, 200))), // below the second
+        ]);
+
+        Assert.Equal([(0, true), (1, true), (0, false), (2, false), (0, false)], ids.Select(id => stack[id]));
+    }
 
     [Fact]
     public Task Small_text_is_left_out_except_in_a_preview() => Headless.RunAsync(() =>

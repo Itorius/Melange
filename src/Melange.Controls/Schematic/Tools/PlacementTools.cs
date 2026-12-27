@@ -110,7 +110,8 @@ public abstract class PlacementTool : SchematicTool
     /// <summary>The object to add at <paramref name="at"/>, or null to add nothing.</summary>
     protected abstract Task<SheetObject?> CreateAsync(Sheet sheet, GridPoint at);
 
-    private protected static readonly ObjectId GhostId = ObjectId.NewId();
+    /// <summary>A new id for each ghost: the newest object is drawn on top, also over what was placed a moment ago.</summary>
+    private protected static ObjectId GhostId => ObjectId.NewId();
 }
 
 /// <summary>Places ground symbols (P). Each gets the next free GND designator.</summary>
