@@ -8,9 +8,10 @@ using SkiaSharp;
 namespace Melange.Controls.Schematic;
 
 /// <summary>
-/// Paints a <see cref="SchematicFrame"/> on a Skia canvas in one pass: grid, wires, symbols, text,
-/// junctions and markers. Symbol graphics are recorded once per symbol, colour and stroke width
-/// as an <see cref="SKPicture"/> and replayed at every instance with its orientation as a matrix.
+/// Paints a <see cref="SchematicFrame"/> on a Skia canvas in one pass: grid, parts, wires, text,
+/// junctions and markers. Parts that overlap are painted in layers, each with its text and markers.
+/// Symbol graphics are recorded once per symbol, colour and stroke width as an <see cref="SKPicture"/>
+/// and replayed at every instance with its orientation as a matrix.
 /// </summary>
 internal sealed class SchematicPainter : IDisposable
 {
@@ -49,41 +50,22 @@ internal sealed class SchematicPainter : IDisposable
 
         // Quantised so zooming out does not record a new picture for every frame.
         var symbolStroke = MathF.Round(Math.Max((float)SchematicFrame.SymbolWidth, pixel) * 4) / 4;
-        if (view.Zoom <= SchematicFrame.MaxSpriteZoom)
+        var layerCount = frame.LayerCount;
+        if (layerCount == 1)
         {
-            // Zoomed out, each symbol is a small image drawn once per orientation and zoom step, then copied:
-            // far cheaper than stroking every symbol's paths again.
-            // While the zoom changes, sprites come in steps and are filtered to size. Once it holds still for a
-            // second frame, they are drawn at exactly this zoom and copied pixel for pixel, which is cheaper.
-            var still = view.Zoom == lastZoom;
-            PaintSprites(canvas, frame.Symbols, symbolStroke, still ? (float)view.Zoom : SpriteScale(view.Zoom), still ? ExactSampling : SpriteSampling);
+            PaintParts(canvas, frame, frame.Symbols, frame.Placeholders, symbolStroke, lastZoom);
         }
         else
         {
-            foreach (var symbol in frame.Symbols)
+            var symbols = frame.Symbols.ToLookup(s => s.Layer);
+            var placeholders = frame.Placeholders.ToLookup(p => p.Layer);
+            var texts = frame.Texts.Where(t => t.Layer is not null).ToLookup(t => t.Layer);
+            var markers = frame.CoveredMarkers.ToLookup(m => m.Layer, m => m.At);
+            for (var layer = 0; layer < layerCount; layer++)
             {
-                var picture = Picture(symbol.Symbol, symbol.Color, symbolStroke);
-                var matrix = Matrix(symbol.Orientation, symbol.Position);
-                canvas.DrawPicture(picture, in matrix);
-            }
-        }
-
-        _stroke.StrokeWidth = Math.Max((float)SchematicFrame.SymbolWidth, pixel);
-        _stroke.PathEffect = SKPathEffect.CreateDash([6, 4], 0);
-        foreach (var placeholder in frame.Placeholders)
-        {
-            _fill.Color = ToSkia(theme.Background);
-            canvas.DrawRect(ToSkia(placeholder.Bounds), _fill);
-            _stroke.Color = ToSkia(placeholder.Color);
-            canvas.DrawRect(ToSkia(placeholder.Bounds), _stroke);
-        }
-
-        foreach (var placeholder in frame.Placeholders)
-        {
-            _fill.Color = ToSkia(placeholder.Color);
-            foreach (var pin in placeholder.Pins)
-            {
-                canvas.DrawRect(pin.X - 2.5f, pin.Y - 2.5f, 5, 5, _fill);
+                PaintParts(canvas, frame, [.. symbols[layer]], [.. placeholders[layer]], symbolStroke, lastZoom);
+                PaintTexts(canvas, frame, texts[layer]);
+                PaintMarkers(canvas, frame, [.. markers[layer]]);
             }
         }
 
@@ -106,16 +88,7 @@ internal sealed class SchematicPainter : IDisposable
             canvas.DrawPoints(SKPointMode.Lines, points, _stroke);
         }
 
-        // Text too small to read is left out, as in KiCad; it costs more to draw than anything else.
-        _stroke.PathEffect = null;
-        foreach (var text in frame.Texts)
-        {
-            var height = Math.Max(text.Size, frame.MinTextHeight / view.Zoom);
-            if (height * view.Zoom >= SchematicFrame.MinTextPixels)
-            {
-                DrawText(canvas, text, (float)height);
-            }
-        }
+        PaintTexts(canvas, frame, frame.Texts.Where(t => t.Layer is null));
 
         var radius = Math.Max((float)SchematicFrame.JunctionRadius, 2 * pixel);
 
@@ -133,24 +106,7 @@ internal sealed class SchematicPainter : IDisposable
         canvas.DrawPoints(SKPointMode.Points, dots, _stroke);
         _stroke.StrokeCap = SKStrokeCap.Round;
 
-        // Zoomed out, markers are one-pixel hairlines: as clear at that size, and far cheaper by the thousand.
-        // They are squares, so without antialiasing they only snap to whole pixels, for a little less again.
-        var hairline = view.Zoom <= SchematicFrame.MaxSpriteZoom;
-        _stroke.Color = ToSkia(theme.Marker);
-        _stroke.StrokeWidth = hairline ? 0 : pixel * 1.5f;
-        _stroke.IsAntialias = !hairline;
-        var size = Math.Max((float)SchematicFrame.MarkerSize, 3 * pixel);
-        var edges = new SKPoint[frame.Markers.Count * 8];
-        var e = 0;
-        foreach (var marker in frame.Markers)
-        {
-            SKPoint a = new(marker.X - size, marker.Y - size), b = new(marker.X + size, marker.Y - size), c = new(marker.X + size, marker.Y + size), d = new(marker.X - size, marker.Y + size);
-            (edges[e], edges[e + 1], edges[e + 2], edges[e + 3], edges[e + 4], edges[e + 5], edges[e + 6], edges[e + 7]) = (a, b, b, c, c, d, d, a);
-            e += 8;
-        }
-
-        canvas.DrawPoints(SKPointMode.Lines, edges, _stroke);
-        _stroke.IsAntialias = true;
+        PaintMarkers(canvas, frame, frame.Markers);
 
         // Problem badges: a filled disc with an exclamation mark, over the part's top right corner.
         var badgeRadius = Math.Max((float)SchematicFrame.BadgeRadius, (float)SchematicFrame.MinBadgePixels * pixel);
@@ -194,6 +150,95 @@ internal sealed class SchematicPainter : IDisposable
             _fill.Color = ToSkia(theme.Text);
             canvas.DrawText(stats, 8, 8 + _font.Size, SKTextAlign.Left, _font, _fill);
         }
+    }
+
+    /// <summary>The bodies of the parts of one layer: symbols, and boxes for missing ones.</summary>
+    private void PaintParts(SKCanvas canvas, SchematicFrame frame, IReadOnlyList<FrameSymbol> symbols, IReadOnlyList<FramePlaceholder> placeholders, float symbolStroke, double lastZoom)
+    {
+        var theme = frame.Theme;
+        var view = frame.View;
+        var pixel = (float)(1 / view.Zoom);
+        if (view.Zoom <= SchematicFrame.MaxSpriteZoom)
+        {
+            // Zoomed out, each symbol is a small image drawn once per orientation and zoom step, then copied:
+            // far cheaper than stroking every symbol's paths again.
+            // While the zoom changes, sprites come in steps and are filtered to size. Once it holds still for a
+            // second frame, they are drawn at exactly this zoom and copied pixel for pixel, which is cheaper.
+            var still = view.Zoom == lastZoom;
+            PaintSprites(canvas, symbols, frame.Symbols, symbolStroke, still ? (float)view.Zoom : SpriteScale(view.Zoom), still ? ExactSampling : SpriteSampling);
+        }
+        else
+        {
+            foreach (var symbol in symbols)
+            {
+                var picture = Picture(symbol.Symbol, symbol.Color, symbolStroke);
+                var matrix = Matrix(symbol.Orientation, symbol.Position);
+                canvas.DrawPicture(picture, in matrix);
+            }
+        }
+
+        _stroke.StrokeWidth = Math.Max((float)SchematicFrame.SymbolWidth, pixel);
+        _stroke.PathEffect = SKPathEffect.CreateDash([6, 4], 0);
+        foreach (var placeholder in placeholders)
+        {
+            _fill.Color = ToSkia(theme.Background);
+            canvas.DrawRect(ToSkia(placeholder.Bounds), _fill);
+            _stroke.Color = ToSkia(placeholder.Color);
+            canvas.DrawRect(ToSkia(placeholder.Bounds), _stroke);
+        }
+
+        foreach (var placeholder in placeholders)
+        {
+            _fill.Color = ToSkia(placeholder.Color);
+            foreach (var pin in placeholder.Pins)
+            {
+                canvas.DrawRect(pin.X - 2.5f, pin.Y - 2.5f, 5, 5, _fill);
+            }
+        }
+
+        _stroke.PathEffect = null;
+    }
+
+    /// <summary>Text too small to read is left out, as in KiCad; it costs more to draw than anything else.</summary>
+    private void PaintTexts(SKCanvas canvas, SchematicFrame frame, IEnumerable<FrameText> texts)
+    {
+        foreach (var text in texts)
+        {
+            var height = Math.Max(text.Size, frame.MinTextHeight / frame.View.Zoom);
+            if (height * frame.View.Zoom >= SchematicFrame.MinTextPixels)
+            {
+                DrawText(canvas, text, (float)height);
+            }
+        }
+    }
+
+    private void PaintMarkers(SKCanvas canvas, SchematicFrame frame, IReadOnlyList<GridPoint> markers)
+    {
+        if (markers.Count == 0)
+        {
+            return;
+        }
+
+        var pixel = (float)(1 / frame.View.Zoom);
+
+        // Zoomed out, markers are one-pixel hairlines: as clear at that size, and far cheaper by the thousand.
+        // They are squares, so without antialiasing they only snap to whole pixels, for a little less again.
+        var hairline = frame.View.Zoom <= SchematicFrame.MaxSpriteZoom;
+        _stroke.Color = ToSkia(frame.Theme.Marker);
+        _stroke.StrokeWidth = hairline ? 0 : pixel * 1.5f;
+        _stroke.IsAntialias = !hairline;
+        var size = Math.Max((float)SchematicFrame.MarkerSize, 3 * pixel);
+        var edges = new SKPoint[markers.Count * 8];
+        var e = 0;
+        foreach (var marker in markers)
+        {
+            SKPoint a = new(marker.X - size, marker.Y - size), b = new(marker.X + size, marker.Y - size), c = new(marker.X + size, marker.Y + size), d = new(marker.X - size, marker.Y + size);
+            (edges[e], edges[e + 1], edges[e + 2], edges[e + 3], edges[e + 4], edges[e + 5], edges[e + 6], edges[e + 7]) = (a, b, b, c, c, d, d, a);
+            e += 8;
+        }
+
+        canvas.DrawPoints(SKPointMode.Lines, edges, _stroke);
+        _stroke.IsAntialias = true;
     }
 
     public void Clear()
@@ -273,12 +318,13 @@ internal sealed class SchematicPainter : IDisposable
     private SpriteAtlas? _atlas;
     private readonly SKPaint _atlasPaint = new();
 
-    private void PaintSprites(SKCanvas canvas, IReadOnlyList<FrameSymbol> symbols, float stroke, float scale, SKSamplingOptions sampling)
+    // Paints the symbols of one layer; the atlas is made for all symbols of the frame, so that its layers share it.
+    private void PaintSprites(SKCanvas canvas, IReadOnlyList<FrameSymbol> symbols, IReadOnlyList<FrameSymbol> all, float stroke, float scale, SKSamplingOptions sampling)
     {
         var atlas = _atlas;
-        if (atlas is null || atlas.Scale != scale || symbols.Any(s => !atlas.Entries.ContainsKey((s.Symbol, s.Color, stroke, s.Orientation))))
+        if (atlas is null || atlas.Scale != scale || all.Any(s => !atlas.Entries.ContainsKey((s.Symbol, s.Color, stroke, s.Orientation))))
         {
-            var keys = symbols.Select(s => (s.Symbol, s.Color, stroke, s.Orientation)).ToHashSet();
+            var keys = all.Select(s => (s.Symbol, s.Color, stroke, s.Orientation)).ToHashSet();
             if (atlas is not null && atlas.Scale == scale)
             {
                 keys.UnionWith(atlas.Entries.Keys);
