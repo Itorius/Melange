@@ -165,7 +165,7 @@ public sealed class ProfileEditTests : IDisposable
     [Theory]
     [InlineData(".param R=1k")]
     [InlineData(".tran 1m\n.ac dec 10 1 1k")]
-    [InlineData(".tran 0 1m 0 1u startup")]
+    [InlineData(".tran 0 1m 0 1u steady")]
     public void Directives_without_exactly_one_readable_analysis_are_refused(string text)
     {
         var (session, _) = RcProject.Create(_folder);
