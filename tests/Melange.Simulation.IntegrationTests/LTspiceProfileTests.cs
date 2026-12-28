@@ -3,12 +3,16 @@ using Melange.Application;
 using Melange.Core;
 using Melange.Core.Geometry;
 using Melange.Core.Units;
+using Melange.Formats.LTspice.Schematics;
 using Melange.IO;
+using Melange.IO.Import;
 using Melange.Library;
+using Melange.Library.Sources;
 using Melange.Results;
 using Melange.Results.LTspice;
 using Melange.Schematic;
 using Melange.Simulators.LTspice;
+using Melange.Simulators.LTspice.Library;
 
 namespace Melange.Simulation.IntegrationTests;
 
@@ -56,12 +60,12 @@ public sealed class LTspiceProfileTests : IDisposable
         return session;
     }
 
-    private async Task<(RunResult Result, Melange.Results.LTspice.LTspiceLog Log)> RunAsync(DocumentSession session, string profile)
+    private async Task<(RunResult Result, Melange.Results.LTspice.LTspiceLog Log)> RunAsync(DocumentSession session, string profile, IComponentCatalog? catalog = null)
     {
         var installation = (await _backend.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
         Assert.SkipWhen(installation is null, "LTspice is not installed.");
 
-        var service = new SimulationService(new NetlistService(ComponentCatalog.Basic));
+        var service = new SimulationService(new NetlistService(catalog ?? ComponentCatalog.Basic));
         var result = await service.RunAsync(session, profile, _backend, installation!, new SimulationRunOptions(TimeSpan.FromMinutes(2)), cancellationToken: TestContext.Current.CancellationToken);
         TestContext.Current.TestOutputHelper?.WriteLine(result.Netlist.Artifact.Text);
         foreach (var diagnostic in result.Diagnostics)
@@ -220,6 +224,70 @@ public sealed class LTspiceProfileTests : IDisposable
         var end = log.Measurements.Where(m => m.Name.Equals("vend", StringComparison.OrdinalIgnoreCase)).OrderBy(m => m.Step).Select(m => m.Value!.Value).ToList();
         Assert.Equal(1 - Math.Exp(-4e-3 / 500e-6), end[0], 2);
         Assert.True(end[0] > end[1] && end[1] > end[2]);
+    }
+
+    [Fact]
+    public async Task Imported_equations_split_waveforms_and_own_prefixes_mean_what_they_do_in_LTspice()
+    {
+        // Three loads of net a: a divider by a MOSFET symbol that is a subcircuit, one with an equation, and a magnetic core.
+        const string Asc = """
+            SYMBOL voltage 0 0 R0
+            SYMATTR InstName V1
+            SYMATTR Value PWL(
+            SYMATTR Value2 0 1 1m
+            SYMATTR SpiceLine 1 +1u 5)
+            FLAG 0 16 a
+            FLAG 0 96 0
+            SYMBOL res 200 0 R0
+            SYMATTR InstName R1
+            SYMATTR Value 1k
+            FLAG 216 16 a
+            FLAG 216 96 d
+            SYMBOL nmos 400 0 R0
+            SYMATTR InstName M1
+            SYMATTR Value HALF
+            SYMATTR Prefix X
+            FLAG 448 0 d
+            FLAG 400 80 0
+            FLAG 448 96 0
+            SYMBOL res 600 0 R0
+            SYMATTR InstName R2
+            SYMATTR Value R=1k*3
+            FLAG 616 16 a
+            FLAG 616 96 e
+            SYMBOL res 800 0 R0
+            SYMATTR InstName R3
+            SYMATTR Value 1k
+            FLAG 816 16 e
+            FLAG 816 96 0
+            SYMBOL ind 1000 0 R0
+            SYMATTR InstName L1
+            SYMATTR Value Hc=16. Bs=.44 Br=.10 A=0.0000251 Lm=0.0198 Lg=0.0006858 N=1000
+            FLAG 1016 16 a
+            FLAG 1016 96 f
+            SYMBOL res 1200 0 R0
+            SYMATTR InstName R4
+            SYMATTR Value 1k
+            FLAG 1216 16 f
+            FLAG 1216 96 0
+            TEXT 0 300 Left 2 !.subckt HALF d g s\nR1 d s 1k\nR2 g s 1k\n.ends
+            TEXT 0 400 Left 2 !.tran 0 2m 0 10u
+            """;
+        var catalog = LibraryCatalog.CreateBasic();
+        catalog.Add(new LTspicePrimitives());
+        var session = DocumentSession.New(AscImporter.Import(AscReader.Read(Asc), "syntax", catalog).Project);
+        session.Save(Path.Combine(_folder, "syntax.mproj"));
+
+        var (result, _) = await RunAsync(session, session.Project.Profiles[0].Name, catalog);
+
+        using var dataset = result.Dataset!;
+        var plot = dataset.Plots.Single(p => p.Scale is not null);
+        double[] last = [.. new[] { "V(a)", "V(d)", "V(e)" }.Select(v => plot.Find(v)![plot.PointCount - 1])];
+        Assert.Equal([5, 2.5, 1.25], last.Select(v => Math.Round(v, 4)));
+
+        // The step comes 1 us after 1 ms, not at 1 us.
+        var middle = Enumerable.Range(0, plot.PointCount).First(i => plot.Scale![i] > 0.5e-3);
+        Assert.Equal(1, plot.Find("V(a)")![middle], 4);
     }
 
     [Fact]

@@ -121,6 +121,62 @@ public sealed class AscImporterTests
         Assert.DoesNotContain(result.Report, d => d.Code == AscImporter.ValueCode);
     }
 
+    /// <summary>The line of the part X1 at the nets a, b and c.</summary>
+    private static string LineOf(string symbol, string attributes, params string[] flags) =>
+        Assert.Single(Netlist(Import($"SYMBOL {symbol} 0 0 R0\nSYMATTR InstName X1\n{attributes}\n{string.Join('\n', flags)}\nSYMBOL voltage 800 0 R0\nSYMATTR InstName V9\nSYMATTR Value 1\nFLAG 800 16 a\nFLAG 800 96 0\nTEXT 0 0 Left 2 !.op\n")), l => !l.StartsWith("V9", StringComparison.Ordinal) && l.Contains(" a b", StringComparison.Ordinal));
+
+    [Theory] // as LTspice 26.2.1 writes them
+    [InlineData("SYMATTR Value SINE(\nSYMATTR Value2 0 100u\nSYMATTR SpiceLine 5Meg\nSYMATTR SpiceLine2 0 0 0 1)", "VX1 a b SINE(0 100u 5meg 0 0 0 1)")]
+    [InlineData("SYMATTR Value PWL(\nSYMATTR Value2 0 40u\nSYMATTR SpiceLine 10u 0) AC 1\nSYMATTR SpiceLine2 Rser=5", "VX1 a b PWL(0 40u 10u 0) AC 1 Rser=5")]
+    [InlineData("SYMATTR Value PWL(0 1 1m 1 +1n 5)", "VX1 a b PWL(0 1 1m 1 +1n 5)")]
+    public void A_waveform_spread_over_the_fields_is_one_value(string attributes, string line) =>
+        Assert.Equal(line, LineOf("voltage", attributes, "FLAG 0 16 a", "FLAG 0 96 b"));
+
+    [Fact]
+    public void A_waveform_that_never_closes_is_left_as_typed_and_reported()
+    {
+        var result = Import("SYMBOL voltage 0 0 R0\nSYMATTR InstName V1\nSYMATTR Value SINE(\nSYMATTR Value2 0 1 1k\n");
+
+        var part = Assert.Single(SheetOf(result).Components);
+        Assert.Equal(("SINE(", "0 1 1k"), (part.Properties["value"], part.Properties["value2"]));
+        Assert.Contains(result.Report, d => d.Code == AscImporter.ValueCode);
+    }
+
+    [Theory]
+    [InlineData("ind", "Hc=16. Bs=.44 Br=.10 A=0.0000251", "LX1 a b Hc=16. Bs=.44 Br=.10 A=0.0000251")]
+    [InlineData("ind", "Flux=1m*tanh(5*x)", "LX1 a b Flux=1m*tanh(5*x)")]
+    [InlineData("res", "R=V(a) * 2 tol=1", "RX1 a b R=V(a) * 2 tol=1")]
+    public void Equations_and_core_settings_are_written_as_typed(string symbol, string value, string line) =>
+        Assert.Equal(line, LineOf(symbol, $"SYMATTR Value {value}", "FLAG 16 16 a", "FLAG 16 96 b"));
+
+    [Theory]
+    [InlineData("nmos", "X", "MYFET", "X1 a b c MYFET", "X")]
+    [InlineData("nmos", "MN", "MYFET", "MX1 a b c c MYFET", null)]
+    [InlineData("nmos", "\"\"", "MYFET", "MX1 a b c c MYFET", null)]
+    [InlineData("nmos", "z", "MYFET", "ZX1 a b c MYFET", "z")]
+    public void A_part_with_a_prefix_of_its_own_is_that_kind_of_element(string symbol, string prefix, string value, string line, string? kept)
+    {
+        var attributes = $"SYMATTR Value {value}\nSYMATTR Prefix {prefix}";
+        var result = Import($"SYMBOL {symbol} 0 0 R0\nSYMATTR InstName X1\n{attributes}\n");
+
+        Assert.Equal(line, LineOf(symbol, attributes, "FLAG 48 0 a", "FLAG 0 80 b", "FLAG 48 96 c"));
+        Assert.Equal(kept, Assert.Single(SheetOf(result).Components).Properties.GetValueOrDefault("prefix"));
+        Assert.DoesNotContain(result.Report, d => d.Code is AscImporter.AttributeCode or AscImporter.ValueCode);
+    }
+
+    [Fact]
+    public void A_prefix_that_cannot_be_used_is_an_error_when_simulating()
+    {
+        var result = Import("SYMBOL nmos 0 0 R0\nSYMATTR InstName M1\nSYMATTR Value MYFET\nSYMATTR Prefix X\nTEXT 0 0 Left 2 !.op\n");
+        var sheet = SheetOf(result);
+        var part = Assert.Single(sheet.Components);
+        var schematic = result.Project.Schematic.UpdateSheet(sheet.Id, s => s.With([part with { Properties = part.Properties.Set("prefix", "7") }]));
+
+        var netlist = new NetlistService(Catalog).Netlist(schematic, result.Project.Profiles[0], new LTspiceDialect(), "t");
+
+        Assert.Contains(netlist.Diagnostics, d => d.IsError && d.Objects.Contains(part.Id) && d.Message.Contains("'7'", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("voltage", "SYMATTR Value2 AC 1", "0", "AC 1")]
     [InlineData("current", "SYMATTR Value \"\"\nSYMATTR Value2 AC 2 45", "0", "AC 2 45")]
@@ -289,8 +345,8 @@ public sealed class AscImporterTests
             SYMBOL res 400 0 R0
             WINDOW 3 0 0 Left 2
             SYMATTR InstName R1
-            SYMATTR Value R=V(a)*2
-            SYMATTR Prefix X
+            SYMATTR Value abc
+            SYMATTR Prefix 7
             SYMATTR Type resistor
             LINE Normal 0 0 16 16
             CIRCLE Normal 0 0 16 16
@@ -306,8 +362,8 @@ public sealed class AscImporterTests
         Reported(AscImporter.UnreadableLineCode, "R45");
         Reported(AscImporter.UnknownSymbolCode, @"Opamps\LT1001, which is not in the LTspice library");
         Reported(AscImporter.UnknownSymbolCode, "own.asy next to the schematic");
-        Reported(AscImporter.ValueCode, "R1: 'R=V(a)*2' is not a valid value");
-        Reported(AscImporter.AttributeCode, "Prefix (X)");
+        Reported(AscImporter.ValueCode, "R1: 'abc' is not a valid value");
+        Reported(AscImporter.AttributeCode, "Prefix (7)");
         Reported(AscImporter.AppearanceCode, "2 drawn shapes were left out");
         Reported(AscImporter.AppearanceCode, "1 label showing a simulated value was left out");
         Reported(AscImporter.AppearanceCode, "1 part has moved or hidden texts, which are back in their usual place");

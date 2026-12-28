@@ -196,6 +196,20 @@ public static partial class AscImporter
                     reference = definition is null ? reference : new ComponentRef(LTspiceSource, definition.Name);
                 }
 
+                // LTspice goes by the part's own prefix, if it has one.
+                string? prefix = null;
+                if (definition is not null && symbol.Attribute("Prefix")?.Trim() is { Length: > 0 } given && given != "\"\"")
+                {
+                    if (given[..1].Equals(definition.SpicePrefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        prefix = "";
+                    }
+                    else if (definition.WithPrefix?.Invoke(given) is { } other)
+                    {
+                        (prefix, definition) = (given, other);
+                    }
+                }
+
                 var designator = symbol.Attribute("InstName")?.Trim();
                 if (designator is null)
                 {
@@ -219,7 +233,7 @@ public static partial class AscImporter
                     continue;
                 }
 
-                var properties = Properties(symbol, designator, definition, id);
+                var properties = Properties(symbol, designator, definition, prefix, id);
                 _objects.Add(new ComponentInstance(id, reference, designator, symbol.Position, orientation, properties));
                 if (block is not null)
                 {
@@ -333,7 +347,7 @@ public static partial class AscImporter
             return PropertyBag.Create(parameters);
         }
 
-        private PropertyBag Properties(AscSymbol symbol, string designator, ComponentDefinition? definition, ObjectId id)
+        private PropertyBag Properties(AscSymbol symbol, string designator, ComponentDefinition? definition, string? prefix, ObjectId id)
         {
             var kind = definition?.FindParameter("value")?.Kind ?? ParameterKind.Text;
             bool has(string parameter) => definition?.FindParameter(parameter) is not null;
@@ -361,6 +375,9 @@ public static partial class AscImporter
                     case "SPICEMODEL" when has("spicemodel") || !LibraryFile().IsMatch(text):
                         values["spicemodel"] = text;
                         break;
+                    case "PREFIX" when prefix is not null:
+                        values[ComponentDefinition.PrefixProperty] = prefix; // empty when it is the symbol's
+                        break;
                     case "TYPE" or "DESCRIPTION":
                         // LTspice does not simulate with these; Appearance counts them.
                         break;
@@ -383,7 +400,12 @@ public static partial class AscImporter
                 values.TryAdd("value", "0");
             }
 
-            if (values.TryGetValue("value", out var value))
+            if (kind == ParameterKind.SourceValue)
+            {
+                JoinSplitWaveform(values);
+            }
+
+            if (values.TryGetValue("value", out var value) && definition?.FindParameter("value")?.IsEquation(value) != true)
             {
                 var (first, rest) = SpiceValues.Split(kind, value);
                 values["value"] = first;
@@ -400,6 +422,39 @@ public static partial class AscImporter
             }
 
             return PropertyBag.Create(values.Where(v => v.Value.Length > 0));
+        }
+
+        /// <summary>
+        /// Puts a waveform that is spread over several fields (<c>SINE(</c> in one, <c>0 1 1k)</c> in the next) into the value:
+        /// LTspice only sees the line that the fields make together.
+        /// </summary>
+        private static void JoinSplitWaveform(Dictionary<string, string> values)
+        {
+            if (!values.TryGetValue("value", out var joined))
+            {
+                return;
+            }
+
+            var used = new List<string>();
+            foreach (var field in (string[])["value2", "spiceline", "spiceline2"])
+            {
+                if (joined.Count(c => c == '(') <= joined.Count(c => c == ')'))
+                {
+                    break;
+                }
+
+                if (values.TryGetValue(field, out var more))
+                {
+                    joined = $"{joined} {more}";
+                    used.Add(field);
+                }
+            }
+
+            if (joined.Count(c => c == '(') == joined.Count(c => c == ')'))
+            {
+                values["value"] = joined;
+                used.ForEach(f => values.Remove(f));
+            }
         }
 
         private ImmutableList<Analysis.SimulationProfile> Texts()

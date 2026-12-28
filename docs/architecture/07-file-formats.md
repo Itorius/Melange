@@ -99,7 +99,9 @@ project; the `.asc` is only read. `Melange.IO.Import.AscImporter` does the mappi
   grounds, labels and ports.
 - LTspice prints `Value`, `Value2`, `SpiceLine` and `SpiceLine2` one after the other, so a line typed in
   one field (`SINE(0 1 1k) AC 1`) is split into the part's fields. SPICE's `1M` becomes `1m`, because
-  Melange reads `M` as mega.
+  Melange reads `M` as mega. A waveform spread over the fields (`SINE(` in one, `0 1 1k)` in the next) is put together.
+- A part's own `Prefix` counts instead of its symbol's, as in LTspice: a MOSFET symbol with `X` is a subcircuit. It is the
+  part's `prefix`, which the Inspector shows only for parts that have one.
 - A symbol file of type `BLOCK` without a `Prefix` stands for the schematic with its name. It becomes a block, and
   that schematic a sheet of the project, however often it is used, and so on for the blocks inside. The pins stay where
   the symbol file has them; they are matched to the nets of the sheet by name, as LTspice does. Files are looked for next to

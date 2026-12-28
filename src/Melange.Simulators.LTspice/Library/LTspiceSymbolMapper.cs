@@ -118,11 +118,17 @@ public static class LTspiceSymbolMapper
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(log);
 
-        var prefix = asy.Attribute("Prefix")?.Trim();
-        if (prefix is null)
+        if (asy.Attribute("Prefix")?.Trim() is not { } own)
         {
             return null;
         }
+
+        // A part can have a prefix of its own, which counts instead of the symbol's. A jumper is not an element, so it stays one.
+        return MapDefinition(asy, name, own, log, prefix => MapDefinition(asy, name, prefix, [], null) is { Kind: ComponentKind.Element } other ? other : null);
+    }
+
+    private static ComponentDefinition? MapDefinition(AsySymbol asy, string name, string prefix, ICollection<string> log, Func<string, ComponentDefinition?>? withPrefix)
+    {
 
         // LTspice's stock transistors use two-letter prefixes (QN, QP, MN, MP, JN, JP) to pick the
         // polarity of the default model; the netlist line still starts with the first letter.
@@ -160,6 +166,7 @@ public static class LTspiceSymbolMapper
                 $"{{name}} {nodes} {{value2}}")
             {
                 Description = description,
+                WithPrefix = withPrefix,
             };
         }
 
@@ -170,7 +177,7 @@ public static class LTspiceSymbolMapper
         }
 
         // LTspice uses the prefix letter itself as a "no value yet" placeholder (res.asy has Value R). D is the default diode.
-        if (value is not null && letter != 'D' && value.Equals(prefix, StringComparison.OrdinalIgnoreCase))
+        if (value is not null && letter != 'D' && (value.Equals(prefix, StringComparison.OrdinalIgnoreCase) || value.Equals(asy.Attribute("Prefix")?.Trim(), StringComparison.OrdinalIgnoreCase)))
         {
             value = null;
         }
@@ -186,16 +193,17 @@ public static class LTspiceSymbolMapper
             _ => (ParameterKind.Text, (Unit?)null, false),
         };
 
-        if (kind == ParameterKind.Number && value is not null && !EngineeringNotation.TryParse(value, out _, out _))
+        var valueParameter = new ParameterDefinition("value", kind, unit, required && model is null, value, "Value") { AllowsEquation = kind == ParameterKind.Number };
+        if (kind == ParameterKind.Number && value is not null && !valueParameter.IsEquation(value) && !EngineeringNotation.TryParse(value, out _, out _))
         {
             log.Add($"Value '{value}' is not a number and is not used as the default");
-            value = null;
+            valueParameter = valueParameter with { Default = null };
         }
 
         ImmutableArray<ParameterDefinition> parameters =
         [
             .. model is null ? [] : new[] { new ParameterDefinition("spicemodel", ParameterKind.Text, Default: model, Description: "Model or kind of part (SpiceModel)") },
-            new ParameterDefinition("value", kind, unit, required && model is null, value, "Value"),
+            valueParameter,
             new ParameterDefinition("value2", ParameterKind.Text, Default: value2, Description: "Second value (Value2)"),
             new ParameterDefinition("spiceline", ParameterKind.Text, Default: asy.Attribute("SpiceLine"), Description: "Extra parameters (SpiceLine)"),
             new ParameterDefinition("spiceline2", ParameterKind.Text, Default: asy.Attribute("SpiceLine2"), Description: "More parameters (SpiceLine2)"),
@@ -208,6 +216,7 @@ public static class LTspiceSymbolMapper
             Description = description,
             ModelParameter = letter is 'D' or 'Q' or 'M' or 'J' ? model is null ? "value" : "spicemodel" : null,
             UnconnectedNode = letter == 'A' ? "0" : null,
+            WithPrefix = withPrefix,
         };
 
         string? Given(string attribute) => asy.Attribute(attribute)?.Trim() is { Length: > 0 } text ? text : null;

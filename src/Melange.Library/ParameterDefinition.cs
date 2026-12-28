@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Melange.Core.Units;
 
 namespace Melange.Library;
@@ -25,7 +26,7 @@ public enum ParameterKind
 /// <param name="Required">Whether a value must be present (the default counts).</param>
 /// <param name="Default">The value used when the instance has none, or null.</param>
 /// <param name="Description">A short help text.</param>
-public sealed record ParameterDefinition(
+public sealed partial record ParameterDefinition(
     string Name,
     ParameterKind Kind = ParameterKind.Number,
     Unit? Unit = null,
@@ -38,4 +39,16 @@ public sealed record ParameterDefinition(
 
     /// <summary>False for a parameter that Melange itself uses, so that no dialect writes it on the part's line (its tolerance, or the file with its model).</summary>
     public bool IsWritten { get; init; } = true;
+
+    /// <summary>
+    /// Whether a number may also be an equation or a set of settings, as LTspice has for resistors, capacitors and
+    /// inductors: <c>R=V(a)*2</c>, <c>Q=1n*x</c>, <c>Hc=16 Bs=.44 Br=.10</c>. Those are written as typed.
+    /// </summary>
+    public bool AllowsEquation { get; init; }
+
+    /// <summary>Whether the value is an equation, for a parameter that allows them.</summary>
+    public bool IsEquation(string? value) => AllowsEquation && value is not null && Equation().IsMatch(value);
+
+    [GeneratedRegex(@"^\s*[A-Za-z]\w*\s*=\s*\S", RegexOptions.CultureInvariant)]
+    private static partial Regex Equation();
 }

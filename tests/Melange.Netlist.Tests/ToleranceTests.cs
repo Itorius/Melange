@@ -2,6 +2,7 @@ using Melange.Analysis;
 using Melange.Core.Units;
 using Melange.Library;
 using Melange.Simulators.LTspice;
+using Melange.Simulators.LTspice.Library;
 
 namespace Melange.Netlist.Tests;
 
@@ -60,6 +61,17 @@ public class ToleranceTests
             Assert.All(p.Deviations, d => Assert.InRange(d, -p.Tolerance, p.Tolerance));
             Assert.Equal(20, p.Deviations.Skip(1).Distinct().Count());
         });
+    }
+
+    [Fact]
+    public void An_equation_has_no_tolerance()
+    {
+        var resistor = new LTspicePrimitives().LoadDefinition("res")!;
+        var diagnostics = new Melange.Core.Diagnostics.DiagnosticCollector();
+        double? Of(string value) => PartTolerance.Of(resistor, new Dictionary<string, string> { ["value"] = value }, default, "R1", new ToleranceSettings(ToleranceMode.MonteCarlo) { Resistors = 5 }, diagnostics);
+
+        Assert.Equal(0.05, Of("1k"));
+        Assert.Null(Of("R=V(a)*2"));
     }
 
     [Fact]
