@@ -6,6 +6,7 @@ using Melange.IO;
 using Melange.Netlist;
 using Melange.Results;
 using Melange.Results.Decimation;
+using Melange.Results.Expressions;
 using Melange.Results.Measurements;
 using Melange.Results.Spectra;
 using Melange.Schematic;
@@ -267,6 +268,14 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            if (results.Source != ResultsSource.File)
+            {
+                foreach (var each in results.Plots.Where(p => p.HasScale))
+                {
+                    each.SetNamedExpressions(NamedExpressions);
+                }
+            }
+
             if (layout is null)
             {
                 plot.PlotDefault();
@@ -320,7 +329,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
     private static PlotLayout? LayoutOf(PlotViewModel? plot) =>
         plot is null ? null : new PlotLayout(plot.Waveform.Name, [.. plot.Legend.Select(v => v.Name)], plot.XLogarithmic)
         {
-            Expressions = [.. plot.Expressions],
+            Expressions = [.. plot.Expressions.Where(e => ExpressionNames.Split(e).Name is null)],
             StackedAxes = plot.StackedAxes,
             Spectrum = plot.Spectrum?.Settings is { } s ? new SpectrumLayout(s.Window.ToString(), s.Start, s.Stop, s.Fundamental) : null,
         };
@@ -331,6 +340,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
         {
             _watched.PropertyChanged -= OnPlotChanged;
             _watched.Replaced -= OnPlotReplaced;
+            _watched.ExpressionRenamed -= OnExpressionRenamed;
             _watched.HoveredVector = null;
         }
 
@@ -341,7 +351,56 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
         {
             value.PropertyChanged += OnPlotChanged;
             value.Replaced += OnPlotReplaced;
+            value.ExpressionRenamed += OnExpressionRenamed;
             SaveLayout();
+        }
+    }
+
+    /// <summary>The project's named expressions, as text.</summary>
+    private IReadOnlyList<string> NamedExpressions => [.. _editor.Session.Project.Expressions.Select(e => ExpressionNames.Join(e.Name, e.Formula))];
+
+    private void OnExpressionRenamed(object? sender, ExpressionRenamedEventArgs e)
+    {
+        if (Current?.Source != ResultsSource.File)
+        {
+            _editor.Session.RenameExpression(e.Name, e.NewName);
+            ShareNamedExpressions(sender as PlotViewModel, (e.Name, e.NewName));
+        }
+    }
+
+    /// <summary>
+    /// Names belong to the project: one given in a plot is there for the plots of every profile. A result file is of some
+    /// other circuit, so its names stay with it.
+    /// </summary>
+    private void SaveNamedExpressions()
+    {
+        if (_restoring || Current is not { } results || results.Source == ResultsSource.File || SelectedPlot is not { } plot)
+        {
+            return;
+        }
+
+        _editor.Session.SetExpressions([.. plot.Expressions.Select(ExpressionNames.Split).Where(e => e.Name is not null).Select(e => new NamedExpression(e.Name!, e.Formula))]);
+        ShareNamedExpressions(plot);
+    }
+
+    /// <summary>Gives every other plot of the project the named expressions there are now.</summary>
+    private void ShareNamedExpressions(PlotViewModel? from, (string From, string To)? renamed = null)
+    {
+        var names = NamedExpressions;
+        _restoring = true;
+        try
+        {
+            foreach (var plot in _results.Values.Append(_opened).OfType<ProfileResults>().Where(r => r.Source != ResultsSource.File).Distinct().SelectMany(r => r.Plots))
+            {
+                if (!ReferenceEquals(plot, from))
+                {
+                    plot.SetNamedExpressions(names, renamed);
+                }
+            }
+        }
+        finally
+        {
+            _restoring = false;
         }
     }
 
@@ -349,6 +408,11 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
 
     private void OnPlotChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(PlotViewModel.Expressions))
+        {
+            SaveNamedExpressions();
+        }
+
         if (e.PropertyName is nameof(PlotViewModel.Traces) or nameof(PlotViewModel.XLogarithmic) or nameof(PlotViewModel.StackedAxes) or nameof(PlotViewModel.Expressions))
         {
             SaveLayout();

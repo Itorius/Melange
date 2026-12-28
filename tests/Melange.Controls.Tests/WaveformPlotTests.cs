@@ -164,6 +164,45 @@ public class WaveformPlotTests
 
 
     [Fact]
+    public Task A_third_unit_has_a_plot_of_its_own_below_with_the_same_x_axis() => Headless.RunAsync(() =>
+    {
+        var x = Enumerable.Range(0, 101).Select(i => i / 100.0).ToArray();
+        var volts = Traces.Make(x, [.. x.Select(v => v * 5)], Colors.Blue);
+        var amps = new PlotTrace("I", Colors.Green, Traces.Make(x, [.. x.Select(v => v * 1e-3)]).Pyramid) { Axis = PlotAxis.Right };
+        var watts = new PlotTrace("P", Colors.Red, Traces.Make(x, [.. x.Select(_ => 2.0)]).Pyramid) { Axis = PlotAxis.Below };
+        var (window, plot) = Show(volts);
+        plot.Traces = [volts, amps];
+        Assert.Null(plot.BelowPlotArea);
+        plot.Traces = [volts, amps, watts];
+
+        // Each axis fits its own traces.
+        Assert.InRange(plot.YRange.Max, 5, 6);
+        Assert.InRange(plot.Y2Range.Max, 1e-3, 1.2e-3);
+        var below = Assert.NotNull(plot.BelowPlotArea);
+        Assert.Null(plot.LowerPlotArea);
+        Assert.True(below.Top > plot.PlotArea.Bottom);
+        Assert.Equal((plot.PlotArea.Left, plot.PlotArea.Right), (below.Left, below.Right));
+        plot.SetView(plot.XRange, plot.YRange, plot.Y2Range, new AxisRange(0, 4));
+        using (var frame = Capture(window))
+        {
+            Assert.True(IsRed(frame, below.Center.X, below.Center.Y));
+        }
+
+        window.MouseMove(below.Center);
+        Assert.Same(watts, plot.HoveredTrace);
+        var (y, y2) = (plot.YRange, plot.Y2Range);
+        window.MouseWheel(below.Center, new Vector(0, 1), RawInputModifiers.None);
+        Assert.Equal((y, y2), (plot.YRange, plot.Y2Range));
+        Assert.True(plot.Y3Range.Span < 4);
+
+        plot.CursorTrace = watts;
+        plot.Y3Unit = "W";
+        plot.ShowCursors = true;
+        Assert.Contains(plot.Readout!.Rows, r => r.Value.EndsWith("2W", StringComparison.Ordinal));
+        window.Close();
+    });
+
+    [Fact]
     public Task Stacked_axes_draw_the_right_axis_in_a_pane_below() => Headless.RunAsync(() =>
     {
         var x = Enumerable.Range(0, 101).Select(i => i / 100.0).ToArray();

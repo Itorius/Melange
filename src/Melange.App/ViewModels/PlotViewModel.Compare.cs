@@ -63,12 +63,12 @@ public sealed partial class PlotViewModel
     }
 
     /// <summary>The other run's traces of <paramref name="shown"/>, and the note about them.</summary>
-    private async Task<(List<PlotTrace> Traces, string? Note)> CompareAsync(PlotViewModel other, List<VectorItemViewModel> shown, bool bySteps)
+    private async Task<(List<PlotTrace> Traces, string? Note)> CompareAsync(PlotViewModel other, List<VectorItemViewModel> shown, bool bySteps, Axes axes)
     {
         var label = Waveform._comparedLabel;
         var traces = new List<PlotTrace>();
         var missing = new List<string>();
-        other.RestoreExpressions(shown.Where(v => v.IsExpression).Select(v => v.Name));
+        other.RestoreExpressions(_expressions.Where(e => e.IsNamed || shown.Contains(e)).Select(v => v.Source));
         foreach (var item in shown)
         {
             if (other.Find(item.Name) is not { HasProblem: false } match || match.Vector.IsComplex != item.Vector.IsComplex)
@@ -84,7 +84,7 @@ public sealed partial class PlotViewModel
                 {
                     var color = bySteps ? TracePalette.Colors[step.Index % TracePalette.Colors.Count] : item.Color;
                     var name = other.IsStepped ? $"{item.DisplayName} {other.Steps[step.Index].Label}" : item.DisplayName;
-                    traces.AddRange(TracesOf(item.Name, $"{name} ({label})", Color.FromArgb(ComparedAlpha, color.R, color.G, color.B), values, phase, step, dashed: true));
+                    traces.AddRange(TracesOf(item.Name, $"{name} ({label})", Color.FromArgb(ComparedAlpha, color.R, color.G, color.B), values, phase, step, axes.Of(item), dashed: true));
                 }
             }
             catch (Exception e) when (e is IOException or RawFormatException or ObjectDisposedException or UnauthorizedAccessException)
@@ -110,7 +110,7 @@ public sealed partial class PlotViewModel
     }
 
     /// <summary>One step of a vector as traces: its values, and for AC its phase on the right axis (or in its own pane).</summary>
-    private static IEnumerable<PlotTrace> TracesOf(string name, string label, Color color, MinMaxPyramid values, MinMaxPyramid? phase, StepRange step, bool dashed = false, double thickness = 1.5, IReadOnlyList<(int Start, int Count)>? band = null, bool onTop = false)
+    private static IEnumerable<PlotTrace> TracesOf(string name, string label, Color color, MinMaxPyramid values, MinMaxPyramid? phase, StepRange step, PlotAxis axis, bool dashed = false, double thickness = 1.5, IReadOnlyList<(int Start, int Count)>? band = null, bool onTop = false)
     {
         var phaseTrace = phase is null ? null : new PlotTrace(name, color, phase, step.Start, step.Count)
         {
@@ -121,7 +121,7 @@ public sealed partial class PlotViewModel
             Band = band ?? [],
             OnTop = onTop,
         };
-        yield return new PlotTrace(name, color, values, step.Start, step.Count) { Label = label, Paired = phaseTrace, Dashed = dashed, Thickness = thickness, Band = band ?? [], OnTop = onTop };
+        yield return new PlotTrace(name, color, values, step.Start, step.Count) { Label = label, Axis = axis, Paired = phaseTrace, Dashed = dashed, Thickness = thickness, Band = band ?? [], OnTop = onTop };
         if (phaseTrace is not null)
         {
             yield return phaseTrace;

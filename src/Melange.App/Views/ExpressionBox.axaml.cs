@@ -28,4 +28,11 @@ public sealed partial class ExpressionBox : UserControl
         Text.Focus();
         Text.SelectAll();
     }
+
+    /// <summary>Puts the keyboard in the box with the first characters selected, to type over them.</summary>
+    public void FocusText(int selected)
+    {
+        Text.Focus();
+        (Text.SelectionStart, Text.SelectionEnd) = (0, selected);
+    }
 }

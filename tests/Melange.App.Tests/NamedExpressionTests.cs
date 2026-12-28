@@ -1,0 +1,152 @@
+using Avalonia.Headless;
+using Melange.App.Services;
+using Melange.App.ViewModels;
+using Melange.App.Views;
+using Melange.Application;
+using Melange.IO;
+
+namespace Melange.App.Tests;
+
+/// <summary>Expressions with a name: shown by it, used by others, and shared by the project's profiles.</summary>
+public sealed class NamedExpressionTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "melange-tests", Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_folder))
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+    }
+
+    private async Task<MainWindow> WindowAsync()
+    {
+        var window = new MainWindow { Width = 1440, Height = 900 };
+        window.DataContext = new MainWindowViewModel(new SimulatorRegistry([]), new StorageFileDialogs(window));
+        window.LocateSimulator = _ => Task.FromResult(new SimulatorChoice(new FakeBackend { WithCurrent = true }, FakeBackend.Installation));
+        window.Show();
+        Assert.Null(await window.OpenProjectAsync(RcProject.Create(_folder).Session.Path!));
+        await RunAsync(window);
+        return window;
+    }
+
+    private static async Task RunAsync(MainWindow window)
+    {
+        await window.Run.RunCommand.ExecuteAsync(null);
+        await window.Results.SelectedPlot!.Loaded;
+        window.Settle();
+    }
+
+    private static async Task AddAsync(PlotViewModel plot, string text)
+    {
+        plot.ExpressionText = text;
+        plot.SubmitExpressionCommand.Execute(null);
+        await plot.Loaded;
+    }
+
+    private static double Last(PlotViewModel plot, string name)
+    {
+        var vector = plot.Find(name)!.Vector;
+        return vector[vector.Length - 1];
+    }
+
+    [Fact]
+    public Task A_name_stands_for_its_formula_in_the_plot_and_in_other_expressions() => Headless.RunAsync(async () =>
+    {
+        var window = await WindowAsync();
+        var plot = window.Results.SelectedPlot!;
+        var end = Last(plot, "V(out)");
+        await AddAsync(plot, "twice = 2*V(out)");
+        await AddAsync(plot, "more = twice + 1");
+        await AddAsync(plot, "twice*3");
+        Assert.Null(plot.ExpressionProblem);
+        Assert.Equal(["V(out)", "twice", "more", "twice*3"], plot.Legend.Select(v => v.DisplayName));
+        Assert.Contains(plot.Traces, t => t.Label == "twice");
+        Assert.Equal("twice = 2*V(out)", plot.Find("twice")!.Tip);
+        Assert.Equal(["V(out)"], plot.Find("more")!.References);
+        Assert.Equal((2 * end) + 1, Last(plot, "more"), 9);
+        Assert.Equal(["twice"], plot.Complete("tw", 2, false).Items);
+
+        // A new meaning reaches everything that uses the name.
+        plot.EditExpressionCommand.Execute(plot.Find("twice"));
+        Assert.Equal("twice = 2*V(out)", plot.ExpressionText);
+        await AddAsync(plot, "twice = 4*V(out)");
+        Assert.Equal((4 * end) + 1, Last(plot, "more"), 9);
+        Assert.Equal(12 * end, Last(plot, "twice*3"), 9);
+
+        // So does another name.
+        plot.EditExpressionCommand.Execute(plot.Find("twice"));
+        await AddAsync(plot, "four = 4*V(out)");
+        Assert.Equal(["four = 4*V(out)", "more = four + 1"], plot.Expressions.Where(e => e.Contains('=', StringComparison.Ordinal)).Order());
+        Assert.Equal((4 * end) + 1, Last(plot, "more"), 9);
+        Assert.Null(plot.Find("more")!.Problem);
+        Assert.Contains("four", plot.Legend.Select(v => v.DisplayName));
+
+        foreach (var (text, why) in new[]
+        {
+            ("four = 2*more", "four cannot be worked out from itself."),
+            ("pi = 3", "pi already means something in an expression. Choose another name."),
+            ("db = 3", "db is a function. Choose another name."),
+        })
+        {
+            await AddAsync(plot, text);
+            Assert.Equal(why, plot.ExpressionProblem);
+            Assert.Equal(text, plot.ExpressionText);
+        }
+
+        // Without the name, what uses it says so.
+        plot.RemoveExpressionCommand.Execute(plot.Find("four"));
+        Assert.Equal("'four' is not a vector, a constant or a function.", plot.Find("more")!.Problem);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Names_belong_to_the_project_and_every_profile_has_them() => Headless.RunAsync(async () =>
+    {
+        var window = await WindowAsync();
+        var first = window.Results.SelectedPlot!;
+        window.Simulation.AddProfileCommand.Execute(AnalysisFormViewModel.TranType);
+        await RunAsync(window);
+        var second = window.Results.SelectedPlot!;
+        Assert.NotSame(first, second);
+        await AddAsync(second, "twice = 2*V(out)");
+        await AddAsync(second, "3*V(out)");
+        Assert.Equal([new NamedExpression("twice", "2*V(out)")], window.Editor.Session.Project.Expressions);
+        Assert.Equal(["twice = 2*V(out)"], first.Expressions);
+        first.Find("twice")!.IsPlotted = true;
+
+        second.EditExpressionCommand.Execute(second.Find("twice"));
+        await AddAsync(second, "double = 2*V(out)");
+        Assert.Equal(["double = 2*V(out)"], first.Expressions);
+        Assert.Contains("double", first.Legend.Select(v => v.DisplayName));
+
+        // A run and a saved project keep them, and the traces.
+        await RunAsync(window);
+        Assert.Contains("double", window.Results.SelectedPlot!.Legend.Select(v => v.DisplayName));
+        window.Editor.Session.Save(Path.Combine(_folder, "saved.mproj"));
+        var loaded = ProjectStore.Load(Path.Combine(_folder, "saved.mproj")).Project!;
+        Assert.Equal([new NamedExpression("double", "2*V(out)")], loaded.Expressions);
+        Assert.Contains(loaded.PlotLayouts.Values, l => l.Vectors.Contains("double") && l.Expressions.SequenceEqual(["3*V(out)"]));
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_voltage_and_a_current_share_a_plot_with_an_axis_each() => Headless.RunAsync(async () =>
+    {
+        var window = await WindowAsync();
+        var plot = window.Results.SelectedPlot!;
+        plot.Find("I(R1)")!.IsPlotted = true;
+        await plot.Loaded;
+        window.Settle();
+        Screenshots.Save(window.CaptureRenderedFrame()!, "two-axes");
+        var control = window.Named<Controls.Plotting.WaveformPlot>("Plot");
+        Assert.True(control.HasRightAxis);
+        Assert.False(control.IsStacked);
+        await AddAsync(plot, "power = V(out)*I(R1)");
+        window.Settle();
+        Screenshots.Save(window.CaptureRenderedFrame()!, "three-units");
+        Assert.NotNull(control.BelowPlotArea);
+        window.Close();
+    });
+}

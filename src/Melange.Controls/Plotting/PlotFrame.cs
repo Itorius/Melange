@@ -38,13 +38,29 @@ public sealed record PlotTheme(Color Background, Color Foreground, Color Grid, C
 /// without antialiasing: they are mostly vertical min/max spans, which antialiasing only blurs and
 /// makes several times slower to rasterise.
 /// </summary>
-internal sealed record TraceLine(float[] Points, int Length, Color Color, double Thickness, bool Dashed, bool Antialias = true, bool InLowerPane = false);
+internal sealed record TraceLine(float[] Points, int Length, Color Color, double Thickness, bool Dashed, bool Antialias = true, PlotPane Pane = PlotPane.Main);
 
 /// <summary>A filled area behind the traces, as a closed polygon in pixels: x0, y0, x1, y1, ...</summary>
-internal sealed record BandArea(float[] Points, Color Color, bool InLowerPane);
+internal sealed record BandArea(float[] Points, Color Color, PlotPane Pane);
 
-/// <summary>A cursor line at pixel <paramref name="X"/>, with a marker where it crosses its trace, and in the lower pane its paired trace (NaN: none).</summary>
-internal sealed record CursorMark(double X, double MarkerY, string Label, Color MarkerColor, double LowerMarkerY = double.NaN);
+/// <summary>The rectangles of a plot, from top to bottom.</summary>
+internal enum PlotPane
+{
+    /// <summary>The left axis, and the right one unless it has a pane of its own.</summary>
+    Main,
+
+    /// <summary>The right axis' traces, when the axes are stacked.</summary>
+    Lower,
+
+    /// <summary>The traces of <see cref="PlotAxis.Below"/>.</summary>
+    Below,
+}
+
+/// <summary>A cursor line at pixel <paramref name="X"/>, with a marker in each pane where it crosses its trace or the paired one (NaN: none).</summary>
+internal sealed record CursorMark(double X, double MarkerY, string Label, Color MarkerColor, double LowerMarkerY = double.NaN, double BelowMarkerY = double.NaN);
+
+/// <summary>A pane of its own below the plot, with its axis on the left.</summary>
+internal sealed record PaneFrame(Rect Area, AxisRange Y, IReadOnlyList<Tick> Ticks, string Unit);
 
 /// <summary>
 /// Everything one frame draws, computed on the UI thread and then painted on the render thread.
@@ -71,4 +87,5 @@ internal sealed record PlotFrame(
     string Y2Unit = "",
     string? Stats = null,
     Rect? LowerArea = null,
-    IReadOnlyList<BandArea>? Bands = null);
+    IReadOnlyList<BandArea>? Bands = null,
+    PaneFrame? Below = null);

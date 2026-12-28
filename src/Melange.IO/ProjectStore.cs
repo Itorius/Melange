@@ -89,6 +89,7 @@ public static class ProjectStore
             PreferredSimulator = content.PreferredSimulator,
             ActiveProfile = content.ActiveProfile,
             PlotLayouts = content.PlotLayouts,
+            Expressions = content.Expressions,
             ResultFiles = [.. content.ResultFiles.Select(f => FullResultPath(folder, f)).OfType<string>()],
             SheetPaths = paths.ToImmutable(),
             Preserved = preserved,
@@ -139,6 +140,7 @@ public static class ProjectStore
             ActiveProfile = project.ActiveProfile,
             // Layouts of removed profiles are kept for undo, not saved.
             PlotLayouts = project.PlotLayouts.RemoveRange(project.PlotLayouts.Keys.Where(k => project.FindProfile(k) is null)),
+            Expressions = project.Expressions,
             ResultFiles = [.. project.ResultFiles.Select(f => Path.GetRelativePath(folder, f).Replace(Path.DirectorySeparatorChar, '/'))],
         };
         writes.Add((projectFile, ProjectSerializer.Write(content)));

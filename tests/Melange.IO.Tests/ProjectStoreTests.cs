@@ -139,6 +139,22 @@ public sealed class ProjectStoreTests : IDisposable
     }
 
     [Fact]
+    public void Named_expressions_are_saved_in_order_and_unreadable_ones_are_dropped()
+    {
+        ProjectStore.Save(Sample(), ProjectFile);
+        Assert.DoesNotContain("\"expressions\"", File.ReadAllText(ProjectFile), StringComparison.Ordinal);
+        NamedExpression[] named = [new("gain", "V(out)/V(in)"), new("loss", "1/gain")];
+        ProjectStore.Save(Sample() with { Expressions = [.. named] }, ProjectFile);
+        Assert.Equal(named, ProjectStore.Load(ProjectFile).Project!.Expressions);
+
+        var json = JsonNode.Parse(File.ReadAllText(ProjectFile))!.AsObject();
+        json["expressions"]!.AsArray().Add(7);
+        json["expressions"]!.AsArray().Add(new JsonObject { ["name"] = "GAIN", ["formula"] = "2" });
+        File.WriteAllText(ProjectFile, json.ToJsonString());
+        Assert.Equal(named, ProjectStore.Load(ProjectFile).Project!.Expressions);
+    }
+
+    [Fact]
     public void Unknown_project_properties_survive_load_and_save()
     {
         ProjectStore.Save(Sample(), ProjectFile);

@@ -30,6 +30,10 @@
     <Style Selector="Button.row-action:disabled">
       <Setter Property="Opacity" Value="0.3" />
     </Style>
+    <!-- Close together, so the three stay on one line in a narrow pane. -->
+    <Style Selector="TabItem">
+      <Setter Property="Padding" Value="7,0" />
+    </Style>
     <Style Selector="Border.card">
       <Setter Property="BorderBrush" Value="{DynamicResource MelangeBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />

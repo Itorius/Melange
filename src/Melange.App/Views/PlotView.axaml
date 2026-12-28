@@ -228,10 +228,11 @@
             <DataTemplate x:DataType="vm:VectorItemViewModel">
               <Button Classes="legend" Padding="6,2" Margin="0,0,6,0" Background="Transparent" BorderThickness="0"
                       Command="{Binding ToggleHiddenCommand}"
-                      ToolTip.Tip="Click to hide or show">
+                      ToolTip.Tip="{Binding Tip, StringFormat='{}{0}. Click to hide or show.'}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <Border Width="14" Height="3" VerticalAlignment="Center" Background="{Binding Brush}" />
                   <TextBlock Text="{Binding DisplayName}" Classes.hidden="{Binding IsHidden}" />
+                  <TextBlock Text="{Binding AxisNote}" Classes="muted" IsVisible="{Binding AxisNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 </StackPanel>
               </Button>
             </DataTemplate>
@@ -278,10 +279,11 @@
       <Panel>
         <plot:WaveformPlot x:Name="Plot" HandlesShortcutKeys="False" ShowFrameTime="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ShowFrameTime, FallbackValue=False}" Traces="{Binding Traces, FallbackValue={x:Null}}"
                            ShowCursors="{Binding ShowCursors, FallbackValue=False}"
-                           StackedAxes="{Binding StackedAxes, FallbackValue=False}"
+                           StackedAxes="{Binding ShowsTwoPanes, FallbackValue=False}"
                            XLogarithmic="{Binding XLogarithmic, FallbackValue=False}"
                            ExpectedXRange="{Binding ExpectedXRange, FallbackValue={x:Null}}"
                            Y2Unit="{Binding Y2Unit, FallbackValue=''}"
+                           Y3Unit="{Binding Y3Unit, FallbackValue=''}"
                            XUnit="{Binding XUnit, FallbackValue=''}" YUnit="{Binding YUnit, FallbackValue=''}"
                            Message="{Binding Message, FallbackValue={x:Null}}" />
       </Panel>

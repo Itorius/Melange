@@ -34,6 +34,13 @@ public sealed class WaveformPlot : Control
     public static readonly StyledProperty<AxisRange> Y2RangeProperty =
         AvaloniaProperty.Register<WaveformPlot, AxisRange>(nameof(Y2Range), new AxisRange(-180, 180), defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
 
+    /// <summary>The y axis of the plot below, for traces on <see cref="PlotAxis.Below"/>.</summary>
+    public static readonly StyledProperty<AxisRange> Y3RangeProperty =
+        AvaloniaProperty.Register<WaveformPlot, AxisRange>(nameof(Y3Range), new AxisRange(0, 1), defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
+
+    public static readonly StyledProperty<string> Y3UnitProperty =
+        AvaloniaProperty.Register<WaveformPlot, string>(nameof(Y3Unit), "");
+
     /// <summary>
     /// Draws the traces of the right axis in a pane of their own below the others, with the same x axis: a Bode plot's
     /// magnitude over its phase. Has no effect while no trace is on the right axis.
@@ -102,6 +109,9 @@ public sealed class WaveformPlot : Control
     /// <summary>Between the two panes of stacked axes.</summary>
     private const double PaneGap = 10;
 
+    /// <summary>The part of the height that the plot of a third unit gets.</summary>
+    private const double BelowShare = 0.36;
+
     /// <summary>The upper pane's part of the height of stacked axes.</summary>
     private const double UpperShare = 0.58;
 
@@ -115,9 +125,9 @@ public sealed class WaveformPlot : Control
     /// <summary>How strongly a band is filled; the grid and other traces stay visible through it.</summary>
     private const byte BandAlpha = 60;
     private DragMode _drag;
-    private PlotAxis _dragPane;
+    private PlotPane _dragPane;
     private Point _dragStart;
-    private AxisRange _dragX, _dragY, _dragY2;
+    private AxisRange _dragX, _dragY, _dragY2, _dragY3;
     private Rect? _zoomBox;
     private CursorReadout? _readout;
     private readonly FrameStats _stats = new();
@@ -127,7 +137,7 @@ public sealed class WaveformPlot : Control
 
     static WaveformPlot()
     {
-        AffectsRender<WaveformPlot>(ShowFrameTimeProperty, TracesProperty, XRangeProperty, YRangeProperty, Y2RangeProperty, StackedAxesProperty, XLogarithmicProperty, XUnitProperty, YUnitProperty, Y2UnitProperty, MessageProperty,
+        AffectsRender<WaveformPlot>(ShowFrameTimeProperty, TracesProperty, XRangeProperty, YRangeProperty, Y2RangeProperty, Y3RangeProperty, Y3UnitProperty, StackedAxesProperty, XLogarithmicProperty, XUnitProperty, YUnitProperty, Y2UnitProperty, MessageProperty,
             ShowCursorsProperty, Cursor1Property, Cursor2Property, CursorTraceProperty);
         FocusableProperty.OverrideDefaultValue<WaveformPlot>(true);
         ClipToBoundsProperty.OverrideDefaultValue<WaveformPlot>(true);
@@ -164,6 +174,18 @@ public sealed class WaveformPlot : Control
     {
         get => GetValue(Y2RangeProperty);
         set => SetValue(Y2RangeProperty, value);
+    }
+
+    public AxisRange Y3Range
+    {
+        get => GetValue(Y3RangeProperty);
+        set => SetValue(Y3RangeProperty, value);
+    }
+
+    public string Y3Unit
+    {
+        get => GetValue(Y3UnitProperty);
+        set => SetValue(Y3UnitProperty, value);
     }
 
     public bool StackedAxes
@@ -271,7 +293,7 @@ public sealed class WaveformPlot : Control
         var at = x.FromPixel(position.X);
         PlotTrace? best = null;
         var bestDistance = TraceGrab;
-        foreach (var trace in traces.Where(t => !IsStacked || t.Axis == pane))
+        foreach (var trace in traces.Where(t => PaneOf(t.Axis) == pane))
         {
             var i = TraceLookup.NearestSample(trace.Source, trace.Start, trace.Count, at);
             if (i < 0)
@@ -331,6 +353,12 @@ public sealed class WaveformPlot : Control
     /// <summary>The pane of the right axis' traces when they have their own below the others, else null.</summary>
     public Rect? LowerPlotArea => PanesFor(Bounds.Size).Lower;
 
+    /// <summary>The pane of the traces on <see cref="PlotAxis.Below"/>; null when there are none.</summary>
+    public Rect? BelowPlotArea => PanesFor(Bounds.Size).Below;
+
+    /// <summary>Whether any trace is in the plot below.</summary>
+    public bool HasBelow => Traces?.Any(t => t.Axis == PlotAxis.Below) == true;
+
     /// <summary>Whether two panes are shown: stacked axes were asked for and there is something for the lower one.</summary>
     public bool IsStacked => StackedAxes && HasRightAxis;
 
@@ -363,27 +391,19 @@ public sealed class WaveformPlot : Control
     /// <summary>Fits the y axes to what is visible of the traces.</summary>
     public void AutoScaleY()
     {
-        MinMax left = MinMax.Empty, right = MinMax.Empty;
-        foreach (var trace in Traces ?? [])
-        {
-            if (trace.Axis == PlotAxis.Right)
-            {
-                right = right.Include(trace.YExtent(XRange));
-            }
-            else
-            {
-                left = left.Include(trace.YExtent(XRange));
-            }
-        }
+        YRange = Fit(PlotAxis.Left) ?? YRange;
+        Y2Range = Fit(PlotAxis.Right) ?? Y2Range;
+        Y3Range = Fit(PlotAxis.Below) ?? Y3Range;
 
-        if (!left.IsEmpty && double.IsFinite(left.Min) && double.IsFinite(left.Max))
+        AxisRange? Fit(PlotAxis axis)
         {
-            YRange = new AxisRange(left.Min, left.Max).Pad(YPadding);
-        }
+            var extent = MinMax.Empty;
+            foreach (var trace in (Traces ?? []).Where(t => t.Axis == axis))
+            {
+                extent = extent.Include(trace.YExtent(XRange));
+            }
 
-        if (!right.IsEmpty && double.IsFinite(right.Min) && double.IsFinite(right.Max))
-        {
-            Y2Range = new AxisRange(right.Min, right.Max).Pad(YPadding);
+            return !extent.IsEmpty && double.IsFinite(extent.Min) && double.IsFinite(extent.Max) ? new AxisRange(extent.Min, extent.Max).Pad(YPadding) : null;
         }
     }
 
@@ -439,7 +459,8 @@ public sealed class WaveformPlot : Control
     /// <summary>Decimates the traces for the current view and size: the frame the render thread paints.</summary>
     internal PlotFrame BuildFrame(Size size, double renderScaling)
     {
-        var (area, lower) = PanesFor(size);
+        var panes = PanesFor(size);
+        var (area, lower, below) = panes;
         var theme = PlotColours;
         var xRange = XRange;
         var yRange = YRange;
@@ -467,13 +488,12 @@ public sealed class WaveformPlot : Control
 
                 if (trace.Band.Count > 0)
                 {
-                    var pane = trace.Axis == PlotAxis.Right ? lower ?? area : area;
-                    bands.AddRange(BandAreas(EnvelopeOf(trace, x, area, edges), area, YMap(pane, trace.Axis),
-                        Color.FromArgb(BandAlpha, trace.Color.R, trace.Color.G, trace.Color.B), lower is not null && trace.Axis == PlotAxis.Right));
+                    bands.AddRange(BandAreas(EnvelopeOf(trace, x, area, edges), area, YMap(panes.Of(trace.Axis), trace.Axis),
+                        Color.FromArgb(BandAlpha, trace.Color.R, trace.Color.G, trace.Color.B), PaneOf(trace.Axis)));
                 }
 
                 Decimator.Decimate(trace.Pyramid, trace.Start, trace.Count, edges, points);
-                lines.Add(new TraceLine(ToPixels(points, x, YMap(trace.Axis == PlotAxis.Right ? lower ?? area : area, trace.Axis)), points.Count * 2, trace.Color, trace.Thickness, trace.Dashed && lower is null, points.IsRaw, lower is not null && trace.Axis == PlotAxis.Right));
+                lines.Add(new TraceLine(ToPixels(points, x, YMap(panes.Of(trace.Axis), trace.Axis)), points.Count * 2, trace.Color, trace.Thickness, trace.Dashed && lower is null, points.IsRaw, PaneOf(trace.Axis)));
             }
 
             foreach (var stale in _points.Keys.Where(t => !used.Contains(t)).ToList())
@@ -491,7 +511,8 @@ public sealed class WaveformPlot : Control
             : LinearTicks(xRange, maxXLabels);
         var y2Ticks = HasRightAxis ? LinearTicks(Y2Range, maxY2Labels) : null;
         return new PlotFrame(size, area, xRange, yRange, x.IsLogarithmic, xTicks, LinearTicks(yRange, maxYLabels),
-            XUnit, YUnit, lines, theme, _zoomBox, Message, CursorMarks(area, lower), HasRightAxis ? Y2Range : null, y2Ticks, Y2Unit, LowerArea: lower, Bands: bands);
+            XUnit, YUnit, lines, theme, _zoomBox, Message, CursorMarks(panes), HasRightAxis ? Y2Range : null, y2Ticks, Y2Unit, LowerArea: lower, Bands: bands,
+            Below: below is { } third ? new PaneFrame(third, Y3Range, LinearTicks(Y3Range, Math.Clamp((int)(third.Height / 40), 2, 20)), Y3Unit) : null);
     }
 
     /// <summary>The band of a trace's runs per pixel column; kept until the x axis changes, because it goes through every run.</summary>
@@ -517,7 +538,7 @@ public sealed class WaveformPlot : Control
     }
 
     /// <summary>The band as polygons: one, or more when the runs have gaps.</summary>
-    private static IEnumerable<BandArea> BandAreas(Envelope envelope, Rect area, AxisMapping y, Color color, bool inLowerPane)
+    private static IEnumerable<BandArea> BandAreas(Envelope envelope, Rect area, AxisMapping y, Color color, PlotPane pane)
     {
         var width = area.Width / envelope.Columns;
         for (var k = 0; k < envelope.Columns; k++)
@@ -549,7 +570,7 @@ public sealed class WaveformPlot : Control
             }
 
             Add(first, envelope.Low, 0);
-            yield return new BandArea([.. corners], color, inLowerPane);
+            yield return new BandArea([.. corners], color, pane);
 
             void Add(int column, ReadOnlySpan<double> values, double part)
             {
@@ -565,31 +586,65 @@ public sealed class WaveformPlot : Control
         return [.. Ticks.Linear(range, step).Select(v => new Tick(v, true, step))];
     }
 
-    private (Rect Upper, Rect? Lower) PanesFor(Size size)
+    /// <summary>The panes a plot is divided in, from top to bottom.</summary>
+    private readonly record struct Panes(Rect Upper, Rect? Lower, Rect? Below)
     {
-        if (!IsStacked)
+        /// <summary>The rectangle an axis' traces are drawn in.</summary>
+        public Rect Of(PlotAxis axis) => axis switch
         {
-            return (new Rect(size).Deflate(HasRightAxis ? MarginsWithRightAxis : Margins), null);
+            PlotAxis.Right => Lower ?? Upper,
+            PlotAxis.Below => Below ?? Upper,
+            _ => Upper,
+        };
+    }
+
+    private Panes PanesFor(Size size)
+    {
+        var all = new Rect(size).Deflate(HasRightAxis && !IsStacked ? MarginsWithRightAxis : Margins);
+        Rect? below = null;
+        if (HasBelow)
+        {
+            (all, below) = Split(all, 1 - BelowShare);
         }
 
-        var all = new Rect(size).Deflate(Margins);
-        var upper = Math.Max(0, Math.Round((all.Height - PaneGap) * UpperShare));
-        return (all.WithHeight(upper), new Rect(all.X, all.Y + upper + PaneGap, all.Width, Math.Max(0, all.Height - upper - PaneGap)));
+        if (!IsStacked)
+        {
+            return new Panes(all, null, below);
+        }
+
+        var (upper, lower) = Split(all, UpperShare);
+        return new Panes(upper, lower, below);
+
+        static (Rect, Rect) Split(Rect area, double share)
+        {
+            var height = Math.Max(0, Math.Round((area.Height - PaneGap) * share));
+            return (area.WithHeight(height), new Rect(area.X, area.Y + height + PaneGap, area.Width, Math.Max(0, area.Height - height - PaneGap)));
+        }
     }
 
     /// <summary>The rectangle an axis' traces are drawn in.</summary>
-    private Rect PaneFor(PlotAxis axis) => axis == PlotAxis.Right && LowerPlotArea is { } lower ? lower : PlotArea;
+    private Rect PaneFor(PlotAxis axis) => PanesFor(Bounds.Size).Of(axis);
 
-    /// <summary>The pane under a point; without stacked axes there is only the left axis' one. Null outside.</summary>
-    private PlotAxis? PaneAt(Point position) =>
-        PlotArea.Contains(position) ? PlotAxis.Left : LowerPlotArea?.Contains(position) == true ? PlotAxis.Right : null;
+    /// <summary>The pane an axis' traces are in.</summary>
+    private PlotPane PaneOf(PlotAxis axis) =>
+        axis == PlotAxis.Below ? PlotPane.Below : axis == PlotAxis.Right && IsStacked ? PlotPane.Lower : PlotPane.Main;
+
+    /// <summary>The pane under a point; null outside.</summary>
+    private PlotPane? PaneAt(Point position)
+    {
+        var panes = PanesFor(Bounds.Size);
+        return panes.Upper.Contains(position) ? PlotPane.Main
+            : panes.Lower?.Contains(position) == true ? PlotPane.Lower
+            : panes.Below?.Contains(position) == true ? PlotPane.Below
+            : null;
+    }
 
     private AxisMapping XMap(Rect area) => new(XRange, area.Left, area.Right, XLogarithmic);
 
     private AxisMapping YMap(Rect area, PlotAxis axis = PlotAxis.Left) =>
-        new(axis == PlotAxis.Right ? Y2Range : YRange, area.Bottom, area.Top);
+        new(axis switch { PlotAxis.Right => Y2Range, PlotAxis.Below => Y3Range, _ => YRange }, area.Bottom, area.Top);
 
-    private List<CursorMark> CursorMarks(Rect area, Rect? lower)
+    private List<CursorMark> CursorMarks(Panes panes)
     {
         var marks = new List<CursorMark>();
         if (!ShowCursors || EffectiveCursorTrace is not { } trace)
@@ -597,21 +652,26 @@ public sealed class WaveformPlot : Control
             return marks;
         }
 
-        var x = XMap(area);
+        var x = XMap(panes.Upper);
         foreach (var (value, label) in new[] { (Cursor1, "1"), (Cursor2, "2") })
         {
             if (value is { } cx && XRange.Contains(cx))
             {
-                // In two panes the paired trace (the phase) has a marker of its own.
-                marks.Add(new CursorMark(x.ToPixel(cx), MarkerOf(trace, cx), label, trace.Color, lower is not null && trace.Paired is { } paired ? MarkerOf(paired, cx) : double.NaN));
+                // In a pane of its own the paired trace (the phase) has a marker too.
+                marks.Add(new CursorMark(x.ToPixel(cx), MarkerIn(PlotPane.Main, cx), label, trace.Color, MarkerIn(PlotPane.Lower, cx), MarkerIn(PlotPane.Below, cx)));
             }
         }
 
         return marks;
 
+        double MarkerIn(PlotPane pane, double cx) =>
+            PaneOf(trace.Axis) == pane ? MarkerOf(trace, cx)
+            : trace.Paired is { } paired && PaneOf(paired.Axis) == pane ? MarkerOf(paired, cx)
+            : double.NaN;
+
         double MarkerOf(PlotTrace t, double cx)
         {
-            var y = YMap(t.Axis == PlotAxis.Right ? lower ?? area : area, t.Axis);
+            var y = YMap(panes.Of(t.Axis), t.Axis);
             return TraceLookup.ValueAt(t.Source, t.Start, t.Count, cx) is { } v && y.Range.Contains(v) ? y.ToPixel(v) : double.NaN;
         }
     }
@@ -644,7 +704,7 @@ public sealed class WaveformPlot : Control
 
         if (change.Property == ShowCursorsProperty || change.Property == Cursor1Property || change.Property == Cursor2Property ||
             change.Property == CursorTraceProperty || change.Property == TracesProperty || change.Property == XUnitProperty ||
-            change.Property == YUnitProperty || change.Property == Y2UnitProperty)
+            change.Property == YUnitProperty || change.Property == Y2UnitProperty || change.Property == Y3UnitProperty)
         {
             UpdateReadout();
         }
@@ -704,7 +764,7 @@ public sealed class WaveformPlot : Control
         if (_drag != DragMode.None)
         {
             _dragStart = point.Position;
-            (_dragX, _dragY, _dragY2) = (XRange, YRange, Y2Range);
+            (_dragX, _dragY, _dragY2, _dragY3) = (XRange, YRange, Y2Range, Y3Range);
             e.Pointer.Capture(this);
             e.Handled = true;
         }
@@ -723,10 +783,11 @@ public sealed class WaveformPlot : Control
                 SetView(
                     new AxisMapping(_dragX, area.Left, area.Right, XLogarithmic).Pan(dx),
                     Moves(PlotAxis.Left) ? new AxisMapping(_dragY, area.Bottom, area.Top).Pan(dy) : _dragY,
-                    Moves(PlotAxis.Right) ? new AxisMapping(_dragY2, PaneFor(PlotAxis.Right).Bottom, PaneFor(PlotAxis.Right).Top).Pan(dy) : _dragY2);
+                    Moves(PlotAxis.Right) ? new AxisMapping(_dragY2, PaneFor(PlotAxis.Right).Bottom, PaneFor(PlotAxis.Right).Top).Pan(dy) : _dragY2,
+                    Moves(PlotAxis.Below) ? new AxisMapping(_dragY3, PaneFor(PlotAxis.Below).Bottom, PaneFor(PlotAxis.Below).Top).Pan(dy) : _dragY3);
                 break;
             case DragMode.Box:
-                _zoomBox = new Rect(_dragStart, position).Intersect(PaneFor(_dragPane));
+                _zoomBox = new Rect(_dragStart, position).Intersect(PaneFor(_dragPane switch { PlotPane.Lower => PlotAxis.Right, PlotPane.Below => PlotAxis.Below, _ => PlotAxis.Left }));
                 InvalidateVisual();
                 break;
             case DragMode.Cursor1 or DragMode.Cursor2:
@@ -764,10 +825,12 @@ public sealed class WaveformPlot : Control
             var x = XMap(area);
             var y = YMap(area);
             var y2 = YMap(PaneFor(PlotAxis.Right), PlotAxis.Right);
+            var y3 = YMap(PaneFor(PlotAxis.Below), PlotAxis.Below);
             SetView(
                 new AxisRange(x.FromPixel(box.Left), x.FromPixel(box.Right)),
                 Moves(PlotAxis.Left) ? new AxisRange(y.FromPixel(box.Bottom), y.FromPixel(box.Top)) : YRange,
-                Moves(PlotAxis.Right) ? new AxisRange(y2.FromPixel(box.Bottom), y2.FromPixel(box.Top)) : Y2Range);
+                Moves(PlotAxis.Right) ? new AxisRange(y2.FromPixel(box.Bottom), y2.FromPixel(box.Top)) : Y2Range,
+                Moves(PlotAxis.Below) ? new AxisRange(y3.FromPixel(box.Bottom), y3.FromPixel(box.Top)) : Y3Range);
         }
 
         _zoomBox = null;
@@ -776,8 +839,8 @@ public sealed class WaveformPlot : Control
         InvalidateVisual();
     }
 
-    /// <summary>Whether a gesture that started in the current pane changes an axis: both without stacked axes, else its own.</summary>
-    private bool Moves(PlotAxis axis) => !IsStacked || _dragPane == axis;
+    /// <summary>Whether a gesture that started in the current pane changes an axis: those of that pane.</summary>
+    private bool Moves(PlotAxis axis) => PaneOf(axis) == _dragPane;
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
@@ -797,7 +860,8 @@ public sealed class WaveformPlot : Control
         SetView(
             onlyY ? XRange : XMap(area).Zoom(factor, position.X),
             onlyX || !Moves(PlotAxis.Left) ? YRange : YMap(area).Zoom(factor, position.Y),
-            onlyX || !Moves(PlotAxis.Right) ? Y2Range : YMap(PaneFor(PlotAxis.Right), PlotAxis.Right).Zoom(factor, position.Y));
+            onlyX || !Moves(PlotAxis.Right) ? Y2Range : YMap(PaneFor(PlotAxis.Right), PlotAxis.Right).Zoom(factor, position.Y),
+            onlyX || !Moves(PlotAxis.Below) ? Y3Range : YMap(PaneFor(PlotAxis.Below), PlotAxis.Below).Zoom(factor, position.Y));
         e.Handled = true;
     }
 
@@ -828,7 +892,7 @@ public sealed class WaveformPlot : Control
     }
 
     /// <summary>Sets the view from a user action, within limits where the numbers still work.</summary>
-    internal void SetView(AxisRange x, AxisRange y, AxisRange? y2 = null)
+    internal void SetView(AxisRange x, AxisRange y, AxisRange? y2 = null, AxisRange? y3 = null)
     {
         _viewIsUsers = true;
         if (IsUsable(x))
@@ -844,6 +908,11 @@ public sealed class WaveformPlot : Control
         if (y2 is { } right && IsUsable(right))
         {
             Y2Range = right;
+        }
+
+        if (y3 is { } below && IsUsable(below))
+        {
+            Y3Range = below;
         }
     }
 
@@ -877,7 +946,7 @@ public sealed class WaveformPlot : Control
 
     private void UpdateReadout() =>
         Readout = ShowCursors && EffectiveCursorTrace is { } trace && Cursor1 is { } x1 && Cursor2 is { } x2
-            ? CursorReadout.Compute(trace, x1, x2, XUnit, trace.Axis == PlotAxis.Right ? Y2Unit : YUnit, Y2Unit)
+            ? CursorReadout.Compute(trace, x1, x2, XUnit, trace.Axis switch { PlotAxis.Right => Y2Unit, PlotAxis.Below => Y3Unit, _ => YUnit }, Y2Unit)
             : null;
 
     private static bool IsUsable(AxisRange range) =>

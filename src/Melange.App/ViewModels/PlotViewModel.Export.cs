@@ -28,6 +28,7 @@ public sealed partial class PlotViewModel
     public IReadOnlyList<string> PictureNotes =>
     [
         .. HasPhase && !StackedAxes ? ["Dashed: phase, on the right axis"] : Array.Empty<string>(),
+        .. !HasPhase && Legend.Where(v => v.AxisNote.StartsWith("right", StringComparison.Ordinal)).Select(v => v.DisplayName).ToList() is { Count: > 0 } right ? [$"On the right axis: {string.Join(", ", right)}"] : Array.Empty<string>(),
         .. IsToleranceRun ? [SpreadText] : Array.Empty<string>(),
         .. ComparisonNote is { } note ? [note] : Array.Empty<string>(),
     ];

@@ -16,6 +16,13 @@
     </Style>
   </UserControl.Styles>
   <DockPanel Background="Transparent">
+    <DockPanel.ContextMenu>
+      <ContextMenu x:Name="ExpressionMenu">
+        <MenuItem Header="Edit" Click="OnEdit" />
+        <MenuItem x:Name="NameExpression" Header="Name…" Click="OnName" />
+        <MenuItem Header="Remove" Click="OnRemove" />
+      </ContextMenu>
+    </DockPanel.ContextMenu>
     <Border DockPanel.Dock="Right" Width="14" Height="3" Margin="8,0,0,0" VerticalAlignment="Center"
             Background="{Binding Brush}" IsVisible="{Binding IsPlotted}" />
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Classes="actions" Classes.expression="{Binding IsExpression}">
@@ -31,7 +38,7 @@
     <mc:Icon DockPanel.Dock="Right" Data="{StaticResource Icon.TriangleExclamationPoint}" Width="14" Height="14" Margin="4,0,0,0"
              Foreground="{DynamicResource MelangeWarningBrush}" IsVisible="{Binding HasProblem}" ToolTip.Tip="{Binding Problem}" />
     <CheckBox IsChecked="{Binding IsPlotted}">
-      <TextBlock Text="{Binding DisplayName}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DisplayName}" />
+      <TextBlock Text="{Binding DisplayName}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Tip}" />
     </CheckBox>
   </DockPanel>
 </UserControl>

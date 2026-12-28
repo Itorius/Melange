@@ -38,7 +38,8 @@ public sealed class TraceExpression
     /// <param name="expression">The expression, or null on failure.</param>
     /// <param name="problem">What is wrong, or null on success.</param>
     /// <param name="find">Finds a vector by a name as the user writes it; the plot's own names when null.</param>
-    public static bool TryParse(string? text, Plot plot, out TraceExpression? expression, out Diagnostic? problem, Func<string, ResultVector?>? find = null)
+    /// <param name="vectorName">The name of the vector; the text when null.</param>
+    public static bool TryParse(string? text, Plot plot, out TraceExpression? expression, out Diagnostic? problem, Func<string, ResultVector?>? find = null, string? vectorName = null)
     {
         ArgumentNullException.ThrowIfNull(plot);
         expression = null;
@@ -63,7 +64,7 @@ public sealed class TraceExpression
             "A" => VectorKind.Current,
             _ => VectorKind.Other,
         };
-        expression = new TraceExpression(name, new ResultVector(name, kind, new Storage(node, plot.PointCount), unit), parser.References);
+        expression = new TraceExpression(name, new ResultVector(vectorName ?? name, kind, new Storage(node, plot.PointCount), unit), parser.References);
         return true;
     }
 
