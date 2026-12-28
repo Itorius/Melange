@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
+using Melange.Controls.Export;
 using Melange.Results.Decimation;
 
 namespace Melange.Controls.Plotting;
@@ -398,6 +399,42 @@ public sealed class WaveformPlot : Control
 
         context.Custom(new DrawOperation(new Rect(Bounds.Size), frame, _stats));
     }
+
+    /// <summary>
+    /// The plot as it is now (view, cursors, panes) as a picture for a file, with its title and legend above it and always in
+    /// the colours of the light theme. For the UI thread.
+    /// </summary>
+    /// <param name="title">Shown at the top.</param>
+    /// <param name="legend">The traces' names and colours, which the plot itself does not show.</param>
+    /// <param name="notes">Lines of text below the legend.</param>
+    public Picture ToPicture(string title, IReadOnlyList<PlotLegendEntry> legend, IReadOnlyList<string> notes)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(legend);
+        ArgumentNullException.ThrowIfNull(notes);
+        var shown = _theme;
+        try
+        {
+            _theme = PlotTheme.Light;
+            var size = new Size(Math.Max(Bounds.Width, MinPictureSize.Width), Math.Max(Bounds.Height, MinPictureSize.Height));
+            var frame = BuildFrame(size, PictureScaling) with { ZoomBox = null, Message = null };
+            if (ShowCursors && Readout is { } readout)
+            {
+                notes = [.. notes, $"{readout.TraceName}: {string.Join(";  ", readout.Rows.Select(r => $"{r.Label} {r.Value}"))}"];
+            }
+
+            return PlotPicture.Of(frame, title, legend, notes);
+        }
+        finally
+        {
+            _theme = shown;
+        }
+    }
+
+    private static readonly Size MinPictureSize = new(640, 400);
+
+    /// <summary>Traces are decimated to this many columns per pixel in a picture, which is often shown larger than on screen.</summary>
+    private const double PictureScaling = 2;
 
     /// <summary>Decimates the traces for the current view and size: the frame the render thread paints.</summary>
     internal PlotFrame BuildFrame(Size size, double renderScaling)

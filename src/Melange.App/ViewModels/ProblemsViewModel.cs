@@ -95,7 +95,7 @@ public sealed partial class ProblemsViewModel : ObservableObject
 
         foreach (var diagnostic in _editor.ImportReport)
         {
-            Add(new ProblemItem(diagnostic, "Import"));
+            Add(new ProblemItem(diagnostic, diagnostic.Code.StartsWith("export.", StringComparison.Ordinal) ? "Export" : "Import"));
         }
 
         foreach (var directive in _editor.Session.Schematic.Sheets.SelectMany(s => s.Objects.Values.OfType<Directive>()))

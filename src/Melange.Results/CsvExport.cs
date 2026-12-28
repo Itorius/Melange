@@ -1,0 +1,130 @@
+using System.Globalization;
+using System.Text;
+
+namespace Melange.Results;
+
+/// <summary>A curve in a CSV file: a vector, under the name the user knows it by.</summary>
+/// <param name="Name">The name, such as <c>V(out)</c>.</param>
+/// <param name="Vector">Its values; complex ones (AC) become a magnitude in dB and a phase.</param>
+/// <param name="Phase">The phase in degrees of a complex vector; null gives each point's own, between -180 and 180.</param>
+public sealed record CsvCurve(string Name, ResultVector Vector, ResultVector? Phase = null);
+
+/// <summary>
+/// Writes results as CSV (docs/architecture/06-results.md): a header with units, a row per sample, a point for the decimal
+/// and a comma between values in every locale. Runs of a sweep go below each other, told apart by columns with the swept
+/// values, which is the form spreadsheets and data tools filter and pivot.
+/// </summary>
+public static class CsvExport
+{
+    /// <summary>Writes curves over the plot's scale. Streams, so a result larger than memory can be written.</summary>
+    /// <param name="output">Where to write; it stays open.</param>
+    /// <param name="scale">The x axis.</param>
+    /// <param name="curves">The curves, in column order.</param>
+    /// <param name="runs">The runs to write, with a column for each of their parameters.</param>
+    /// <param name="runNames">New names for parameters, for ones the user does not know.</param>
+    /// <param name="cancellationToken">Stops between rows.</param>
+    public static void WriteCurves(Stream output, ResultVector scale, IReadOnlyList<CsvCurve> curves, IReadOnlyList<StepRange> runs, IReadOnlyDictionary<string, string>? runNames = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(scale);
+        ArgumentNullException.ThrowIfNull(curves);
+        ArgumentNullException.ThrowIfNull(runs);
+        var parameters = runs.SelectMany(r => r.Parameters.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var header = new List<string>(parameters.Select(p => runNames?.GetValueOrDefault(p) ?? p));
+
+        // Runs whose values the simulator did not tell have only their number.
+        var numbered = parameters.Count == 0 && runs.Count > 1;
+        if (numbered)
+        {
+            header.Add("step");
+        }
+
+        header.Add(Named(scale.Name, scale.Unit));
+        foreach (var curve in curves)
+        {
+            if (curve.Vector.IsComplex)
+            {
+                header.Add(Named(curve.Name, "dB"));
+                header.Add(Named(curve.Name + " phase", "deg"));
+            }
+            else
+            {
+                header.Add(Named(curve.Name, curve.Vector.Unit));
+            }
+        }
+
+        using var writer = Writer(output, header);
+        WriteRow(writer, header);
+        var row = new StringBuilder();
+        foreach (var run in runs)
+        {
+            var start = string.Concat(parameters.Select(p => (run.Parameters.FirstOrDefault(v => v.Key.Equals(p, StringComparison.OrdinalIgnoreCase)) is { Key: not null } value ? Number(value.Value) : "") + ","))
+                + (numbered ? (run.Index + 1).ToString(CultureInfo.InvariantCulture) + "," : "");
+            for (var i = run.Start; i < run.Start + run.Count; i++)
+            {
+                if ((i & 0xFFF) == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                row.Clear().Append(start).Append(Number(scale[i]));
+                foreach (var curve in curves)
+                {
+                    row.Append(',');
+                    if (curve.Vector.IsComplex)
+                    {
+                        var value = curve.Vector.GetComplex(i);
+                        row.Append(Number(20 * Math.Log10(value.Magnitude))).Append(',').Append(Number(curve.Phase is { } phase ? phase[i] : value.Phase * 180 / Math.PI));
+                    }
+                    else
+                    {
+                        row.Append(Number(curve.Vector[i]));
+                    }
+                }
+
+                writer.Write(row.Append("\r\n"));
+            }
+        }
+    }
+
+    /// <summary>Writes single values, such as an operating point: a row for each with its name, value and unit.</summary>
+    public static void WriteValues(Stream output, IEnumerable<CsvCurve> values)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(values);
+        var rows = values.Where(v => v.Vector.Length > 0)
+            .Select(v => new[] { v.Name, Number(v.Vector.IsComplex ? v.Vector.GetComplex(0).Magnitude : v.Vector[0]), Ascii(v.Vector.Unit) })
+            .Prepend(["name", "value", "unit"])
+            .ToList();
+        using var writer = Writer(output, rows.Select(r => r[0]));
+        foreach (var row in rows)
+        {
+            WriteRow(writer, row);
+        }
+    }
+
+    // Excel takes a file without a byte order mark for the system's code page. Plain ASCII needs none, and other tools trip over it.
+    private static StreamWriter Writer(Stream output, IEnumerable<string> names) =>
+        new(output, new UTF8Encoding(encoderShouldEmitUTF8Identifier: !names.All(n => System.Text.Ascii.IsValid(n))), 1 << 16, leaveOpen: true);
+
+    private static void WriteRow(StreamWriter writer, IEnumerable<string> cells) => writer.Write(string.Join(',', cells.Select(Quoted)) + "\r\n");
+
+    private static string Quoted(string cell) =>
+        cell.AsSpan().IndexOfAny("\",\r\n") >= 0 ? $"\"{cell.Replace("\"", "\"\"", StringComparison.Ordinal)}\"" : cell;
+
+    private static string Named(string name, string unit) => unit.Length == 0 ? name : $"{name} ({Ascii(unit)})";
+
+    private static string Ascii(string unit) => unit
+        .Replace("√Hz", "sqrt(Hz)", StringComparison.Ordinal)
+        .Replace("Ω", "Ohm", StringComparison.Ordinal)
+        .Replace("°", "deg", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The shortest text that reads back as the same number; a gap is an empty cell. Simulators store most values in single
+    /// precision, where 0.1 is 0.1 and not 0.10000000149.
+    /// </summary>
+    private static string Number(double value) =>
+        double.IsNaN(value) ? ""
+            : (float)value == value ? ((float)value).ToString("R", CultureInfo.InvariantCulture)
+            : value.ToString("R", CultureInfo.InvariantCulture);
+}

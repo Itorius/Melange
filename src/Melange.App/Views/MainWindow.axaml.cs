@@ -37,6 +37,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         TitleBarLayout = titleBar;
         ConfirmUnsaved = AskUnsavedAsync;
         ConfirmRecover = AskRecoverAsync;
+        ConfirmReplace = AskReplaceAsync;
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
 
@@ -82,6 +83,10 @@ public sealed partial class MainWindow : Window, ICommandHost
         };
         Commands.Handle(AppCommands.Open, new RelayCommand(() => ViewModel?.OpenCommand.Execute(null)));
         Commands.Handle(AppCommands.ImportLTspice, new RelayCommand(() => ViewModel?.ImportCommand.Execute(null)));
+        Commands.Handle(AppCommands.ExportSchematic, new RelayCommand(() => _ = ExportSchematicAsync()));
+        Commands.Handle(AppCommands.ExportLTspice, new RelayCommand(() => _ = ExportLTspiceAsync()));
+        Commands.Handle(AppCommands.ExportPlot, new RelayCommand(() => _ = ExportPlotAsync()));
+        Commands.Handle(AppCommands.ExportCsv, new RelayCommand(() => _ = ExportCsvAsync()));
         Commands.Handle(AppCommands.Exit, new RelayCommand(() => _ = RequestCloseAsync()));
         Commands.Handle(AppCommands.New, new RelayCommand(() => _ = NewProjectAsync()));
         Commands.Handle(AppCommands.Save, new RelayCommand(() => _ = SaveProjectAsync()));

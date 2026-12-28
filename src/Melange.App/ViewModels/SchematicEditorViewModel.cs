@@ -212,7 +212,7 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ProblemMarks))]
     public partial IReadOnlyList<Diagnostic> RunDiagnostics { get; set; } = [];
 
-    /// <summary>What was not carried over when the project was imported; empty for other projects.</summary>
+    /// <summary>What was not carried over when the project was imported, or last exported for another program; empty for other projects.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<Diagnostic> ImportReport { get; set; } = [];
 

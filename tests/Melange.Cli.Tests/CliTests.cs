@@ -34,6 +34,7 @@ public class CliTests
     [InlineData("vectors|a.raw|b.raw")]
     [InlineData("import")]
     [InlineData("import|x.mproj")]
+    [InlineData("export")]
     [InlineData("vectors|a.raw|--max-point|4")]
     [InlineData("netlist|x.mproj|--simulator|ngspice")]
     [InlineData("run|x.mproj|--timeout|1e20")]
@@ -139,6 +140,33 @@ public class CliTests
     {
         Assert.Equal(CliApp.Usage, (await Run("vectors", Repo.Path("tests", "fixtures", "ltspice", "tran.raw"), "--names", "V(nope)")).Exit);
         Assert.Equal(CliApp.Failure, (await Run("vectors", Repo.Path("tests", "fixtures", "ltspice", "tran.net"))).Exit);
+    }
+
+    [Fact]
+    public async Task Export_writes_an_LTspice_schematic_and_replaces_files_only_when_told_to()
+    {
+        var folder = Repo.CopySample("rc-lowpass");
+        try
+        {
+            var (exit, text, err) = await Run("export", folder, "--profile", "Bode");
+            Assert.Equal(CliApp.Success, exit);
+            Assert.Equal("", err);
+            var file = Path.Combine(folder, "rc-lowpass.asc");
+            Assert.StartsWith(file, text, StringComparison.Ordinal);
+            Assert.All(text.Split('\n', StringSplitOptions.RemoveEmptyEntries), f => Assert.True(File.Exists(f)));
+            Assert.Contains("!.ac ", await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+
+            (exit, _, err) = await Run("export", folder);
+            Assert.Equal(CliApp.Failure, exit);
+            Assert.Contains("--overwrite", err, StringComparison.Ordinal);
+
+            Assert.Equal(CliApp.Success, (await Run("export", folder, "--overwrite")).Exit);
+            Assert.Contains("!.tran ", await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     [Fact]

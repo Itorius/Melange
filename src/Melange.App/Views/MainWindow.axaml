@@ -128,6 +128,13 @@
             <MenuItem Header="_Import LTspice schematic..." cmd:Cmd.Id="file.importLTspice" />
             <MenuItem Header="_Save project" cmd:Cmd.Id="file.save" />
             <MenuItem Header="Save project _as..." cmd:Cmd.Id="file.saveAs" />
+            <MenuItem Header="_Export">
+              <MenuItem Header="_Schematic as PDF or image..." cmd:Cmd.Id="file.exportSchematic" />
+              <MenuItem Header="Schematic for _LTspice..." cmd:Cmd.Id="file.exportLTspice" />
+              <Separator />
+              <MenuItem Header="_Plot as image or PDF..." cmd:Cmd.Id="plot.exportImage" />
+              <MenuItem Header="Plotted _data as CSV..." cmd:Cmd.Id="plot.exportCsv" />
+            </MenuItem>
             <Separator />
             <MenuItem Header="_Settings..." cmd:Cmd.Id="app.settings" />
             <Separator />

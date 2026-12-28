@@ -328,6 +328,37 @@ public sealed class SchematicCanvas : Control
         context.Custom(new DrawOperation(new Rect(Bounds.Size), frame, _painter, _stats));
     }
 
+    /// <summary>
+    /// A sheet as a picture for a file, whole and with nothing on it that is only for editing: no grid, selection or markers.
+    /// Always in the colours of the light theme. Null when the sheet is empty. For the UI thread.
+    /// </summary>
+    public static Export.Picture? PictureOf(Sheet sheet, ISymbolCatalog? library, string title)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        var canvas = new SchematicCanvas { Library = library, Sheet = sheet };
+        canvas._theme = SchematicTheme.Light;
+        if (canvas.SheetBounds is not { } bounds)
+        {
+            return null;
+        }
+
+        // At a zoom of 1 the parts are drawn as lines, which stay sharp at any size.
+        canvas.View = new SheetView(new Point(bounds.Min.X, bounds.Min.Y), 1);
+        var frame = canvas.BuildFrame(new Size(bounds.Width, bounds.Height)) with { GridStep = 0, Markers = [], CoveredMarkers = [], Badges = [] };
+        using (var painter = new SchematicPainter { ForPicture = true })
+        {
+            var area = painter.BoundsOf(frame);
+            area.Inflate(SnapStep, SnapStep);
+            frame = frame with { Size = new Size(Math.Ceiling(area.Width), Math.Ceiling(area.Height)), View = new SheetView(new Point(area.Left, area.Top), 1) };
+        }
+
+        return new Export.Picture(title, frame.Size, surface =>
+        {
+            using var painter = new SchematicPainter { ForPicture = true };
+            painter.Paint(surface, frame);
+        });
+    }
+
     /// <summary>What the render thread will paint for the current sheet, view and size.</summary>
     internal SchematicFrame BuildFrame(Size size)
     {
@@ -372,10 +403,10 @@ public sealed class SchematicCanvas : Control
                     texts.Add(new FrameText(port.Anchor + offset, port.Name, alignment, false, SymbolText.DefaultSize, portColour, Layer: portCovered ? portLayer : null));
                     break;
                 case TextItem text:
-                    texts.Add(new FrameText(text.Anchor, text.Text, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : theme.Text));
+                    AddLines(text.Anchor, text.Text, selected ? theme.Selection : theme.Text);
                     break;
                 case Directive directive:
-                    texts.Add(new FrameText(directive.Anchor, directive.Text, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : theme.Directive));
+                    AddLines(directive.Anchor, directive.Text, selected ? theme.Selection : theme.Directive);
                     break;
             }
         }
@@ -408,6 +439,16 @@ public sealed class SchematicCanvas : Control
             Badges = badges,
             MinTextHeight = IsPreview ? SchematicFrame.PreviewTextPixels : 0,
         };
+
+        // An imported comment can have several lines; the anchor is at the first.
+        void AddLines(GridPoint anchor, string text, Color color)
+        {
+            foreach (var line in text.ReplaceLineEndings("\n").Split('\n'))
+            {
+                texts.Add(new FrameText(anchor, line, TextAlignment.Left, false, SymbolText.DefaultSize, color));
+                anchor += new GridPoint(0, SchematicFrame.LineHeight);
+            }
+        }
     }
 
     private void AddComponent(ComponentInstance component, bool selected, bool lit, SchematicTheme theme, List<FrameSymbol> symbols, List<FramePlaceholder> placeholders, List<FrameText> texts, Dictionary<GridPoint, int> coveredPins)
