@@ -99,6 +99,21 @@ public sealed class NoiseTests : IDisposable
         Assert.Equal([0.64, 0.36], NoiseSummary.Measure(plot)[0].Shares.Select(s => Math.Round(s.Share, 9)));
     }
 
+    /// <summary>One frequency is no band, and LTspice writes a stepped run of it over the stepped value.</summary>
+    [Theory]
+    [InlineData("frequency", VectorKind.Frequency, 1)]
+    [InlineData("r", VectorKind.Other, 3)]
+    public void One_frequency_has_no_total(string name, VectorKind kind, int points)
+    {
+        double[] values = [1000, 2000, 3000];
+        var scale = new ResultVector(name, kind, TestVectors.Real(name, values[..points]).Storage);
+        var plot = new Plot("Noise", AnalysisKind.Noise, scale, [TestVectors.Real("V(onoise)", values[..points])],
+            [new StepRange(0, 0, points, new Dictionary<string, double>())], isComplex: false);
+
+        Assert.NotNull(NoiseSummary.OutputOf(plot));
+        Assert.Empty(NoiseSummary.Measure(plot));
+    }
+
     [Fact]
     public void Densities_have_their_own_units_whatever_type_the_file_gives()
     {

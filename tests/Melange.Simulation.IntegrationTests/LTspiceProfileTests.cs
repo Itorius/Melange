@@ -113,6 +113,83 @@ public sealed class LTspiceProfileTests : IDisposable
         Assert.InRange(Assert.Single(result.Dataset!.Measurements).Value!.Value, 2e-3, 2.5e-3);
     }
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public async Task Startup_ramps_a_constant_source_up_from_zero(bool startup, double first)
+    {
+        var session = Project(new SimulationProfile("Transient", new Tran(new Time(10e-3), Startup: startup)));
+        var sheet = session.Schematic.Sheets[0];
+        var source = sheet.Components.Single(c => c.Designator == "V1");
+        session = DocumentSession.New(session.Project with
+        {
+            Schematic = session.Schematic.UpdateSheet(sheet.Id, s => s.With([source with { Properties = PropertyBag.Create([("value", "1")]) }])),
+        });
+        session.Save(Path.Combine(_folder, "startup.mproj"));
+
+        var (result, _) = await RunAsync(session, "Transient");
+
+        // R1 C1 is 1 ms: the capacitor is charged from the start without startup, and charges through R1 with it.
+        using var dataset = result.Dataset!;
+        var plot = dataset.Plots.Single(p => p.Scale is not null);
+        var output = plot.Find("V(out)")!;
+        Assert.Equal(first, output[0], 6);
+        Assert.Equal(1, output[plot.PointCount - 1], 3);
+    }
+
+    [Fact]
+    public async Task A_DC_sweep_with_an_outer_source_and_temperature_runs_in_the_order_of_a_nested_one()
+    {
+        var profile = new SimulationProfile("DC", new DcSweep("V1", 0, 2, 1))
+        {
+            Sweeps = [ParameterSweep.Linear(SweepTargetKind.Source, "I1", 1e-3, 2e-3, 1e-3), ParameterSweep.List(SweepTargetKind.Source, "temp", [0, 50])],
+        };
+        var session = Project(profile);
+        session = DocumentSession.New(session.Project with
+        {
+            // From ground into out: V(out) = V1 + I1 * 1k.
+            Schematic = session.Schematic.UpdateSheet(session.Schematic.Sheets[0].Id, s => s.With(
+            [
+                new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("melange-basic:current"), "I1", new GridPoint(400, 0)) { Properties = PropertyBag.Create([("value", "0")]) },
+                new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("melange-basic:ground"), "G3", new GridPoint(400, 0)),
+                new NetLabel(ObjectId.NewId(), new GridPoint(400, 64), "out"),
+            ])),
+        });
+        session.Save(Path.Combine(_folder, "nested.mproj"));
+
+        var (result, _) = await RunAsync(session, "DC");
+
+        using var dataset = result.Dataset!;
+        var plot = dataset.Plots.Single(p => p.Scale is not null);
+        Assert.Equal([(1e-3, 0), (2e-3, 0), (1e-3, 50), (2e-3, 50)], plot.Steps.Select(s => (s.Parameters["I1"], s.Parameters["temp"])));
+        Assert.Equal([1, 2, 3, 2, 3, 4, 1, 2, 3, 2, 3, 4], plot.Find("V(out)")!.ToArray(0, plot.PointCount).Select(v => Math.Round(v, 6)));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)] // with two, LTspice 26.2.1 leaves out a point of a stepped run
+    public async Task Noise_at_listed_frequencies_is_that_of_the_resistor(int count)
+    {
+        Frequency[] frequencies = [new(1), new(2), new(500)];
+        var profile = new SimulationProfile("Noise", Noise.List("V(out)", "V1", frequencies.Take(count))) { Sweeps = [Sweep] };
+
+        var (result, _) = await RunAsync(Project(profile), "Noise");
+
+        using var dataset = result.Dataset!;
+        var plot = dataset.Plots.Single(p => p.Scale is not null);
+        double[] frequency = [.. Resistances.SelectMany(_ => frequencies.Take(count)).Select(f => f.Value)];
+        double[] resistance = [.. Resistances.SelectMany(r => Enumerable.Repeat(r, count))];
+
+        // One frequency is drawn over the stepped resistance.
+        Assert.Equal(count == 1 ? resistance : frequency, plot.Scale!.ToArray(0, plot.PointCount));
+        var density = plot.Find("V(onoise)")!.ToArray(0, plot.PointCount);
+        for (var i = 0; i < density.Length; i++)
+        {
+            var pole = 2 * Math.PI * frequency[i] * resistance[i] * 1e-6;
+            Assert.InRange(density[i] / Math.Sqrt(4 * 1.380649e-23 * 300.15 * resistance[i] / (1 + (pole * pole))), 0.999, 1.001);
+        }
+    }
+
     [Fact]
     public async Task Stepped_transient_measures_the_rise_time_of_each_step()
     {

@@ -82,9 +82,9 @@ public sealed partial class LTspiceDialect : INetlistDialect
 
         foreach (var sweep in document.Profile.Sweeps.Where(s => s.Kind == SweepTargetKind.Source))
         {
-            if (FindElement(document, sweep.Target) is not { Definition.SpicePrefix: "V" or "I" })
+            if (!(FindElement(document, sweep.Target) is { } swept ? swept.Definition.SpicePrefix is "V" or "I" : sweep.IsTemperature))
             {
-                diagnostics.Add(Diagnostic.Error(UnknownStepSourceCode, $"The swept source {sweep.Target} is not a voltage or current source in this circuit."));
+                diagnostics.Add(Diagnostic.Error(UnknownStepSourceCode, $"The swept source {sweep.Target} is not a voltage or current source in this circuit, or temp for the temperature."));
             }
         }
 
@@ -319,8 +319,8 @@ public sealed partial class LTspiceDialect : INetlistDialect
     {
         OperatingPoint => ".op",
         DcSweep dc => $".dc {FindElement(document, dc.Source)?.Name ?? dc.Source} {Spice(dc.Start)} {Spice(dc.Stop)} {Spice(dc.Increment)}",
-        Ac ac => $".ac {Sweep(ac.Sweep)} {ac.Points.ToString(CultureInfo.InvariantCulture)} {Spice(ac.Start.Value)} {Spice(ac.Stop.Value)}",
-        Noise noise => $".noise {MapVector(document, noise.Output) ?? noise.Output} {FindElement(document, noise.Source)?.Name ?? noise.Source} {Sweep(noise.Sweep)} {noise.Points.ToString(CultureInfo.InvariantCulture)} {Spice(noise.Start.Value)} {Spice(noise.Stop.Value)}",
+        Ac ac => $".ac {Frequencies(ac.Sweep, ac.Points, ac.Start, ac.Stop, ac.Frequencies)}",
+        Noise noise => $".noise {MapVector(document, noise.Output) ?? noise.Output} {FindElement(document, noise.Source)?.Name ?? noise.Source} {Frequencies(noise.Sweep, noise.Points, noise.Start, noise.Stop, noise.Frequencies)}",
         Tran tran => TranLine(tran),
         _ => null,
     };
@@ -351,6 +351,11 @@ public sealed partial class LTspiceDialect : INetlistDialect
         if (tran.UseInitialConditions)
         {
             parts.Add("uic");
+        }
+
+        if (tran.Startup)
+        {
+            parts.Add("startup");
         }
 
         return ".tran " + string.Join(' ', parts);
@@ -461,12 +466,21 @@ public sealed partial class LTspiceDialect : INetlistDialect
         _ => "CROSS",
     };
 
-    private static string Sweep(AcSweepType sweep) => sweep switch
+    private static string Frequencies(AcSweepType sweep, int points, Frequency start, Frequency stop, IEnumerable<Frequency> list)
     {
-        AcSweepType.Decade => "dec",
-        AcSweepType.Octave => "oct",
-        _ => "lin",
-    };
+        if (sweep == AcSweepType.List)
+        {
+            return "list " + string.Join(' ', list.Select(f => Spice(f.Value)));
+        }
+
+        var type = sweep switch
+        {
+            AcSweepType.Decade => "dec",
+            AcSweepType.Octave => "oct",
+            _ => "lin",
+        };
+        return $"{type} {points.ToString(CultureInfo.InvariantCulture)} {Spice(start.Value)} {Spice(stop.Value)}";
+    }
 
     private static string Spice(double value) => EngineeringNotation.FormatSpice(value);
 

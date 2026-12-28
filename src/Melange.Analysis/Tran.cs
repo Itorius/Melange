@@ -14,12 +14,14 @@ namespace Melange.Analysis;
 /// <param name="Start">Time from which data is saved, or null for zero.</param>
 /// <param name="MaxStep">Largest internal time step, or null to let the simulator choose.</param>
 /// <param name="UseInitialConditions">Skip the initial operating point and start from the given initial conditions (<c>uic</c>).</param>
+/// <param name="Startup">Start with every independent source at zero and ramp them up in the first 20 µs (LTspice's <c>startup</c>).</param>
 public sealed record Tran(
     Time Stop,
     Time? Step = null,
     Time? Start = null,
     Time? MaxStep = null,
-    bool UseInitialConditions = false) : SimulationAnalysis
+    bool UseInitialConditions = false,
+    bool Startup = false) : SimulationAnalysis
 {
     internal override void Validate(DiagnosticCollector diagnostics)
     {

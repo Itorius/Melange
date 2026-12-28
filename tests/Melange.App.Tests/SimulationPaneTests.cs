@@ -42,6 +42,47 @@ public sealed class SimulationPaneTests
         Assert.Equal("Transient", pane.Analysis!.Type);
     }
 
+    [Theory]
+    [InlineData(AnalysisFormViewModel.NoiseType)]
+    [InlineData(AnalysisFormViewModel.AcType)]
+    public void Frequencies_can_be_a_list(string type)
+    {
+        var (editor, pane) = NewPane();
+        pane.AddProfileCommand.Execute(type);
+        var form = pane.Analysis!;
+        if (type == AnalysisFormViewModel.NoiseType)
+        {
+            Type(Field(form, "Output"), "V(a)");
+        }
+
+        Field(form, "Sweep").Text = "List";
+        Type(form.Fields.Single(f => f.Key == "frequencies"), "10k, 60");
+
+        Melange.Core.Units.Frequency[] listed = [new(60), new(10e3)];
+        SimulationAnalysis expected = type == AnalysisFormViewModel.NoiseType ? Noise.List("V(a)", "V1", listed) : Ac.List(listed);
+        Assert.Equal(expected, editor.Session.ActiveProfile!.Analysis);
+        Assert.Equal(expected, new AnalysisFormViewModel(expected).Build());
+
+        // Going back finds the old settings.
+        Field(form, "Sweep").Text = "Octave";
+        Assert.Equal(AcSweepType.Octave, editor.Session.ActiveProfile.Analysis is Ac ac ? ac.Sweep : ((Noise)editor.Session.ActiveProfile.Analysis).Sweep);
+        Assert.Equal("100", Field(form, "Points").Text);
+    }
+
+    [Fact]
+    public void Startup_is_a_toggle_that_keeps_the_other_settings()
+    {
+        var (editor, pane) = NewPane();
+        pane.AddProfileCommand.Execute(AnalysisFormViewModel.TranType);
+        var startup = Field(pane.Analysis!, "Ramp the sources up from zero (startup)");
+        Assert.Equal("false", startup.Text);
+
+        startup.Text = "true";
+
+        Assert.Equal(new Tran(new Core.Units.Time(10e-3), Startup: true), editor.Session.ActiveProfile!.Analysis);
+        Assert.Equal("true", new AnalysisFormViewModel(editor.Session.ActiveProfile.Analysis).Fields.Single(f => f.Key == "startup").Text);
+    }
+
     [Fact]
     public void Tolerance_runs_are_a_choice_with_their_settings()
     {

@@ -177,7 +177,8 @@ public static partial class LTspiceLogReader
         foreach (var part in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
             var eq = part.IndexOf('=', StringComparison.Ordinal);
-            if (eq > 0 && Number(part[(eq + 1)..]) is { } value)
+            // A stepped temperature has its unit: temp=25°.
+            if (eq > 0 && Number(part[(eq + 1)..].TrimEnd('°')) is { } value)
             {
                 values[part[..eq]] = value;
             }
