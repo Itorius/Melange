@@ -176,6 +176,14 @@ public sealed class Elaborator(IComponentCatalog catalog)
                 return null;
             }
 
+            if (definition.For(component.Properties) is not { } own)
+            {
+                _diagnostics.Add(Diagnostic.Error(LibraryCodes.InvalidParameter,
+                    $"{component.Designator}: '{component.Properties[ComponentDefinition.PrefixProperty]}' is not a SPICE prefix it can have.").For(component.Id));
+                return null;
+            }
+
+            definition = own;
             var nodes = ImmutableArray.CreateBuilder<string>(definition.Pins.Length);
             var unresolved = false;
             for (var pin = 0; pin < definition.Pins.Length; pin++)

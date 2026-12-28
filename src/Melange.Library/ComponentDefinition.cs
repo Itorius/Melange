@@ -40,6 +40,9 @@ public sealed partial class ComponentDefinition
     /// <summary>The parameter with the file that defines the part's model or subcircuit; the netlist loads it.</summary>
     public const string ModelFileParameter = "modelfile";
 
+    /// <summary>The property with which one part has another SPICE prefix than its definition, see <see cref="WithPrefix"/>.</summary>
+    public const string PrefixProperty = "prefix";
+
     public ComponentDefinition(
         string source,
         string name,
@@ -113,6 +116,21 @@ public sealed partial class ComponentDefinition
 
     /// <summary>The node of a pin with nothing on it, for parts that tell unused pins that way; null when it gets a node of its own.</summary>
     public string? UnconnectedNode { get; init; }
+
+    /// <summary>
+    /// Makes the definition with another SPICE prefix, for libraries whose parts can say that they are another kind of
+    /// element (an LTspice MOSFET symbol with the prefix X is a subcircuit); it gives null for a prefix that cannot be used.
+    /// </summary>
+    public Func<string, ComponentDefinition?>? WithPrefix { get; init; }
+
+    /// <summary>The definition for a part with these properties: this one, or the one for the part's own prefix; null when that prefix cannot be used.</summary>
+    public ComponentDefinition? For(IReadOnlyDictionary<string, string> properties)
+    {
+        ArgumentNullException.ThrowIfNull(properties);
+        return WithPrefix is not null && properties.TryGetValue(PrefixProperty, out var prefix) && !string.IsNullOrWhiteSpace(prefix)
+            ? WithPrefix(prefix.Trim())
+            : this;
+    }
 
     /// <summary>The value of a parameter: the one given, else the default; null when there is none.</summary>
     public string? ValueOf(string parameter, IReadOnlyDictionary<string, string> properties)
@@ -250,6 +268,8 @@ public sealed partial class ComponentDefinition
 
         switch (parameter.Kind)
         {
+            case ParameterKind.Number when parameter.IsEquation(value):
+                return true;
             case ParameterKind.Number:
                 return TryNumber(value, out spice, out problem);
             case ParameterKind.NumberList:
@@ -347,6 +367,7 @@ public sealed partial class ComponentDefinition
         // Arguments are separated by spaces or commas; brace expressions and anything nested stay as written.
         var inner = value[(open + 1)..^1];
         var arguments = new List<string>();
+        var isPwl = value[..open].Trim().Equals("PWL", StringComparison.OrdinalIgnoreCase);
         foreach (var token in Arguments(inner))
         {
             if (token.Contains('{', StringComparison.Ordinal) || token.Contains('(', StringComparison.Ordinal))
@@ -362,7 +383,9 @@ public sealed partial class ComponentDefinition
             }
 
             problem ??= argumentProblem;
-            arguments.Add(argument);
+
+            // In a PWL list, +1n is a time after the point before it.
+            arguments.Add(isPwl && token[0] == '+' ? "+" + argument : argument);
         }
 
         spice = $"{value[..open].Trim().ToUpperInvariant()}({string.Join(' ', arguments)})";

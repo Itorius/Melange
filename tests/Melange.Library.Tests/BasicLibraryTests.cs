@@ -27,6 +27,7 @@ public class BasicLibraryTests
         { "voltage", "V1", ["in", "0"], [("value", "PULSE(0 1 0 1n 1n 5u 10u)")], null, "V1 in 0 PULSE(0 1 0 1n 1n 5u 10u)" },
         { "voltage", "V1", ["in", "0"], [("value", "SINE(0 1 1k)"), ("ac", "1")], null, "V1 in 0 SINE(0 1 1k) AC 1" },
         { "voltage", "V1", ["in", "0"], [("value", "pulse(0, 1M, {td}, 1n)")], null, "V1 in 0 PULSE(0 1meg {td} 1n)" },
+        { "voltage", "V1", ["in", "0"], [("value", "PWL(0 1 1m 1 +1n 5)")], null, "V1 in 0 PWL(0 1 1m 1 +1n 5)" },
         { "voltage", "Vin", ["in", "0"], [("ac", "1 90")], null, "Vin in 0 0 AC 1 90" },
         { "current", "I1", ["0", "out"], [("value", "1m")], null, "I1 0 out 1m" },
     };

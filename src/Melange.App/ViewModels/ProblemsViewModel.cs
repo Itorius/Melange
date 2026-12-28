@@ -152,7 +152,7 @@ public sealed partial class ProblemsViewModel : ObservableObject
         }
 
         var line = directive.Text.ReplaceLineEndings("\n").Split('\n').First(AnalysisDirective.IsAnalysisCard);
-        if (AnalysisDirective.Parse(line, out _) is not { } analysis)
+        if (AnalysisDirective.Parse(line, out _, out _) is not { } analysis)
         {
             return;
         }

@@ -121,6 +121,62 @@ public sealed class AscImporterTests
         Assert.DoesNotContain(result.Report, d => d.Code == AscImporter.ValueCode);
     }
 
+    /// <summary>The line of the part X1 at the nets a, b and c.</summary>
+    private static string LineOf(string symbol, string attributes, params string[] flags) =>
+        Assert.Single(Netlist(Import($"SYMBOL {symbol} 0 0 R0\nSYMATTR InstName X1\n{attributes}\n{string.Join('\n', flags)}\nSYMBOL voltage 800 0 R0\nSYMATTR InstName V9\nSYMATTR Value 1\nFLAG 800 16 a\nFLAG 800 96 0\nTEXT 0 0 Left 2 !.op\n")), l => !l.StartsWith("V9", StringComparison.Ordinal) && l.Contains(" a b", StringComparison.Ordinal));
+
+    [Theory] // as LTspice 26.2.1 writes them
+    [InlineData("SYMATTR Value SINE(\nSYMATTR Value2 0 100u\nSYMATTR SpiceLine 5Meg\nSYMATTR SpiceLine2 0 0 0 1)", "VX1 a b SINE(0 100u 5meg 0 0 0 1)")]
+    [InlineData("SYMATTR Value PWL(\nSYMATTR Value2 0 40u\nSYMATTR SpiceLine 10u 0) AC 1\nSYMATTR SpiceLine2 Rser=5", "VX1 a b PWL(0 40u 10u 0) AC 1 Rser=5")]
+    [InlineData("SYMATTR Value PWL(0 1 1m 1 +1n 5)", "VX1 a b PWL(0 1 1m 1 +1n 5)")]
+    public void A_waveform_spread_over_the_fields_is_one_value(string attributes, string line) =>
+        Assert.Equal(line, LineOf("voltage", attributes, "FLAG 0 16 a", "FLAG 0 96 b"));
+
+    [Fact]
+    public void A_waveform_that_never_closes_is_left_as_typed_and_reported()
+    {
+        var result = Import("SYMBOL voltage 0 0 R0\nSYMATTR InstName V1\nSYMATTR Value SINE(\nSYMATTR Value2 0 1 1k\n");
+
+        var part = Assert.Single(SheetOf(result).Components);
+        Assert.Equal(("SINE(", "0 1 1k"), (part.Properties["value"], part.Properties["value2"]));
+        Assert.Contains(result.Report, d => d.Code == AscImporter.ValueCode);
+    }
+
+    [Theory]
+    [InlineData("ind", "Hc=16. Bs=.44 Br=.10 A=0.0000251", "LX1 a b Hc=16. Bs=.44 Br=.10 A=0.0000251")]
+    [InlineData("ind", "Flux=1m*tanh(5*x)", "LX1 a b Flux=1m*tanh(5*x)")]
+    [InlineData("res", "R=V(a) * 2 tol=1", "RX1 a b R=V(a) * 2 tol=1")]
+    public void Equations_and_core_settings_are_written_as_typed(string symbol, string value, string line) =>
+        Assert.Equal(line, LineOf(symbol, $"SYMATTR Value {value}", "FLAG 16 16 a", "FLAG 16 96 b"));
+
+    [Theory]
+    [InlineData("nmos", "X", "MYFET", "X1 a b c MYFET", "X")]
+    [InlineData("nmos", "MN", "MYFET", "MX1 a b c c MYFET", null)]
+    [InlineData("nmos", "\"\"", "MYFET", "MX1 a b c c MYFET", null)]
+    [InlineData("nmos", "z", "MYFET", "ZX1 a b c MYFET", "z")]
+    public void A_part_with_a_prefix_of_its_own_is_that_kind_of_element(string symbol, string prefix, string value, string line, string? kept)
+    {
+        var attributes = $"SYMATTR Value {value}\nSYMATTR Prefix {prefix}";
+        var result = Import($"SYMBOL {symbol} 0 0 R0\nSYMATTR InstName X1\n{attributes}\n");
+
+        Assert.Equal(line, LineOf(symbol, attributes, "FLAG 48 0 a", "FLAG 0 80 b", "FLAG 48 96 c"));
+        Assert.Equal(kept, Assert.Single(SheetOf(result).Components).Properties.GetValueOrDefault("prefix"));
+        Assert.DoesNotContain(result.Report, d => d.Code is AscImporter.AttributeCode or AscImporter.ValueCode);
+    }
+
+    [Fact]
+    public void A_prefix_that_cannot_be_used_is_an_error_when_simulating()
+    {
+        var result = Import("SYMBOL nmos 0 0 R0\nSYMATTR InstName M1\nSYMATTR Value MYFET\nSYMATTR Prefix X\nTEXT 0 0 Left 2 !.op\n");
+        var sheet = SheetOf(result);
+        var part = Assert.Single(sheet.Components);
+        var schematic = result.Project.Schematic.UpdateSheet(sheet.Id, s => s.With([part with { Properties = part.Properties.Set("prefix", "7") }]));
+
+        var netlist = new NetlistService(Catalog).Netlist(schematic, result.Project.Profiles[0], new LTspiceDialect(), "t");
+
+        Assert.Contains(netlist.Diagnostics, d => d.IsError && d.Objects.Contains(part.Id) && d.Message.Contains("'7'", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("voltage", "SYMATTR Value2 AC 1", "0", "AC 1")]
     [InlineData("current", "SYMATTR Value \"\"\nSYMATTR Value2 AC 2 45", "0", "AC 2 45")]
@@ -189,7 +245,7 @@ public sealed class AscImporterTests
     {
         var result = Import(Rc + """
 
-            TEXT 0 240 Left 2 !.tran {stop} startup\n.step param R 1k 2k 500\n.param stop=20m, k=2
+            TEXT 0 240 Left 2 !.tran {stop} startup steady\n.step param R 1k 2k 500\n.param stop=20m, k=2
             TEXT 0 300 Left 2 ;ac dec 10 1 1Meg
             TEXT 0 320 Left 2 ;op amp goes here
             TEXT 0 340 Left 2 !.meas TRAN vmax\n+ MAX V(out)
@@ -199,7 +255,7 @@ public sealed class AscImporterTests
 
         Assert.Equal(["Transient", "AC"], result.Project.Profiles.Select(p => p.Name));
         var (tran, ac) = (result.Project.Profiles[0], result.Project.Profiles[1]);
-        Assert.Equal(new Tran(new(0.02)), tran.Analysis);
+        Assert.Equal(new Tran(new(0.02), Startup: true), tran.Analysis);
         Assert.Equal(new Ac(AcSweepType.Decade, 10, new(1), new(1e6)), ac.Analysis);
         Assert.All(result.Project.Profiles, p => Assert.Equal([ParameterSweep.Linear(SweepTargetKind.Parameter, "R", 1000, 2000, 500)], p.Sweeps));
         Assert.Equal("vmax", Assert.Single(tran.Measurements).Name);
@@ -208,15 +264,16 @@ public sealed class AscImporterTests
         var sheet = SheetOf(result);
         Assert.Equal([".param stop=20m, k=2", ".meas TRAN odd PARAM vmax*2\n.step temp 0 50 25", ".options reltol=1m"], sheet.Directives.OrderBy(d => d.Id).Select(d => d.Text));
         Assert.Equal("op amp goes here", Assert.Single(sheet.Texts).Text);
-        Assert.Contains(result.Report, d => d.Severity == DiagnosticSeverity.Warning && d.Message.Contains("startup", StringComparison.Ordinal));
+        Assert.Contains(result.Report, d => d.Severity == DiagnosticSeverity.Warning && d.Message.EndsWith(": steady is not supported, so the profile runs without it.", StringComparison.Ordinal));
         Assert.Contains(result.Report, d => d.Severity == DiagnosticSeverity.Info && d.Message.Contains("parameter stop", StringComparison.Ordinal));
-        Netlist(result);
+        Assert.Contains(".tran 20m startup", Netlist(result));
         Netlist(result, 1);
     }
 
     [Theory]
     [InlineData(".tf V(out) V1")]
-    [InlineData(".dc V1 0 5 1 V2 0 5 1")]
+    [InlineData(".dc V1 0 5 1 V2 0 5")]
+    [InlineData(".dc V1 0 5 1 V2 5 0 1")]
     [InlineData(".tran {later}")]
     public void An_analysis_melange_cannot_run_is_kept_as_a_comment_and_reported(string card)
     {
@@ -238,6 +295,32 @@ public sealed class AscImporterTests
         Assert.Equal(new Noise("V(out)", "V1", AcSweepType.Decade, 10, new Frequency(1), new Frequency(1e3)), profile.Analysis);
         Assert.Equal(new RangeMeasurement("total", RangeStatistic.Integral, "V(onoise)"), Assert.Single(profile.Measurements));
     }
+
+    [Fact]
+    public void The_outer_source_of_a_nested_DC_sweep_varies_before_the_other_sweeps()
+    {
+        var result = Import(Rc + """
+
+            SYMBOL current 400 0 R0
+            SYMATTR InstName I1
+            SYMATTR Value 0
+            TEXT 0 240 Left 2 !.step param R 1k 2k 500
+            TEXT 0 260 Left 2 !.dc V1 0 10 10m I1 10u 50u 10u
+            TEXT 0 300 Left 2 ;.dc V1 0 1 .1 temp 0 50 25
+            """);
+
+        Assert.Equal(["DC sweep", "DC sweep 2"], result.Project.Profiles.Select(p => p.Name));
+        Assert.Equal([".dc V1 0 10 10m", ".step I1 10u 50u 10u", ".step param R 1k 2k 500"], Netlist(result).Where(l => l.StartsWith(".dc") || l.StartsWith(".step")));
+        Assert.Equal([".dc V1 0 1 100m", ".step temp 0 50 25", ".step param R 1k 2k 500"], Netlist(result, 1).Where(l => l.StartsWith(".dc") || l.StartsWith(".step")));
+    }
+
+    [Theory]
+    [InlineData(".noise V(out) V1 list 10K")]
+    [InlineData(".noise V(in,out) V1 list 10K")]
+    [InlineData(".noise V(in,out) V1 dec 10 1 1k")]
+    [InlineData(".ac list 60 1K 10K")]
+    public void An_analysis_at_listed_frequencies_or_between_two_nets_becomes_a_profile(string card) =>
+        Assert.Contains(card, Netlist(Import(Rc + $"\nTEXT 0 240 Left 2 !{card}\n")), StringComparer.OrdinalIgnoreCase);
 
     [Fact]
     public void A_DC_sweep_without_an_increment_gets_one()
@@ -262,8 +345,8 @@ public sealed class AscImporterTests
             SYMBOL res 400 0 R0
             WINDOW 3 0 0 Left 2
             SYMATTR InstName R1
-            SYMATTR Value R=V(a)*2
-            SYMATTR Prefix X
+            SYMATTR Value abc
+            SYMATTR Prefix 7
             SYMATTR Type resistor
             LINE Normal 0 0 16 16
             CIRCLE Normal 0 0 16 16
@@ -279,8 +362,8 @@ public sealed class AscImporterTests
         Reported(AscImporter.UnreadableLineCode, "R45");
         Reported(AscImporter.UnknownSymbolCode, @"Opamps\LT1001, which is not in the LTspice library");
         Reported(AscImporter.UnknownSymbolCode, "own.asy next to the schematic");
-        Reported(AscImporter.ValueCode, "R1: 'R=V(a)*2' is not a valid value");
-        Reported(AscImporter.AttributeCode, "Prefix (X)");
+        Reported(AscImporter.ValueCode, "R1: 'abc' is not a valid value");
+        Reported(AscImporter.AttributeCode, "Prefix (7)");
         Reported(AscImporter.AppearanceCode, "2 drawn shapes were left out");
         Reported(AscImporter.AppearanceCode, "1 label showing a simulated value was left out");
         Reported(AscImporter.AppearanceCode, "1 part has moved or hidden texts, which are back in their usual place");

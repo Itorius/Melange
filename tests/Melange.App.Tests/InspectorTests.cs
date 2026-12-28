@@ -12,6 +12,7 @@ using Melange.Library.Basic;
 using Melange.Library.Sources;
 using Melange.Schematic;
 using Melange.Schematic.Editing;
+using Melange.Simulators.LTspice.Library;
 
 namespace Melange.App.Tests;
 
@@ -42,6 +43,31 @@ public sealed class InspectorTests
 
         Assert.Equal(shown, text);
         Assert.False(error);
+    }
+
+    [Fact]
+    public void A_part_with_a_prefix_of_its_own_shows_it_and_equations_are_fine()
+    {
+        var catalog = LibraryCatalog.CreateBasic();
+        catalog.Add(new LTspicePrimitives());
+        var editor = new SchematicEditorViewModel(catalog);
+        var part = new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("ltspice:nmos"), "M1", GridPoint.Origin) { Properties = PropertyBag.Create([("value", "MYFET"), ("prefix", "X")]) };
+        var plain = part with { Id = ObjectId.NewId(), Designator = "M2", Properties = PropertyBag.Create([("value", "MYFET")]) };
+        editor.Apply(new AddObjects(editor.Sheet!.Id, [part, plain]));
+        var inspector = new InspectorViewModel(editor);
+
+        editor.Selection = new HashSet<ObjectId> { plain.Id };
+        Assert.DoesNotContain(inspector.Parameters, p => p.Name == "prefix");
+        editor.Selection = new HashSet<ObjectId> { part.Id };
+        Assert.Equal("X", inspector.Parameters.Single(p => p.Name == "prefix").Text);
+        Assert.Contains(inspector.Parameters, p => p.Name == "modelfile"); // it is a subcircuit now
+
+        var row = inspector.Parameters.Single(p => p.Name == "prefix");
+        row.Text = "";
+        row.Commit();
+        Assert.False(editor.Sheet!.Get<ComponentInstance>(part.Id).Properties.ContainsKey("prefix"));
+
+        Assert.Equal(("Equation", false), ParameterRowViewModel.Interpret(catalog.Find("ltspice:res")!.FindParameter("value")!, "R=V(a)*2"));
     }
 
     [Fact]

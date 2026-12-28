@@ -11,10 +11,14 @@ public class AnalysisDirectiveTests
         { ".tran 5m", new Tran(new Time(5e-3)) },
         { ".tran 1u 5m", new Tran(new Time(5e-3), new Time(1e-6)) },
         { ".tran 0 5m 1m 10n uic", new Tran(new Time(5e-3), null, new Time(1e-3), new Time(1e-8), true) },
+        { ".tran 5m startup", new Tran(new Time(5e-3), Startup: true) },
+        { ".tran 0 5m 0 1u STARTUP uic", new Tran(new Time(5e-3), null, null, new Time(1e-6), UseInitialConditions: true, Startup: true) },
         { "  .tran 1M  ", new Tran(new Time(1e-3)) },
         { ".ac dec 100 1 1Meg", new Ac(AcSweepType.Decade, 100, new Frequency(1), new Frequency(1e6)) },
         { ".ac oct 10 10 10k", new Ac(AcSweepType.Octave, 10, new Frequency(10), new Frequency(1e4)) },
         { ".ac LIN 11 0 1k", new Ac(AcSweepType.Linear, 11, new Frequency(0), new Frequency(1e3)) },
+        { ".ac list 10k 1Meg, 100 10K", Ac.List([new Frequency(100), new Frequency(1e4), new Frequency(1e6)]) },
+        { ".noise V(a, b) V1 LIST 10K", Analysis.Noise.List("V(a,b)", "V1", [new Frequency(1e4)]) },
         { ".dc V1 0 5 0.1", new DcSweep("V1", 0, 5, 0.1) },
     };
 
@@ -32,8 +36,11 @@ public class AnalysisDirectiveTests
     [InlineData(".dc V1 0 5 0.1 V2 0 1 0.5")]
     [InlineData(".dc V1 0 5")]
     [InlineData(".ac log 10 1 1k")]
+    [InlineData(".ac list")]
+    [InlineData(".ac list 1k x")]
+    [InlineData(".noise V(out) V1 list")]
     [InlineData(".ac dec 1.5 1 1k")]
-    [InlineData(".tran 0 5m 0 1u startup")]
+    [InlineData(".tran 0 5m 0 1u steady")]
     [InlineData(".tran")]
     [InlineData(".tran 1 2 3 4 5")]
     [InlineData(".tran 1..2")]
@@ -46,6 +53,45 @@ public class AnalysisDirectiveTests
     {
         Assert.Null(AnalysisDirective.Parse(line, out var reason));
         Assert.False(string.IsNullOrWhiteSpace(reason));
+    }
+
+    [Fact]
+    public void The_outer_sources_of_a_nested_DC_sweep_are_sweeps()
+    {
+        var analysis = AnalysisDirective.Parse(".dc V1 0 15 10m I1 20u 100u 20u temp list -40 25", out var sweeps, out var reason);
+
+        Assert.Equal(new DcSweep("V1", 0, 15, 0.01), analysis);
+        Assert.Equal(
+            [ParameterSweep.Linear(SweepTargetKind.Source, "I1", 20e-6, 100e-6, 20e-6), ParameterSweep.List(SweepTargetKind.Source, "temp", [-40, 25])], sweeps);
+        Assert.Null(reason);
+
+        AnalysisDirective.Parse(".dc V1 0 5 1 dec I1 1u 1m 3", out sweeps, out _);
+        Assert.Equal([ParameterSweep.Logarithmic(SweepTargetKind.Source, "I1", SweepSpacing.Decade, 1e-6, 1e-3, 3)], sweeps);
+    }
+
+    [Theory]
+    [InlineData(".dc V1 0 5 1 I1 0 5")]
+    [InlineData(".dc V1 0 5 1 dec")]
+    [InlineData(".dc V1 0 5 1 I1")]
+    [InlineData(".dc V1 0 5 1 R1 1 2 1")]
+    [InlineData(".dc V1 0 5 1 param I1 1 2 1")]
+    [InlineData(".dc V1 0 5 1 7")]
+    public void An_outer_DC_sweep_that_does_not_read_gives_a_reason(string line)
+    {
+        Assert.Null(AnalysisDirective.Parse(line, out var sweeps, out var reason));
+        Assert.Empty(sweeps);
+        Assert.False(string.IsNullOrWhiteSpace(reason));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    public void Listed_frequencies_are_greater_than_zero(double frequency)
+    {
+        Assert.Contains(Ac.List([new Frequency(1), new Frequency(frequency)]).Validate(), d => d.Code == AnalysisCodes.AcList);
+        Assert.Contains(Analysis.Noise.List("V(out)", "V1", []).Validate(), d => d.Code == AnalysisCodes.AcList);
+        Assert.Empty(Ac.List([new Frequency(1)]).Validate());
     }
 
     [Theory]

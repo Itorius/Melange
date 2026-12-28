@@ -79,6 +79,8 @@ public sealed partial class ParameterRowViewModel : ObservableObject
 
         switch (parameter.Kind)
         {
+            case ParameterKind.Number when parameter.IsEquation(value):
+                return ("Equation", false);
             case ParameterKind.Number:
             case ParameterKind.SourceValue when !value.Contains('(', StringComparison.Ordinal):
                 if (!EngineeringNotation.TryParse(value, ScaleRules.Melange, out var number, out var diagnostic))
@@ -302,7 +304,14 @@ public sealed partial class InspectorViewModel : ObservableObject
         Title = definition?.Description ?? component.Definition.ToString();
         Designator = component.Designator;
         var models = ModelsFor(component.Definition);
-        foreach (var parameter in definition?.Parameters ?? [])
+        var parameters = (definition?.For(component.Properties) ?? definition)?.Parameters ?? [];
+        if (definition?.WithPrefix is not null && component.Properties.ContainsKey(ComponentDefinition.PrefixProperty))
+        {
+            // Rare enough to show only for a part that has it.
+            parameters = [new(ComponentDefinition.PrefixProperty, ParameterKind.Text, Default: definition.SpicePrefix, Description: "SPICE prefix of this part, instead of its symbol's"), .. parameters];
+        }
+
+        foreach (var parameter in parameters)
         {
             component.Properties.TryGetValue(parameter.Name, out var value);
             var choices = string.Equals(parameter.Name, "model", StringComparison.OrdinalIgnoreCase) ? models : [];

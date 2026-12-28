@@ -27,7 +27,13 @@ internal static partial class PartTolerance
             "L" => settings.Inductors,
             _ => null,
         };
-        if (definition.SpicePrefix.ToUpperInvariant() is not ("R" or "C" or "L") || definition.FindParameter(ValueParameter) is not { Kind: ParameterKind.Number })
+        if (definition.SpicePrefix.ToUpperInvariant() is not ("R" or "C" or "L") || definition.FindParameter(ValueParameter) is not { Kind: ParameterKind.Number } value)
+        {
+            return null;
+        }
+
+        // An equation (R=V(a)*2) has no value to be off.
+        if (value.IsEquation(definition.ValueOf(ValueParameter, properties)))
         {
             return null;
         }

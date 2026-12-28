@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Melange.Core.Diagnostics;
 using Melange.Core.Units;
 
@@ -14,19 +15,54 @@ public enum AcSweepType
 
     /// <summary><see cref="Ac.Points"/> points in total, evenly spaced (<c>lin</c>).</summary>
     Linear,
+
+    /// <summary>The frequencies in <see cref="Ac.Frequencies"/> (<c>list</c>).</summary>
+    List,
 }
 
-/// <summary>Small-signal AC analysis (<c>.ac</c>).</summary>
+/// <summary>Small-signal AC analysis (<c>.ac</c>). Use <see cref="List"/> for one of given frequencies.</summary>
 public sealed record Ac(AcSweepType Sweep, int Points, Frequency Start, Frequency Stop) : SimulationAnalysis
 {
     /// <summary>More points (per decade, per octave or in total) than this is almost certainly a mistake.</summary>
     public const int MaxPoints = 1_000_000;
 
-    internal override void Validate(DiagnosticCollector diagnostics) => ValidateSweep(diagnostics, Sweep, Points, Start, Stop);
+    /// <summary>The frequencies of a <see cref="AcSweepType.List"/>, lowest first; empty for the other sweeps.</summary>
+    public ImmutableArray<Frequency> Frequencies
+    {
+        get;
+        init => field = value.IsDefault ? [] : value;
+    } = [];
+
+    /// <summary>An analysis at the given frequencies only.</summary>
+    public static Ac List(IEnumerable<Frequency> frequencies)
+    {
+        var sorted = Sorted(frequencies);
+        return new Ac(AcSweepType.List, sorted.Length, sorted.FirstOrDefault(), sorted.LastOrDefault()) { Frequencies = sorted };
+    }
+
+    /// <summary>In the order in which LTspice runs them: from low to high, each once.</summary>
+    internal static ImmutableArray<Frequency> Sorted(IEnumerable<Frequency> frequencies) => [.. frequencies.DistinctBy(f => f.Value).OrderBy(f => f.Value)];
+
+    internal override void Validate(DiagnosticCollector diagnostics) => ValidateSweep(diagnostics, Sweep, Points, Start, Stop, Frequencies);
+
+    public bool Equals(Ac? other) =>
+        other is not null && Sweep == other.Sweep && Points == other.Points && Start.Equals(other.Start) && Stop.Equals(other.Stop) && Frequencies.SequenceEqual(other.Frequencies);
+
+    public override int GetHashCode() => HashCode.Combine(Sweep, Points, Start, Stop, Frequencies.Length);
 
     /// <summary>Checks a frequency sweep, which noise analysis has too.</summary>
-    internal static void ValidateSweep(DiagnosticCollector diagnostics, AcSweepType sweep, int points, Frequency start, Frequency stop)
+    internal static void ValidateSweep(DiagnosticCollector diagnostics, AcSweepType sweep, int points, Frequency start, Frequency stop, ImmutableArray<Frequency> frequencies)
     {
+        if (sweep == AcSweepType.List)
+        {
+            if (frequencies.IsEmpty || frequencies.Any(f => !(f.Value > 0) || !double.IsFinite(f.Value)))
+            {
+                diagnostics.Error(AnalysisCodes.AcList, "A list of frequencies needs at least one, all greater than zero.");
+            }
+
+            return;
+        }
+
         if (!Enum.IsDefined(sweep))
         {
             diagnostics.Error(AnalysisCodes.AcSweep, $"'{sweep}' is not an AC sweep type.");

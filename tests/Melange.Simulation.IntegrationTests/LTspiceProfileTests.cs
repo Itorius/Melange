@@ -3,12 +3,16 @@ using Melange.Application;
 using Melange.Core;
 using Melange.Core.Geometry;
 using Melange.Core.Units;
+using Melange.Formats.LTspice.Schematics;
 using Melange.IO;
+using Melange.IO.Import;
 using Melange.Library;
+using Melange.Library.Sources;
 using Melange.Results;
 using Melange.Results.LTspice;
 using Melange.Schematic;
 using Melange.Simulators.LTspice;
+using Melange.Simulators.LTspice.Library;
 
 namespace Melange.Simulation.IntegrationTests;
 
@@ -56,12 +60,12 @@ public sealed class LTspiceProfileTests : IDisposable
         return session;
     }
 
-    private async Task<(RunResult Result, Melange.Results.LTspice.LTspiceLog Log)> RunAsync(DocumentSession session, string profile)
+    private async Task<(RunResult Result, Melange.Results.LTspice.LTspiceLog Log)> RunAsync(DocumentSession session, string profile, IComponentCatalog? catalog = null)
     {
         var installation = (await _backend.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
         Assert.SkipWhen(installation is null, "LTspice is not installed.");
 
-        var service = new SimulationService(new NetlistService(ComponentCatalog.Basic));
+        var service = new SimulationService(new NetlistService(catalog ?? ComponentCatalog.Basic));
         var result = await service.RunAsync(session, profile, _backend, installation!, new SimulationRunOptions(TimeSpan.FromMinutes(2)), cancellationToken: TestContext.Current.CancellationToken);
         TestContext.Current.TestOutputHelper?.WriteLine(result.Netlist.Artifact.Text);
         foreach (var diagnostic in result.Diagnostics)
@@ -113,6 +117,83 @@ public sealed class LTspiceProfileTests : IDisposable
         Assert.InRange(Assert.Single(result.Dataset!.Measurements).Value!.Value, 2e-3, 2.5e-3);
     }
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public async Task Startup_ramps_a_constant_source_up_from_zero(bool startup, double first)
+    {
+        var session = Project(new SimulationProfile("Transient", new Tran(new Time(10e-3), Startup: startup)));
+        var sheet = session.Schematic.Sheets[0];
+        var source = sheet.Components.Single(c => c.Designator == "V1");
+        session = DocumentSession.New(session.Project with
+        {
+            Schematic = session.Schematic.UpdateSheet(sheet.Id, s => s.With([source with { Properties = PropertyBag.Create([("value", "1")]) }])),
+        });
+        session.Save(Path.Combine(_folder, "startup.mproj"));
+
+        var (result, _) = await RunAsync(session, "Transient");
+
+        // R1 C1 is 1 ms: the capacitor is charged from the start without startup, and charges through R1 with it.
+        using var dataset = result.Dataset!;
+        var plot = dataset.Plots.Single(p => p.Scale is not null);
+        var output = plot.Find("V(out)")!;
+        Assert.Equal(first, output[0], 6);
+        Assert.Equal(1, output[plot.PointCount - 1], 3);
+    }
+
+    [Fact]
+    public async Task A_DC_sweep_with_an_outer_source_and_temperature_runs_in_the_order_of_a_nested_one()
+    {
+        var profile = new SimulationProfile("DC", new DcSweep("V1", 0, 2, 1))
+        {
+            Sweeps = [ParameterSweep.Linear(SweepTargetKind.Source, "I1", 1e-3, 2e-3, 1e-3), ParameterSweep.List(SweepTargetKind.Source, "temp", [0, 50])],
+        };
+        var session = Project(profile);
+        session = DocumentSession.New(session.Project with
+        {
+            // From ground into out: V(out) = V1 + I1 * 1k.
+            Schematic = session.Schematic.UpdateSheet(session.Schematic.Sheets[0].Id, s => s.With(
+            [
+                new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("melange-basic:current"), "I1", new GridPoint(400, 0)) { Properties = PropertyBag.Create([("value", "0")]) },
+                new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("melange-basic:ground"), "G3", new GridPoint(400, 0)),
+                new NetLabel(ObjectId.NewId(), new GridPoint(400, 64), "out"),
+            ])),
+        });
+        session.Save(Path.Combine(_folder, "nested.mproj"));
+
+        var (result, _) = await RunAsync(session, "DC");
+
+        using var dataset = result.Dataset!;
+        var plot = dataset.Plots.Single(p => p.Scale is not null);
+        Assert.Equal([(1e-3, 0), (2e-3, 0), (1e-3, 50), (2e-3, 50)], plot.Steps.Select(s => (s.Parameters["I1"], s.Parameters["temp"])));
+        Assert.Equal([1, 2, 3, 2, 3, 4, 1, 2, 3, 2, 3, 4], plot.Find("V(out)")!.ToArray(0, plot.PointCount).Select(v => Math.Round(v, 6)));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)] // with two, LTspice 26.2.1 leaves out a point of a stepped run
+    public async Task Noise_at_listed_frequencies_is_that_of_the_resistor(int count)
+    {
+        Frequency[] frequencies = [new(1), new(2), new(500)];
+        var profile = new SimulationProfile("Noise", Noise.List("V(out)", "V1", frequencies.Take(count))) { Sweeps = [Sweep] };
+
+        var (result, _) = await RunAsync(Project(profile), "Noise");
+
+        using var dataset = result.Dataset!;
+        var plot = dataset.Plots.Single(p => p.Scale is not null);
+        double[] frequency = [.. Resistances.SelectMany(_ => frequencies.Take(count)).Select(f => f.Value)];
+        double[] resistance = [.. Resistances.SelectMany(r => Enumerable.Repeat(r, count))];
+
+        // One frequency is drawn over the stepped resistance.
+        Assert.Equal(count == 1 ? resistance : frequency, plot.Scale!.ToArray(0, plot.PointCount));
+        var density = plot.Find("V(onoise)")!.ToArray(0, plot.PointCount);
+        for (var i = 0; i < density.Length; i++)
+        {
+            var pole = 2 * Math.PI * frequency[i] * resistance[i] * 1e-6;
+            Assert.InRange(density[i] / Math.Sqrt(4 * 1.380649e-23 * 300.15 * resistance[i] / (1 + (pole * pole))), 0.999, 1.001);
+        }
+    }
+
     [Fact]
     public async Task Stepped_transient_measures_the_rise_time_of_each_step()
     {
@@ -143,6 +224,70 @@ public sealed class LTspiceProfileTests : IDisposable
         var end = log.Measurements.Where(m => m.Name.Equals("vend", StringComparison.OrdinalIgnoreCase)).OrderBy(m => m.Step).Select(m => m.Value!.Value).ToList();
         Assert.Equal(1 - Math.Exp(-4e-3 / 500e-6), end[0], 2);
         Assert.True(end[0] > end[1] && end[1] > end[2]);
+    }
+
+    [Fact]
+    public async Task Imported_equations_split_waveforms_and_own_prefixes_mean_what_they_do_in_LTspice()
+    {
+        // Three loads of net a: a divider by a MOSFET symbol that is a subcircuit, one with an equation, and a magnetic core.
+        const string Asc = """
+            SYMBOL voltage 0 0 R0
+            SYMATTR InstName V1
+            SYMATTR Value PWL(
+            SYMATTR Value2 0 1 1m
+            SYMATTR SpiceLine 1 +1u 5)
+            FLAG 0 16 a
+            FLAG 0 96 0
+            SYMBOL res 200 0 R0
+            SYMATTR InstName R1
+            SYMATTR Value 1k
+            FLAG 216 16 a
+            FLAG 216 96 d
+            SYMBOL nmos 400 0 R0
+            SYMATTR InstName M1
+            SYMATTR Value HALF
+            SYMATTR Prefix X
+            FLAG 448 0 d
+            FLAG 400 80 0
+            FLAG 448 96 0
+            SYMBOL res 600 0 R0
+            SYMATTR InstName R2
+            SYMATTR Value R=1k*3
+            FLAG 616 16 a
+            FLAG 616 96 e
+            SYMBOL res 800 0 R0
+            SYMATTR InstName R3
+            SYMATTR Value 1k
+            FLAG 816 16 e
+            FLAG 816 96 0
+            SYMBOL ind 1000 0 R0
+            SYMATTR InstName L1
+            SYMATTR Value Hc=16. Bs=.44 Br=.10 A=0.0000251 Lm=0.0198 Lg=0.0006858 N=1000
+            FLAG 1016 16 a
+            FLAG 1016 96 f
+            SYMBOL res 1200 0 R0
+            SYMATTR InstName R4
+            SYMATTR Value 1k
+            FLAG 1216 16 f
+            FLAG 1216 96 0
+            TEXT 0 300 Left 2 !.subckt HALF d g s\nR1 d s 1k\nR2 g s 1k\n.ends
+            TEXT 0 400 Left 2 !.tran 0 2m 0 10u
+            """;
+        var catalog = LibraryCatalog.CreateBasic();
+        catalog.Add(new LTspicePrimitives());
+        var session = DocumentSession.New(AscImporter.Import(AscReader.Read(Asc), "syntax", catalog).Project);
+        session.Save(Path.Combine(_folder, "syntax.mproj"));
+
+        var (result, _) = await RunAsync(session, session.Project.Profiles[0].Name, catalog);
+
+        using var dataset = result.Dataset!;
+        var plot = dataset.Plots.Single(p => p.Scale is not null);
+        double[] last = [.. new[] { "V(a)", "V(d)", "V(e)" }.Select(v => plot.Find(v)![plot.PointCount - 1])];
+        Assert.Equal([5, 2.5, 1.25], last.Select(v => Math.Round(v, 4)));
+
+        // The step comes 1 us after 1 ms, not at 1 us.
+        var middle = Enumerable.Range(0, plot.PointCount).First(i => plot.Scale![i] > 0.5e-3);
+        Assert.Equal(1, plot.Find("V(a)")![middle], 4);
     }
 
     [Fact]
