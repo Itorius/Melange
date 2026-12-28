@@ -62,7 +62,10 @@ public sealed class LogPaneTests : IDisposable
         await history.RefreshAsync();
         window.Settle();
 
-        Assert.True(window.Workbench.IsVisible(WorkbenchIds.Log));
+        // A run that worked shows its results, not its output.
+        Assert.False(window.Workbench.IsVisible(WorkbenchIds.Log));
+        window.Commands.Execute(Commands.AppCommands.ShowLog);
+        window.Settle();
         Assert.Contains(log.Lines, l => l.Text == "fake simulator running");
         Assert.Contains(log.Lines, l => l.Text.StartsWith("Finished in", StringComparison.Ordinal));
         var first = Assert.Single(history.Runs);

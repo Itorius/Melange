@@ -64,6 +64,10 @@ public sealed partial class ProblemsViewModel : ObservableObject
 
     public bool IsEmpty => Items.Count == 0;
 
+    public bool HasErrors => Items.Any(i => i.IsError);
+
+    public bool HasOnlyWarnings => !IsEmpty && !HasErrors;
+
     /// <summary>Selects and reveals the objects of a problem.</summary>
     public void Show(ProblemItem item)
     {
@@ -116,6 +120,8 @@ public sealed partial class ProblemsViewModel : ObservableObject
         var warnings = items.Count(i => i.Diagnostic.Severity == DiagnosticSeverity.Warning);
         Summary = Items.Count == 0 ? "No problems" : $"{Plural(errors, "error")}, {Plural(warnings, "warning")}";
         OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(HasErrors));
+        OnPropertyChanged(nameof(HasOnlyWarnings));
     }
 
     /// <summary>

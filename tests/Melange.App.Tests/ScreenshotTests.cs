@@ -21,6 +21,40 @@ namespace Melange.App.Tests;
 /// </summary>
 public sealed class ScreenshotTests
 {
+    /// <summary>The whole window after a run, at the sizes and in the themes people use.</summary>
+    [Theory]
+    [InlineData("Light", 1440, 900)]
+    [InlineData("Dark", 1440, 900)]
+    [InlineData("Light", 1920, 1040)]
+    [InlineData("Dark", 1920, 1040)]
+    public Task A_run_leaves_room_for_the_plot(string variantName, int width, int height) => Headless.RunAsync(async () =>
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "melange-tests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var window = new MainWindow { Width = width, Height = height, RequestedThemeVariant = variantName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark };
+            window.DataContext = new MainWindowViewModel(new SimulatorRegistry([]), new StorageFileDialogs(window));
+            window.LocateSimulator = _ => Task.FromResult(new SimulatorChoice(new FakeBackend { WithCurrent = true }, FakeBackend.Installation));
+            window.Show();
+            var (session, _) = RcProject.Create(folder);
+            Assert.Null(await window.OpenProjectAsync(session.Path!));
+            await window.Run.RunCommand.ExecuteAsync(null);
+            await window.Results.SelectedPlot!.Loaded;
+            window.Results.SelectedPlot.ShowCursors = true;
+            window.Settle();
+
+            using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
+            Screenshots.Save(frame, $"run-{width}-{variantName.ToLowerInvariant()}");
+            var area = window.Named<WaveformPlot>("Plot").PlotArea;
+            Assert.True(area.Width > 340 && area.Height > 200, $"The plot is only {area.Width:0} by {area.Height:0}.");
+            window.Close();
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    });
+
     [Theory]
     [InlineData("Light")]
     [InlineData("Dark")]

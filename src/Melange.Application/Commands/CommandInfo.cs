@@ -16,4 +16,10 @@ public sealed record CommandInfo(string Id, string Title, string Category, IRead
         : this(id, title, category, defaultShortcut is null ? [] : [defaultShortcut], icon)
     {
     }
+
+    /// <summary>
+    /// A key that does this while the view the command is about has the keyboard, such as <c>W</c> for a wire on the
+    /// schematic; null for none. The view handles it, so it is shown like a shortcut but cannot be changed.
+    /// </summary>
+    public string? ViewKey { get; init; }
 }

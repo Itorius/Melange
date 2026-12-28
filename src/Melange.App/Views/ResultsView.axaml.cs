@@ -40,4 +40,15 @@ public sealed partial class ResultsView : UserControl
 
     private void OnFitRequested(object? sender, EventArgs e) =>
         Avalonia.Threading.Dispatcher.UIThread.Post(PlotView.AutoScale, Avalonia.Threading.DispatcherPriority.Background);
+
+    /// <summary>Measurements go beside the plot where both have room, else below it.</summary>
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        var beside = e.NewSize.Width >= 1000;
+        DockPanel.SetDock(MeasurementPanel, beside ? Avalonia.Controls.Dock.Right : Avalonia.Controls.Dock.Bottom);
+        MeasurementPanel.MaxWidth = beside ? 340 : double.PositiveInfinity;
+        MeasurementPanel.BorderThickness = beside ? new Avalonia.Thickness(1, 0, 0, 0) : new Avalonia.Thickness(0, 1, 0, 0);
+        MeasurementPanel.Padding = beside ? new Avalonia.Thickness(10, 0, 0, 0) : new Avalonia.Thickness(0, 6, 0, 0);
+    }
 }

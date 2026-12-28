@@ -247,6 +247,7 @@ public sealed class InterfacePolishTests
         window.Show();
         window.Close();
 
+        window.SettingsPage.Open();
         var page = new SettingsView { DataContext = window.SettingsPage };
         var narrow = new Window { Width = 260, Height = 900, Content = page };
         narrow.Show();

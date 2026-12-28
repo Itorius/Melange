@@ -51,7 +51,7 @@ public sealed class BlockEditorTests
         var main = editor.Sheet!;
 
         // A new sheet with an RC filter between two ports.
-        Press(window, window.Named<Button>("AddSheetButton"));
+        Assert.True(window.Commands.Execute(Commands.AppCommands.AddSheet));
         Assert.Equal("Sheet 2", editor.Sheet!.Name);
         editor.RenameSheet(editor.Sheet.Id, "Filter");
         var filter = editor.Sheet!.Id;

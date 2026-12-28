@@ -35,9 +35,28 @@ public static class AppCommands
     public const string ShowSimulation = "view.showSimulation";
     public const string ShowLog = "view.showLog";
     public const string ShowProblems = "view.showProblems";
+    public const string MaximizeSchematic = "view.maximizeSchematic";
+    public const string MaximizeResults = "view.maximizeResults";
     public const string ResetLayout = "view.resetLayout";
     public const string Undo = "edit.undo";
     public const string Redo = "edit.redo";
+    public const string Cut = "edit.cut";
+    public const string Copy = "edit.copy";
+    public const string Paste = "edit.paste";
+    public const string Duplicate = "edit.duplicate";
+    public const string Delete = "edit.delete";
+    public const string SelectAll = "edit.selectAll";
+    public const string Rotate = "edit.rotate";
+    public const string MirrorX = "edit.mirrorX";
+    public const string MirrorY = "edit.mirrorY";
+    public const string SelectTool = "schematic.select";
+    public const string WireTool = "schematic.wire";
+    public const string LabelTool = "schematic.label";
+    public const string GroundTool = "schematic.ground";
+    public const string PortTool = "schematic.port";
+    public const string TextTool = "schematic.text";
+    public const string DirectiveTool = "schematic.directive";
+    public const string ProbeTool = "schematic.probe";
     public const string PlacePart = "schematic.placePart";
     public const string RepeatPlacement = "schematic.repeatPlacement";
     public const string Inspect = "schematic.inspect";
@@ -47,6 +66,21 @@ public static class AppCommands
     public const string Settings = "app.settings";
     public const string Run = "simulation.run";
     public const string CancelRun = "simulation.cancel";
+
+    /// <summary>The basic parts with a button above the schematic: the command that places each, and its name in Melange's own library.</summary>
+    public static IReadOnlyList<(string Command, string Part)> BasicParts { get; } =
+    [
+        ("part.resistor", "resistor"),
+        ("part.capacitor", "capacitor"),
+        ("part.inductor", "inductor"),
+        ("part.diode", "diode"),
+        ("part.voltage", "voltage"),
+        ("part.current", "current"),
+        ("part.npn", "npn"),
+        ("part.pnp", "pnp"),
+        ("part.nmos", "nmos"),
+        ("part.pmos", "pmos"),
+    ];
 
     public static IReadOnlyList<CommandInfo> All { get; } =
     [
@@ -79,12 +113,41 @@ public static class AppCommands
         new(ShowInspector, "Show Inspector", "View", "Alt+D4", "Info"),
         new(ShowLog, "Show Log", "View", "Alt+D5", "Terminal"),
         new(ShowProblems, "Show Problems", "View", "Alt+D6", "TriangleExclamationPoint"),
-        new(ShowSimulation, "Show Simulation", "View", "Alt+D7", "Activity"),
+        new(ShowSimulation, "Show Simulation setup", "View", "Alt+D7", "Activity"),
+        new(MaximizeSchematic, "Maximize or restore the schematic", "View", icon: "Maximize2"),
+        new(MaximizeResults, "Maximize or restore the results", "View", icon: "Maximize2"),
         new(ResetLayout, "Reset layout", "View"),
         new(Notifications, "Notifications", "View", icon: "Bell"),
 
         new(Undo, "Undo", "Edit", "Ctrl+Z", "Undo2"),
         new(Redo, "Redo", "Edit", ["Ctrl+Y", "Ctrl+Shift+Z"], "Redo2"),
+        new(Cut, "Cut", "Edit", icon: "Scissors") { ViewKey = "Ctrl+X" },
+        new(Copy, "Copy", "Edit", icon: "Copy") { ViewKey = "Ctrl+C" },
+        new(Paste, "Paste", "Edit", icon: "ClipboardPaste") { ViewKey = "Ctrl+V" },
+        new(Duplicate, "Duplicate", "Edit") { ViewKey = "Ctrl+D" },
+        new(Delete, "Delete", "Edit", icon: "Trash") { ViewKey = "Delete" },
+        new(SelectAll, "Select all", "Edit") { ViewKey = "Ctrl+A" },
+        new(Rotate, "Rotate", "Edit", icon: "RotateCw") { ViewKey = "R" },
+        new(MirrorX, "Mirror left to right", "Edit") { ViewKey = "X" },
+        new(MirrorY, "Mirror top to bottom", "Edit") { ViewKey = "Y" },
+        new(SelectTool, "Select", "Schematic", icon: "MousePointer2") { ViewKey = "Escape" },
+        new(WireTool, "Wire", "Schematic", icon: "Spline") { ViewKey = "W" },
+        new(LabelTool, "Net label", "Schematic", icon: "Tag") { ViewKey = "L" },
+        new(GroundTool, "Ground", "Schematic", icon: "Ground") { ViewKey = "P" },
+        new(PortTool, "Port", "Schematic", icon: "Port") { ViewKey = "H" },
+        new(TextTool, "Text", "Schematic", icon: "Text") { ViewKey = "T" },
+        new(DirectiveTool, "SPICE directive", "Schematic", icon: "Directive") { ViewKey = "S" },
+        new(ProbeTool, "Probe voltages and currents", "Schematic", icon: "Probe") { ViewKey = "B" },
+        new("part.resistor", "Resistor", "Place", icon: "Resistor"),
+        new("part.capacitor", "Capacitor", "Place", icon: "Capacitor"),
+        new("part.inductor", "Inductor", "Place", icon: "Inductor"),
+        new("part.diode", "Diode", "Place", icon: "Diode"),
+        new("part.voltage", "Voltage source", "Place", icon: "VoltageSource"),
+        new("part.current", "Current source", "Place", icon: "CurrentSource"),
+        new("part.npn", "NPN transistor", "Place", icon: "Transistor"),
+        new("part.pnp", "PNP transistor", "Place"),
+        new("part.nmos", "N-channel MOSFET", "Place", icon: "Mosfet"),
+        new("part.pmos", "P-channel MOSFET", "Place"),
         new(PlacePart, "Place part…", "Schematic", "A", "BookOpen"),
         new(RepeatPlacement, "Repeat last placement", "Schematic", "Insert"),
         new(Inspect, "Edit properties", "Schematic", "E", "Info"),

@@ -49,12 +49,17 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
     /// <summary>Categories the user expanded or collapsed while not searching.</summary>
     private readonly Dictionary<string, bool> _expanded = new(StringComparer.OrdinalIgnoreCase);
 
-    public LibraryPaneViewModel(SchematicEditorViewModel editor)
+    /// <param name="editor">Where parts are placed.</param>
+    /// <param name="onlyIcs">Lists only the parts of a simulator's library that are not basic parts, by kind.</param>
+    public LibraryPaneViewModel(SchematicEditorViewModel editor, bool onlyIcs = false)
     {
+        OnlyIcs = onlyIcs;
         _editor = editor ?? throw new ArgumentNullException(nameof(editor));
         Catalog.PartsAdded += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(Refresh);
         Refresh();
     }
+
+    public bool OnlyIcs { get; }
 
     public LibraryCatalog Catalog => _editor.Library;
 
@@ -154,6 +159,7 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
         var names = Catalog.Sources.ToDictionary(s => s.Id, s => s.DisplayName, StringComparer.Ordinal);
         var groups = Catalog.Search(Query.Trim())
             .Select(p => new LibraryPartItem(p, names.GetValueOrDefault(p.Source, p.Source)))
+            .Where(p => !OnlyIcs || (p.Heading != PartCategories.Other && !PartCategories.Basic.Contains(p.Heading.Split('/')[0], StringComparer.OrdinalIgnoreCase)))
             .GroupBy(p => p.Heading, StringComparer.OrdinalIgnoreCase);
 
         // A search keeps the category of its best match first, so Enter places that match.

@@ -350,7 +350,7 @@ public sealed class CompareRunsTests : IDisposable
 
         window.Results.OpenFile(ResultsService.Open(raw, simulators)!);
         var file = Assert.Single(Group(window, ProjectNodeKind.Files).Children);
-        Assert.Equal(("bench.raw", "not in the project", true), (file.Title, file.Detail, file.IsCurrent));
+        Assert.Equal(("bench.raw", "opened", true), (file.Title, file.Detail, file.IsCurrent));
         Do(window, file, "Keep in project");
         Assert.Equal("", file.Detail);
         window.Editor.Session.Save();

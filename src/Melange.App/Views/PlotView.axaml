@@ -9,14 +9,6 @@
              x:Class="Melange.App.Views.PlotView"
              x:DataType="vm:PlotViewModel">
   <UserControl.Styles>
-    <!-- The plot's floating toolbar: a raised strip of icon buttons in the plot's top-right corner. -->
-    <Style Selector="Border.floating">
-      <Setter Property="Background" Value="{DynamicResource MelangeSurfaceRaisedBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource MelangeBorderBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="{DynamicResource MelangePanelCornerRadius}" />
-      <Setter Property="Padding" Value="2" />
-    </Style>
     <Style Selector="TextBlock.hidden">
       <Setter Property="Opacity" Value="0.4" />
       <Setter Property="TextDecorations" Value="Strikethrough" />
@@ -41,161 +33,192 @@
         <TextBlock Text="{Binding SpectrumForm.Problem, FallbackValue={x:Null}, StringFormat='{}{0} The whole run is shown.'}" Foreground="{DynamicResource MelangeWarningBrush}"
                    IsVisible="{Binding SpectrumForm.Problem, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
       </StackPanel>
-      <!-- The distortion of the picked trace, a row per step. -->
-      <Border DockPanel.Dock="Bottom" x:Name="DistortionPanel" Margin="18,4,18,8" Padding="8,6" CornerRadius="4"
-              Background="{DynamicResource MelangeSurfaceRaisedBrush}" IsVisible="{Binding DistortionRows.Count, FallbackValue=False}">
-        <DockPanel>
-          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
-            <TextBlock Text="Distortion of" Classes="muted" VerticalAlignment="Center" />
-            <ComboBox x:Name="DistortionTraceSelector" MinWidth="140" ItemsSource="{Binding Legend}" SelectedItem="{Binding DistortionItem}">
-              <ComboBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:VectorItemViewModel">
-                  <TextBlock Text="{Binding DisplayName}" />
-                </DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-          </StackPanel>
-          <ScrollViewer MaxHeight="140">
-            <ItemsControl x:Name="DistortionTable" ItemsSource="{Binding DistortionRows}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:DistortionRow">
-                  <WrapPanel Margin="0,1">
-                    <TextBlock Text="{Binding Step}" IsVisible="{Binding Step, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" MinWidth="70" Margin="0,0,16,0" />
-                    <StackPanel MinWidth="130" Margin="0,0,16,4">
-                      <TextBlock Text="THD" Classes="muted" />
-                      <TextBlock Text="{Binding Thd}" Classes="mono" />
-                    </StackPanel>
-                    <StackPanel MinWidth="80" Margin="0,0,16,4">
-                      <TextBlock Text="Fundamental" Classes="muted" />
-                      <TextBlock Text="{Binding Fundamental}" Classes="mono" />
-                    </StackPanel>
-                    <StackPanel MinWidth="90" Margin="0,0,16,4">
-                      <TextBlock Text="Level" Classes="muted" />
-                      <TextBlock Text="{Binding Level}" Classes="mono" />
-                    </StackPanel>
-                    <StackPanel MinWidth="60" Margin="0,0,16,4">
-                      <TextBlock Text="DC" Classes="muted" />
-                      <TextBlock Text="{Binding Mean}" Classes="mono" />
-                    </StackPanel>
-                    <StackPanel IsVisible="{Binding Harmonics, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                      <TextBlock Text="Harmonics, relative to the fundamental" Classes="muted" />
-                      <TextBlock Text="{Binding Harmonics}" Classes="mono" TextWrapping="Wrap" />
-                    </StackPanel>
-                  </WrapPanel>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
-        </DockPanel>
-      </Border>
-      <!-- The totals of a noise analysis and what adds most, a row per step. -->
-      <Border DockPanel.Dock="Bottom" x:Name="NoisePanel" Margin="18,4,18,8" Padding="8,6" CornerRadius="4"
-              Background="{DynamicResource MelangeSurfaceRaisedBrush}" IsVisible="{Binding NoiseRows.Count, FallbackValue=False}">
-        <ScrollViewer MaxHeight="160">
-          <ItemsControl x:Name="NoiseTable" ItemsSource="{Binding NoiseRows}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:NoiseRow">
-                <WrapPanel Margin="0,1">
-                  <TextBlock Text="{Binding Step}" IsVisible="{Binding Step, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" MinWidth="70" Margin="0,0,16,0" />
-                  <StackPanel MinWidth="100" Margin="0,0,16,4">
-                    <TextBlock Text="Output noise" Classes="muted" />
-                    <TextBlock Text="{Binding Output}" Classes="mono" />
+      <!-- What is measured on the plot: beside it, or below it where there is no room beside it (see OnSizeChanged). -->
+      <ScrollViewer x:Name="Details" DockPanel.Dock="Right">
+        <StackPanel Spacing="8" Margin="0,6,10,8">
+          <!-- Cursor readout: shown while the cursors are shown. -->
+          <Border x:Name="ReadoutPanel" Padding="8,6" CornerRadius="{DynamicResource MelangeControlCornerRadius}"
+                  Background="{DynamicResource MelangeSurfaceRaisedBrush}"
+                  IsVisible="{Binding #Plot.Readout, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <DockPanel>
+              <!-- What the Bode plot of the cursors' vector measures, a row per step. -->
+              <StackPanel DockPanel.Dock="Bottom" x:Name="ResponsePanel" Margin="0,4,0,0" IsVisible="{Binding HasResponse, FallbackValue=False}">
+                <ScrollViewer MaxHeight="140" HorizontalScrollBarVisibility="Auto">
+                  <StackPanel Grid.IsSharedSizeScope="True" Margin="0,0,0,10">
+                        <Grid Margin="0,1">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseStep" />
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseBandwidth" />
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseUnity" />
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="ResponsePhaseMargin" />
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseGainMargin" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Grid.Column="1" Text="-3 dB bandwidth" Classes="muted" Margin="0,0,16,0" />
+                          <TextBlock Grid.Column="2" Text="Unity gain" Classes="muted" Margin="0,0,24,0" />
+                          <TextBlock Grid.Column="3" Text="Phase margin" Classes="muted" Margin="0,0,24,0" />
+                          <TextBlock Grid.Column="4" Text="Gain margin" Classes="muted" Margin="0,0,24,0" />
+                        </Grid>
+                    <ItemsControl x:Name="ResponseTable" ItemsSource="{Binding Response, FallbackValue={x:Null}}">
+                      <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:ResponseRow">
+                        <Grid Margin="0,1">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseStep" />
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseBandwidth" />
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseUnity" />
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="ResponsePhaseMargin" />
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseGainMargin" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Text="{Binding Step}" Classes="muted" Margin="0,0,16,0" IsVisible="{Binding Step, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                          <TextBlock Grid.Column="1" Text="{Binding Bandwidth}" Classes="mono" Margin="0,0,16,0" />
+                          <TextBlock Grid.Column="2" Text="{Binding UnityGain}" Classes="mono" Margin="0,0,24,0" />
+                          <TextBlock Grid.Column="3" Text="{Binding PhaseMargin}" Classes="mono" Margin="0,0,24,0" />
+                          <TextBlock Grid.Column="4" Text="{Binding GainMargin}" Classes="mono" Margin="0,0,24,0" />
+                        </Grid>
+                      </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                   </StackPanel>
-                  <StackPanel MinWidth="100" Margin="0,0,16,4">
-                    <TextBlock Text="Referred to input" Classes="muted" />
-                    <TextBlock Text="{Binding Input}" Classes="mono" />
-                  </StackPanel>
-                  <StackPanel MinWidth="100" Margin="0,0,16,4">
-                    <TextBlock Text="Over" Classes="muted" />
-                    <TextBlock Text="{Binding Band}" Classes="mono" />
-                  </StackPanel>
-                  <StackPanel IsVisible="{Binding Shares, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                    <TextBlock Text="Share of the output noise power" Classes="muted" />
-                    <TextBlock Text="{Binding Shares}" Classes="mono" TextWrapping="Wrap" />
-                  </StackPanel>
-                </WrapPanel>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </ScrollViewer>
-      </Border>
-      <!-- Cursor readout: under the plot while the cursors are shown. -->
-      <Border DockPanel.Dock="Bottom" x:Name="ReadoutPanel" Margin="72,4,18,8" Padding="8,6" CornerRadius="4"
-              Background="{DynamicResource MelangeSurfaceRaisedBrush}"
-              IsVisible="{Binding #Plot.Readout, Converter={x:Static ObjectConverters.IsNotNull}}">
-        <DockPanel>
-          <!-- What the Bode plot of the cursors' vector measures, a row per step. -->
-          <StackPanel DockPanel.Dock="Bottom" x:Name="ResponsePanel" Margin="0,4,0,0" IsVisible="{Binding HasResponse, FallbackValue=False}">
-            <ScrollViewer MaxHeight="140" HorizontalScrollBarVisibility="Auto">
-              <StackPanel Grid.IsSharedSizeScope="True" Margin="0,0,0,10">
-                    <Grid Margin="0,1">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseStep" />
-                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseBandwidth" />
-                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseUnity" />
-                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponsePhaseMargin" />
-                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseGainMargin" />
-                      </Grid.ColumnDefinitions>
-                      <TextBlock Grid.Column="1" Text="-3 dB bandwidth" Classes="muted" Margin="0,0,16,0" />
-                      <TextBlock Grid.Column="2" Text="Unity gain" Classes="muted" Margin="0,0,24,0" />
-                      <TextBlock Grid.Column="3" Text="Phase margin" Classes="muted" Margin="0,0,24,0" />
-                      <TextBlock Grid.Column="4" Text="Gain margin" Classes="muted" Margin="0,0,24,0" />
-                    </Grid>
-                <ItemsControl x:Name="ResponseTable" ItemsSource="{Binding Response, FallbackValue={x:Null}}">
-                  <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:ResponseRow">
-                    <Grid Margin="0,1">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseStep" />
-                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseBandwidth" />
-                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseUnity" />
-                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponsePhaseMargin" />
-                        <ColumnDefinition Width="Auto" SharedSizeGroup="ResponseGainMargin" />
-                      </Grid.ColumnDefinitions>
-                      <TextBlock Text="{Binding Step}" Classes="muted" Margin="0,0,16,0" IsVisible="{Binding Step, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                      <TextBlock Grid.Column="1" Text="{Binding Bandwidth}" Classes="mono" Margin="0,0,16,0" />
-                      <TextBlock Grid.Column="2" Text="{Binding UnityGain}" Classes="mono" Margin="0,0,24,0" />
-                      <TextBlock Grid.Column="3" Text="{Binding PhaseMargin}" Classes="mono" Margin="0,0,24,0" />
-                      <TextBlock Grid.Column="4" Text="{Binding GainMargin}" Classes="mono" Margin="0,0,24,0" />
-                    </Grid>
+                </ScrollViewer>
+                <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsResponseInverted, FallbackValue=False}"
+                           Text="This loop gain starts half a turn away from its slope, so it was measured inverted: the margins count to 0° instead of -180°." />
+              </StackPanel>
+              <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,2">
+                <TextBlock Text="Cursors on" Classes="muted" VerticalAlignment="Center" Margin="0,0,8,4" />
+                <ComboBox x:Name="CursorTraceSelector" MinWidth="140" Margin="0,0,0,4" ItemsSource="{Binding #Plot.Traces}" SelectedItem="{Binding #Plot.CursorTrace}"
+                          PlaceholderText="{Binding #Plot.Readout.TraceName, FallbackValue=''}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="plot:PlotTrace">
+                      <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </WrapPanel>
+              <ItemsControl x:Name="ReadoutRows" ItemsSource="{Binding #Plot.Readout.Rows, FallbackValue={x:Null}}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="plot:ReadoutRow">
+                    <StackPanel Margin="0,0,16,4" MinWidth="110">
+                      <TextBlock Text="{Binding Label}" Classes="muted" />
+                      <TextBlock Text="{Binding Value}" Classes="mono" />
+                    </StackPanel>
                   </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </DockPanel>
+          </Border>
+          <!-- The distortion of the picked trace, a row per step. -->
+          <Border x:Name="DistortionPanel" Padding="8,6" CornerRadius="{DynamicResource MelangeControlCornerRadius}"
+                  Background="{DynamicResource MelangeSurfaceRaisedBrush}" IsVisible="{Binding DistortionRows.Count, FallbackValue=False}">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
+                <TextBlock Text="Distortion of" Classes="muted" VerticalAlignment="Center" />
+                <ComboBox x:Name="DistortionTraceSelector" MinWidth="140" ItemsSource="{Binding Legend}" SelectedItem="{Binding DistortionItem}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:VectorItemViewModel">
+                      <TextBlock Text="{Binding DisplayName}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
+              <ScrollViewer MaxHeight="140">
+                <ItemsControl x:Name="DistortionTable" ItemsSource="{Binding DistortionRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DistortionRow">
+                      <WrapPanel Margin="0,1">
+                        <TextBlock Text="{Binding Step}" IsVisible="{Binding Step, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" MinWidth="70" Margin="0,0,16,0" />
+                        <StackPanel MinWidth="130" Margin="0,0,16,4">
+                          <TextBlock Text="THD" Classes="muted" />
+                          <TextBlock Text="{Binding Thd}" Classes="mono" />
+                        </StackPanel>
+                        <StackPanel MinWidth="80" Margin="0,0,16,4">
+                          <TextBlock Text="Fundamental" Classes="muted" />
+                          <TextBlock Text="{Binding Fundamental}" Classes="mono" />
+                        </StackPanel>
+                        <StackPanel MinWidth="90" Margin="0,0,16,4">
+                          <TextBlock Text="Level" Classes="muted" />
+                          <TextBlock Text="{Binding Level}" Classes="mono" />
+                        </StackPanel>
+                        <StackPanel MinWidth="60" Margin="0,0,16,4">
+                          <TextBlock Text="DC" Classes="muted" />
+                          <TextBlock Text="{Binding Mean}" Classes="mono" />
+                        </StackPanel>
+                        <StackPanel IsVisible="{Binding Harmonics, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                          <TextBlock Text="Harmonics, relative to the fundamental" Classes="muted" />
+                          <TextBlock Text="{Binding Harmonics}" Classes="mono" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </WrapPanel>
+                    </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-              </StackPanel>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+          <!-- The totals of a noise analysis and what adds most, a row per step. -->
+          <Border x:Name="NoisePanel" Padding="8,6" CornerRadius="{DynamicResource MelangeControlCornerRadius}"
+                  Background="{DynamicResource MelangeSurfaceRaisedBrush}" IsVisible="{Binding NoiseRows.Count, FallbackValue=False}">
+            <ScrollViewer MaxHeight="160">
+              <ItemsControl x:Name="NoiseTable" ItemsSource="{Binding NoiseRows}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NoiseRow">
+                    <WrapPanel Margin="0,1">
+                      <TextBlock Text="{Binding Step}" IsVisible="{Binding Step, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" MinWidth="70" Margin="0,0,16,0" />
+                      <StackPanel MinWidth="100" Margin="0,0,16,4">
+                        <TextBlock Text="Output noise" Classes="muted" />
+                        <TextBlock Text="{Binding Output}" Classes="mono" />
+                      </StackPanel>
+                      <StackPanel MinWidth="100" Margin="0,0,16,4">
+                        <TextBlock Text="Referred to input" Classes="muted" />
+                        <TextBlock Text="{Binding Input}" Classes="mono" />
+                      </StackPanel>
+                      <StackPanel MinWidth="100" Margin="0,0,16,4">
+                        <TextBlock Text="Over" Classes="muted" />
+                        <TextBlock Text="{Binding Band}" Classes="mono" />
+                      </StackPanel>
+                      <StackPanel IsVisible="{Binding Shares, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Text="Share of the output noise power" Classes="muted" />
+                        <TextBlock Text="{Binding Shares}" Classes="mono" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </WrapPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </ScrollViewer>
-            <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsResponseInverted, FallbackValue=False}"
-                       Text="This loop gain starts half a turn away from its slope, so it was measured inverted: the margins count to 0° instead of -180°." />
-          </StackPanel>
-          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
-            <TextBlock Text="Cursors on" Classes="muted" VerticalAlignment="Center" />
-            <ComboBox x:Name="CursorTraceSelector" MinWidth="140" ItemsSource="{Binding #Plot.Traces}" SelectedItem="{Binding #Plot.CursorTrace}"
-                      PlaceholderText="{Binding #Plot.Readout.TraceName, FallbackValue=''}">
-              <ComboBox.ItemTemplate>
-                <DataTemplate x:DataType="plot:PlotTrace">
-                  <TextBlock Text="{Binding Label}" />
-                </DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-          </StackPanel>
-          <ItemsControl x:Name="ReadoutRows" ItemsSource="{Binding #Plot.Readout.Rows, FallbackValue={x:Null}}">
-            <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate>
-                <WrapPanel />
-              </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="plot:ReadoutRow">
-                <StackPanel Margin="0,0,16,4" MinWidth="110">
-                  <TextBlock Text="{Binding Label}" Classes="muted" />
-                  <TextBlock Text="{Binding Value}" Classes="mono" />
-                </StackPanel>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </DockPanel>
-      </Border>
-      <DockPanel DockPanel.Dock="Top" Margin="72,6,18,0">
-        <ItemsControl x:Name="LegendItems" ItemsSource="{Binding Legend, FallbackValue={x:Null}}">
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+      <DockPanel DockPanel.Dock="Top" Margin="72,0,12,0">
+        <StackPanel DockPanel.Dock="Right" x:Name="PlotToolbar" Orientation="Horizontal" Spacing="2" VerticalAlignment="Top">
+          <Button Classes="icon" x:Name="ZoomToFitButton" cmd:Cmd.Id="view.zoomToFit">
+            <mc:Icon Data="{StaticResource Icon.Scan}" />
+          </Button>
+          <ToggleButton Classes="icon" x:Name="LogXToggle"
+                        IsChecked="{Binding XLogarithmic, FallbackValue=False}" IsEnabled="{Binding CanUseLogX, FallbackValue=False}"
+                        cmd:Cmd.Id="plot.toggleLogX">
+            <TextBlock Text="log" Classes="mono" FontSize="{DynamicResource MelangeFontSizeDense}" FontWeight="SemiBold" />
+          </ToggleButton>
+          <ToggleButton Classes="icon" x:Name="StackedToggle" IsVisible="{Binding HasPhase, FallbackValue=False}"
+                        IsChecked="{Binding StackedAxes, FallbackValue=False}" cmd:Cmd.Id="plot.toggleBodePanes">
+            <mc:Icon Data="{StaticResource Icon.Rows2}" />
+          </ToggleButton>
+          <ToggleButton Classes="icon" x:Name="SpectrumToggle" IsVisible="{Binding CanShowSpectrum, FallbackValue=False}"
+                        IsChecked="{Binding IsSpectrum, FallbackValue=False}" cmd:Cmd.Id="plot.toggleSpectrum">
+            <mc:Icon Data="{StaticResource Icon.AudioLines}" />
+          </ToggleButton>
+          <ToggleButton Classes="icon" x:Name="EveryRunToggle" IsVisible="{Binding IsToleranceRun, FallbackValue=False}"
+                        IsChecked="{Binding ShowsEveryRun, FallbackValue=False}" cmd:Cmd.Id="plot.toggleEveryRun">
+            <mc:Icon Data="{StaticResource Icon.ChartArea}" />
+          </ToggleButton>
+          <ToggleButton Classes="icon" x:Name="CursorsToggle"
+                        IsChecked="{Binding ShowCursors, FallbackValue=False}" cmd:Cmd.Id="plot.toggleCursors">
+            <mc:Icon Data="{StaticResource Icon.Crosshair}" />
+          </ToggleButton>
+        </StackPanel>
+        <ItemsControl x:Name="LegendItems" VerticalAlignment="Center" ItemsSource="{Binding Legend, FallbackValue={x:Null}}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
               <WrapPanel />
@@ -261,34 +284,6 @@
                            Y2Unit="{Binding Y2Unit, FallbackValue=''}"
                            XUnit="{Binding XUnit, FallbackValue=''}" YUnit="{Binding YUnit, FallbackValue=''}"
                            Message="{Binding Message, FallbackValue={x:Null}}" />
-        <Border Classes="floating" x:Name="PlotToolbar" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,26,0">
-          <StackPanel Orientation="Horizontal" Spacing="2">
-            <Button Classes="icon" x:Name="ZoomToFitButton" cmd:Cmd.Id="view.zoomToFit">
-              <mc:Icon Data="{StaticResource Icon.Scan}" />
-            </Button>
-            <ToggleButton Classes="icon" x:Name="LogXToggle"
-                          IsChecked="{Binding XLogarithmic, FallbackValue=False}" IsEnabled="{Binding CanUseLogX, FallbackValue=False}"
-                          cmd:Cmd.Id="plot.toggleLogX">
-              <TextBlock Text="log" Classes="mono" FontSize="{DynamicResource MelangeFontSizeDense}" FontWeight="SemiBold" />
-            </ToggleButton>
-            <ToggleButton Classes="icon" x:Name="StackedToggle" IsVisible="{Binding HasPhase, FallbackValue=False}"
-                          IsChecked="{Binding StackedAxes, FallbackValue=False}" cmd:Cmd.Id="plot.toggleBodePanes">
-              <mc:Icon Data="{StaticResource Icon.Rows2}" />
-            </ToggleButton>
-            <ToggleButton Classes="icon" x:Name="SpectrumToggle" IsVisible="{Binding CanShowSpectrum, FallbackValue=False}"
-                          IsChecked="{Binding IsSpectrum, FallbackValue=False}" cmd:Cmd.Id="plot.toggleSpectrum">
-              <mc:Icon Data="{StaticResource Icon.AudioLines}" />
-            </ToggleButton>
-            <ToggleButton Classes="icon" x:Name="EveryRunToggle" IsVisible="{Binding IsToleranceRun, FallbackValue=False}"
-                          IsChecked="{Binding ShowsEveryRun, FallbackValue=False}" cmd:Cmd.Id="plot.toggleEveryRun">
-              <mc:Icon Data="{StaticResource Icon.ChartArea}" />
-            </ToggleButton>
-            <ToggleButton Classes="icon" x:Name="CursorsToggle"
-                          IsChecked="{Binding ShowCursors, FallbackValue=False}" cmd:Cmd.Id="plot.toggleCursors">
-              <mc:Icon Data="{StaticResource Icon.Crosshair}" />
-            </ToggleButton>
-          </StackPanel>
-        </Border>
       </Panel>
     </DockPanel>
 

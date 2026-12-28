@@ -86,7 +86,7 @@ public sealed partial class CommandPaletteViewModel(CommandRouter router, Func<I
             if (score is not null)
             {
                 var id = command.Id;
-                var item = new PaletteItem(command.Title, command.Category, Gestures.Display(router.Registry.PrimaryShortcut(id)),
+                var item = new PaletteItem(command.Title, command.Category, Gestures.Display(router.Registry.ShownShortcut(id)),
                     router.CanExecute(id), () => router.Execute(id));
                 candidates.Add((item, score.Value, order++));
             }

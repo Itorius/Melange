@@ -95,6 +95,7 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
 
     /// <summary>The sheet in the editor.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SheetTitle))]
     public partial Sheet? Sheet { get; private set; }
 
     /// <summary>
@@ -102,11 +103,12 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     /// one sheet, but its results differ per block.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanGoUp))]
+    [NotifyPropertyChangedFor(nameof(CanGoUp), nameof(SheetTitle))]
     public partial BlockPath Path { get; private set; } = BlockPath.Root;
 
     /// <summary>Where <see cref="Sheet"/> is inside other sheets, such as <c>Main / X1 / X2</c>; empty at the top level.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SheetTitle))]
     public partial string PathText { get; private set; } = "";
 
     /// <summary>All sheets, in document order.</summary>
@@ -114,6 +116,9 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     public partial IReadOnlyList<SheetTab> Sheets { get; private set; } = [];
 
     public bool CanGoUp => !Path.IsRoot;
+
+    /// <summary>The sheet shown, with the blocks it was opened through: "Main" or "Main / X2".</summary>
+    public string SheetTitle => CanGoUp ? PathText : Sheet?.Name ?? "";
 
     /// <summary>Shows a sheet, seen through the current blocks if they lead to it, else through the first ones that do.</summary>
     public void ShowSheet(ObjectId id)
@@ -342,6 +347,9 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
         _lastPlacement = new PlaceTool(reference, prefix, part.Name);
         Tool = _lastPlacement;
     }
+
+    /// <summary>A part of Melange's own library.</summary>
+    public static ComponentRef BasicPart(string name) => new(Melange.Library.Basic.BasicLibrary.SourceId, name);
 
     /// <summary>Places the last placed part again (Insert); false when nothing was placed yet.</summary>
     public bool RepeatPlacement()

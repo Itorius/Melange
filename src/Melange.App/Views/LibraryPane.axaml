@@ -33,7 +33,7 @@
                 <TextBlock Text="{Binding Detail}" Classes="muted" TextTrimming="CharacterEllipsis"
                            IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
               </StackPanel>
-              <Border Grid.Column="1" VerticalAlignment="Top" Padding="4,1" CornerRadius="3" Margin="6,0,0,0"
+              <Border Grid.Column="1" VerticalAlignment="Top" Padding="4,1" CornerRadius="{DynamicResource MelangeControlCornerRadius}" Margin="6,0,0,0"
                       Background="{DynamicResource MelangeSurfaceRaisedBrush}">
                 <TextBlock Text="{Binding SourceName}" Classes="muted" FontSize="11" />
               </Border>
@@ -47,7 +47,7 @@
       <DockPanel Grid.Row="2">
         <Button x:Name="PlaceButton" DockPanel.Dock="Bottom" Content="Place" HorizontalAlignment="Right" Margin="0,8,0,0"
                 Click="OnPlace" IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}" />
-        <Border CornerRadius="4" ClipToBounds="True" BorderThickness="1" BorderBrush="{DynamicResource MelangeBorderBrush}">
+        <Border CornerRadius="{DynamicResource MelangeControlCornerRadius}" ClipToBounds="True" BorderThickness="1" BorderBrush="{DynamicResource MelangeBorderBrush}">
           <sch:SchematicCanvas x:Name="PreviewCanvas" Sheet="{Binding Preview}" Library="{Binding Catalog}" IsPreview="True" IsHitTestVisible="False" Focusable="False" />
         </Border>
       </DockPanel>

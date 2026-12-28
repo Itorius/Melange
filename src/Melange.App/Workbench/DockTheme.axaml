@@ -6,6 +6,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:sys="using:System"
         xmlns:dock="using:Dock.Avalonia.Controls"
+        xmlns:core="using:Dock.Model.Core"
+        xmlns:dmc="using:Dock.Model.Controls"
+        xmlns:dockSettings="using:Dock.Settings"
         xmlns:workbench="using:Melange.App.Workbench">
   <Styles.Resources>
     <ResourceDictionary>
@@ -30,7 +33,7 @@
           <SolidColorBrush x:Key="DockBorderSubtleBrush" Color="{DynamicResource MelangeDividerColor}" />
           <SolidColorBrush x:Key="DockBorderStrongBrush" Color="{DynamicResource MelangeDividerColor}" />
           <SolidColorBrush x:Key="DockSeparatorBrush" Color="{DynamicResource MelangeDividerColor}" />
-          <SolidColorBrush x:Key="DockSplitterIdleBrush" Color="{DynamicResource MelangeDividerColor}" />
+          <SolidColorBrush x:Key="DockSplitterIdleBrush" Color="Transparent" />
           <SolidColorBrush x:Key="DockSplitterHoverBrush" Color="{DynamicResource MelangeAccentColor}" />
           <SolidColorBrush x:Key="DockSplitterDragBrush" Color="{DynamicResource MelangeAccentColor}" />
           <SolidColorBrush x:Key="DockTabHoverBackgroundBrush" Color="{DynamicResource MelangeSurfaceRaisedColor}" />
@@ -75,7 +78,7 @@
           <SolidColorBrush x:Key="DockBorderSubtleBrush" Color="{DynamicResource MelangeDividerColor}" />
           <SolidColorBrush x:Key="DockBorderStrongBrush" Color="{DynamicResource MelangeDividerColor}" />
           <SolidColorBrush x:Key="DockSeparatorBrush" Color="{DynamicResource MelangeDividerColor}" />
-          <SolidColorBrush x:Key="DockSplitterIdleBrush" Color="{DynamicResource MelangeDividerColor}" />
+          <SolidColorBrush x:Key="DockSplitterIdleBrush" Color="Transparent" />
           <SolidColorBrush x:Key="DockSplitterHoverBrush" Color="{DynamicResource MelangeAccentColor}" />
           <SolidColorBrush x:Key="DockSplitterDragBrush" Color="{DynamicResource MelangeAccentColor}" />
           <SolidColorBrush x:Key="DockTabHoverBackgroundBrush" Color="{DynamicResource MelangeSurfaceRaisedColor}" />
@@ -101,6 +104,11 @@
           <SolidColorBrush x:Key="DockWindowChromeForegroundBrush" Color="{DynamicResource MelangeTextColor}" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
+      <CornerRadius x:Key="DockDocumentTabItemCornerRadius">6,6,0,0</CornerRadius>
+      <CornerRadius x:Key="DockDragPreviewCornerRadius">6</CornerRadius>
+      <CornerRadius x:Key="DockDialogCornerRadius">8</CornerRadius>
+      <Thickness x:Key="DockDocumentContentBorderThickness">0</Thickness>
+      <sys:Double x:Key="DockDocumentTabStripSeparatorSize">1</sys:Double>
       <sys:Double x:Key="DockFontSizeNormal">13</sys:Double>
       <sys:Double x:Key="DockTabHeight">32</sys:Double>
       <sys:Double x:Key="DockHeaderHeight">28</sys:Double>
@@ -118,8 +126,74 @@
     <Setter Property="TransparencyLevelHint" Value="Transparent" />
   </Style>
 
-  <!-- Pane borders stay sharp and steady while a splitter is dragged, whatever the interface size. -->
-  <Style Selector="dock|ToolChromeControl, dock|DocumentControl">
+  <!--
+    Tabs only where there is something to pick: not over the schematic alone, and not under the left pane, whose panes the
+    activity rail picks. The results keep theirs, which has their name, floats them and closes them.
+  -->
+  <Style Selector="dock|DocumentControl /template/ dock|DocumentTabStrip#PART_TabStrip">
+    <Setter Property="IsVisible">
+      <MultiBinding Converter="{x:Static workbench:TabVisibility.Documents}">
+        <Binding Path="Id" x:DataType="core:IDockable" />
+        <Binding Path="VisibleDockables.Count" x:DataType="core:IDock" />
+      </MultiBinding>
+    </Setter>
+  </Style>
+  <Style Selector="dock|ToolControl /template/ dock|ToolTabStrip#PART_TabStrip">
+    <Setter Property="IsVisible">
+      <MultiBinding Converter="{x:Static workbench:TabVisibility.Tools}">
+        <Binding Path="Id" x:DataType="core:IDockable" />
+        <Binding Path="VisibleDockables.Count" x:DataType="core:IDock" />
+        <Binding Path="VisibleDockables" x:DataType="core:IDock" />
+      </MultiBinding>
+    </Setter>
+  </Style>
+
+  <!--
+    Each dock is a rounded panel on the window's background, with a gap to the next one. The outer border is the line and
+    the inner one cuts what the pane draws, so the line is whole at the corners too. The templates are Dock's own with
+    these two borders added. Pane borders stay sharp and steady while a splitter is dragged, whatever the interface size.
+  -->
+  <Style Selector="Border.pane">
+    <Setter Property="Background" Value="{DynamicResource MelangeDividerBrush}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource MelangePanelCornerRadius}" />
+    <Setter Property="Padding" Value="1" />
     <Setter Property="workbench:PixelSnap.IsEnabled" Value="True" />
+  </Style>
+  <Style Selector="Border.pane > Border">
+    <Setter Property="Background" Value="{DynamicResource MelangeSurfaceBrush}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource MelangePanelInnerCornerRadius}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="dock|ToolDockControl">
+    <Setter Property="Template">
+      <ControlTemplate x:DataType="dmc:IToolDock">
+        <dock:DockableControl Name="PART_DockableControl" TrackingMode="Visible" Background="{TemplateBinding Background}"
+                              dockSettings:DockProperties.IsDropArea="True" dockSettings:DockProperties.IsDockTarget="True">
+          <Border Classes="pane" IsVisible="{Binding !!VisibleDockables.Count}">
+            <Border>
+              <dock:ToolChromeControl IsActive="{Binding IsActive}">
+                <dock:ToolControl />
+              </dock:ToolChromeControl>
+            </Border>
+          </Border>
+        </dock:DockableControl>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="dock|DocumentDockControl">
+    <Setter Property="Template">
+      <ControlTemplate x:DataType="dmc:IDocumentDock">
+        <dock:DockableControl TrackingMode="Visible">
+          <Border Classes="pane" IsVisible="{Binding !!VisibleDockables.Count}">
+            <Border>
+              <dock:DocumentControl IsActive="{Binding IsActive}" />
+            </Border>
+          </Border>
+        </dock:DockableControl>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="dock|ToolControl /template/ Border#PART_Border">
+    <Setter Property="BorderThickness" Value="0" />
   </Style>
 </Styles>

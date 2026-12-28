@@ -1,16 +1,12 @@
-<!-- The settings page: appearance and keyboard shortcuts. Changes apply and save at once. -->
+<!-- The settings, over the window like the command palette: sections on the left. Changes apply and save at once. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
              xmlns:mc="using:Melange.Controls"
              x:Class="Melange.App.Views.SettingsView"
-             x:DataType="vm:SettingsViewModel">
+             x:DataType="vm:SettingsViewModel"
+             IsVisible="{Binding IsOpen, FallbackValue=False}">
   <UserControl.Styles>
-    <Style Selector="TextBlock.section">
-      <Setter Property="FontSize" Value="{DynamicResource MelangeFontSizeSubheading}" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Margin" Value="0,8,0,4" />
-    </Style>
     <Style Selector="Button.shortcut">
       <Setter Property="MinWidth" Value="150" />
       <Setter Property="HorizontalContentAlignment" Value="Left" />
@@ -36,76 +32,99 @@
     </Style>
   </UserControl.Styles>
 
-  <ScrollViewer Background="{DynamicResource MelangeSurfaceBrush}">
-    <StackPanel Margin="32,24" MaxWidth="760" HorizontalAlignment="Left" Spacing="12">
-      <TextBlock Classes="heading" Text="Settings" />
+  <Panel Background="{DynamicResource MelangeScrimBrush}" PointerPressed="OnScrimPressed">
+    <Border x:Name="Box" MaxWidth="820" MaxHeight="600" Margin="8,16" Padding="0" ClipToBounds="True"
+            HorizontalAlignment="Stretch" VerticalAlignment="Stretch" KeyboardNavigation.TabNavigation="Cycle"
+            Background="{DynamicResource MelangeSurfaceRaisedBrush}" BorderBrush="{DynamicResource MelangeBorderBrush}"
+            BorderThickness="1" CornerRadius="{DynamicResource MelangePanelCornerRadius}" BoxShadow="{DynamicResource MelangePopupShadow}">
+      <DockPanel>
+        <!-- Above the settings where there is no room beside them (see OnSizeChanged). -->
+        <Border x:Name="SectionPane" DockPanel.Dock="Left" Padding="8,16" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource MelangeDividerBrush}">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="subheading" Text="Settings" Margin="10,0,24,4" />
+            <ListBox x:Name="SectionList" MinWidth="170" ItemsSource="{Binding Sections}" SelectedItem="{Binding Section}" Background="Transparent" />
+          </StackPanel>
+        </Border>
+        <DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="24,12,12,8">
+            <Button DockPanel.Dock="Right" x:Name="CloseSettings" Classes="row-action" Command="{Binding CloseCommand}" ToolTip.Tip="Close (Esc)">
+              <mc:Icon Data="{StaticResource Icon.X}" />
+            </Button>
+            <TextBlock Classes="subheading" Text="{Binding Section}" VerticalAlignment="Center" />
+          </DockPanel>
+          <ScrollViewer>
+            <Panel Margin="24,4,24,24">
+              <StackPanel Spacing="12" IsVisible="{Binding ShowsAppearance}">
+              <!-- In a narrow pane a control goes under its label: the slider has to stay usable, or a large size could not be undone. -->
+              <WrapPanel>
+                <TextBlock Text="Theme" Width="130" VerticalAlignment="Center" />
+                <ComboBox x:Name="ThemePicker" Width="180" ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding Converter={x:Static vm:SettingsConverters.ThemeName}}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </WrapPanel>
+              <WrapPanel>
+                <TextBlock Text="Interface size" Width="130" VerticalAlignment="Center" />
+                <!-- The size is applied when the thumb is let go: applied while it is dragged, it would move the slider from under the pointer. -->
+                <Slider x:Name="ScaleSlider" Width="180" Margin="0,0,12,0" Minimum="{Binding MinUiScale}" Maximum="{Binding MaxUiScale}"
+                        SmallChange="0.05" LargeChange="0.1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding ChosenUiScale}" />
+                <TextBlock Text="{Binding UiScalePercent}" Classes="mono" VerticalAlignment="Center" />
+              </WrapPanel>
 
-      <TextBlock Classes="section" Text="Appearance" />
-      <!-- In a narrow pane a control goes under its label: the slider has to stay usable, or a large size could not be undone. -->
-      <WrapPanel>
-        <TextBlock Text="Theme" Width="130" VerticalAlignment="Center" />
-        <ComboBox x:Name="ThemePicker" Width="180" ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}">
-          <ComboBox.ItemTemplate>
-            <DataTemplate>
-              <TextBlock Text="{Binding Converter={x:Static vm:SettingsConverters.ThemeName}}" />
-            </DataTemplate>
-          </ComboBox.ItemTemplate>
-        </ComboBox>
-      </WrapPanel>
-      <WrapPanel>
-        <TextBlock Text="Interface size" Width="130" VerticalAlignment="Center" />
-        <!-- The size is applied when the thumb is let go: applied while it is dragged, it would move the slider from under the pointer. -->
-        <Slider x:Name="ScaleSlider" Width="180" Margin="0,0,12,0" Minimum="{Binding MinUiScale}" Maximum="{Binding MaxUiScale}"
-                SmallChange="0.05" LargeChange="0.1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding ChosenUiScale}" />
-        <TextBlock Text="{Binding UiScalePercent}" Classes="mono" VerticalAlignment="Center" />
-      </WrapPanel>
-
-      <TextBlock Classes="section" Text="Simulators" Margin="0,16,0,4" />
-      <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="4">
-        <TextBlock Text="LTspice" VerticalAlignment="Center" />
-        <TextBox Grid.Column="1" x:Name="LTspicePath" Text="{Binding LTspiceExecutable, UpdateSourceTrigger=LostFocus}"
-                 PlaceholderText="Found where it is installed" />
-        <TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" TextWrapping="Wrap"
-                   Text="The LTspice program or its folder, when Melange does not find it. Used by Run (F5)." />
-        <CheckBox Grid.Row="2" Grid.Column="1" x:Name="PlotDuringRunsBox" Margin="0,8,0,0" IsChecked="{Binding PlotDuringRuns}"
-                  Content="Plot results while a simulation runs" />
-      </Grid>
-
-      <DockPanel Margin="0,16,0,0">
-        <Button DockPanel.Dock="Right" x:Name="ResetAll" Content="Reset all shortcuts" Command="{Binding ResetAllShortcutsCommand}"
-                IsEnabled="{Binding HasOverrides}" />
-        <TextBlock Classes="section" Text="Keyboard shortcuts" VerticalAlignment="Center" />
-      </DockPanel>
-      <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="Click a shortcut, then press the keys you want. Esc cancels. A shortcut used by two commands is marked; the one listed first wins until you change one of them." />
-      <TextBox x:Name="ShortcutFilter" PlaceholderText="Filter commands" Text="{Binding Filter}" Width="320" HorizontalAlignment="Left" />
-      <ItemsControl x:Name="ShortcutList" ItemsSource="{Binding Shortcuts}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:ShortcutRowViewModel">
-            <Grid ColumnDefinitions="90,*,Auto,Auto,Auto" Margin="0,2" MinHeight="{DynamicResource MelangeListRowHeight}">
-              <TextBlock Text="{Binding Category}" Classes="caption" VerticalAlignment="Center" />
-              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                <TextBlock Text="{Binding Title}" />
-                <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasConflict}">
-                  <mc:Icon Data="{StaticResource Icon.TriangleExclamationPoint}" Width="12" Height="12" Foreground="{DynamicResource MelangeWarningBrush}" />
-                  <TextBlock Text="{Binding Conflict}" Classes="caption" Foreground="{DynamicResource MelangeWarningBrush}" />
-                </StackPanel>
               </StackPanel>
-              <Button Grid.Column="2" Classes="shortcut" Classes.recording="{Binding IsRecording}" Classes.unset="{Binding !IsSet}"
-                      Content="{Binding ShortcutText}" Command="{Binding Page.StartRecordingCommand}" CommandParameter="{Binding}"
-                      ToolTip.Tip="Click, then press the new shortcut" />
-              <Button Grid.Column="3" Classes="row-action" Command="{Binding Page.ClearShortcutCommand}" CommandParameter="{Binding}"
-                      IsEnabled="{Binding IsSet}" ToolTip.Tip="Remove the shortcut">
-                <mc:Icon Data="{StaticResource Icon.X}" Width="14" Height="14" />
-              </Button>
-              <Button Grid.Column="4" Classes="row-action" Command="{Binding Page.ResetShortcutCommand}" CommandParameter="{Binding}"
-                      IsEnabled="{Binding IsOverridden}" ToolTip.Tip="Back to the default">
-                <mc:Icon Data="{StaticResource Icon.RotateCw}" Width="14" Height="14" />
-              </Button>
-            </Grid>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-    </StackPanel>
-  </ScrollViewer>
+              <Panel IsVisible="{Binding ShowsSimulators}">
+              <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="4">
+                <TextBlock Text="LTspice" VerticalAlignment="Center" />
+                <TextBox Grid.Column="1" x:Name="LTspicePath" Text="{Binding LTspiceExecutable, UpdateSourceTrigger=LostFocus}"
+                         PlaceholderText="Found where it is installed" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" TextWrapping="Wrap"
+                           Text="The LTspice program or its folder, when Melange does not find it. Used by Run (F5)." />
+                <CheckBox Grid.Row="2" Grid.Column="1" x:Name="PlotDuringRunsBox" Margin="0,8,0,0" IsChecked="{Binding PlotDuringRuns}"
+                          Content="Plot results while a simulation runs" />
+              </Grid>
+
+              </Panel>
+              <StackPanel Spacing="12" IsVisible="{Binding ShowsShortcuts}">
+              <TextBlock Classes="muted" TextWrapping="Wrap"
+                         Text="Click a shortcut, then press the keys you want. Esc cancels. A shortcut used by two commands is marked; the one listed first wins until you change one of them." />
+              <TextBox x:Name="ShortcutFilter" PlaceholderText="Filter commands" Text="{Binding Filter}" Width="320" HorizontalAlignment="Left" />
+              <ItemsControl x:Name="ShortcutList" ItemsSource="{Binding Shortcuts}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ShortcutRowViewModel">
+                    <Grid ColumnDefinitions="90,*,Auto,Auto,Auto" Margin="0,2" MinHeight="{DynamicResource MelangeListRowHeight}">
+                      <TextBlock Text="{Binding Category}" Classes="caption" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="{Binding Title}" />
+                        <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasConflict}">
+                          <mc:Icon Data="{StaticResource Icon.TriangleExclamationPoint}" Width="12" Height="12" Foreground="{DynamicResource MelangeWarningBrush}" />
+                          <TextBlock Text="{Binding Conflict}" Classes="caption" Foreground="{DynamicResource MelangeWarningBrush}" />
+                        </StackPanel>
+                      </StackPanel>
+                      <Button Grid.Column="2" Classes="shortcut" Classes.recording="{Binding IsRecording}" Classes.unset="{Binding !IsSet}"
+                              Content="{Binding ShortcutText}" Command="{Binding Page.StartRecordingCommand}" CommandParameter="{Binding}"
+                              ToolTip.Tip="Click, then press the new shortcut" />
+                      <Button Grid.Column="3" Classes="row-action" Command="{Binding Page.ClearShortcutCommand}" CommandParameter="{Binding}"
+                              IsEnabled="{Binding IsSet}" ToolTip.Tip="Remove the shortcut">
+                        <mc:Icon Data="{StaticResource Icon.X}" Width="14" Height="14" />
+                      </Button>
+                      <Button Grid.Column="4" Classes="row-action" Command="{Binding Page.ResetShortcutCommand}" CommandParameter="{Binding}"
+                              IsEnabled="{Binding IsOverridden}" ToolTip.Tip="Back to the default">
+                        <mc:Icon Data="{StaticResource Icon.RotateCw}" Width="14" Height="14" />
+                      </Button>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+                <Button x:Name="ResetAll" Content="Reset all shortcuts" Command="{Binding ResetAllShortcutsCommand}"
+                        IsEnabled="{Binding HasOverrides}" />
+              </StackPanel>
+            </Panel>
+          </ScrollViewer>
+        </DockPanel>
+      </DockPanel>
+    </Border>
+  </Panel>
 </UserControl>

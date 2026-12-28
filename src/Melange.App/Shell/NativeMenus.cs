@@ -34,11 +34,14 @@ public static class NativeMenus
             .Replace("_", string.Empty, StringComparison.Ordinal)
             .Replace('\u0001', '_');
 
+    /// <summary>The menu bar runs its shortcuts before the window sees the key, so a view's own key (Cmd+C, W) is left out.</summary>
+    private static KeyGesture? GestureOf(MenuItem item) => Commands.Cmd.GetShowsViewKey(item) ? null : item.InputGesture;
+
     private static NativeMenuItemBase Convert(MenuItem item, Func<MenuItem, IEnumerable<NativeMenuItemBase>?> itemsFor)
     {
         var native = new NativeMenuItem(Text(item.Header))
         {
-            Gesture = item.InputGesture,
+            Gesture = GestureOf(item),
             Command = item.Command,
             CommandParameter = item.CommandParameter,
             IsEnabled = item.IsEnabled,
@@ -68,7 +71,7 @@ public static class NativeMenus
             {
                 if (e.Property == MenuItem.InputGestureProperty)
                 {
-                    native.Gesture = item.InputGesture;
+                    native.Gesture = GestureOf(item);
                 }
                 else if (e.Property == InputElement.IsEnabledProperty)
                 {

@@ -53,7 +53,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         {
             SaveProject = SaveProjectAsync,
         };
-        RunStatus.DataContext = Run;
+        RunStatus.DataContext = StatusLog.DataContext = Run;
         History = new RunHistoryViewModel(Editor, Run)
         {
             OpenFile = OpenWithSystemAsync,
@@ -81,7 +81,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         CursorsItem.DataContext = LogXItem.DataContext = SpectrumItem.DataContext = Results;
         Commands.Handle(AppCommands.Run, Run.RunCommand);
         Commands.Handle(AppCommands.CancelRun, Run.CancelCommand);
-        Problems = new ProblemsViewModel(Editor);
+        StatusProblems.DataContext = Problems = new ProblemsViewModel(Editor);
         Editor.InspectRequested += (_, _) => FocusInspector();
         Editor.PropertyChanged += (_, e) =>
         {
@@ -136,7 +136,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         SheetViewModel = new ShortcutSheetViewModel(Commands);
         Sheet.DataContext = SheetViewModel;
         Commands.Handle(AppCommands.ShortcutSheet, new RelayCommand(SheetViewModel.Open));
-        SettingsPage = WatchScale(new SettingsViewModel(registry));
+        SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(registry));
         Workbench = new WorkbenchController(PaneContext);
         DockHost.Layout = Workbench.Layout;
         Workbench.PropertyChanged += (_, e) =>
@@ -186,12 +186,8 @@ public sealed partial class MainWindow : Window, ICommandHost
         Results.ResultsOpened += (_, _) => Workbench.Show(WorkbenchIds.Results);
         Results.Probed += (_, _) => Workbench.Show(WorkbenchIds.Results);
         Results.LiveShown += (_, _) => Workbench.Show(WorkbenchIds.Results);
-        // A run shows its output, as an IDE does for a build, and its errors on the parts they are about.
-        Run.RunStarted += (_, _) =>
-        {
-            Editor.RunDiagnostics = [];
-            Workbench.Show(WorkbenchIds.Log);
-        };
+        // A run that works shows its results. One that fails shows why: its errors, on the parts they are about, or else its output.
+        Run.RunStarted += (_, _) => Editor.RunDiagnostics = [];
         Run.RunFinished += (_, e) =>
         {
             Editor.RunDiagnostics = e.Result.Diagnostics;
@@ -204,17 +200,35 @@ public sealed partial class MainWindow : Window, ICommandHost
             {
                 Workbench.Show(WorkbenchIds.Problems);
             }
+            else if (e.Result.Outcome.Status is not (Melange.Simulation.RunStatus.Succeeded or Melange.Simulation.RunStatus.Cancelled))
+            {
+                Workbench.Show(WorkbenchIds.Log);
+            }
         };
         InitializeProjects();
         InitializeStartPage();
         foreach (var (command, pane) in PaneCommands)
         {
-            Commands.Handle(command, new RelayCommand(() => Workbench.Show(pane)));
+            // The rail and the status bar also close the pane they opened.
+            Commands.Handle(command, new RelayCommand<string>(how =>
+            {
+                if (how == "toggle")
+                {
+                    Workbench.Toggle(pane);
+                }
+                else
+                {
+                    Workbench.Show(pane);
+                }
+            }));
         }
 
+        Commands.Handle(AppCommands.MaximizeSchematic, new RelayCommand(() => Workbench.ToggleMaximized(WorkbenchIds.SchematicDocument)));
+        Commands.Handle(AppCommands.MaximizeResults, new RelayCommand(() => Workbench.ToggleMaximized(WorkbenchIds.Results)));
+        InitializeSchematicCommands();
         Commands.Handle(AppCommands.ResetLayout, new RelayCommand(Workbench.ResetLayout));
         Commands.Handle(AppCommands.Notifications, new RelayCommand(ShowNotificationList));
-        Commands.Handle(AppCommands.Settings, new RelayCommand(() => Workbench.Show(WorkbenchIds.Settings)));
+        Commands.Handle(AppCommands.Settings, new RelayCommand(() => SettingsPage.Open()));
 
         // Info and success toasts leave by themselves.
         var expiry = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -289,7 +303,7 @@ public sealed partial class MainWindow : Window, ICommandHost
     /// <summary>How the top bar works on this platform.</summary>
     public TitleBarLayout TitleBarLayout { get; }
 
-    /// <summary>The settings page; <see cref="UseSettings"/> gives it the settings to save to.</summary>
+    /// <summary>The settings, shown over the window; <see cref="UseSettings"/> gives it the settings to save to.</summary>
     public SettingsViewModel SettingsPage { get; private set; }
 
     private readonly RelayCommand _zoomToFit;
@@ -345,7 +359,6 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     private object? PaneContext(string id) => id switch
     {
-        WorkbenchIds.Settings => SettingsPage,
         WorkbenchIds.SchematicDocument => Editor,
         WorkbenchIds.Library => LibraryPane,
         WorkbenchIds.Inspector => Inspector,
@@ -421,8 +434,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         ArgumentNullException.ThrowIfNull(settings);
         _settings = settings;
         Run.FollowsRuns = () => settings.Current.PlotDuringRuns;
-        SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings));
-        Workbench.RefreshContexts();
+        SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings));
         ApplyScale();
     }
 

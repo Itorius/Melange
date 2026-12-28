@@ -6,6 +6,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
              xmlns:views="using:Melange.App.Views"
+             xmlns:cmd="using:Melange.App.Commands"
              xmlns:mc="using:Melange.Controls"
              x:Class="Melange.App.Views.ResultsView"
              x:DataType="vm:ResultsViewModel">
@@ -21,12 +22,15 @@
       <Setter Property="Background" Value="{DynamicResource MelangeSurfaceRaisedBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource MelangeWarningBrush}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="CornerRadius" Value="{DynamicResource MelangeControlCornerRadius}" />
       <Setter Property="Padding" Value="8,3" />
     </Style>
   </UserControl.Styles>
   <DockPanel Background="{DynamicResource MelangePlotBackgroundBrush}">
-    <DockPanel DockPanel.Dock="Top" Margin="10,6,10,4">
+    <DockPanel DockPanel.Dock="Top" Margin="10,2,4,0">
+      <Button DockPanel.Dock="Right" x:Name="MaximizeResultsButton" Classes="icon" cmd:Cmd.Id="view.maximizeResults" Margin="4,0,0,0">
+        <mc:Icon Data="{StaticResource Icon.Maximize2}" Width="14" Height="14" />
+      </Button>
       <ComboBox DockPanel.Dock="Right" x:Name="PlotSelector" MinWidth="160" IsVisible="{Binding HasSeveralPlots}"
                 ItemsSource="{Binding Plots}" SelectedItem="{Binding SelectedAnalysis}">
         <ComboBox.ItemTemplate>

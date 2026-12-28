@@ -28,7 +28,7 @@
         <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" Classes="subheading" VerticalAlignment="Center" />
         <TextBlock x:Name="ChangesText" Text="{Binding Changes}" Classes="muted" VerticalAlignment="Center" Margin="12,0" TextTrimming="CharacterEllipsis" />
       </DockPanel>
-      <Border BorderBrush="{DynamicResource MelangeBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="6,4">
+      <Border BorderBrush="{DynamicResource MelangeBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource MelangeControlCornerRadius}" Padding="6,4">
         <Panel>
           <ScrollViewer x:Name="LogScroll" IsVisible="{Binding !ShowingDiff}" HorizontalScrollBarVisibility="Auto">
             <ItemsControl x:Name="LogLines" ItemsSource="{Binding Lines}">

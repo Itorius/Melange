@@ -50,6 +50,9 @@ public sealed class SelectTool : SchematicTool
         Carrying,
     }
 
+    /// <summary>Whether nothing is being dragged, moved or boxed.</summary>
+    public bool IsIdle => _state == State.Idle;
+
     public override string Name => "Select";
 
     /// <summary>The edit the current drag would make, or null.</summary>
@@ -200,6 +203,12 @@ public sealed class SelectTool : SchematicTool
         if (control && key == Key.V)
         {
             _ = PasteAsync();
+            return true;
+        }
+
+        if (control && key == Key.A)
+        {
+            Host.Selection = sheet.Objects.Keys.ToHashSet();
             return true;
         }
 

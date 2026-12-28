@@ -119,11 +119,12 @@ public sealed class CommandRouter
     {
         var id = Cmd.GetId(control)!;
         var info = Registry.Find(id) ?? throw new InvalidOperationException($"{control.GetType().Name} refers to the unknown command {id}.");
-        var shortcut = Registry.PrimaryShortcut(id);
+        var shortcut = Registry.ShownShortcut(id);
         switch (control)
         {
             case MenuItem item:
                 item.Header ??= info.Title;
+                Cmd.SetShowsViewKey(item, Registry.PrimaryShortcut(id) is null && shortcut is not null);
                 item.InputGesture = Gestures.ToKeyGesture(shortcut);
                 // A check menu item toggles its own bound state; giving it the command too would toggle twice.
                 if (item.ToggleType == MenuItemToggleType.None)

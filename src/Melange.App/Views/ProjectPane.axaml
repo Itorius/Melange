@@ -29,7 +29,7 @@
     <TextBlock DockPanel.Dock="Bottom" x:Name="RunsTotal" Text="{Binding Total}" Classes="caption" Margin="8,6,8,0"
                ToolTip.Tip="Runs are kept in the project folder until you delete them."
                IsVisible="{Binding Total, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-    <TreeView x:Name="Tree" ItemsSource="{Binding Groups}" SelectedItem="{Binding Selected}" Background="Transparent" DoubleTapped="OnDoubleTapped">
+    <TreeView x:Name="Tree" ItemsSource="{Binding Groups}" SelectedItem="{Binding Selected}" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" DoubleTapped="OnDoubleTapped">
       <TreeView.ItemTemplate>
         <TreeDataTemplate x:DataType="vm:ProjectNode" ItemsSource="{Binding Children}">
           <DockPanel Background="Transparent" ToolTip.Tip="{Binding Tip}">
@@ -42,8 +42,12 @@
               <mc:Icon Data="{StaticResource Icon.ChartLine}" Width="14" Height="14" IsVisible="{Binding IsRun}" Classes.current="{Binding IsCurrent}" />
               <mc:Icon Data="{StaticResource Icon.File}" Width="14" Height="14" IsVisible="{Binding IsFile}" Classes.current="{Binding IsCurrent}" />
             </Panel>
-            <TextBlock DockPanel.Dock="Right" Text="{Binding Detail}" Classes="caption" Classes.problem="{Binding HasProblem}" Margin="8,0,6,0" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding Title}" Classes.current="{Binding IsCurrent}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <!-- In a narrow pane the detail is cut before the name. -->
+            <Grid ColumnDefinitions="Auto,*">
+              <TextBlock Text="{Binding Title}" Classes.current="{Binding IsCurrent}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding Detail}" Classes="caption" Classes.problem="{Binding HasProblem}" Margin="8,0,6,0" VerticalAlignment="Center"
+                         HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+            </Grid>
           </DockPanel>
         </TreeDataTemplate>
       </TreeView.ItemTemplate>

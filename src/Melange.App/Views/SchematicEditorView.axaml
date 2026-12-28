@@ -1,68 +1,139 @@
-<!-- The schematic document: the sheets, the canvas, and a status line with the pointer position, the tool and what to do next. -->
+<!-- The schematic document: the strip with the sheet, the tools and basic parts, the canvas, and a status line with the pointer position, the tool and what to do next. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
              xmlns:cmd="using:Melange.App.Commands"
              xmlns:mc="using:Melange.Controls"
+             xmlns:views="using:Melange.App.Views"
              xmlns:sch="using:Melange.Controls.Schematic"
              x:Class="Melange.App.Views.SchematicEditorView"
              x:DataType="vm:SchematicEditorViewModel">
   <UserControl.Styles>
-    <!-- A sheet's button: plain text, underlined in the accent colour for the sheet that is shown. -->
-    <Style Selector="Button.sheet">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0,0,0,2" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="Padding" Value="10,4" />
-      <Setter Property="VerticalAlignment" Value="Stretch" />
-      <Setter Property="Foreground" Value="{DynamicResource MelangeTextMutedBrush}" />
+    <!-- The strip above the sheet: the tool in use is marked in the accent colour. -->
+    <Style Selector="Button.tool.active">
+      <Setter Property="Background" Value="{DynamicResource MelangeSurfaceRaisedBrush}" />
     </Style>
-    <Style Selector="Button.sheet.current">
-      <Setter Property="BorderBrush" Value="{DynamicResource MelangeAccentBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource MelangeTextBrush}" />
+    <Style Selector="Button.tool.active mc|Icon">
+      <Setter Property="Foreground" Value="{DynamicResource MelangeAccentBrush}" />
+    </Style>
+    <Style Selector="Border.group">
+      <Setter Property="Width" Value="1" />
+      <Setter Property="Margin" Value="6,6" />
+      <Setter Property="Background" Value="{DynamicResource MelangeDividerBrush}" />
+    </Style>
+    <Style Selector="Button.menu">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="6,0" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
   </UserControl.Styles>
   <DockPanel>
-    <!-- The sheets: where the current one is, one button per sheet (double click renames), and adding or placing one. -->
+    <!-- Which sheet this is, the tools, and the parts used most. -->
     <Border DockPanel.Dock="Top" Padding="4,2" BorderThickness="0,0,0,1"
             BorderBrush="{DynamicResource MelangeDividerBrush}" Background="{DynamicResource MelangeSurfaceBrush}">
       <DockPanel>
+        <Button DockPanel.Dock="Right" x:Name="MaximizeSchematicButton" Classes="icon" cmd:Cmd.Id="view.maximizeSchematic">
+          <mc:Icon Data="{StaticResource Icon.Maximize2}" Width="14" Height="14" />
+        </Button>
         <Button DockPanel.Dock="Left" x:Name="SheetUpButton" Classes="icon" cmd:Cmd.Id="schematic.sheetUp" IsVisible="{Binding CanGoUp}">
           <mc:Icon Data="{StaticResource Icon.ChevronUp}" />
         </Button>
-        <TextBlock DockPanel.Dock="Left" x:Name="PathTextBlock" Text="{Binding PathText}" Classes="muted" Margin="4,0,8,0" VerticalAlignment="Center"
-                   IsVisible="{Binding CanGoUp}" />
-        <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
-          <StackPanel Orientation="Horizontal">
-            <ItemsControl x:Name="SheetTabs" ItemsSource="{Binding Sheets}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <StackPanel Orientation="Horizontal" />
-                </ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:SheetTab">
-                  <Button Classes="sheet" Classes.current="{Binding IsCurrent}" Content="{Binding Name}" Click="OnSheetClick" DoubleTapped="OnSheetDoubleTapped">
-                    <Button.ContextMenu>
-                      <ContextMenu>
-                        <MenuItem Header="Place as block" Click="OnPlaceSheet" IsEnabled="{Binding CanPlace}" />
-                        <MenuItem Header="Rename…" Click="OnRenameSheet" />
-                        <MenuItem Header="Delete" Click="OnDeleteSheet" />
-                      </ContextMenu>
-                    </Button.ContextMenu>
-                  </Button>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <Button x:Name="AddSheetButton" Classes="icon" cmd:Cmd.Id="schematic.addSheet">
-              <mc:Icon Data="{StaticResource Icon.Plus}" />
+        <Button DockPanel.Dock="Left" x:Name="SheetMenuButton" Classes="menu" Click="OnSheetMenu" ToolTip.Tip="Sheets: show another, add one or place one as a block">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <TextBlock x:Name="PathTextBlock" Text="{Binding SheetTitle}" VerticalAlignment="Center" MaxWidth="200" TextTrimming="CharacterEllipsis" />
+            <mc:Icon Data="{StaticResource Icon.ChevronDown}" Width="12" Height="12" Foreground="{DynamicResource MelangeTextMutedBrush}" />
+          </StackPanel>
+        </Button>
+        <Border DockPanel.Dock="Left" Classes="group" />
+        <!-- In a narrow window the parts scroll; ICs and More stay. -->
+        <DockPanel HorizontalAlignment="Left">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Border Classes="group" />
+            <!-- ICs come from the installed simulator's library. -->
+            <Button x:Name="IcMenu" Classes="menu" ToolTip.Tip="Integrated circuits from LTspice's library">
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft" Opened="OnIcsOpened">
+                  <Panel Width="340" Height="420">
+                    <views:LibraryPane x:Name="IcList" />
+                    <TextBlock x:Name="NoIcs" Classes="muted" TextWrapping="Wrap" Margin="24" TextAlignment="Center" VerticalAlignment="Center"
+                               Text="Melange uses LTspice's integrated circuits, and no LTspice library was found. Install LTspice, or set where it is in Settings, then start Melange again." />
+                  </Panel>
+                </Flyout>
+              </Button.Flyout>
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <mc:Icon Data="{StaticResource Icon.Cpu}" />
+                <TextBlock Text="ICs" VerticalAlignment="Center" />
+                <mc:Icon Data="{StaticResource Icon.ChevronDown}" Width="12" Height="12" Foreground="{DynamicResource MelangeTextMutedBrush}" />
+              </StackPanel>
             </Button>
-            <Button x:Name="PlaceBlockButton" Classes="icon" ToolTip.Tip="Place a sheet as a block" Click="OnPlaceBlock">
-              <mc:Icon Data="{StaticResource Icon.Cpu}" />
+            <Button x:Name="MoreParts" Classes="menu" cmd:Cmd.Id="schematic.placePart">
+              <TextBlock Text="More…" VerticalAlignment="Center" />
             </Button>
           </StackPanel>
-        </ScrollViewer>
+          <ScrollViewer x:Name="PartsStrip" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="ToolSelect" Classes="icon tool" cmd:Cmd.Id="schematic.select">
+                <mc:Icon Data="{StaticResource Icon.MousePointer2}" />
+              </Button>
+              <Button x:Name="ToolWire" Classes="icon tool" cmd:Cmd.Id="schematic.wire">
+                <mc:Icon Data="{StaticResource Icon.Spline}" />
+              </Button>
+              <Button x:Name="ToolLabel" Classes="icon tool" cmd:Cmd.Id="schematic.label">
+                <mc:Icon Data="{StaticResource Icon.Tag}" />
+              </Button>
+              <Button x:Name="ToolGround" Classes="icon tool" cmd:Cmd.Id="schematic.ground">
+                <mc:Icon Data="{StaticResource Icon.Ground}" />
+              </Button>
+              <Button x:Name="ToolPort" Classes="icon tool" cmd:Cmd.Id="schematic.port">
+                <mc:Icon Data="{StaticResource Icon.Port}" />
+              </Button>
+              <Button x:Name="ToolTextButton" Classes="icon tool" cmd:Cmd.Id="schematic.text">
+                <mc:Icon Data="{StaticResource Icon.Text}" />
+              </Button>
+              <Button x:Name="ToolDirective" Classes="icon tool" cmd:Cmd.Id="schematic.directive">
+                <mc:Icon Data="{StaticResource Icon.Directive}" />
+              </Button>
+              <Button x:Name="ToolProbe" Classes="icon tool" cmd:Cmd.Id="schematic.probe">
+                <mc:Icon Data="{StaticResource Icon.Probe}" />
+              </Button>
+              <Border Classes="group" />
+              <Button x:Name="PartR" Classes="icon tool" cmd:Cmd.Id="part.resistor">
+                <mc:Icon Data="{StaticResource Icon.Resistor}" />
+              </Button>
+              <Button x:Name="PartC" Classes="icon tool" cmd:Cmd.Id="part.capacitor">
+                <mc:Icon Data="{StaticResource Icon.Capacitor}" />
+              </Button>
+              <Button x:Name="PartL" Classes="icon tool" cmd:Cmd.Id="part.inductor">
+                <mc:Icon Data="{StaticResource Icon.Inductor}" />
+              </Button>
+              <Button x:Name="PartD" Classes="icon tool" cmd:Cmd.Id="part.diode">
+                <mc:Icon Data="{StaticResource Icon.Diode}" />
+              </Button>
+              <Button x:Name="PartV" Classes="icon tool" cmd:Cmd.Id="part.voltage">
+                <mc:Icon Data="{StaticResource Icon.VoltageSource}" />
+              </Button>
+              <Button x:Name="PartI" Classes="icon tool" cmd:Cmd.Id="part.current">
+                <mc:Icon Data="{StaticResource Icon.CurrentSource}" />
+              </Button>
+              <Button x:Name="TransistorMenu" Classes="menu" ToolTip.Tip="Transistors">
+                <Button.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                    <MenuItem cmd:Cmd.Id="part.npn" />
+                    <MenuItem cmd:Cmd.Id="part.pnp" />
+                    <MenuItem cmd:Cmd.Id="part.nmos" />
+                    <MenuItem cmd:Cmd.Id="part.pmos" />
+                  </MenuFlyout>
+                </Button.Flyout>
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <mc:Icon Data="{StaticResource Icon.Transistor}" />
+                  <mc:Icon Data="{StaticResource Icon.ChevronDown}" Width="12" Height="12" Foreground="{DynamicResource MelangeTextMutedBrush}" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
       </DockPanel>
     </Border>
     <Border DockPanel.Dock="Bottom" Padding="8,3" BorderThickness="0,1,0,0"

@@ -19,6 +19,7 @@
       <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="avares://Melange.Controls/Theme/Tokens.axaml" />
         <ResourceInclude Source="avares://Melange.Controls/Theme/Icons.axaml" />
+        <ResourceInclude Source="avares://Melange.Controls/Theme/PartIcons.axaml" />
       </ResourceDictionary.MergedDictionaries>
       <x:Double x:Key="ControlContentThemeFontSize">13</x:Double>
     </ResourceDictionary>

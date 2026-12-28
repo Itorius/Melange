@@ -7,7 +7,7 @@ using Melange.Controls.Plotting;
 
 namespace Melange.App.Views;
 
-/// <summary>Shows a <see cref="PlotViewModel"/>: used by the Results document and the simulation results beside the schematic.</summary>
+/// <summary>Shows a <see cref="PlotViewModel"/>: the right side of the results.</summary>
 public sealed partial class PlotView : UserControl
 {
     private string? _overTrace;
@@ -57,6 +57,18 @@ public sealed partial class PlotView : UserControl
             _xUnit = unit ?? _xUnit;
             UpdateCursorVector();
         };
+    }
+
+    /// <summary>
+    /// The readouts go beside a wide plot, which is short of height rather than of width, and below a narrow one.
+    /// </summary>
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        var beside = e.NewSize.Width >= 560;
+        DockPanel.SetDock(Details, beside ? Avalonia.Controls.Dock.Right : Avalonia.Controls.Dock.Bottom);
+        Details.MaxWidth = beside ? Math.Clamp(e.NewSize.Width * 0.3, 190, 320) : double.PositiveInfinity;
+        Details.MaxHeight = beside ? double.PositiveInfinity : Math.Max(120, e.NewSize.Height * 0.45);
     }
 
     /// <summary>Fits the plot to its traces.</summary>

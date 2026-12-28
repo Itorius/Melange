@@ -95,6 +95,15 @@ public sealed partial class RunViewModel : ObservableObject
     /// <summary>Raised on the UI thread when a run ends; its results are closed afterwards unless a handler keeps them.</summary>
     public event EventHandler<RunFinishedEventArgs>? RunFinished;
 
+    /// <summary>How the last run of the open project went, for the status bar, such as "Transient finished in 0.4 s".</summary>
+    [ObservableProperty]
+    public partial string LastRunText { get; private set; } = NoRunText;
+
+    private const string NoRunText = "Not run yet";
+
+    /// <summary>Forgets the last run: another project was opened.</summary>
+    public void ForgetLastRun() => LastRunText = NoRunText;
+
     /// <summary>The last run, for tests; null before the first.</summary>
     public Task? LastRun { get; private set; }
 
@@ -222,16 +231,17 @@ public sealed partial class RunViewModel : ObservableObject
         {
             case RunStatus.Succeeded:
                 var warnings = result.Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Warning);
-                Notifications?.Success(
-                    $"{profile} finished",
-                    $"{outcome.Duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s{(warnings > 0 ? $", {warnings} warning{(warnings == 1 ? "" : "s")}" : "")}");
+                // Its results are on screen; the status bar is enough.
+                LastRunText = $"{profile} finished in {outcome.Duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s{(warnings > 0 ? $", {warnings} warning{(warnings == 1 ? "" : "s")}" : "")}";
                 break;
             case RunStatus.Cancelled:
-                Notifications?.Info($"{profile} cancelled");
+                LastRunText = $"{profile} cancelled";
+                Notifications?.Info(LastRunText);
                 break;
             default:
                 var error = result.Diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error)?.Message ?? outcome.Message;
-                Notifications?.Error($"{profile} failed", error);
+                LastRunText = $"{profile} failed";
+                Notifications?.Error(LastRunText, error);
                 break;
         }
     }

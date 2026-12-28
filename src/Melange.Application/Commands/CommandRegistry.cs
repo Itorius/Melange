@@ -36,6 +36,11 @@ public sealed class CommandRegistry
             throw new ArgumentException($"{command.Id}: \"{bad}\" is not a shortcut in canonical form ({Shortcut.Normalize(bad) ?? "invalid"}).", nameof(command));
         }
 
+        if (command.ViewKey is { } key && Shortcut.Normalize(key) != key)
+        {
+            throw new ArgumentException($"{command.Id}: \"{key}\" is not a shortcut in canonical form.", nameof(command));
+        }
+
         if (!_commands.TryAdd(command.Id, command))
         {
             throw new InvalidOperationException($"The command {command.Id} is already registered.");
@@ -60,6 +65,9 @@ public sealed class CommandRegistry
 
     /// <summary>The first shortcut of <paramref name="id"/>, for menus and tooltips; null for none.</summary>
     public string? PrimaryShortcut(string id) => ShortcutsFor(id).FirstOrDefault();
+
+    /// <summary>What menus and tooltips show for <paramref name="id"/>: its first shortcut, else the key of its view; null for none.</summary>
+    public string? ShownShortcut(string id) => PrimaryShortcut(id) ?? Find(id)?.ViewKey;
 
     /// <summary>The command <paramref name="shortcut"/> runs, or null. With a conflict, the first registered wins.</summary>
     public string? CommandFor(string shortcut)

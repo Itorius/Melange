@@ -24,7 +24,6 @@ public sealed class WorkbenchViewLocator : IDataTemplate
 
         Control view = dockable.Id switch
         {
-            WorkbenchIds.Settings => new SettingsView(),
             WorkbenchIds.SchematicDocument => new SchematicEditorView(),
             WorkbenchIds.Project => new ProjectPane(),
             WorkbenchIds.Library => new LibraryPane(),

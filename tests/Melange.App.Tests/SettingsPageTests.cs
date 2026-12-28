@@ -9,7 +9,6 @@ using Melange.App.Commands;
 using Melange.App.Services;
 using Melange.App.ViewModels;
 using Melange.App.Views;
-using Melange.App.Workbench;
 using Melange.Application.Commands;
 using Melange.Application.Settings;
 
@@ -166,7 +165,7 @@ public sealed class SettingsPageTests
     }
 
     [Fact]
-    public Task The_page_opens_as_a_tab_and_records_keys_before_the_window_runs_them() => Headless.RunAsync(() =>
+    public Task The_settings_open_over_the_window_and_record_keys_before_the_window_runs_them() => Headless.RunAsync(() =>
     {
         var window = new MainWindow();
         var settings = TempSettings();
@@ -176,7 +175,9 @@ public sealed class SettingsPageTests
 
         Assert.True(window.Commands.Execute(AppCommands.Settings));
         window.Settle();
-        Assert.True(window.Workbench.IsVisible(WorkbenchIds.Settings));
+        Assert.True(window.SettingsPage.IsOpen);
+        window.SettingsPage.Section = SettingsViewModel.Sections[2];
+        window.Settle();
         var view = window.GetVisualDescendants().OfType<SettingsView>().Single();
         Assert.Same(window.SettingsPage, view.DataContext);
 
@@ -190,6 +191,22 @@ public sealed class SettingsPageTests
         Assert.False(window.PaletteViewModel.IsOpen);
         Assert.Equal(Shortcut.Normalize("Ctrl+Shift+P"), window.Commands.Registry.PrimaryShortcut(AppCommands.ZoomToFit));
         Assert.NotNull(row.Conflict);
+
+        // Esc ends a recording first, and closes the settings the next time.
+        window.SettingsPage.StartRecordingCommand.Execute(row);
+        window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        Assert.False(window.SettingsPage.IsRecording);
+        Assert.True(window.SettingsPage.IsOpen);
+        // Keys the settings do not use stay out of the window behind them.
+        window.SettingsPage.Section = SettingsViewModel.Sections[0];
+        window.Settle();
+        view.Named<Button>("CloseSettings").Focus();
+        window.KeyPressQwerty(PhysicalKey.N, primary);
+        Assert.True(window.SettingsPage.IsOpen);
+        window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        window.Settle();
+        Assert.False(window.SettingsPage.IsOpen);
+        Assert.False(view.IsEffectivelyVisible);
 
         window.SettingsPage.UiScale = 1.25;
         var scale = Assert.IsType<ScaleTransform>(window.Named<LayoutTransformControl>("ScaleRoot").LayoutTransform);
@@ -213,6 +230,13 @@ public sealed class SettingsPageTests
         page.Record("Ctrl+Q");
         window.Settle();
 
+        using (var appearance = (WriteableBitmap)window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(appearance, $"settings-appearance-{variantName.ToLowerInvariant()}");
+        }
+
+        page.Section = SettingsViewModel.Sections[2];
+        window.Settle();
         using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
         Screenshots.Save(frame, $"settings-{variantName.ToLowerInvariant()}");
         window.Close();

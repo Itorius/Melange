@@ -24,7 +24,7 @@ public sealed partial class ShortcutSheetViewModel(CommandRouter router) : Obser
             .GroupBy(c => c.Category)
             .Select(g => new ShortcutGroup(g.Key, [.. g.Select(c => new ShortcutRow(
                 c.Title,
-                string.Join("   ", router.Registry.ShortcutsFor(c.Id).Select(Gestures.Display)) is { Length: > 0 } keys ? keys : "—"))]))];
+                string.Join("   ", (router.Registry.ShortcutsFor(c.Id) is { Count: > 0 } set ? set : c.ViewKey is { } key ? [key] : []).Select(Gestures.Display)) is { Length: > 0 } keys ? keys : "—"))]))];
         IsOpen = true;
     }
 

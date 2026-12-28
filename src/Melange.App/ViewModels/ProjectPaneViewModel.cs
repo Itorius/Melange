@@ -350,8 +350,8 @@ public sealed partial class ProjectPaneViewModel : ObservableObject
             node.FilePath = file;
             node.Title = Path.GetFileName(file);
             node.HasProblem = !File.Exists(file);
-            node.Detail = node.HasProblem ? "not found" : kept.Contains(file) ? "" : "not in the project";
-            node.Tip = file;
+            node.Detail = node.HasProblem ? "not found" : kept.Contains(file) ? "" : "opened";
+            node.Tip = kept.Contains(file) ? file : $"{file}\nListed until the project is closed. Right-click to keep it in the project.";
             node.IsCurrent = _results.Current is { Source: ResultsSource.File } current && Path.GetFullPath(current.Dataset.Path) == file;
         });
         if (_files.Children.Count > 0 != Groups.Contains(_files))

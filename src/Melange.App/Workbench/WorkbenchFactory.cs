@@ -7,8 +7,8 @@ using Dock.Model.Mvvm.Controls;
 namespace Melange.App.Workbench;
 
 /// <summary>
-/// Builds the workbench layout: the Project and Library panes on the left, documents in
-/// the centre with Log and Problems below, the Inspector and Simulation panes on the right. Panes are plain Dock tools
+/// Builds the workbench layout: the Project and Library panes on the left; the schematic in the centre with the results
+/// and then Log and Problems below it; the Inspector and the simulation setup on the right. Panes are plain Dock tools
 /// whose context comes from <see cref="Contexts"/> by id, so a saved layout holds only Dock's own
 /// types and is reattached to the live view models when it is loaded.
 /// </summary>
@@ -24,17 +24,16 @@ public sealed class WorkbenchFactory(Func<string, object?> contexts) : Factory
         var project = Pane(WorkbenchIds.Project, "Project");
         var library = Pane(WorkbenchIds.Library, "Library");
         var inspector = Pane(WorkbenchIds.Inspector, "Inspector");
-        var simulation = Pane(WorkbenchIds.Simulation, "Simulation");
+        var simulation = Pane(WorkbenchIds.Simulation, "Simulation setup");
         var log = Pane(WorkbenchIds.Log, "Log");
         var problems = Pane(WorkbenchIds.Problems, "Problems");
         var schematic = new Document { Id = WorkbenchIds.SchematicDocument, Title = "Schematic", CanClose = false, CanFloat = true };
-        var settings = new Document { Id = WorkbenchIds.Settings, Title = "Settings", CanClose = true, CanFloat = true };
         var results = new Document { Id = WorkbenchIds.Results, Title = "Results", CanClose = true, CanFloat = true };
 
         var left = new ToolDock
         {
             Id = WorkbenchIds.LeftDock,
-            Proportion = 0.2,
+            Proportion = 0.17,
             Alignment = Alignment.Left,
             ActiveDockable = project,
             VisibleDockables = CreateList<IDockable>(project, library),
@@ -42,27 +41,18 @@ public sealed class WorkbenchFactory(Func<string, object?> contexts) : Factory
         var documents = new DocumentDock
         {
             Id = WorkbenchIds.Documents,
-            IsCollapsable = false,
             CanCreateDocument = false,
             ActiveDockable = schematic,
-            VisibleDockables = CreateList<IDockable>(schematic, settings),
+            VisibleDockables = CreateList<IDockable>(schematic),
         };
-        // Results open beside the schematic, so the circuit and its waveforms are seen together.
-        var side = new DocumentDock
+        // Results open below the schematic at its full width, so the circuit and its waveforms are seen together.
+        var resultsDock = new DocumentDock
         {
-            Id = WorkbenchIds.SideDocuments,
-            Proportion = 0.45,
-            IsCollapsable = false,
+            Id = WorkbenchIds.ResultsDock,
+            Proportion = 0.48,
             CanCreateDocument = false,
             ActiveDockable = results,
             VisibleDockables = CreateList<IDockable>(results),
-        };
-        var editors = new ProportionalDock
-        {
-            Id = WorkbenchIds.Editors,
-            Orientation = Orientation.Horizontal,
-            IsCollapsable = false,
-            VisibleDockables = CreateList<IDockable>(documents, new ProportionalDockSplitter(), side),
         };
         var bottom = new ToolDock
         {
@@ -77,12 +67,12 @@ public sealed class WorkbenchFactory(Func<string, object?> contexts) : Factory
             Id = WorkbenchIds.Centre,
             Orientation = Orientation.Vertical,
             IsCollapsable = false,
-            VisibleDockables = CreateList<IDockable>(editors, new ProportionalDockSplitter(), bottom),
+            VisibleDockables = CreateList<IDockable>(documents, new ProportionalDockSplitter(), resultsDock, new ProportionalDockSplitter(), bottom),
         };
         var right = new ToolDock
         {
             Id = WorkbenchIds.RightDock,
-            Proportion = 0.2,
+            Proportion = 0.22,
             Alignment = Alignment.Right,
             ActiveDockable = inspector,
             VisibleDockables = CreateList<IDockable>(inspector, simulation),
@@ -107,6 +97,20 @@ public sealed class WorkbenchFactory(Func<string, object?> contexts) : Factory
         root.TopPinnedDockables = CreateList<IDockable>();
         root.BottomPinnedDockables = CreateList<IDockable>();
         return root;
+    }
+
+    /// <summary>
+    /// The docks of the default layout stay in it when their last pane is hidden or floated; they take no space while
+    /// they are empty, and the pane comes back to its place. Docks the user made by dragging go with their last pane.
+    /// </summary>
+    public override void CollapseDock(IDock dock)
+    {
+        if (dock?.Id is WorkbenchIds.LeftDock or WorkbenchIds.RightDock or WorkbenchIds.BottomDock or WorkbenchIds.Documents or WorkbenchIds.ResultsDock)
+        {
+            return;
+        }
+
+        base.CollapseDock(dock!);
     }
 
     public override void InitLayout(IDockable layout)
