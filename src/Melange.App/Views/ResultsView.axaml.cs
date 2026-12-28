@@ -1,9 +1,43 @@
 using Avalonia.Controls;
+using Melange.App.ViewModels;
 
 namespace Melange.App.Views;
 
-/// <summary>The results document: a start page, or the plot (or value table) of the open result file.</summary>
+/// <summary>Shows a <see cref="ResultsViewModel"/>; fits the plot when another profile's results are shown.</summary>
 public sealed partial class ResultsView : UserControl
 {
-    public ResultsView() => InitializeComponent();
+    private ResultsViewModel? _viewModel;
+
+    public ResultsView()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, _) =>
+        {
+            if (_viewModel is not null)
+            {
+                _viewModel.FitRequested -= OnFitRequested;
+            }
+
+            _viewModel = DataContext as ResultsViewModel;
+            if (_viewModel is not null)
+            {
+                _viewModel.FitRequested += OnFitRequested;
+            }
+        };
+
+        // Pointing at a vector in the list lights up its net or part on the schematic, as pointing at its trace does.
+        VectorList.PointerMoved += (_, e) => SetHovered(PlotView.VectorUnder(e));
+        VectorList.PointerExited += (_, _) => SetHovered(null);
+    }
+
+    private void SetHovered(string? vector)
+    {
+        if (_viewModel?.SelectedPlot is { } plot)
+        {
+            plot.HoveredVector = vector;
+        }
+    }
+
+    private void OnFitRequested(object? sender, EventArgs e) =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(PlotView.AutoScale, Avalonia.Threading.DispatcherPriority.Background);
 }

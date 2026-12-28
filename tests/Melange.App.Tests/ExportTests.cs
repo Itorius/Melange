@@ -131,7 +131,7 @@ public sealed class ExportTests
         var dialogs = new FakeDialogs();
         var window = Window(dialogs);
         await ViewModel(window).OpenAsync(Fixtures.LTspice(fixture));
-        var plot = ViewModel(window).SelectedPlot!;
+        var plot = window.Results.SelectedPlot!;
         foreach (var vector in plot.Vectors.ToList())
         {
             vector.IsPlotted = vectors.Contains(vector.Name, StringComparer.OrdinalIgnoreCase);
@@ -172,7 +172,7 @@ public sealed class ExportTests
         var dialogs = new FakeDialogs { Export = Out("some-steps.csv") };
         var window = Window(dialogs);
         await ViewModel(window).OpenAsync(Fixtures.LTspice("stepped.raw"));
-        var plot = ViewModel(window).SelectedPlot!;
+        var plot = window.Results.SelectedPlot!;
         plot.Find("V(out)")!.IsPlotted = true;
         plot.Find("V(in)")!.IsPlotted = true;
         plot.Find("V(in)")!.IsHidden = true;

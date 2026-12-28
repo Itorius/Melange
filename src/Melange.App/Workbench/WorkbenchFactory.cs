@@ -7,7 +7,7 @@ using Dock.Model.Mvvm.Controls;
 namespace Melange.App.Workbench;
 
 /// <summary>
-/// Builds the workbench layout: the Results, Project and Library panes on the left, documents in
+/// Builds the workbench layout: the Project and Library panes on the left, documents in
 /// the centre with Log and Problems below, the Inspector and Simulation panes on the right. Panes are plain Dock tools
 /// whose context comes from <see cref="Contexts"/> by id, so a saved layout holds only Dock's own
 /// types and is reattached to the live view models when it is loaded.
@@ -21,43 +21,41 @@ public sealed class WorkbenchFactory(Func<string, object?> contexts) : Factory
         Tool Pane(string id, string title) =>
             new() { Id = id, Title = title, CanClose = true, CanPin = true, CanFloat = true };
 
-        var results = Pane(WorkbenchIds.Results, "Results");
         var project = Pane(WorkbenchIds.Project, "Project");
         var library = Pane(WorkbenchIds.Library, "Library");
         var inspector = Pane(WorkbenchIds.Inspector, "Inspector");
         var simulation = Pane(WorkbenchIds.Simulation, "Simulation");
         var log = Pane(WorkbenchIds.Log, "Log");
         var problems = Pane(WorkbenchIds.Problems, "Problems");
-        var document = new Document { Id = WorkbenchIds.ResultsDocument, Title = "Results", CanClose = false, CanFloat = true };
         var schematic = new Document { Id = WorkbenchIds.SchematicDocument, Title = "Schematic", CanClose = false, CanFloat = true };
         var settings = new Document { Id = WorkbenchIds.Settings, Title = "Settings", CanClose = true, CanFloat = true };
-        var simulationResults = new Document { Id = WorkbenchIds.SimulationResults, Title = "Simulation results", CanClose = true, CanFloat = true };
+        var results = new Document { Id = WorkbenchIds.Results, Title = "Results", CanClose = true, CanFloat = true };
 
         var left = new ToolDock
         {
             Id = WorkbenchIds.LeftDock,
             Proportion = 0.2,
             Alignment = Alignment.Left,
-            ActiveDockable = results,
-            VisibleDockables = CreateList<IDockable>(results, project, library),
+            ActiveDockable = project,
+            VisibleDockables = CreateList<IDockable>(project, library),
         };
         var documents = new DocumentDock
         {
             Id = WorkbenchIds.Documents,
             IsCollapsable = false,
             CanCreateDocument = false,
-            ActiveDockable = document,
-            VisibleDockables = CreateList<IDockable>(document, schematic, settings),
+            ActiveDockable = schematic,
+            VisibleDockables = CreateList<IDockable>(schematic, settings),
         };
-        // Simulation results open beside the schematic, so the circuit and its waveforms are seen together.
+        // Results open beside the schematic, so the circuit and its waveforms are seen together.
         var side = new DocumentDock
         {
             Id = WorkbenchIds.SideDocuments,
             Proportion = 0.45,
             IsCollapsable = false,
             CanCreateDocument = false,
-            ActiveDockable = simulationResults,
-            VisibleDockables = CreateList<IDockable>(simulationResults),
+            ActiveDockable = results,
+            VisibleDockables = CreateList<IDockable>(results),
         };
         var editors = new ProportionalDock
         {

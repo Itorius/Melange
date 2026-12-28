@@ -29,17 +29,17 @@ public sealed class ScreenshotTests
         var variant = variantName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
         using var services = App.ConfigureServices();
         var window = new MainWindow { Width = 1200, Height = 760, RequestedThemeVariant = variant };
-        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
         window.DataContext = vm;
         window.Show();
         await vm.OpenAsync(Fixtures.LTspice("tran.raw"));
-        await vm.SelectedPlot!.Loaded;
-        foreach (var vector in vm.SelectedPlot.Vectors.Take(2))
+        await window.Results.SelectedPlot!.Loaded;
+        foreach (var vector in window.Results.SelectedPlot.Vectors.Take(2))
         {
             vector.IsPlotted = true;
         }
 
-        vm.SelectedPlot.ShowCursors = true;
+        window.Results.SelectedPlot.ShowCursors = true;
         window.Settle();
 
         using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
@@ -61,7 +61,7 @@ public sealed class ScreenshotTests
         var variant = variantName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
         var window = new MainWindow { Width = 1200, Height = 760, RequestedThemeVariant = variant };
         using var services = App.ConfigureServices();
-        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
         window.DataContext = vm;
         window.Show();
         window.Settle();
@@ -87,7 +87,7 @@ public sealed class ScreenshotTests
             s.AddRecentFile(Fixtures.LTspice("ac.raw"));
             s.AddRecentFile(Fixtures.LTspice("tran.raw"));
         });
-        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window), settings);
+        var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window), settings);
         vm.Notifications.Error("Could not open tran.net", "No installed simulator backend recognises this file.");
         vm.Notifications.Success("Settings saved");
         window.DataContext = vm;
@@ -107,7 +107,7 @@ public sealed class ScreenshotTests
         var variant = variantName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
         var window = new MainWindow { Width = 1200, Height = 760, RequestedThemeVariant = variant };
         using var services = App.ConfigureServices();
-        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
         window.DataContext = vm;
         window.Show();
         window.Simulation.AddProfileCommand.Execute(AnalysisFormViewModel.TranType);
@@ -130,18 +130,18 @@ public sealed class ScreenshotTests
         var variant = variantName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
         var window = new MainWindow { Width = 1200, Height = 760, RequestedThemeVariant = variant };
         using var services = App.ConfigureServices();
-        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
         window.DataContext = vm;
         window.Show();
         await vm.OpenAsync(Fixtures.LTspice("ac.raw"));
-        await vm.SelectedPlot!.Loaded;
+        await window.Results.SelectedPlot!.Loaded;
         window.Settle();
         var plot = window.GetVisualDescendants().OfType<WaveformPlot>().Single(p => p.IsEffectivelyVisible);
         Assert.True(plot.IsStacked);
         Assert.True(window.Commands.Execute(Commands.AppCommands.ToggleCursors));
-        await vm.SelectedPlot.Measured;
+        await window.Results.SelectedPlot.Measured;
         window.Settle();
-        Assert.Single(vm.SelectedPlot.Response);
+        Assert.Single(window.Results.SelectedPlot.Response);
         using (var frame = (WriteableBitmap)window.CaptureRenderedFrame()!)
         {
             Screenshots.Save(frame, $"bode-{variantName.ToLowerInvariant()}");

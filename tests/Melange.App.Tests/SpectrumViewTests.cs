@@ -51,12 +51,12 @@ public sealed class SpectrumViewTests : IDisposable
         Task loaded, measured;
         do
         {
-            var plot = window.RunResults.SelectedPlot!;
+            var plot = window.Results.SelectedPlot!;
             await (loaded = plot.Loaded);
             await (measured = plot.Measured);
             window.Settle();
         }
-        while (window.RunResults.SelectedPlot!.Loaded != loaded || window.RunResults.SelectedPlot.Measured != measured);
+        while (window.Results.SelectedPlot!.Loaded != loaded || window.Results.SelectedPlot.Measured != measured);
     }
 
     [Fact]
@@ -68,14 +68,14 @@ public sealed class SpectrumViewTests : IDisposable
         await window.Run.RunCommand.ExecuteAsync(null);
         await SettleAsync(window);
 
-        var waveform = window.RunResults.SelectedPlot!;
+        var waveform = window.Results.SelectedPlot!;
         Assert.True(waveform.CanShowSpectrum);
         waveform.IsSpectrum = true;
         await SettleAsync(window);
 
-        var spectrum = window.RunResults.SelectedPlot!;
+        var spectrum = window.Results.SelectedPlot!;
         Assert.NotSame(waveform, spectrum);
-        Assert.Same(waveform, window.RunResults.SelectedAnalysis);
+        Assert.Same(waveform, window.Results.SelectedAnalysis);
         Assert.True(spectrum.IsSpectrum && spectrum.XLogarithmic);
         Assert.Equal(["V(out)"], spectrum.Legend.Select(v => v.Name));
         Assert.Equal(("Hz", "dB"), (spectrum.XUnit, spectrum.YUnit));
@@ -87,7 +87,7 @@ public sealed class SpectrumViewTests : IDisposable
         Assert.StartsWith("2nd 3.00%   3rd 4.00%   4th 0", row.Harmonics.Replace('\u00A0', ' '), StringComparison.Ordinal);
 
         // The axes fit the spectrum, not the times the waveform had.
-        var plot = window.GetVisualDescendants().OfType<RunResultsView>().Single().GetVisualDescendants().OfType<WaveformPlot>().Single();
+        var plot = window.GetVisualDescendants().OfType<ResultsView>().Single().GetVisualDescendants().OfType<WaveformPlot>().Single();
         Assert.Equal(50, plot.XRange.Min, 1e-6);
         Assert.True(plot.XRange.Max > 100e3);
 
@@ -97,7 +97,7 @@ public sealed class SpectrumViewTests : IDisposable
         spectrum.SpectrumForm.Fields.Single(f => f.Key == "start").Text = "10m";
         spectrum.SpectrumForm.Fields.Single(f => f.Key == "start").Commit();
         await SettleAsync(window);
-        var changed = window.RunResults.SelectedPlot!;
+        var changed = window.Results.SelectedPlot!;
         Assert.Equal(["V(out)", "V(in)"], changed.Legend.Select(v => v.Name));
         Assert.Equal(100, changed.Plot.Scale![0], 1e-6);
         using (var frame = (WriteableBitmap)window.CaptureRenderedFrame()!)
@@ -107,7 +107,7 @@ public sealed class SpectrumViewTests : IDisposable
 
         await window.Run.RunCommand.ExecuteAsync(null);
         await SettleAsync(window);
-        var rerun = window.RunResults.SelectedPlot!;
+        var rerun = window.Results.SelectedPlot!;
         Assert.NotSame(changed, rerun);
         Assert.True(rerun.IsSpectrum);
         Assert.Equal(["V(out)", "V(in)"], rerun.Legend.Select(v => v.Name));
@@ -116,8 +116,8 @@ public sealed class SpectrumViewTests : IDisposable
         // Back to the waveform, through the command this time.
         Assert.True(window.Commands.Execute(Commands.AppCommands.ToggleSpectrum));
         await SettleAsync(window);
-        Assert.False(window.RunResults.SelectedPlot!.IsSpectrum);
-        Assert.Equal(["V(out)", "V(in)"], window.RunResults.SelectedPlot.Legend.Select(v => v.Name));
+        Assert.False(window.Results.SelectedPlot!.IsSpectrum);
+        Assert.Equal(["V(out)", "V(in)"], window.Results.SelectedPlot.Legend.Select(v => v.Name));
         Assert.Equal(20e-3, plot.XRange.Max, 1e-9);
         Assert.Null(window.Editor.Session.PlotLayoutOf("Transient")!.Spectrum);
         window.Close();
@@ -131,9 +131,9 @@ public sealed class SpectrumViewTests : IDisposable
         Assert.Null(await window.OpenProjectAsync(session.Path!));
         await window.Run.RunCommand.ExecuteAsync(null);
         await SettleAsync(window);
-        window.RunResults.SelectedPlot!.IsSpectrum = true;
+        window.Results.SelectedPlot!.IsSpectrum = true;
         await SettleAsync(window);
-        window.RunResults.SelectedPlot.XLogarithmic = false;
+        window.Results.SelectedPlot.XLogarithmic = false;
         window.Editor.Session.Save();
         window.Close();
 
@@ -141,8 +141,8 @@ public sealed class SpectrumViewTests : IDisposable
         Assert.Null(await reopened.OpenProjectAsync(session.Path!));
         await reopened.Run.RunCommand.ExecuteAsync(null);
         await SettleAsync(reopened);
-        Assert.True(reopened.RunResults.SelectedPlot!.IsSpectrum);
-        Assert.False(reopened.RunResults.SelectedPlot.XLogarithmic);
+        Assert.True(reopened.Results.SelectedPlot!.IsSpectrum);
+        Assert.False(reopened.Results.SelectedPlot.XLogarithmic);
         reopened.Close();
     });
 

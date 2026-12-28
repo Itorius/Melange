@@ -14,6 +14,7 @@ using Melange.App.Shell;
 using Melange.App.Workbench;
 using Melange.Application;
 using Melange.Application.Notifications;
+using Melange.Netlist;
 using Melange.Simulators.LTspice;
 
 namespace Melange.App.Views;
@@ -57,10 +58,16 @@ public sealed partial class MainWindow : Window, ICommandHost
         {
             OpenFile = OpenWithSystemAsync,
             RevealFolder = OpenWithSystemAsync,
-            OpenResults = path => ViewModel?.OpenAsync(path) ?? Task.CompletedTask,
             ConfirmDelete = async run => await ChoiceDialog.AskAsync(this, "Melange", $"Delete the run of {run.Profile} from {run.Started}?", $"Its netlist, log and results ({run.Size}) are removed from the project folder.", "Delete", "Cancel").ConfigureAwait(true) == 0,
             ReportError = (title, message) => ViewModel?.Notifications.Error(title, message),
         };
+        Results = new ResultsViewModel(Editor, Run)
+        {
+            OpenResults = path => ViewModel?.OpenDatasetAsync(path) ?? throw new IOException("The window is closed."),
+            NetlistNow = NetlistOf,
+        };
+        Log.OpenRun = OpenRunAsync;
+        CursorsItem.DataContext = LogXItem.DataContext = SpectrumItem.DataContext = Results;
         Commands.Handle(AppCommands.Run, Run.RunCommand);
         Commands.Handle(AppCommands.CancelRun, Run.CancelCommand);
         Problems = new ProblemsViewModel(Editor);
@@ -137,44 +144,38 @@ public sealed partial class MainWindow : Window, ICommandHost
             {
                 viewModel.ProjectOpener = OpenProjectAsync;
                 viewModel.Importer = ImportAsync;
-                viewModel.PropertyChanged += (_, e) =>
-                {
-                    if (e.PropertyName == nameof(MainWindowViewModel.SelectedPlot))
-                    {
-                        _zoomToFit.NotifyCanExecuteChanged();
-                    }
-                };
+                viewModel.ResultsOpener = Results.OpenFile;
+                UpdateResultsText();
             }
 
             Run.Notifications = ViewModel?.Notifications;
         };
-        // A run shows its output, as an IDE does for a build, and its errors on the parts they are about.
-        RunResults = new RunResultsViewModel(Editor, Run)
-        {
-            OpenResults = path => ViewModel?.OpenDatasetAsync(path) ?? throw new IOException("The window is closed."),
-        };
-        Log.RunsListed += (_, _) => RunResults.SetRuns([.. Log.Runs.Select(r => r.Record)]);
-        Log.Deleting += (_, run) => RunResults.Release(run);
+        Log.RunsListed += (_, _) => Results.SetRuns([.. Log.Runs.Select(r => r.Record)]);
+        Log.Deleting += (_, run) => Results.Release(run);
         Log.CompareRun = run =>
         {
-            if (RunResults.CompareWith(run) is { } why)
+            if (Results.CompareWith(run) is { } why)
             {
                 ViewModel?.Notifications.Post(NotificationSeverity.Info, "Nothing to compare", why);
             }
             else
             {
-                Workbench.Show(WorkbenchIds.SimulationResults);
+                Workbench.Show(WorkbenchIds.Results);
             }
         };
-        RunResults.PropertyChanged += (_, e) =>
+        Results.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(RunResultsViewModel.SelectedPlot))
+            if (e.PropertyName == nameof(ResultsViewModel.SelectedPlot))
             {
                 _zoomToFit.NotifyCanExecuteChanged();
             }
+
+            UpdateResultsText();
         };
-        RunResults.Probed += (_, _) => Workbench.Show(WorkbenchIds.SimulationResults);
-        RunResults.LiveShown += (_, _) => Workbench.Show(WorkbenchIds.SimulationResults);
+        Results.ResultsOpened += (_, _) => Workbench.Show(WorkbenchIds.Results);
+        Results.Probed += (_, _) => Workbench.Show(WorkbenchIds.Results);
+        Results.LiveShown += (_, _) => Workbench.Show(WorkbenchIds.Results);
+        // A run shows its output, as an IDE does for a build, and its errors on the parts they are about.
         Run.RunStarted += (_, _) =>
         {
             Editor.RunDiagnostics = [];
@@ -185,7 +186,7 @@ public sealed partial class MainWindow : Window, ICommandHost
             Editor.RunDiagnostics = e.Result.Diagnostics;
             if (e.Result.Dataset is not null)
             {
-                Workbench.Show(WorkbenchIds.SimulationResults);
+                Workbench.Show(WorkbenchIds.Results);
             }
 
             if (e.Result.Diagnostics.Any(d => d.IsError))
@@ -194,6 +195,7 @@ public sealed partial class MainWindow : Window, ICommandHost
             }
         };
         InitializeProjects();
+        InitializeStartPage();
         foreach (var (command, pane) in PaneCommands)
         {
             Commands.Handle(command, new RelayCommand(() => Workbench.Show(pane)));
@@ -243,8 +245,7 @@ public sealed partial class MainWindow : Window, ICommandHost
     }
 
     /// <summary>
-    /// The plot that plot commands act on: the one with the keyboard focus, else one that is on screen (the opened
-    /// result file's before the simulation's).
+    /// The plot that plot commands act on: the one with the keyboard focus, else the one on screen.
     /// </summary>
     private PlotView? ActivePlotView
     {
@@ -255,13 +256,12 @@ public sealed partial class MainWindow : Window, ICommandHost
                 return focused;
             }
 
-            var shown = this.GetVisualDescendants().OfType<PlotView>().Where(v => v.IsEffectivelyVisible && v.DataContext is PlotViewModel).ToList();
-            return shown.Find(v => ReferenceEquals(v.DataContext, ViewModel?.SelectedPlot)) ?? shown.FirstOrDefault();
+            return this.GetVisualDescendants().OfType<PlotView>().FirstOrDefault(v => v.IsEffectivelyVisible && v.DataContext is PlotViewModel);
         }
     }
 
-    /// <summary>What <see cref="ActivePlotView"/> shows; without one on screen, the opened result file's or the simulation's plot.</summary>
-    private PlotViewModel? ActivePlot => ActivePlotView?.DataContext as PlotViewModel ?? ViewModel?.SelectedPlot ?? RunResults?.SelectedPlot;
+    /// <summary>What <see cref="ActivePlotView"/> shows; without one on screen, the plot of the results.</summary>
+    private PlotViewModel? ActivePlot => ActivePlotView?.DataContext as PlotViewModel ?? Results?.SelectedPlot;
 
     private static readonly (string Command, string Pane)[] PaneCommands =
     [
@@ -272,7 +272,6 @@ public sealed partial class MainWindow : Window, ICommandHost
         (AppCommands.ShowLog, WorkbenchIds.Log),
         (AppCommands.ShowProblems, WorkbenchIds.Problems),
         (AppCommands.ShowSimulation, WorkbenchIds.Simulation),
-        (AppCommands.ShowSimulationResults, WorkbenchIds.SimulationResults),
     ];
 
     private static readonly Dictionary<string, EmptyStateViewModel> EmptyStates = new(StringComparer.Ordinal)
@@ -304,8 +303,8 @@ public sealed partial class MainWindow : Window, ICommandHost
     /// <summary>Run and Cancel, and the run shown in the status bar.</summary>
     public RunViewModel Run { get; }
 
-    /// <summary>The simulation results beside the schematic.</summary>
-    public RunResultsViewModel RunResults { get; }
+    /// <summary>The results: the last run's, or an opened run or file.</summary>
+    public ResultsViewModel Results { get; }
 
     /// <summary>The Log pane: the simulator's output and the run history.</summary>
     public LogPaneViewModel Log { get; }
@@ -339,7 +338,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         WorkbenchIds.Inspector => Inspector,
         WorkbenchIds.Simulation => Simulation,
         WorkbenchIds.Log => Log,
-        WorkbenchIds.SimulationResults => RunResults,
+        WorkbenchIds.Results => Results,
         WorkbenchIds.Problems => Problems,
         _ => EmptyStates.TryGetValue(id, out var state) ? state : DataContext,
     };
@@ -426,6 +425,58 @@ public sealed partial class MainWindow : Window, ICommandHost
                 return new SimulatorChoice(backend, found.FirstOrDefault());
             },
             cancellationToken);
+    }
+
+    /// <summary>
+    /// The start page covers the panes until there is something to do in them: a project, results, an edit, or a pane the
+    /// user asks for.
+    /// </summary>
+    private void InitializeStartPage()
+    {
+        void Leave() => StartPage.IsVisible = false;
+        Results.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ResultsViewModel.Current) && Results.Current is not null)
+            {
+                Leave();
+            }
+        };
+        Editor.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(SchematicEditorViewModel.Session) or nameof(SchematicEditorViewModel.Tool)
+                || (e.PropertyName == nameof(SchematicEditorViewModel.IsDirty) && Editor.IsDirty))
+            {
+                Leave();
+            }
+        };
+        Workbench.PaneShown += (_, _) => Leave();
+    }
+
+    /// <summary>Shows a run kept in the project.</summary>
+    private async Task OpenRunAsync(RunRecord run)
+    {
+        if (await Results.OpenRunAsync(run).ConfigureAwait(true) is { } why)
+        {
+            ViewModel?.Notifications.Error("Run not opened", why);
+        }
+    }
+
+    /// <summary>The netlist a run's profile gives with the circuit as it is now; null when the profile is gone.</summary>
+    private NetlistArtifact? NetlistOf(RunRecord run) =>
+        Editor.Session.FindProfile(run.Profile) is { } profile
+            ? new NetlistService(Editor.Library).Netlist(Editor.Session.Schematic, profile, new LTspiceDialect(), Editor.ProjectName).Artifact
+            : null;
+
+    private void UpdateResultsText()
+    {
+        if (ViewModel is { } viewModel)
+        {
+            viewModel.ResultsText = Results.StatusText;
+
+            // Without a project, the window is about the file it shows.
+            var hasProject = Editor.Session.Path is not null || Editor.IsDirty;
+            viewModel.ResultTitle = !hasProject && Results.Current is { Source: ResultsSource.File } file ? file.Profile : null;
+        }
     }
 
     /// <summary>Opens a file or folder with the program the system picks (the netlist, a run folder).</summary>
@@ -579,7 +630,6 @@ public sealed partial class MainWindow : Window, ICommandHost
     private void UpdateRail()
     {
         var active = Workbench.ActiveLeftTool;
-        RailResults.Classes.Set("active", active == WorkbenchIds.Results);
         RailProject.Classes.Set("active", active == WorkbenchIds.Project);
         RailLibrary.Classes.Set("active", active == WorkbenchIds.Library);
     }

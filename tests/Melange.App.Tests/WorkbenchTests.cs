@@ -12,12 +12,12 @@ public sealed class WorkbenchTests
     private static WorkbenchController Controller() => new(id => id);
 
     [Fact]
-    public Task The_default_layout_shows_results_and_hides_log_and_problems() => Headless.RunAsync(() =>
+    public Task The_default_layout_shows_the_project_and_the_schematic() => Headless.RunAsync(() =>
     {
         var workbench = Controller();
 
-        Assert.Equal(WorkbenchIds.Results, workbench.ActiveLeftTool);
-        Assert.True(workbench.IsVisible(WorkbenchIds.ResultsDocument));
+        Assert.Equal(WorkbenchIds.Project, workbench.ActiveLeftTool);
+        Assert.True(workbench.IsVisible(WorkbenchIds.SchematicDocument));
         Assert.True(workbench.IsVisible(WorkbenchIds.Inspector));
         Assert.False(workbench.IsVisible(WorkbenchIds.Log));
         Assert.False(workbench.IsVisible(WorkbenchIds.Problems));
@@ -209,15 +209,18 @@ public sealed class WorkbenchTests
         var window = new MainWindow();
         window.Show();
         window.Settle();
-        Assert.Contains("active", window.Named<Button>("RailResults").Classes);
+        Assert.Contains("active", window.Named<Button>("RailProject").Classes);
 
         Assert.True(window.Commands.Execute(AppCommands.ShowLog));
+        window.Named<Button>("RailLibrary").Command!.Execute(null);
+        window.Settle();
+        Assert.Contains("active", window.Named<Button>("RailLibrary").Classes);
+        Assert.DoesNotContain("active", window.Named<Button>("RailProject").Classes);
         window.Named<Button>("RailProject").Command!.Execute(null);
         window.Settle();
 
         Assert.True(window.Workbench.IsVisible(WorkbenchIds.Log));
         Assert.Contains("active", window.Named<Button>("RailProject").Classes);
-        Assert.DoesNotContain("active", window.Named<Button>("RailResults").Classes);
         var shown = window.GetVisualDescendants().OfType<EmptyStateView>()
             .Where(v => v.IsEffectivelyVisible).Select(v => ((EmptyStateViewModel)v.DataContext!).Title).ToList();
         Assert.Contains("No project open", shown);
@@ -226,7 +229,7 @@ public sealed class WorkbenchTests
         Assert.True(window.Commands.Execute(AppCommands.ResetLayout));
         window.Settle();
         Assert.False(window.Workbench.IsVisible(WorkbenchIds.Log));
-        Assert.Contains("active", window.Named<Button>("RailResults").Classes);
+        Assert.Contains("active", window.Named<Button>("RailProject").Classes);
         window.Close();
     });
 }

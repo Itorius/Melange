@@ -41,11 +41,11 @@ public sealed class RunProbeTests : IDisposable
 
     private static async Task LoadedAsync(MainWindow window)
     {
-        await (window.RunResults.SelectedPlot?.Loaded ?? Task.CompletedTask);
+        await (window.Results.SelectedPlot?.Loaded ?? Task.CompletedTask);
         window.Settle();
     }
 
-    private static string[] Legend(MainWindow window) => [.. window.RunResults.SelectedPlot!.Legend.Select(v => v.DisplayName)];
+    private static string[] Legend(MainWindow window) => [.. window.Results.SelectedPlot!.Legend.Select(v => v.DisplayName)];
 
     private static SchematicCanvas Canvas(MainWindow window) => window.GetVisualDescendants().OfType<SchematicCanvas>().Single();
 
@@ -78,10 +78,10 @@ public sealed class RunProbeTests : IDisposable
 
         await window.Run.RunCommand.ExecuteAsync(null);
         await LoadedAsync(window);
-        window.RunResults.SelectedPlot!.Find("V(out)")!.IsPlotted = false;
+        window.Results.SelectedPlot!.Find("V(out)")!.IsPlotted = false;
         await LoadedAsync(window);
         Assert.Empty(Legend(window));
-        window.Workbench.Hide(WorkbenchIds.SimulationResults);
+        window.Workbench.Hide(WorkbenchIds.Results);
         window.Settle();
 
         // Alt+click a wire of the out net in the select tool: its voltage is plotted, and the results come up.
@@ -89,7 +89,7 @@ public sealed class RunProbeTests : IDisposable
         await LoadedAsync(window);
         Assert.Equal(["V(out)"], Legend(window));
         Assert.Null(window.Editor.Error);
-        Assert.True(window.Workbench.IsVisible(WorkbenchIds.SimulationResults));
+        Assert.True(window.Workbench.IsVisible(WorkbenchIds.Results));
         Assert.Empty(window.Editor.Selection);
 
         // The probe tool (B): a click on R1 plots its current.
@@ -107,8 +107,8 @@ public sealed class RunProbeTests : IDisposable
         Assert.Equal("That is ground: 0 V by definition.", window.Editor.Error);
 
         // Pointing at the V(out) trace lights the out net on the schematic; at I(R1), the resistor.
-        var plot = window.RunResults.SelectedPlot!;
-        var waveform = window.GetVisualDescendants().OfType<RunResultsView>().Single().GetVisualDescendants().OfType<WaveformPlot>().Single();
+        var plot = window.Results.SelectedPlot!;
+        var waveform = window.GetVisualDescendants().OfType<ResultsView>().Single().GetVisualDescendants().OfType<WaveformPlot>().Single();
         var area = waveform.PlotArea;
         var onTrace = new Point(new AxisMapping(waveform.XRange, area.Left, area.Right).ToPixel(1e-3), new AxisMapping(waveform.YRange, area.Bottom, area.Top).ToPixel(0.5));
         window.MouseMove(waveform.TranslatePoint(onTrace, window)!.Value);
@@ -139,17 +139,17 @@ public sealed class RunProbeTests : IDisposable
         window.Editor.Apply(new Melange.Schematic.Editing.SetDesignator(window.Editor.Sheet!.Id, r1.Id, "load"));
         await window.Run.RunCommand.ExecuteAsync(null);
         await LoadedAsync(window);
-        Assert.Equal("Rload", window.RunResults.Current!.SourceMap.Elements.Values.Single(e => e.Component == r1.Id).Element);
+        Assert.Equal("Rload", window.Results.Current!.SourceMap.Elements.Values.Single(e => e.Component == r1.Id).Element);
 
         window.Editor.Probe(r1.Id);
         await LoadedAsync(window);
         Assert.Equal(["V(out)", "I(load)"], Legend(window));
         Assert.Equal(["V(out)", "I(Rload)"], window.Editor.Session.PlotLayoutOf("Transient")!.Vectors);
-        var plot = window.GetVisualDescendants().OfType<RunResultsView>().Single().GetVisualDescendants().OfType<WaveformPlot>().Single();
+        var plot = window.GetVisualDescendants().OfType<ResultsView>().Single().GetVisualDescendants().OfType<WaveformPlot>().Single();
         Assert.Contains(plot.Traces!, t => t.Label == "I(load)");
 
-        window.RunResults.SelectedPlot!.Filter = "load";
-        Assert.Equal(["I(Rload)"], window.RunResults.SelectedPlot.Vectors.Select(v => v.Name));
+        window.Results.SelectedPlot!.Filter = "load";
+        Assert.Equal(["I(Rload)"], window.Results.SelectedPlot.Vectors.Select(v => v.Name));
         window.Close();
     });
 
@@ -193,7 +193,7 @@ public sealed class RunProbeTests : IDisposable
         await window.Run.LastRun!;
         await LoadedAsync(window);
         Assert.Equal(["V(out)"], Legend(window));
-        window.RunResults.SelectedPlot!.Find("V(out)")!.IsPlotted = false;
+        window.Results.SelectedPlot!.Find("V(out)")!.IsPlotted = false;
         await LoadedAsync(window);
 
         Click(window, new GridPoint(144, 64), RawInputModifiers.Alt);

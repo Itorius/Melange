@@ -34,7 +34,7 @@ public sealed class MainWindowTests
     {
         using var services = App.ConfigureServices();
         var window = new MainWindow();
-        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
         window.DataContext = vm;
         window.Show();
 
@@ -42,7 +42,7 @@ public sealed class MainWindowTests
         window.UpdateLayout();
 
         Assert.Equal("tran.raw - Melange", window.Title);
-        await vm.SelectedPlot!.Loaded;
+        await window.Results.SelectedPlot!.Loaded;
         window.UpdateLayout();
         Assert.Equal(5, window.Named<ListBox>("VectorList").ItemCount);
         Assert.Equal(1, window.Named<ItemsControl>("LegendItems").ItemCount);
@@ -60,7 +60,7 @@ public sealed class MainWindowTests
     {
         using var services = App.ConfigureServices();
         var window = new MainWindow();
-        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
         window.DataContext = vm;
         window.Show();
 
@@ -69,7 +69,7 @@ public sealed class MainWindowTests
 
         var table = window.Named<ItemsControl>("ValueTable");
         Assert.True(window.Named<ScrollViewer>("ValueView").IsVisible);
-        Assert.Equal(vm.SelectedPlot!.Rows.Count, table.ItemCount);
+        Assert.Equal(window.Results.SelectedPlot!.Rows.Count, table.ItemCount);
         Assert.False(window.Named<WaveformPlot>("Plot").IsEffectivelyVisible);
         window.Close();
     });
@@ -79,7 +79,7 @@ public sealed class MainWindowTests
     {
         using var services = App.ConfigureServices();
         var window = new MainWindow();
-        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
         window.DataContext = vm;
         window.Show();
 
@@ -111,7 +111,7 @@ public sealed class MainWindowTests
     {
         using var services = App.ConfigureServices();
         var window = new MainWindow();
-        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
         window.DataContext = vm;
         window.Show();
         var status = window.Named<TextBlock>("StatusText");
@@ -120,7 +120,7 @@ public sealed class MainWindowTests
         await vm.OpenAsync(Fixtures.LTspice("tran.raw"));
         window.Settle();
 
-        Assert.Equal($"tran.raw · {vm.SelectedPlot!.Name} · 5 vectors", status.Text);
+        Assert.Equal($"tran.raw · {window.Results.SelectedPlot!.Name} · 5 vectors", status.Text);
         window.Close();
     });
 
@@ -131,11 +131,11 @@ public sealed class MainWindowTests
         var settings = new SettingsService(new SettingsStore(Path.Combine(Path.GetTempPath(), $"melange-{Guid.NewGuid():N}", "settings.json")));
         settings.Update(s => s.AddRecentFile(Fixtures.LTspice("tran.raw")));
         var window = new MainWindow();
-        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window), settings);
+        var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window), settings);
         window.DataContext = vm;
         window.Show();
 
-        Assert.True(window.Named<ScrollViewer>("StartPage").IsEffectivelyVisible);
+        Assert.True(window.Named<StartPage>("StartPage").IsEffectivelyVisible);
         var open = window.Named<Button>("StartOpen");
         Assert.Same(window.Commands.CommandFor(AppCommands.Open), open.Command);
         var recent = window.Named<ItemsControl>("StartRecent");
@@ -144,9 +144,9 @@ public sealed class MainWindowTests
         Assert.Contains(button.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "tran.raw");
 
         await ((IAsyncRelayCommand)button.Command!).ExecuteAsync(button.CommandParameter);
-        await vm.SelectedPlot!.Loaded;
+        await window.Results.SelectedPlot!.Loaded;
         window.Settle();
-        Assert.False(window.Named<ScrollViewer>("StartPage").IsEffectivelyVisible);
+        Assert.False(window.Named<StartPage>("StartPage").IsEffectivelyVisible);
         window.Close();
     });
 
@@ -155,7 +155,7 @@ public sealed class MainWindowTests
     {
         using var services = App.ConfigureServices();
         var window = new MainWindow();
-        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
         window.DataContext = vm;
         window.Show();
         vm.Notifications.Warning("Simulator not found", "Install LTspice to run simulations.");

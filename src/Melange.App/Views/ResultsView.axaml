@@ -1,61 +1,209 @@
-<!-- The results document: the start page, or the picked analysis of the open result (PlotView). -->
+<!--
+  The results: the picked profile's last ones, or an opened run or file, with the vectors to tick and the steps on the
+  left and the plot (PlotView) on the right. Marked when the circuit or the profile changed since the run.
+-->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
-             xmlns:plot="using:Melange.Controls.Plotting"
-             xmlns:mc="using:Melange.Controls"
-             xmlns:cmd="using:Melange.App.Commands"
              xmlns:views="using:Melange.App.Views"
+             xmlns:mc="using:Melange.Controls"
              x:Class="Melange.App.Views.ResultsView"
-             x:DataType="vm:MainWindowViewModel">
+             x:DataType="vm:ResultsViewModel">
   <UserControl.Styles>
-    <Style Selector="Button.recent">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Left" />
-      <Setter Property="Padding" Value="8,6" />
+    <Style Selector="ListBox#VectorList ListBoxItem, ListBox#StepList ListBoxItem">
+      <Setter Property="Padding" Value="6,0" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style Selector="ListBox#VectorList CheckBox, ListBox#StepList CheckBox">
+      <Setter Property="MinHeight" Value="28" />
+    </Style>
+    <Style Selector="Border.stale">
+      <Setter Property="Background" Value="{DynamicResource MelangeSurfaceRaisedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MelangeWarningBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="8,3" />
     </Style>
   </UserControl.Styles>
-  <Panel Background="{DynamicResource MelangePlotBackgroundBrush}">
-    <!-- Start page: nothing open yet. -->
-    <ScrollViewer x:Name="StartPage" IsVisible="{Binding !HasDataset}">
-      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="32" Spacing="20" Width="440">
-        <StackPanel Orientation="Horizontal" Spacing="16">
-          <Image Source="/Assets/icon-256.png" Width="64" Height="64" />
-          <StackPanel VerticalAlignment="Center" Spacing="2">
-            <TextBlock Classes="heading" Text="Melange" />
-            <TextBlock Classes="muted" Text="Open a simulation result to plot it." />
-          </StackPanel>
+  <DockPanel Background="{DynamicResource MelangePlotBackgroundBrush}">
+    <DockPanel DockPanel.Dock="Top" Margin="10,6,10,4">
+      <ComboBox DockPanel.Dock="Right" x:Name="PlotSelector" MinWidth="160" IsVisible="{Binding HasSeveralPlots}"
+                ItemsSource="{Binding Plots}" SelectedItem="{Binding SelectedAnalysis}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:PlotViewModel">
+            <TextBlock Text="{Binding Name}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <ComboBox DockPanel.Dock="Right" x:Name="ComparisonSelector" Width="150" Margin="8,0,0,0" IsVisible="{Binding CanCompare}"
+                ItemsSource="{Binding Comparisons}" SelectedItem="{Binding Comparison}"
+                ToolTip.Tip="Draw another run over these results">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ComparisonChoice">
+            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <Border DockPanel.Dock="Right" x:Name="StaleMarker" Classes="stale" Margin="8,0" IsVisible="{Binding IsStale}"
+              ToolTip.Tip="The circuit or the profile changed since this run. Run again (F5) to update.">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <mc:Icon Data="{StaticResource Icon.TriangleExclamationPoint}" Width="14" Height="14" Foreground="{DynamicResource MelangeWarningBrush}" />
+          <TextBlock Text="Out of date" VerticalAlignment="Center" />
         </StackPanel>
-        <Button x:Name="StartOpen" Classes="accent" cmd:Cmd.Id="file.open" HorizontalAlignment="Left" Padding="14,6">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <mc:Icon Data="{StaticResource Icon.FolderOpen}" />
-            <TextBlock Text="Open…" />
-          </StackPanel>
-        </Button>
-        <StackPanel Spacing="4" IsVisible="{Binding HasRecentFiles}">
-          <TextBlock Classes="caption" Text="RECENT" FontWeight="SemiBold" Margin="0,0,0,4" />
-          <ItemsControl x:Name="StartRecent" ItemsSource="{Binding RecentFiles}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="x:String">
-                <Button Classes="recent" Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenRecentCommand, FallbackValue={x:Null}}"
-                        CommandParameter="{Binding}" ToolTip.Tip="{Binding}">
-                  <StackPanel Orientation="Horizontal" Spacing="10">
-                    <mc:Icon Data="{StaticResource Icon.File}" Foreground="{DynamicResource MelangeTextMutedBrush}" />
-                    <TextBlock Text="{Binding Converter={x:Static vm:PathConverters.FileName}}" />
-                    <TextBlock Classes="muted" Text="{Binding Converter={x:Static vm:PathConverters.Folder}}" TextTrimming="CharacterEllipsis" MaxWidth="260" />
-                  </StackPanel>
-                </Button>
+      </Border>
+      <Border DockPanel.Dock="Right" x:Name="UnfinishedMarker" Classes="stale" Margin="8,0" IsVisible="{Binding IsUnfinished}"
+              ToolTip.Tip="The run was cancelled or failed, so these results stop before the end.">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <mc:Icon Data="{StaticResource Icon.TriangleExclamationPoint}" Width="14" Height="14" Foreground="{DynamicResource MelangeWarningBrush}" />
+          <TextBlock Text="Unfinished" VerticalAlignment="Center" />
+        </StackPanel>
+      </Border>
+      <TextBlock x:Name="ResultsTitle" Text="{Binding Title}" ToolTip.Tip="{Binding Current.Dataset.Path, FallbackValue={x:Null}}" Classes="subheading" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </DockPanel>
+
+    <TextBlock DockPanel.Dock="Top" x:Name="ComparisonText" Text="{Binding ComparisonText}" Classes="muted" Margin="10,0,10,4" TextWrapping="Wrap"
+               IsVisible="{Binding HasComparisonText}" />
+
+    <Panel>
+      <TextBlock Text="Run the profile (F5) to see its results here, or open a run or a result file." Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 IsVisible="{Binding !HasResults}" />
+      <Grid ColumnDefinitions="200,4,*" IsVisible="{Binding HasResults}">
+        <DockPanel Margin="8,0,0,8" IsVisible="{Binding SelectedPlot.HasScale, FallbackValue=False}">
+          <views:ExpressionBox DockPanel.Dock="Top" Margin="0,0,0,6" DataContext="{Binding SelectedPlot}" IsVisible="{Binding HasScale, FallbackValue=False}" />
+          <TextBox DockPanel.Dock="Top" x:Name="VectorFilter" Margin="0,0,0,6" PlaceholderText="Filter vectors"
+                   Text="{Binding SelectedPlot.Filter, FallbackValue=''}" />
+          <!-- Stepped runs: which steps are drawn. -->
+          <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" MaxHeight="220" IsVisible="{Binding SelectedPlot.IsStepped, FallbackValue=False}">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+              <Button DockPanel.Dock="Right" Content="None" Padding="6,1" Command="{Binding SelectedPlot.SelectAllStepsCommand, FallbackValue={x:Null}}">
+                <Button.CommandParameter>
+                  <x:Boolean>False</x:Boolean>
+                </Button.CommandParameter>
+              </Button>
+              <Button DockPanel.Dock="Right" Content="All" Padding="6,1" Margin="0,0,4,0" Command="{Binding SelectedPlot.SelectAllStepsCommand, FallbackValue={x:Null}}">
+                <Button.CommandParameter>
+                  <x:Boolean>True</x:Boolean>
+                </Button.CommandParameter>
+              </Button>
+              <TextBlock Text="{Binding SelectedPlot.StepsTitle, FallbackValue='Steps'}" Classes="muted" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </DockPanel>
+            <ListBox x:Name="StepList" ItemsSource="{Binding SelectedPlot.Steps, FallbackValue={x:Null}}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:StepItemViewModel">
+                  <DockPanel>
+                    <Border DockPanel.Dock="Right" Width="14" Height="3" Margin="8,0,0,0" VerticalAlignment="Center" Background="{Binding Brush}" />
+                    <CheckBox IsChecked="{Binding IsSelected}">
+                      <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                    </CheckBox>
+                  </DockPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
+          <ListBox x:Name="VectorList" ItemsSource="{Binding SelectedPlot.Vectors, FallbackValue={x:Null}}" SelectionMode="Single">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:VectorItemViewModel">
+                <views:VectorItem />
               </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
-        <TextBlock Classes="caption" TextWrapping="Wrap" Text="Drop a .raw file anywhere in the window to open it. The search box at the top finds every command." />
-      </StackPanel>
-    </ScrollViewer>
-    <Panel IsVisible="{Binding HasDataset}">
-      <views:PlotView x:Name="PlotView" DataContext="{Binding SelectedPlot}" />
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+        <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+        <DockPanel Grid.Column="2">
+          <!-- The run's .meas results, a row per measurement and step. -->
+          <Border DockPanel.Dock="Bottom" x:Name="MeasurementPanel" IsVisible="{Binding HasMeasurements}" Margin="10,0,10,8"
+                  BorderBrush="{DynamicResource MelangeBorderBrush}" BorderThickness="0,1,0,0" Padding="0,6,0,0">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Text="Measurements" Classes="subheading" Margin="0,0,0,4" />
+              <!-- Of a tolerance analysis, each measurement over all runs. -->
+              <ScrollViewer DockPanel.Dock="Top" x:Name="SpreadTable" MaxHeight="160" HorizontalScrollBarVisibility="Auto" IsVisible="{Binding HasSpreads}">
+                <StackPanel Grid.IsSharedSizeScope="True">
+                  <Grid Margin="0,1">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" SharedSizeGroup="SpreadName" />
+                      <ColumnDefinition Width="Auto" SharedSizeGroup="SpreadNominal" />
+                      <ColumnDefinition Width="Auto" SharedSizeGroup="SpreadLowest" />
+                      <ColumnDefinition Width="Auto" SharedSizeGroup="SpreadHighest" />
+                      <ColumnDefinition Width="Auto" SharedSizeGroup="SpreadMean" />
+                      <ColumnDefinition Width="Auto" SharedSizeGroup="SpreadSigma" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="1" Text="Nominal" Classes="muted" Margin="0,0,16,0" />
+                    <TextBlock Grid.Column="2" Text="Lowest" Classes="muted" Margin="0,0,16,0" />
+                    <TextBlock Grid.Column="3" Text="Highest" Classes="muted" Margin="0,0,16,0" />
+                    <TextBlock Grid.Column="4" Text="Mean" Classes="muted" Margin="0,0,16,0" />
+                    <TextBlock Grid.Column="5" Text="Sigma" Classes="muted" Margin="0,0,16,0" />
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding Spreads}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:SpreadRow">
+                        <Grid Margin="0,1">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="SpreadName" />
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="SpreadNominal" />
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="SpreadLowest" />
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="SpreadHighest" />
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="SpreadMean" />
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="SpreadSigma" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Text="{Binding Name}" Margin="0,0,16,0" />
+                          <TextBlock Grid.Column="1" Text="{Binding Nominal}" Classes="mono" Margin="0,0,16,0" />
+                          <TextBlock Grid.Column="2" Text="{Binding Lowest}" Classes="mono" Margin="0,0,16,0" />
+                          <TextBlock Grid.Column="3" Text="{Binding Highest}" Classes="mono" Margin="0,0,16,0" />
+                          <TextBlock Grid.Column="4" Text="{Binding Mean}" Classes="mono" Margin="0,0,16,0" />
+                          <TextBlock Grid.Column="5" Text="{Binding Sigma}" Classes="mono" Margin="0,0,16,0" />
+                          <TextBlock Grid.Column="6" Text="{Binding Failed}" Classes="muted" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </ScrollViewer>
+              <ScrollViewer MaxHeight="160" HorizontalScrollBarVisibility="Auto" IsVisible="{Binding !HasSpreads}">
+                <StackPanel Grid.IsSharedSizeScope="True">
+                <Grid IsVisible="{Binding IsComparing}" Margin="0,1">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureName" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureStep" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureValue" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureCompared" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureDifference" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="2" Text="{Binding ShownRunLabel}" Classes="muted" HorizontalAlignment="Right" Margin="0,0,16,0" />
+                  <TextBlock Grid.Column="3" Text="{Binding ComparedRunLabel}" Classes="muted" HorizontalAlignment="Right" Margin="0,0,16,0" />
+                  <TextBlock Grid.Column="4" Text="Change" Classes="muted" HorizontalAlignment="Right" Margin="0,0,16,0" />
+                </Grid>
+                <ItemsControl x:Name="MeasurementTable" ItemsSource="{Binding Measurements}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MeasurementRow">
+                      <Grid Margin="0,1">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureName" />
+                          <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureStep" />
+                          <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureValue" />
+                          <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureCompared" />
+                          <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureDifference" />
+                          <ColumnDefinition Width="Auto" SharedSizeGroup="MeasureAt" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Name}" Margin="0,0,16,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding Step}" Classes="muted" Margin="0,0,16,0" />
+                        <TextBlock Grid.Column="2" Text="{Binding Value}" Classes="mono" Classes.muted="{Binding Failed}" HorizontalAlignment="Right" Margin="0,0,16,0" />
+                        <TextBlock Grid.Column="3" Text="{Binding Compared}" Classes="mono muted" HorizontalAlignment="Right" Margin="0,0,16,0"
+                                   IsVisible="{Binding Compared, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Grid.Column="4" Text="{Binding Difference}" Classes="mono" HorizontalAlignment="Right" Margin="0,0,16,0"
+                                   IsVisible="{Binding Difference, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Grid.Column="5" Text="{Binding At}" Classes="muted" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                </StackPanel>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+          <views:PlotView x:Name="PlotView" DataContext="{Binding SelectedPlot}" />
+        </DockPanel>
+      </Grid>
     </Panel>
-  </Panel>
+  </DockPanel>
 </UserControl>

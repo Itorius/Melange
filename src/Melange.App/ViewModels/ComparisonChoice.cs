@@ -25,7 +25,13 @@ public sealed record ComparisonChoice(string Label, RunRecord? Run = null, bool 
     public static string When(RunRecord run)
     {
         ArgumentNullException.ThrowIfNull(run);
-        var started = run.Info.Started.ToLocalTime();
+        return When(run.Info.Started);
+    }
+
+    /// <summary>A time in words: the time of day, with the date for another day.</summary>
+    public static string When(DateTimeOffset time)
+    {
+        var started = time.ToLocalTime();
         return started.ToString(started.Date == DateTimeOffset.Now.Date ? "T" : "g", CultureInfo.CurrentCulture);
     }
 }

@@ -6,7 +6,7 @@ using Melange.Results;
 namespace Melange.App.ViewModels;
 
 /// <summary>Comparing the shown results with another run kept in the project (M10).</summary>
-public sealed partial class RunResultsViewModel
+public sealed partial class ResultsViewModel
 {
     private IReadOnlyList<RunRecord> _runs = [];
     private ProfileResults? _comparedResults;
@@ -46,6 +46,8 @@ public sealed partial class RunResultsViewModel
     /// <summary>Completes when the comparison asked for last is shown (for tests).</summary>
     public Task ComparisonLoaded { get; private set; } = Task.CompletedTask;
 
+    private string? ShownProfile => Current?.Profile ?? Profile;
+
     private RunRecord? ShownRun => Current is { } results ? _runs.FirstOrDefault(r => IsOf(r, results.Dataset)) : null;
 
     /// <summary>The project's runs, newest first, whenever they were listed again.</summary>
@@ -71,7 +73,7 @@ public sealed partial class RunResultsViewModel
             return "That is the run the results show. Pick another one to compare it with.";
         }
 
-        Comparison = Comparisons.FirstOrDefault(c => c.Folder == run.Folder) ?? Add(ComparisonChoice.Of(run, Profile));
+        Comparison = Comparisons.FirstOrDefault(c => c.Folder == run.Folder) ?? Add(ComparisonChoice.Of(run, ShownProfile));
         return null;
 
         ComparisonChoice Add(ComparisonChoice choice)
@@ -85,6 +87,7 @@ public sealed partial class RunResultsViewModel
     public void Release(RunRecord run)
     {
         ArgumentNullException.ThrowIfNull(run);
+        ReleaseOpened(run);
         if (ComparedRun?.Folder == run.Folder)
         {
             CloseComparison();
@@ -108,7 +111,7 @@ public sealed partial class RunResultsViewModel
             Comparisons.Clear();
             Comparisons.Add(ComparisonChoice.None);
             var others = Current is { } results ? _runs.Where(r => HasResultFiles(r) && !IsOf(r, results.Dataset)).ToList() : [];
-            var same = others.Where(r => string.Equals(r.Profile, Profile, StringComparison.OrdinalIgnoreCase)).ToList();
+            var same = others.Where(r => string.Equals(r.Profile, ShownProfile, StringComparison.OrdinalIgnoreCase)).ToList();
             if (same.Count > 0 || picked.IsRunBefore)
             {
                 Comparisons.Add(ComparisonChoice.RunBefore);
@@ -116,7 +119,7 @@ public sealed partial class RunResultsViewModel
 
             foreach (var run in same.Concat(others.Where(r => r.Folder == picked.Folder)).Distinct())
             {
-                Comparisons.Add(ComparisonChoice.Of(run, Profile));
+                Comparisons.Add(ComparisonChoice.Of(run, ShownProfile));
             }
 
             Comparison = Comparisons.FirstOrDefault(c => c.IsRunBefore == picked.IsRunBefore && c.Folder == picked.Folder) ?? ComparisonChoice.None;
@@ -206,7 +209,7 @@ public sealed partial class RunResultsViewModel
         closed?.Dispose();
     }
 
-    private string LabelOf(RunRecord run) => ComparisonChoice.Of(run, Profile).Label;
+    private string LabelOf(RunRecord run) => ComparisonChoice.Of(run, ShownProfile).Label;
 
     private static string? ChangesBetween(RunRecord a, RunRecord b)
     {

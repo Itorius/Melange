@@ -32,7 +32,6 @@ public static class AppCommands
     public const string ShowLibrary = "view.showLibrary";
     public const string ShowInspector = "view.showInspector";
     public const string ShowSimulation = "view.showSimulation";
-    public const string ShowSimulationResults = "view.showSimulationResults";
     public const string ShowLog = "view.showLog";
     public const string ShowProblems = "view.showProblems";
     public const string ResetLayout = "view.resetLayout";
@@ -79,7 +78,6 @@ public static class AppCommands
         new(ShowLog, "Show Log", "View", "Alt+D5", "Terminal"),
         new(ShowProblems, "Show Problems", "View", "Alt+D6", "TriangleExclamationPoint"),
         new(ShowSimulation, "Show Simulation", "View", "Alt+D7", "Activity"),
-        new(ShowSimulationResults, "Show Simulation results", "View", "Alt+D8", "ChartLine"),
         new(ResetLayout, "Reset layout", "View"),
         new(Notifications, "Notifications", "View", icon: "Bell"),
 

@@ -147,7 +147,7 @@ public sealed class ProjectFileTests : IDisposable
         Assert.Null(viewModel.ErrorMessage);
         Assert.Equal(file, window.Editor.Session.Path);
         Assert.Contains(file, viewModel.RecentFiles);
-        Assert.Null(viewModel.Dataset);
+        Assert.Null(window.Results.Current);
 
         var bad = Path.Combine(_folder, "bad.mproj");
         File.WriteAllText(bad, "{ not json");

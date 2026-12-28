@@ -67,23 +67,23 @@ public sealed class LivePlotTests : IDisposable
     }
 
     private static int Drawn(MainWindow window) =>
-        window.GetVisualDescendants().OfType<RunResultsView>().SingleOrDefault()?.GetVisualDescendants().OfType<WaveformPlot>().Single().Traces?.Sum(t => t.Count) ?? 0;
+        window.GetVisualDescendants().OfType<ResultsView>().SingleOrDefault()?.GetVisualDescendants().OfType<WaveformPlot>().Single().Traces?.Sum(t => t.Count) ?? 0;
 
     private static WaveformPlot PlotOf(MainWindow window) =>
-        window.GetVisualDescendants().OfType<RunResultsView>().Single().GetVisualDescendants().OfType<WaveformPlot>().Single();
+        window.GetVisualDescendants().OfType<ResultsView>().Single().GetVisualDescendants().OfType<WaveformPlot>().Single();
 
     [Fact]
     public Task The_plot_grows_during_the_run_and_keeps_what_was_picked() => Headless.RunAsync(async () =>
     {
         var backend = new FakeBackend { Live = [Ringing(200), Ringing(450), Ringing(700)], Results = _ => Ringing(Points) };
         var window = await WindowAsync(backend);
-        var results = window.RunResults;
+        var results = window.Results;
         var run = window.Run.RunCommand.ExecuteAsync(null);
         Assert.False(results.HasResults);
 
         backend.Release();
         await UntilAsync(window, () => Drawn(window) == 200);
-        Assert.True(window.Workbench.IsVisible(WorkbenchIds.SimulationResults));
+        Assert.True(window.Workbench.IsVisible(WorkbenchIds.Results));
         Assert.True(results.IsLive);
         Assert.False(results.IsStale);
         Assert.Equal("Transient, running", results.Title);
@@ -181,11 +181,11 @@ public sealed class LivePlotTests : IDisposable
 
         await run;
         await UntilAsync(window, () => Drawn(window) == (cancelled ? 300 : 350));
-        Assert.False(window.RunResults.IsLive);
-        Assert.True(window.RunResults.IsUnfinished);
-        Assert.False(window.RunResults.IsStale);
-        Assert.StartsWith("Transient, ", window.RunResults.Title, StringComparison.Ordinal);
-        Assert.True(window.RunResults.SelectedPlot!.CanShowSpectrum);
+        Assert.False(window.Results.IsLive);
+        Assert.True(window.Results.IsUnfinished);
+        Assert.False(window.Results.IsStale);
+        Assert.StartsWith("Transient, ", window.Results.Title, StringComparison.Ordinal);
+        Assert.True(window.Results.SelectedPlot!.CanShowSpectrum);
         Assert.True(window.Named<Avalonia.Controls.Border>("UnfinishedMarker").IsEffectivelyVisible);
         using (var frame = (WriteableBitmap)window.CaptureRenderedFrame()!)
         {
@@ -203,7 +203,7 @@ public sealed class LivePlotTests : IDisposable
         var run = window.Run.RunCommand.ExecuteAsync(null);
         backend.Release();
         await UntilAsync(window, () => Drawn(window) == 500);
-        var plot = window.RunResults.SelectedPlot!;
+        var plot = window.Results.SelectedPlot!;
         Assert.False(plot.IsToleranceRun);
 
         backend.Release();
@@ -221,8 +221,8 @@ public sealed class LivePlotTests : IDisposable
 
         backend.Release();
         await run;
-        await UntilAsync(window, () => window.RunResults.SelectedPlot!.Traces is [{ Band.Count: 8 }, _]);
-        Assert.Equal(1, window.RunResults.SelectedPlot!.PickedRun!.Step.Index);
+        await UntilAsync(window, () => window.Results.SelectedPlot!.Traces is [{ Band.Count: 8 }, _]);
+        Assert.Equal(1, window.Results.SelectedPlot!.PickedRun!.Step.Index);
         window.Close();
     });
 
@@ -235,14 +235,14 @@ public sealed class LivePlotTests : IDisposable
         var run = window.Run.RunCommand.ExecuteAsync(null);
         backend.Release();
         await UntilAsync(window, () => Drawn(window) == 400);
-        window.RunResults.SelectedPlot!.Find("I(R1)")!.IsPlotted = true;
-        Assert.False(window.RunResults.SelectedPlot.IsSpectrum);
+        window.Results.SelectedPlot!.Find("I(R1)")!.IsPlotted = true;
+        Assert.False(window.Results.SelectedPlot.IsSpectrum);
 
         backend.Release();
         await run;
-        await UntilAsync(window, () => window.RunResults.SelectedPlot!.IsSpectrum && !window.RunResults.IsLive);
-        Assert.Equal(["V(out)", "I(R1)"], window.RunResults.SelectedPlot!.Legend.Select(v => v.Name));
-        Assert.True(window.RunResults.SelectedPlot.XLogarithmic);
+        await UntilAsync(window, () => window.Results.SelectedPlot!.IsSpectrum && !window.Results.IsLive);
+        Assert.Equal(["V(out)", "I(R1)"], window.Results.SelectedPlot!.Legend.Select(v => v.Name));
+        Assert.True(window.Results.SelectedPlot.XLogarithmic);
         window.Close();
     });
 
@@ -258,7 +258,7 @@ public sealed class LivePlotTests : IDisposable
         {
             await Task.Delay(20);
             window.Settle();
-            Assert.False(window.RunResults.HasResults);
+            Assert.False(window.Results.HasResults);
         }
 
         backend.Release();

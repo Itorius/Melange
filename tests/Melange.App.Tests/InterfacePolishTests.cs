@@ -130,7 +130,7 @@ public sealed class InterfacePolishTests
     {
         var window = new MainWindow();
         using var services = App.ConfigureServices();
-        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
         window.DataContext = vm;
         window.Show();
         window.Settle();
@@ -150,17 +150,17 @@ public sealed class InterfacePolishTests
     {
         var window = new MainWindow();
         using var services = App.ConfigureServices();
-        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
         window.DataContext = vm;
         window.Show();
         await vm.OpenAsync(Fixtures.LTspice("tran.raw"));
-        await vm.SelectedPlot!.Loaded;
+        await window.Results.SelectedPlot!.Loaded;
         window.Settle();
 
         window.FindControl<MenuItem>("CursorsItem")!.SetCurrentValue(MenuItem.IsCheckedProperty, true);
-        Assert.True(vm.SelectedPlot.ShowCursors);
+        Assert.True(window.Results.SelectedPlot.ShowCursors);
         window.FindControl<MenuItem>("SpectrumItem")!.SetCurrentValue(MenuItem.IsCheckedProperty, true);
-        Assert.True(vm.SelectedPlot.IsSpectrum);
+        Assert.True(window.Results.SelectedPlot.IsSpectrum);
         window.Close();
     });
 
@@ -172,7 +172,7 @@ public sealed class InterfacePolishTests
     {
         var window = new MainWindow { Width = 1200, Height = 760 };
         using var services = App.ConfigureServices();
-        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
         window.DataContext = vm;
         for (var i = 0; i < count; i++)
         {

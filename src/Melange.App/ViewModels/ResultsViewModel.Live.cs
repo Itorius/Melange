@@ -4,7 +4,7 @@ using Melange.Results;
 namespace Melange.App.ViewModels;
 
 /// <summary>Results shown while the run goes on (M8): the plot grows until the run ends and the complete results take its place.</summary>
-public sealed partial class RunResultsViewModel
+public sealed partial class ResultsViewModel
 {
     /// <summary>Drawing a run with many steps takes time on the UI thread, so it is done less often.</summary>
     private static readonly TimeSpan ManyStepsInterval = TimeSpan.FromSeconds(1);

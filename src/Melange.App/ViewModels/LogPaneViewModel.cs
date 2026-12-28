@@ -145,8 +145,8 @@ public sealed partial class LogPaneViewModel : ObservableObject
     /// <summary>Shows a folder in the system's file manager; set by the window.</summary>
     public Func<string, Task>? RevealFolder { get; set; }
 
-    /// <summary>Opens result files in the Results view; set by the window.</summary>
-    public Func<string, Task>? OpenResults { get; set; }
+    /// <summary>Shows a run's results; set by the window.</summary>
+    public Func<RunRecord, Task>? OpenRun { get; set; }
 
     /// <summary>Draws a run over the results shown beside the schematic; set by the window.</summary>
     public Action<RunRecord>? CompareRun { get; set; }
@@ -373,12 +373,12 @@ public sealed partial class LogPaneViewModel : ObservableObject
         }
     }
 
-    [RelayCommand(CanExecute = nameof(CanUseSelection))]
+    [RelayCommand(CanExecute = nameof(CanCompareSelection))]
     private async Task OpenResultsAsync()
     {
-        if (SelectedRun?.Record.Info.Raw is [var raw, ..] && OpenResults is { } open)
+        if (SelectedRun is { } run && OpenRun is { } open)
         {
-            await open(raw).ConfigureAwait(true);
+            await open(run.Record).ConfigureAwait(true);
         }
     }
 

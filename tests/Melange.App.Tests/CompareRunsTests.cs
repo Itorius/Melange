@@ -8,6 +8,7 @@ using Melange.Application.Notifications;
 using Melange.Results;
 using Melange.Schematic.Editing;
 using Melange.Simulation;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Melange.App.Tests;
 
@@ -69,11 +70,11 @@ public sealed class CompareRunsTests : IDisposable
         do
         {
             await window.Log.RefreshAsync();
-            await (compared = window.RunResults.ComparisonLoaded);
-            await (loaded = window.RunResults.SelectedPlot!.Loaded);
+            await (compared = window.Results.ComparisonLoaded);
+            await (loaded = window.Results.SelectedPlot!.Loaded);
             window.Settle();
         }
-        while (compared != window.RunResults.ComparisonLoaded || loaded != window.RunResults.SelectedPlot!.Loaded);
+        while (compared != window.Results.ComparisonLoaded || loaded != window.Results.SelectedPlot!.Loaded);
     }
 
     private static async Task RunAsync(MainWindow window)
@@ -91,7 +92,7 @@ public sealed class CompareRunsTests : IDisposable
         var (session, r1) = RcProject.Create(_folder);
         Assert.Null(await window.OpenProjectAsync(session.Path!));
         await RunAsync(window);
-        var results = window.RunResults;
+        var results = window.Results;
         Assert.False(results.CanCompare);
 
         window.Editor.Apply(new SetProperty(window.Editor.Sheet!.Id, r1.Id, "value", "500"));
@@ -149,7 +150,7 @@ public sealed class CompareRunsTests : IDisposable
         Assert.Null(await window.OpenProjectAsync(session.Path!));
         await RunAsync(window);
         await RunAsync(window);
-        var results = window.RunResults;
+        var results = window.Results;
 
         window.Log.SelectedRun = window.Log.Runs[0];
         window.Log.CompareRunOfListCommand.Execute(null);
@@ -172,6 +173,93 @@ public sealed class CompareRunsTests : IDisposable
     });
 
     [Fact]
+    public Task An_earlier_run_opens_in_the_results_view_until_the_profile_runs_again() => Headless.RunAsync(async () =>
+    {
+        _results = _ => Rc(1e-3);
+        var window = Window();
+        window.Log.ConfirmDelete = null;
+        var (session, r1) = RcProject.Create(_folder);
+        Assert.Null(await window.OpenProjectAsync(session.Path!));
+        await RunAsync(window);
+        await RunAsync(window);
+        var results = window.Results;
+        var last = results.Current;
+        results.SelectedPlot!.Find("I(R1)")!.IsPlotted = true;
+
+        var first = window.Log.Runs.Single(r => r.Record.Folder == _runs[0]);
+        window.Log.SelectedRun = first;
+        await window.Log.OpenResultsCommand.ExecuteAsync(null);
+        await SettleAsync(window);
+
+        // Shown like the last one, and still tied to the circuit it is of; what is changed in it does not touch the profile.
+        Assert.Equal(ResultsSource.EarlierRun, results.Current!.Source);
+        Assert.Equal(_runs[0], results.ShownRunFolder);
+        Assert.Equal(["V(out)", "I(R1)"], results.SelectedPlot!.Legend.Select(v => v.Name));
+        Assert.Null(results.Probe(r1.Id));
+        Assert.Contains(r1.Id, results.ObjectsOf("I(R1)")!);
+        Assert.False(results.IsStale);
+        results.SelectedPlot.Find("I(R1)")!.IsPlotted = false;
+        await SettleAsync(window);
+        Assert.Equal(["V(out)", "I(R1)"], window.Editor.Session.PlotLayoutOf("Transient")!.Vectors);
+
+        // The last run is not opened twice.
+        window.Log.SelectedRun = window.Log.Runs.Single(r => r.Record.Folder == _runs[1]);
+        await window.Log.OpenResultsCommand.ExecuteAsync(null);
+        Assert.Same(last, results.Current);
+
+        window.Log.SelectedRun = window.Log.Runs.Single(r => r.Record.Folder == _runs[0]);
+        await window.Log.OpenResultsCommand.ExecuteAsync(null);
+        await RunAsync(window);
+        Assert.Equal(ResultsSource.LastRun, results.Current!.Source);
+        Assert.Equal(_runs[2], results.ShownRunFolder);
+
+        // Deleting the run that is shown goes back to the last one.
+        window.Log.SelectedRun = window.Log.Runs.Single(r => r.Record.Folder == _runs[0]);
+        await window.Log.OpenResultsCommand.ExecuteAsync(null);
+        await window.Log.DeleteRunCommand.ExecuteAsync(null);
+        Assert.Equal(_runs[2], results.ShownRunFolder);
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_result_file_opens_in_the_same_view_with_its_steps() => Headless.RunAsync(async () =>
+    {
+        _results = _ => Rc(1e-3);
+        var window = Window();
+        using var services = App.ConfigureServices();
+        var simulators = services.GetRequiredService<SimulatorRegistry>();
+        var (session, r1) = RcProject.Create(_folder);
+        Assert.Null(await window.OpenProjectAsync(session.Path!));
+        await RunAsync(window);
+        var results = window.Results;
+        var last = results.Current;
+
+        results.OpenFile(ResultsService.Open(Fixtures.LTspice("stepped.raw"), simulators)!);
+        await results.SelectedPlot!.Loaded;
+        window.Settle();
+
+        Assert.Equal("stepped.raw", results.Title);
+        Assert.Single(results.Files);
+        Assert.True(window.Named<Avalonia.Controls.ListBox>("StepList").IsEffectivelyVisible);
+        Assert.Equal(results.SelectedPlot.Steps.Count, window.Named<Avalonia.Controls.ListBox>("StepList").ItemCount);
+        Assert.Equal(["V(out)"], window.Editor.Session.PlotLayoutOf("Transient")!.Vectors);
+
+        // The same file again takes the place of the first.
+        results.OpenFile(ResultsService.Open(Fixtures.LTspice("stepped.raw"), simulators)!);
+        Assert.Single(results.Files);
+
+        // Probing asks for the schematic's own results.
+        Assert.Null(results.Probe(r1.Id));
+        Assert.Same(last, results.Current);
+
+        results.ShowFile(results.Files[0]);
+        results.CloseFile(results.Files[0]);
+        Assert.Same(last, results.Current);
+        Assert.Empty(results.Files);
+        window.Close();
+    });
+
+    [Fact]
     public Task Steps_are_compared_with_the_same_steps() => Headless.RunAsync(async () =>
     {
         _results = n => Rc(1e-3 / (n + 1), steps: 3);
@@ -180,7 +268,7 @@ public sealed class CompareRunsTests : IDisposable
         Assert.Null(await window.OpenProjectAsync(session.Path!));
         await RunAsync(window);
         await RunAsync(window);
-        var results = window.RunResults;
+        var results = window.Results;
         results.Comparison = results.Comparisons.Single(c => c.IsRunBefore);
         results.SelectedPlot!.Steps[1].IsSelected = false;
         await SettleAsync(window);
@@ -202,11 +290,11 @@ public sealed class CompareRunsTests : IDisposable
         Assert.Null(await window.OpenProjectAsync(session.Path!));
         await RunAsync(window);
         await RunAsync(window);
-        Assert.Null(window.RunResults.CompareWith(window.Log.Runs.Single(r => r.Record.Folder == _runs[0]).Record));
+        Assert.Null(window.Results.CompareWith(window.Log.Runs.Single(r => r.Record.Folder == _runs[0]).Record));
         await SettleAsync(window);
 
-        Assert.Contains("another kind of analysis", window.RunResults.ComparisonText, StringComparison.Ordinal);
-        Assert.Empty(Dashed(window.RunResults.SelectedPlot!));
+        Assert.Contains("another kind of analysis", window.Results.ComparisonText, StringComparison.Ordinal);
+        Assert.Empty(Dashed(window.Results.SelectedPlot!));
         window.Close();
     });
 }

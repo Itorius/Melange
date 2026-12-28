@@ -15,9 +15,9 @@ namespace Melange.App.Workbench;
 public sealed partial class WorkbenchController : ObservableObject
 {
     /// <summary>The layout format; a saved layout of another version is not used.</summary>
-    public const int LayoutVersion = 4;
+    public const int LayoutVersion = 5;
 
-    private static readonly string[] HiddenAtStart = [WorkbenchIds.Log, WorkbenchIds.Problems, WorkbenchIds.Settings, WorkbenchIds.SimulationResults];
+    private static readonly string[] HiddenAtStart = [WorkbenchIds.Log, WorkbenchIds.Problems, WorkbenchIds.Settings, WorkbenchIds.Results];
 
     private readonly DockSerializer _serializer = new();
 
@@ -46,7 +46,7 @@ public sealed partial class WorkbenchController : ObservableObject
     [NotifyPropertyChangedFor(nameof(ActiveLeftTool))]
     public partial IRootDock Layout { get; private set; }
 
-    /// <summary>The pane shown in the left dock: Results, Project or Library; null when none is.</summary>
+    /// <summary>The pane shown in the left dock: Project or Library; null when none is.</summary>
     public string? ActiveLeftTool
     {
         get
@@ -110,7 +110,11 @@ public sealed partial class WorkbenchController : ObservableObject
         }
 
         OnPropertyChanged(nameof(ActiveLeftTool));
+        PaneShown?.Invoke(this, id);
     }
+
+    /// <summary>Raised when <see cref="Show"/> brought a pane into view, with its id.</summary>
+    public event EventHandler<string>? PaneShown;
 
     /// <summary>Hides a pane; <see cref="Show"/> brings it back where it was.</summary>
     public void Hide(string id)

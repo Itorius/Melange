@@ -71,7 +71,7 @@ public sealed class BlockProbeTests : IDisposable
         return (window, project);
     }
 
-    private static string[] Legend(MainWindow window) => [.. window.RunResults.SelectedPlot!.Legend.Select(v => v.DisplayName)];
+    private static string[] Legend(MainWindow window) => [.. window.Results.SelectedPlot!.Legend.Select(v => v.DisplayName)];
 
     [Fact]
     public Task Probing_one_net_through_two_blocks_gives_two_traces() => Headless.RunAsync(async () =>
@@ -79,7 +79,7 @@ public sealed class BlockProbeTests : IDisposable
         // Names as LTspice writes them: the blocks in lower case, the part as it is.
         var (window, project) = await OpenAsync(new FakeBackend { MoreVectors = ["V(a)", "V(x1:mid)", "V(x2nd:mid)", "I(x2nd:R1)", "Ix(x1:in)", "Ix(x2nd:in)"] });
         var editor = window.Editor;
-        var results = window.RunResults;
+        var results = window.Results;
         Assert.Empty(editor.RunDiagnostics);
         foreach (var vector in results.SelectedPlot!.Legend.ToList())
         {

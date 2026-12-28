@@ -19,7 +19,6 @@ public sealed class CommandPaletteTests
     {
         var (window, vm, services) = await OpenTran();
         using (services)
-        using (vm)
         {
             // Ctrl+Shift+P, which is Cmd+Shift+P on macOS.
             var primary = Gestures.IsMacOS ? RawInputModifiers.Meta : RawInputModifiers.Control;
@@ -35,7 +34,7 @@ public sealed class CommandPaletteTests
             window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
 
             Assert.False(window.PaletteViewModel.IsOpen);
-            Assert.True(vm.SelectedPlot!.ShowCursors);
+            Assert.True(window.Results.SelectedPlot!.ShowCursors);
             window.Close();
         }
     });
@@ -120,7 +119,6 @@ public sealed class CommandPaletteTests
     {
         var (window, vm, services) = await OpenTran(variantName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark);
         using (services)
-        using (vm)
         {
             window.PaletteViewModel.Open();
             window.PaletteViewModel.Query = "o";
@@ -139,7 +137,7 @@ public sealed class CommandPaletteTests
         window.DataContext = vm;
         window.Show();
         await vm.OpenAsync(Fixtures.LTspice("tran.raw"));
-        await vm.SelectedPlot!.Loaded;
+        await window.Results.SelectedPlot!.Loaded;
         window.UpdateLayout();
         return (window, vm, services);
     }

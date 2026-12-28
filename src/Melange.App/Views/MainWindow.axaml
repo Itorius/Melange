@@ -143,11 +143,11 @@
           <!-- A check item flips its own IsChecked, which binds one way unless told otherwise. -->
           <MenuItem Header="_View">
             <MenuItem Header="_Zoom to fit" cmd:Cmd.Id="view.zoomToFit" />
-            <MenuItem Header="Measurement _cursors" x:Name="CursorsItem" cmd:Cmd.Id="plot.toggleCursors" ToggleType="CheckBox"
+            <MenuItem Header="Measurement _cursors" x:Name="CursorsItem" x:DataType="vm:ResultsViewModel" cmd:Cmd.Id="plot.toggleCursors" ToggleType="CheckBox"
                       IsChecked="{Binding SelectedPlot.ShowCursors, Mode=TwoWay, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.HasScale, FallbackValue=False}" />
-            <MenuItem Header="_Logarithmic x axis" x:Name="LogXItem" cmd:Cmd.Id="plot.toggleLogX" ToggleType="CheckBox"
+            <MenuItem Header="_Logarithmic x axis" x:Name="LogXItem" x:DataType="vm:ResultsViewModel" cmd:Cmd.Id="plot.toggleLogX" ToggleType="CheckBox"
                       IsChecked="{Binding SelectedPlot.XLogarithmic, Mode=TwoWay, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanUseLogX, FallbackValue=False}" />
-            <MenuItem Header="Spectru_m (FFT)" x:Name="SpectrumItem" cmd:Cmd.Id="plot.toggleSpectrum" ToggleType="CheckBox"
+            <MenuItem Header="Spectru_m (FFT)" x:Name="SpectrumItem" x:DataType="vm:ResultsViewModel" cmd:Cmd.Id="plot.toggleSpectrum" ToggleType="CheckBox"
                       IsChecked="{Binding SelectedPlot.IsSpectrum, Mode=TwoWay, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanShowSpectrum, FallbackValue=False}" />
             <Separator />
             <MenuItem Header="_Results" cmd:Cmd.Id="view.showResults" />
@@ -155,7 +155,6 @@
             <MenuItem Header="L_ibrary" cmd:Cmd.Id="view.showLibrary" />
             <MenuItem Header="_Inspector" cmd:Cmd.Id="view.showInspector" />
             <MenuItem Header="Si_mulation" cmd:Cmd.Id="view.showSimulation" />
-            <MenuItem Header="Simulation res_ults" cmd:Cmd.Id="view.showSimulationResults" />
             <MenuItem Header="L_og" cmd:Cmd.Id="view.showLog" />
             <MenuItem Header="Pro_blems" cmd:Cmd.Id="view.showProblems" />
             <MenuItem Header="Reset _layout" cmd:Cmd.Id="view.resetLayout" />
@@ -250,7 +249,7 @@
       </DockPanel>
     </Border>
 
-    <!-- Activity rail: switches the left pane between Results, Project and Library. -->
+    <!-- Activity rail: switches the left pane between Project and Library. -->
     <Border DockPanel.Dock="Left" x:Name="ActivityRail" Background="{DynamicResource MelangeBackgroundBrush}"
             BorderBrush="{DynamicResource MelangeDividerBrush}" BorderThickness="0,0,1,0" Padding="4">
       <DockPanel>
@@ -258,9 +257,6 @@
           <mc:Icon Data="{StaticResource Icon.Settings}" />
         </Button>
         <StackPanel Spacing="4">
-        <Button Classes="icon rail" x:Name="RailResults" cmd:Cmd.Id="view.showResults">
-          <mc:Icon Data="{StaticResource Icon.ChartLine}" />
-        </Button>
         <Button Classes="icon rail" x:Name="RailProject" cmd:Cmd.Id="view.showProject">
           <mc:Icon Data="{StaticResource Icon.Folder}" />
         </Button>
@@ -271,7 +267,10 @@
       </DockPanel>
     </Border>
 
-    <DockControl x:Name="DockHost" InitializeFactory="False" InitializeLayout="False" />
+    <Panel>
+      <DockControl x:Name="DockHost" InitializeFactory="False" InitializeLayout="False" />
+      <views:StartPage x:Name="StartPage" />
+    </Panel>
   </DockPanel>
 
   <!-- Toasts: the newest notifications, bottom right above the status bar. -->
