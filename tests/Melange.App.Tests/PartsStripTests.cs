@@ -127,6 +127,11 @@ public sealed class PartsStripTests : IDisposable
         var items = ((MenuFlyout)window.Named<Button>("TransistorMenu").Flyout!).Items.OfType<MenuItem>().ToList();
         Assert.Equal(["NPN transistor", "PNP transistor", "N-channel MOSFET", "P-channel MOSFET"], items.Select(i => i.Header));
         Assert.All(items, i => Assert.NotNull(i.Command));
+
+        // Each has an icon of its own once the menu is open.
+        Press(window, "TransistorMenu");
+        Assert.Equal(4, items.Select(i => Assert.IsType<Melange.Controls.Icon>(i.Icon).Data).Distinct().Count());
+        Screenshots.Save(window.CaptureRenderedFrame()!, "transistor-menu");
         items[2].Command!.Execute(null);
         Assert.Equal($"{BasicLibrary.SourceId}:nmos", Assert.IsType<PlaceTool>(window.Editor.Tool).Part.ToString());
         window.Close();
