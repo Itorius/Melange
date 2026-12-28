@@ -13,7 +13,7 @@ namespace Melange.IO.Import;
 /// </summary>
 internal sealed partial class AscDirectives
 {
-    private readonly List<(SimulationAnalysis Analysis, bool Active)> _analyses = [];
+    private readonly List<(SimulationAnalysis Analysis, ImmutableArray<ParameterSweep> Sweeps, bool Active)> _analyses = [];
     private readonly Dictionary<string, string> _parameters = new(StringComparer.OrdinalIgnoreCase);
     private readonly Action<string, int, string, bool> _report;
     private readonly bool _isBlock;
@@ -57,9 +57,9 @@ internal sealed partial class AscDirectives
             }
             else if (AnalysisDirective.IsAnalysisCard(item))
             {
-                if (Analysis(line, item) is { } analysis)
+                if (Analysis(line, item, out var sweeps) is { } analysis)
                 {
-                    _analyses.Add((analysis, true));
+                    _analyses.Add((analysis, sweeps, true));
                 }
                 else
                 {
@@ -103,20 +103,20 @@ internal sealed partial class AscDirectives
 
         // LTspice drops the dot. A note that happens to start with such a word does not read as an analysis.
         var card = "." + text.TrimStart('.');
-        if (!AnalysisDirective.IsAnalysisCard(card) || AnalysisDirective.Parse(card, out _) is not { } analysis || analysis.Validate().Any(d => d.IsError))
+        if (!AnalysisDirective.IsAnalysisCard(card) || AnalysisDirective.Parse(card, out var sweeps, out _) is not { } analysis || ErrorOf(analysis, sweeps) is not null)
         {
             return false;
         }
 
-        _analyses.Add((analysis, false));
+        _analyses.Add((analysis, sweeps, false));
         return true;
     }
 
-    /// <summary>The profiles, those that were active in LTspice first, without sweeps and measurements yet.</summary>
+    /// <summary>The profiles, those that were active in LTspice first, without measurements yet and with no sweeps but those of a nested DC sweep.</summary>
     public ImmutableList<SimulationProfile> Profiles()
     {
         var profiles = ImmutableList.CreateBuilder<SimulationProfile>();
-        foreach (var (analysis, _) in _analyses.OrderBy(a => a.Active ? 0 : 1))
+        foreach (var (analysis, sweeps, _) in _analyses.OrderBy(a => a.Active ? 0 : 1))
         {
             var name = AnalysisDirective.DefaultProfileName(analysis);
             var unique = name;
@@ -125,7 +125,7 @@ internal sealed partial class AscDirectives
                 unique = $"{name} {n.ToString(CultureInfo.InvariantCulture)}";
             }
 
-            profiles.Add(new SimulationProfile(unique, analysis));
+            profiles.Add(new SimulationProfile(unique, analysis) { Sweeps = sweeps });
         }
 
         return profiles.ToImmutable();
@@ -167,9 +167,9 @@ internal sealed partial class AscDirectives
         return string.Join('\n', kept).Trim('\n');
     }
 
-    private SimulationAnalysis? Analysis(int line, string text)
+    private SimulationAnalysis? Analysis(int line, string text, out ImmutableArray<ParameterSweep> sweeps)
     {
-        var tokens = BracedName().Replace(text, m =>
+        var card = BracedName().Replace(text, m =>
         {
             if (!_parameters.TryGetValue(m.Groups[1].Value, out var value))
             {
@@ -178,13 +178,12 @@ internal sealed partial class AscDirectives
 
             _report(AscImporter.AnalysisCode, line, $"'{text}' uses the parameter {m.Groups[1].Value}; the profile has its value, {value}, and does not follow the parameter.", false);
             return value;
-        }).Split([' ', '\t', ','], StringSplitOptions.RemoveEmptyEntries).ToList();
-
-        var profile = tokens;
+        });
+        var tokens = card.Split([' ', '\t', ','], StringSplitOptions.RemoveEmptyEntries).ToList();
         switch (tokens[0].ToLowerInvariant())
         {
             case ".op":
-                profile = [".op"];
+                card = ".op";
                 break;
             case ".tran":
                 // steady, nodiscard, step: profiles have no setting for these.
@@ -192,20 +191,20 @@ internal sealed partial class AscDirectives
                 if (modifiers.Count > 0)
                 {
                     _report(AscImporter.AnalysisCode, line, $"'{text}': {string.Join(", ", modifiers)} is not supported, so the profile runs without it.", true);
-                    profile = [.. tokens.Where(t => !modifiers.Contains(t))];
+                    card = string.Join(' ', tokens.Where(t => !modifiers.Contains(t)));
                 }
 
                 break;
             case ".dc" when tokens.Count == 4 && Number(tokens[2]) is { } start && Number(tokens[3]) is { } stop && start != stop:
-                profile = [.. tokens, EngineeringNotation.FormatSpice((stop - start) / 100)];
+                card = $"{card} {EngineeringNotation.FormatSpice((stop - start) / 100)}";
                 _report(AscImporter.AnalysisCode, line, $"'{text}' has no increment; the profile uses 100 steps.", false);
                 break;
         }
 
-        var analysis = AnalysisDirective.Parse(string.Join(' ', profile), out var reason);
-        if (analysis?.Validate().FirstOrDefault(d => d.IsError) is { } error)
+        var analysis = AnalysisDirective.Parse(card, out sweeps, out var reason);
+        if (analysis is not null && ErrorOf(analysis, sweeps) is { } error)
         {
-            (analysis, reason) = (null, error.Message);
+            (analysis, reason) = (null, error);
         }
 
         if (analysis is null)
@@ -215,6 +214,9 @@ internal sealed partial class AscDirectives
 
         return analysis;
     }
+
+    private static string? ErrorOf(SimulationAnalysis analysis, ImmutableArray<ParameterSweep> sweeps) =>
+        new SimulationProfile(AnalysisDirective.DefaultProfileName(analysis), analysis) { Sweeps = sweeps }.Validate().FirstOrDefault(d => d.IsError)?.Message;
 
     private static double? Number(string text) => EngineeringNotation.TryParseNumber(text, ScaleRules.Spice, out var value, out _) ? value : null;
 

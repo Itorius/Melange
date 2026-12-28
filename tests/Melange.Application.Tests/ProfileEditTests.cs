@@ -162,6 +162,24 @@ public sealed class ProfileEditTests : IDisposable
         Assert.Equal(new Tran(new Time(5e-3)), session.FindProfile("Transient")!.Analysis);
     }
 
+    [Fact]
+    public void A_nested_DC_sweep_moves_to_a_profile_with_its_outer_source_as_a_sweep()
+    {
+        var (session, _) = RcProject.Create(_folder);
+        var directive = new Directive(ObjectId.NewId(), new GridPoint(0, 300), ".dc V1 0 5 1 I1 0 2m 1m");
+        var again = new Directive(ObjectId.NewId(), new GridPoint(0, 400), ".dc V1 0 5 1 I1 0 4m 1m");
+        session.Execute(new AddObjects(session.Schematic.Sheets[0].Id, [directive, again]));
+
+        Assert.True(DirectiveToProfile.CanConvert(directive));
+        session.Execute(new DirectiveToProfile(directive.Id, "DC sweep"));
+
+        Assert.Equal(new DcSweep("V1", 0, 5, 1), session.FindProfile("DC sweep")!.Analysis);
+        Assert.Equal([ParameterSweep.Linear(SweepTargetKind.Source, "I1", 0, 2e-3, 1e-3)], session.FindProfile("DC sweep")!.Sweeps);
+
+        session.Execute(new DirectiveToProfile(again.Id, "DC sweep"));
+        Assert.Equal([ParameterSweep.Linear(SweepTargetKind.Source, "I1", 0, 4e-3, 1e-3)], session.FindProfile("DC sweep")!.Sweeps);
+    }
+
     [Theory]
     [InlineData(".param R=1k")]
     [InlineData(".tran 1m\n.ac dec 10 1 1k")]

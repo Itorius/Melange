@@ -216,7 +216,8 @@ public sealed class AscImporterTests
 
     [Theory]
     [InlineData(".tf V(out) V1")]
-    [InlineData(".dc V1 0 5 1 V2 0 5 1")]
+    [InlineData(".dc V1 0 5 1 V2 0 5")]
+    [InlineData(".dc V1 0 5 1 V2 5 0 1")]
     [InlineData(".tran {later}")]
     public void An_analysis_melange_cannot_run_is_kept_as_a_comment_and_reported(string card)
     {
@@ -238,6 +239,32 @@ public sealed class AscImporterTests
         Assert.Equal(new Noise("V(out)", "V1", AcSweepType.Decade, 10, new Frequency(1), new Frequency(1e3)), profile.Analysis);
         Assert.Equal(new RangeMeasurement("total", RangeStatistic.Integral, "V(onoise)"), Assert.Single(profile.Measurements));
     }
+
+    [Fact]
+    public void The_outer_source_of_a_nested_DC_sweep_varies_before_the_other_sweeps()
+    {
+        var result = Import(Rc + """
+
+            SYMBOL current 400 0 R0
+            SYMATTR InstName I1
+            SYMATTR Value 0
+            TEXT 0 240 Left 2 !.step param R 1k 2k 500
+            TEXT 0 260 Left 2 !.dc V1 0 10 10m I1 10u 50u 10u
+            TEXT 0 300 Left 2 ;.dc V1 0 1 .1 temp 0 50 25
+            """);
+
+        Assert.Equal(["DC sweep", "DC sweep 2"], result.Project.Profiles.Select(p => p.Name));
+        Assert.Equal([".dc V1 0 10 10m", ".step I1 10u 50u 10u", ".step param R 1k 2k 500"], Netlist(result).Where(l => l.StartsWith(".dc") || l.StartsWith(".step")));
+        Assert.Equal([".dc V1 0 1 100m", ".step temp 0 50 25", ".step param R 1k 2k 500"], Netlist(result, 1).Where(l => l.StartsWith(".dc") || l.StartsWith(".step")));
+    }
+
+    [Theory]
+    [InlineData(".noise V(out) V1 list 10K")]
+    [InlineData(".noise V(in,out) V1 list 10K")]
+    [InlineData(".noise V(in,out) V1 dec 10 1 1k")]
+    [InlineData(".ac list 60 1K 10K")]
+    public void An_analysis_at_listed_frequencies_or_between_two_nets_becomes_a_profile(string card) =>
+        Assert.Contains(card, Netlist(Import(Rc + $"\nTEXT 0 240 Left 2 !{card}\n")), StringComparer.OrdinalIgnoreCase);
 
     [Fact]
     public void A_DC_sweep_without_an_increment_gets_one()

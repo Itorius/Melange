@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Melange.Core.Units;
 
 namespace Melange.Analysis;
@@ -20,11 +21,18 @@ public static class AnalysisDirective
 
     /// <summary>
     /// The analysis the line describes, or null with the reason when it is not an analysis card or uses a form
-    /// profiles cannot hold (a nested DC sweep, <c>.tran</c> modifiers other than <c>uic</c> and <c>startup</c>).
+    /// profiles cannot hold (<c>.tran</c> modifiers other than <c>uic</c> and <c>startup</c>).
     /// </summary>
-    public static SimulationAnalysis? Parse(string line, out string? reason)
+    /// <param name="line">The line.</param>
+    /// <param name="sweeps">
+    /// The second and third source of a nested DC sweep. They are the same as a <c>.step</c> each, the second source varying
+    /// faster, so they belong before the profile's other sweeps. LTspice gives identical results for both forms.
+    /// </param>
+    /// <param name="reason">Why the line cannot be an analysis.</param>
+    public static SimulationAnalysis? Parse(string line, out ImmutableArray<ParameterSweep> sweeps, out string? reason)
     {
         ArgumentNullException.ThrowIfNull(line);
+        sweeps = [];
         var tokens = line.Trim().Split([' ', '\t', ','], StringSplitOptions.RemoveEmptyEntries);
         reason = null;
         switch (Card(line))
@@ -39,17 +47,32 @@ public static class AnalysisDirective
                 return null;
 
             case ".dc":
-                if (tokens.Length != 5)
+                if (tokens.Length < 5)
                 {
-                    reason = tokens.Length > 5 ? "A nested DC sweep (two sources) cannot be a profile yet." : ".dc needs a source, start, stop and increment.";
+                    reason = ".dc needs a source, start, stop and increment.";
                     return null;
                 }
 
-                return Number(tokens[2], out var start, ref reason) && Number(tokens[3], out var stop, ref reason) && Number(tokens[4], out var increment, ref reason)
-                    ? new DcSweep(tokens[1], start, stop, increment)
-                    : null;
+                if (!Number(tokens[2], out var start, ref reason) || !Number(tokens[3], out var stop, ref reason) || !Number(tokens[4], out var increment, ref reason))
+                {
+                    return null;
+                }
+
+                if (OuterSweeps(tokens[5..]) is not { } outer)
+                {
+                    reason = "The second and third source of a DC sweep each need a start, stop and increment, or a list of values.";
+                    return null;
+                }
+
+                sweeps = outer;
+                return new DcSweep(tokens[1], start, stop, increment);
 
             case ".ac":
+                if (tokens.Length > 1 && IsList(tokens[1]))
+                {
+                    return Frequencies(tokens[2..], ref reason) is { } listed ? Ac.List(listed) : null;
+                }
+
                 if (tokens.Length != 5)
                 {
                     reason = ".ac needs a sweep type (dec, oct or lin), a number of points, and start and stop frequencies.";
@@ -63,6 +86,11 @@ public static class AnalysisDirective
                 var close = line.IndexOf(')', StringComparison.Ordinal);
                 var output = close < 0 ? "" : string.Concat(line[..(close + 1)].Trim()[".noise".Length..].Where(c => !char.IsWhiteSpace(c)));
                 var settings = line[(close + 1)..].Split([' ', '\t', ','], StringSplitOptions.RemoveEmptyEntries);
+                if (Noise.Nets(output) is not null && settings.Length > 1 && IsList(settings[1]))
+                {
+                    return Frequencies(settings[2..], ref reason) is { } listed ? Noise.List(output, settings[0], listed) : null;
+                }
+
                 if (Noise.Nets(output) is null || settings.Length != 5)
                 {
                     reason = ".noise needs an output such as V(out), an input source, a sweep type (dec, oct or lin), a number of points, and start and stop frequencies.";
@@ -120,6 +148,19 @@ public static class AnalysisDirective
         }
     }
 
+    /// <summary>As the other overload, for an analysis alone: a nested DC sweep, which needs sweeps too, gives null.</summary>
+    public static SimulationAnalysis? Parse(string line, out string? reason)
+    {
+        var analysis = Parse(line, out var sweeps, out reason);
+        if (analysis is not null && !sweeps.IsEmpty)
+        {
+            reason = "A nested DC sweep (two sources) is an analysis and a sweep.";
+            return null;
+        }
+
+        return analysis;
+    }
+
     /// <summary>A profile name for the analysis: "Transient", "AC", "Noise", "DC sweep" or "Operating point".</summary>
     public static string DefaultProfileName(SimulationAnalysis analysis) => analysis switch
     {
@@ -129,6 +170,51 @@ public static class AnalysisDirective
         DcSweep => "DC sweep",
         _ => "Operating point",
     };
+
+    /// <summary>The sweeps that follow the first one of a <c>.dc</c> line; null when they do not read.</summary>
+    private static ImmutableArray<ParameterSweep>? OuterSweeps(string[] tokens)
+    {
+        // Each starts with a word (the source, or how its values are spaced before that) and ends where the next one starts.
+        var sweeps = ImmutableArray.CreateBuilder<ParameterSweep>();
+        for (var i = 0; i < tokens.Length;)
+        {
+            var end = i + (tokens[i].ToLowerInvariant() is "dec" or "oct" or "lin" ? 2 : 1);
+            while (end < tokens.Length && (IsList(tokens[end]) || EngineeringNotation.TryParseNumber(tokens[end], ScaleRules.Spice, out _, out _)))
+            {
+                end++;
+            }
+
+            if (end > tokens.Length || SweepDirective.Parse(tokens[i..end], temperature: true) is not { Kind: SweepTargetKind.Source } sweep)
+            {
+                return null;
+            }
+
+            sweeps.Add(sweep);
+            i = end;
+        }
+
+        return sweeps.ToImmutable();
+    }
+
+    private static bool IsList(string word) => word.Equals("list", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The frequencies after <c>list</c>; null when there are none or one is not a number.</summary>
+    private static List<Frequency>? Frequencies(string[] tokens, ref string? reason)
+    {
+        var frequencies = new List<Frequency>();
+        foreach (var token in tokens)
+        {
+            if (!Number(token, out var value, ref reason))
+            {
+                return null;
+            }
+
+            frequencies.Add(new Frequency(value));
+        }
+
+        reason = frequencies.Count == 0 ? "A list of frequencies needs at least one." : null;
+        return frequencies.Count == 0 ? null : frequencies;
+    }
 
     /// <summary>The sweep type, points, start and stop that end an <c>.ac</c> and a <c>.noise</c> line.</summary>
     private static (AcSweepType Sweep, int Points, Frequency Start, Frequency Stop)? FrequencySweep(string[] tokens, ref string? reason)

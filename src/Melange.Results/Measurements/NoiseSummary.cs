@@ -30,10 +30,13 @@ public sealed record NoiseSummary(StepRange Step, double Start, double Stop, dou
         return plot is { Kind: AnalysisKind.Noise, Scale: not null } ? plot.Vectors.FirstOrDefault(v => IsOutput(v.Name)) : null;
     }
 
-    /// <summary>The totals per step; empty when <paramref name="plot"/> is not a noise analysis.</summary>
+    /// <summary>
+    /// The totals per step; empty when <paramref name="plot"/> is not a noise analysis. One frequency is not a band to sum
+    /// over; LTspice draws its results in a stepped run over the stepped value instead.
+    /// </summary>
     public static IReadOnlyList<NoiseSummary> Measure(Plot plot)
     {
-        if (OutputOf(plot) is not { } output)
+        if (OutputOf(plot) is not { } output || plot.Scale!.Kind != VectorKind.Frequency)
         {
             return [];
         }
@@ -41,7 +44,7 @@ public sealed record NoiseSummary(StepRange Step, double Start, double Stop, dou
         var input = plot.Vectors.FirstOrDefault(v => IsInput(v.Name));
         var parts = PartsOf(plot);
         var results = new List<NoiseSummary>();
-        foreach (var step in plot.Steps.Where(s => s.Count > 0))
+        foreach (var step in plot.Steps.Where(s => s.Count > 1))
         {
             var frequency = plot.Scale!.ToArray(step.Start, step.Count);
             double Total(ResultVector vector) => Power(frequency, vector.ToArray(step.Start, step.Count));

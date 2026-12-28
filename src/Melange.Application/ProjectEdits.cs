@@ -210,7 +210,7 @@ public sealed record DirectiveToProfile(ObjectId DirectiveId, string ProfileName
             throw new EditException("The directive has more than one analysis; a profile holds one.");
         }
 
-        var analysis = AnalysisDirective.Parse(analysisLines[0], out var reason) ?? throw new EditException(reason ?? "The analysis cannot be read.");
+        var analysis = AnalysisDirective.Parse(analysisLines[0], out var sweeps, out var reason) ?? throw new EditException(reason ?? "The analysis cannot be read.");
 
         var rest = string.Join('\n', lines.Where(l => !AnalysisDirective.IsAnalysisCard(l))).Trim('\n');
         var schematic = state.Schematic.UpdateSheet(sheet.Id, s => string.IsNullOrWhiteSpace(rest)
@@ -219,8 +219,12 @@ public sealed record DirectiveToProfile(ObjectId DirectiveId, string ProfileName
 
         var index = state.IndexOfProfile(ProfileName);
         var profiles = index >= 0
-            ? state.Profiles.SetItem(index, state.Profiles[index] with { Analysis = analysis })
-            : state.Profiles.Add(new SimulationProfile(ProfileName, analysis));
+            ? state.Profiles.SetItem(index, state.Profiles[index] with
+            {
+                Analysis = analysis,
+                Sweeps = [.. sweeps, .. state.Profiles[index].Sweeps.Where(s => !sweeps.Any(n => n.Kind == s.Kind && n.Target.Equals(s.Target, StringComparison.OrdinalIgnoreCase)))],
+            })
+            : state.Profiles.Add(new SimulationProfile(ProfileName, analysis) { Sweeps = sweeps });
         return new ProjectState(schematic, profiles);
     }
 
@@ -229,7 +233,7 @@ public sealed record DirectiveToProfile(ObjectId DirectiveId, string ProfileName
     {
         ArgumentNullException.ThrowIfNull(directive);
         var analyses = directive.Text.ReplaceLineEndings("\n").Split('\n').Where(AnalysisDirective.IsAnalysisCard).ToList();
-        return analyses.Count == 1 && AnalysisDirective.Parse(analyses[0], out _) is not null;
+        return analyses.Count == 1 && AnalysisDirective.Parse(analyses[0], out _, out _) is not null;
     }
 
     /// <summary>A profile name for the analysis: "Transient", "AC", "DC sweep" or "Operating point".</summary>

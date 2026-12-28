@@ -74,7 +74,9 @@ options, sweeps, saves and measurements. A project can hold several profiles
 Analyses are typed records with units, not strings:
 `Tran(stop: 1ms, step?: 1us, start?: 0, maxStep?, uic: bool, startup: bool)`,
 `Ac(sweep: Dec(points: 100), start: 1Hz, stop: 10MHz)`,
-`Noise(output: V(out), source: V1, sweep, points, start, stop)`, and so on. The UI binds forms
+`Noise(output: V(out), source: V1, sweep, points, start, stop)`, and so on. The frequencies of `Ac` and `Noise` can also
+be a list. A DC sweep has one source: the outer sources of a nested one are sweeps of the profile, which is the same
+circuit run in the same order (LTspice gives identical results). The UI binds forms
 to these records; the writers print them per dialect. Users who need something
 exotic use a raw directive, which is shown with a warning badge when the selected
 simulator differs from the one it was written for.

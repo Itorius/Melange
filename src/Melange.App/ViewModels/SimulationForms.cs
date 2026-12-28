@@ -70,7 +70,7 @@ public sealed class AnalysisFormViewModel : FormViewModel
 
     public static IReadOnlyList<string> Types { get; } = [TranType, AcType, NoiseType, DcType, OperatingPointType];
 
-    private static readonly string[] AcSweeps = ["Decade", "Octave", "Linear"];
+    private static readonly string[] AcSweeps = ["Decade", "Octave", "Linear", "List"];
 
     public AnalysisFormViewModel(SimulationAnalysis analysis)
     {
@@ -85,18 +85,12 @@ public sealed class AnalysisFormViewModel : FormViewModel
                 Remember("startup", t.Startup ? "true" : "false");
                 break;
             case Ac ac:
-                Remember("sweep", AcSweeps[(int)ac.Sweep]);
-                Remember("points", ac.Points.ToString(CultureInfo.InvariantCulture));
-                Remember("fstart", Format(ac.Start.Value));
-                Remember("fstop", Format(ac.Stop.Value));
+                RememberFrequencies(ac.Sweep, ac.Points, ac.Start, ac.Stop, ac.Frequencies);
                 break;
             case Noise noise:
                 Remember("output", noise.Output);
                 Remember("input", noise.Source);
-                Remember("sweep", AcSweeps[(int)noise.Sweep]);
-                Remember("points", noise.Points.ToString(CultureInfo.InvariantCulture));
-                Remember("fstart", Format(noise.Start.Value));
-                Remember("fstop", Format(noise.Stop.Value));
+                RememberFrequencies(noise.Sweep, noise.Points, noise.Start, noise.Stop, noise.Frequencies);
                 break;
             case DcSweep dc:
                 Remember("source", dc.Source);
@@ -150,14 +144,53 @@ public sealed class AnalysisFormViewModel : FormViewModel
                 Optional("maxStep") is { } max ? new Time(max) : null,
                 Text("uic") == "true",
                 Text("startup") == "true"),
+            AcType when IsList => Ac.List(Frequencies),
             AcType => new Ac((AcSweepType)Array.IndexOf(AcSweeps, Text("sweep")), (int)Number("points"), new Frequency(Number("fstart")), new Frequency(Number("fstop"))),
+            NoiseType when IsList => Noise.List(Text("output"), Text("input"), Frequencies),
             NoiseType => new Noise(Text("output"), Text("input"), (AcSweepType)Array.IndexOf(AcSweeps, Text("sweep")), (int)Number("points"), new Frequency(Number("fstart")), new Frequency(Number("fstop"))),
             DcType => new DcSweep(Text("source"), Number("dcstart"), Number("dcstop"), Number("increment")),
             _ => new OperatingPoint(),
         };
     }
 
-    private FieldViewModel[] FrequencySweep() =>
+    private bool IsList => Text("sweep") == AcSweeps[(int)AcSweepType.List];
+
+    private IEnumerable<Frequency> Frequencies => Field("frequencies")!.Numbers.Select(f => new Frequency(f));
+
+    private protected override void Changed(FieldViewModel field)
+    {
+        if (field.Key == "sweep")
+        {
+            foreach (var shown in Fields)
+            {
+                Remember(shown.Key, shown.Text);
+            }
+
+            Reshape();
+        }
+
+        base.Changed(field);
+    }
+
+    private void RememberFrequencies(AcSweepType sweep, int points, Frequency start, Frequency stop, IReadOnlyList<Frequency> list)
+    {
+        Remember("sweep", AcSweeps[(int)sweep]);
+        if (sweep == AcSweepType.List)
+        {
+            Remember("frequencies", string.Join(", ", list.Select(f => Format(f.Value))));
+            return;
+        }
+
+        Remember("points", points.ToString(CultureInfo.InvariantCulture));
+        Remember("fstart", Format(start.Value));
+        Remember("fstop", Format(stop.Value));
+    }
+
+    private FieldViewModel[] FrequencySweep() => TextOf("sweep") == AcSweeps[(int)AcSweepType.List] ?
+    [
+        new("sweep", "Sweep", FieldKind.Choice, TextOf("sweep"), choices: AcSweeps),
+        new("frequencies", "Frequencies", FieldKind.NumberList, TextOf("frequencies", "1k, 10k, 100k"), Unit.Hertz),
+    ] :
     [
         new("sweep", "Sweep", FieldKind.Choice, TextOf("sweep", "Decade"), choices: AcSweeps),
         new("points", "Points", FieldKind.Integer, TextOf("points", "100"), hint: "Per decade or octave, or in total for a linear sweep"),
@@ -262,7 +295,7 @@ public sealed class SweepFormViewModel : FormViewModel
         var fields = new List<FieldViewModel>
         {
             new("kind", "Sweep", FieldKind.Choice, Field("kind")?.Text ?? TextOf("kind", ParameterTarget), choices: Targets),
-            new("target", "Name", FieldKind.Text, Field("target")?.Text ?? TextOf("target"), hint: "A .param name, or a source such as V1"),
+            new("target", "Name", FieldKind.Text, Field("target")?.Text ?? TextOf("target"), hint: "A .param name, or a source such as V1 (temp for the temperature)"),
             new("spacing", "Values", FieldKind.Choice, spacing, choices: Spacings),
         };
         fields.AddRange(spacing switch

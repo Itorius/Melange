@@ -37,6 +37,7 @@ public static class ProjectSerializer
         ["dec"] = AcSweepType.Decade,
         ["oct"] = AcSweepType.Octave,
         ["lin"] = AcSweepType.Linear,
+        ["list"] = AcSweepType.List,
     };
 
     public static string Write(ProjectFileContent content)
@@ -257,19 +258,13 @@ public static class ProjectSerializer
                 break;
             case Ac ac:
                 writer.WriteString("type", "ac");
-                writer.WriteString("sweep", Sweeps.Single(s => s.Value == ac.Sweep).Key);
-                writer.WriteNumber("points", ac.Points);
-                writer.WriteString("start", Spice(ac.Start.Value));
-                writer.WriteString("stop", Spice(ac.Stop.Value));
+                WriteFrequencies(writer, ac.Sweep, ac.Points, ac.Start, ac.Stop, ac.Frequencies);
                 break;
             case Noise noise:
                 writer.WriteString("type", "noise");
                 writer.WriteString("output", noise.Output);
                 writer.WriteString("source", noise.Source);
-                writer.WriteString("sweep", Sweeps.Single(s => s.Value == noise.Sweep).Key);
-                writer.WriteNumber("points", noise.Points);
-                writer.WriteString("start", Spice(noise.Start.Value));
-                writer.WriteString("stop", Spice(noise.Stop.Value));
+                WriteFrequencies(writer, noise.Sweep, noise.Points, noise.Start, noise.Stop, noise.Frequencies);
                 break;
             case Tran tran:
                 writer.WriteString("type", "tran");
@@ -358,11 +353,16 @@ public static class ProjectSerializer
                 Number(analysisJson, "start", analysisPath),
                 Number(analysisJson, "stop", analysisPath),
                 Number(analysisJson, "increment", analysisPath)),
+            "ac" when IsList(analysisJson) => Ac.List(Frequencies(analysisJson, analysisPath)),
             "ac" => new Ac(
                 JsonFile.ParseEnum(JsonFile.RequireString(analysisJson, "sweep", analysisPath), Sweeps, $"{analysisPath}.sweep"),
                 JsonFile.RequireInt(analysisJson, "points", analysisPath),
                 new Frequency(Number(analysisJson, "start", analysisPath)),
                 new Frequency(Number(analysisJson, "stop", analysisPath))),
+            "noise" when IsList(analysisJson) => Noise.List(
+                JsonFile.RequireString(analysisJson, "output", analysisPath),
+                JsonFile.RequireString(analysisJson, "source", analysisPath),
+                Frequencies(analysisJson, analysisPath)),
             "noise" => new Noise(
                 JsonFile.RequireString(analysisJson, "output", analysisPath),
                 JsonFile.RequireString(analysisJson, "source", analysisPath),
@@ -488,6 +488,31 @@ public static class ProjectSerializer
         ["oct"] = SweepSpacing.Octave,
         ["list"] = SweepSpacing.List,
     };
+
+    private static void WriteFrequencies(Utf8JsonWriter writer, AcSweepType sweep, int points, Frequency start, Frequency stop, IEnumerable<Frequency> list)
+    {
+        writer.WriteString("sweep", Sweeps.Single(s => s.Value == sweep).Key);
+        if (sweep == AcSweepType.List)
+        {
+            writer.WriteStartArray("frequencies");
+            foreach (var frequency in list)
+            {
+                writer.WriteStringValue(Spice(frequency.Value));
+            }
+
+            writer.WriteEndArray();
+            return;
+        }
+
+        writer.WriteNumber("points", points);
+        writer.WriteString("start", Spice(start.Value));
+        writer.WriteString("stop", Spice(stop.Value));
+    }
+
+    private static bool IsList(JsonObject analysis) => analysis["sweep"] is JsonValue value && value.TryGetValue<string>(out var sweep) && Sweeps.GetValueOrDefault(sweep) == AcSweepType.List;
+
+    private static IEnumerable<Frequency> Frequencies(JsonObject json, string path) =>
+        Strings(json, "frequencies", path, "A frequency").Select((v, i) => new Frequency(ParseNumber(v, $"{path}.frequencies[{i}]")));
 
     private static void WriteSweep(Utf8JsonWriter writer, ParameterSweep sweep)
     {
