@@ -180,6 +180,8 @@ Notes:
   `ComponentDefinition` automatically: `Prefix`, `SpiceModel`, `Value`, `Value2`,
   `SpiceLine`, `SpiceLine2`, `ModelFile`, and the `SpiceOrder` of each pin. So the
   LTspice library maps onto the component model without hand-written definitions.
+- The value of an LTspice resistor, capacitor or inductor can also be an equation (`R=V(a)*2`) or the settings of a
+  magnetic core (`Hc=16 Bs=.44 Br=.10`), which are written as typed. Such a part has no tolerance.
 - The names of a symbol's pins are drawn where its `PIN` lines put them, and not at all for
   `NONE`. A leading underscore (`_FAULT`) is LTspice's way to write a line over the name.
 - Whatever a symbol's outlines enclose is filled with the sheet's background, so the grid does not

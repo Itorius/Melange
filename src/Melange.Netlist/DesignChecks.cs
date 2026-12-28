@@ -77,7 +77,7 @@ public static class DesignChecks
         foreach (var component in components)
         {
             var reference = component.Definition.ToString();
-            if (catalog.Find(reference) is { } definition)
+            if (catalog.Find(reference)?.For(component.Properties) is { } definition)
             {
                 foreach (var parameter in definition.Parameters.Where(p => p.Required && p.Default is null))
                 {
