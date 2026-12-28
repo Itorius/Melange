@@ -4,7 +4,7 @@
 
 | File | Extension (proposed) | Content |
 |---|---|---|
-| Project | `.mproj` | Sheet list, library references, simulation profiles, simulator preferences, plot layouts |
+| Project | `.mproj` | Sheet list, library references, simulation profiles, simulator preferences, plot layouts, named expressions |
 | Schematic sheet | `.msch` | One sheet: components, wires, labels, ports, texts, directives |
 | Symbol | `.msym` | Graphics + pins for one symbol |
 | Component library | `.mlib` | Component definitions (symbol ref, SPICE template, parameter schema) |

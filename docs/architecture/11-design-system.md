@@ -22,8 +22,9 @@ switches live. Views must use `DynamicResource` for tokens so a switch reaches t
 
 ## Rules
 
-- No AXAML outside `src/Melange.Controls/Theme/` names a hex colour.
-  `ThemeRulesTests` in `Melange.Architecture.Tests` checks it.
+- No AXAML outside `src/Melange.Controls/Theme/` names a hex colour or a corner radius in numbers. Corners are
+  rounded with the two tokens: controls 6 px, panels and popups 8 px. The axis frame of a plot stays square.
+  `ThemeRulesTests` in `Melange.Architecture.Tests` checks both.
 - Every text token passes WCAG AA (4.5:1) on Background, Surface and Surface raised, in both
   variants; `ThemeTests` in `Melange.Controls.Tests` computes the ratios.
 - The Fluent palette in `MelangeTheme.axaml` repeats a few token values; a test keeps them equal.
@@ -140,12 +141,34 @@ registered command, and every command has a handler.
 
 ## Workbench
 
-The main window is a workbench built on Dock.Avalonia (12.2): an activity rail on the left,
-then the Results, Project and Library panes as tabs of one tool dock, documents in the centre
-(the results viewer today, schematics later), Log and Problems below them, and the Inspector and
-Simulation panes on the right. Log and Problems start hidden and come back where they were when shown. Every pane
-can be moved, tabbed with others, pinned to an edge (auto-hide) or floated in its own window;
-closing a pane hides it.
+The main window is a workbench built on Dock.Avalonia (12.2), laid out as decided in the UI overhaul (December 2026):
+
+| Where | What |
+|---|---|
+| Activity rail, left | Project and Library, and Settings at the bottom. The rail is the only way between the two; the pane under it has no tabs |
+| Centre, top | The schematic, with the parts strip above the sheet |
+| Centre, below it | The one Results view, for runs and for opened result files, over the full width of the centre |
+| Right | The Inspector and Simulation setup, as tabs of one panel |
+| Bottom | Log and Problems, hidden until they are asked for (the status bar opens them) |
+
+Every pane can be moved, tabbed with others, pinned to an edge (auto-hide) or floated in its own window; closing a pane
+hides it. The schematic and the results can each be maximized. Each thing has one place: a new view must not list what
+another one lists already.
+
+- **Project pane:** a tree of Schematics (sheets and blocks), Simulations (each profile with its runs, newest first) and
+  Other files (opened `.raw` files; "Keep in project" saves a link). A double click opens; the menu renames, deletes,
+  compares, and shows the netlist or the folder.
+- **Parts strip** (`SchematicEditorView`): the tools, the basic parts, the ICs of the installed library, and More, which
+  opens the Library.
+- **Pointers for probing** (`ProbeTarget`): a voltage probe over a wire, a clamp over a part, a dimmed probe where there
+  is nothing to plot; also while Alt is held in the select tool.
+- **Simulation setup:** the tabs Analysis, Repeat (sweeps and tolerances) and Measure under a line that says what will
+  run (`SimulationPaneViewModel.SummaryOf`).
+- **Fields that name signals** (`FieldViewModel.Signal`) suggest the names of the schematic while typing
+  (`Completion`, `CompletionBehavior`) and have a target button that picks one with a click on the sheet (`PickTool`).
+- **Overlays** cover the window and close with Esc: the command palette, the settings, the shortcut sheet and the
+  waveform editor (`WaveformEditor`), which the value of a source opens from the Inspector. Its fields and its SPICE text
+  are two views of one `SourceWaveform`; Apply is one undo step.
 
 - `Melange.App.Workbench.WorkbenchIds` names the docks and panes; saved layouts refer to them,
   so a pane's id never changes.
@@ -161,7 +184,7 @@ closing a pane hides it.
   another version, one that cannot be read and one missing a pane are dropped for the default.
 - `Workbench/DockTheme.axaml` maps every Dock brush to a Melange token in both variants.
 - Commands: View > Results, Project, Library, Inspector, Log and Problems (Alt+1 to Alt+6, as
-  in JetBrains IDEs) and Simulation (Alt+7) show a pane; View > Reset layout. Controls marked with `Cmd.Id` inside
+  in JetBrains IDEs), Simulation setup (Alt+7) and Schematic (Alt+8) show a pane; View > Reset layout. Controls marked with `Cmd.Id` inside
   panes are wired when they are shown, also in floating windows.
 
 ## Title bar
@@ -187,22 +210,23 @@ bar's height.
 
 ## Status bar, notifications and start page
 
-- The **status bar** at the bottom says what is open (file, analysis, vector count) or what is
-  going on, and holds the notifications bell with an unread badge.
+- The **status bar** at the bottom has the number of problems (opens Problems), how the last run went (opens the
+  Log), what is open or going on, and the notifications bell with an unread badge. A run that succeeds is only said
+  here, without a toast.
 - **Notifications** go through `Melange.Application.Notifications.NotificationCenter`
   (framework-free, with a `TimeProvider` for tests). Toasts show bottom right above the status
   bar; info and success leave after six seconds, warnings and errors stay until dismissed. The
   bell's list keeps the latest 50. Dismissing one takes it off the unread count; one that
   leaves by itself still counts until the list is opened. When what an error reported no longer holds (a later open
   succeeds), it is withdrawn. Notifications replace the old error banner.
-- The **start page** fills the results document while nothing is open: Open results, the
-  recent files, and how to drop a file or search commands.
+- The **start page** fills the centre while nothing is open: New, Open and Import, the
+  recent projects and files, and how to drop a file or search commands.
 
-## Settings page
+## Settings
 
 File > Settings (Ctrl+, , also the gear at the bottom of the activity rail) opens the settings
-as a document tab (`WorkbenchIds.Settings`; closing it hides it). Every change applies at once
-and is saved; there is no OK button.
+over the window, with their sections on the left. Esc, the cross or a click beside them closes them; while a
+shortcut is recorded, Esc only cancels that. Every change applies at once and is saved; there is no OK button.
 
 - **Theme:** follow the system, light or dark.
 - **Interface size:** 90 % to 150 % in 5 % steps, applied by a `LayoutTransformControl` around
@@ -231,3 +255,4 @@ saves after every `Update`.
 - Follow the OS light or dark mode by default (owner, 2026-12-17).
 - Dock.Avalonia docking from the start (owner, 2026-12-17).
 - Drawn title bar on Windows and macOS, native on Linux (owner, 2026-12-17).
+- Results below the schematic, one results view, and the project listing its schematics and results (owner, 2026-12-28).
