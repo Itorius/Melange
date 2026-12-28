@@ -17,12 +17,14 @@ namespace Melange.App.ViewModels;
 public sealed partial class ParameterRowViewModel : ObservableObject
 {
     private readonly Action<string, string?> _commit;
+    private readonly Action<ParameterRowViewModel>? _editWaveform;
     private string _committed;
 
-    public ParameterRowViewModel(ParameterDefinition parameter, string? value, IReadOnlyList<string> modelChoices, Action<string, string?> commit)
+    public ParameterRowViewModel(ParameterDefinition parameter, string? value, IReadOnlyList<string> modelChoices, Action<string, string?> commit, Action<ParameterRowViewModel>? editWaveform = null)
     {
         Parameter = parameter;
         _commit = commit;
+        _editWaveform = editWaveform;
         _committed = value ?? "";
         ModelChoices = modelChoices;
         Text = _committed;
@@ -42,6 +44,13 @@ public sealed partial class ParameterRowViewModel : ObservableObject
     public bool IsModel => string.Equals(Parameter.Name, "model", StringComparison.OrdinalIgnoreCase);
 
     public bool IsPlain => !IsModel;
+
+    /// <summary>Whether the value can be edited as a waveform: it is what a source puts out.</summary>
+    public bool IsWaveform => _editWaveform is not null && Parameter.Kind == ParameterKind.SourceValue;
+
+    /// <summary>Opens the waveform editor on the value.</summary>
+    [RelayCommand]
+    private void EditWaveform() => _editWaveform?.Invoke(this);
 
     [ObservableProperty]
     public partial string Text { get; set; }
@@ -141,6 +150,9 @@ public sealed partial class InspectorViewModel : ObservableObject
 
     /// <summary>Model names for a device type from installed libraries, such as LTspice's standard models.</summary>
     public Func<string, IReadOnlyList<string>>? LibraryModels { get; set; }
+
+    /// <summary>The waveform editor, which the value of a source opens.</summary>
+    public WaveformViewModel Waveform { get; } = new();
 
     [ObservableProperty]
     public partial ComponentInstance? Component { get; private set; }
@@ -315,7 +327,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         {
             component.Properties.TryGetValue(parameter.Name, out var value);
             var choices = string.Equals(parameter.Name, "model", StringComparison.OrdinalIgnoreCase) ? models : [];
-            Parameters.Add(new ParameterRowViewModel(parameter, value, choices, (name, text) => SetParameter(component.Id, name, text)));
+            Parameters.Add(new ParameterRowViewModel(parameter, value, choices, (name, text) => SetParameter(component.Id, name, text), EditWaveform));
         }
 
         NotifyComponent();
@@ -327,6 +339,13 @@ public sealed partial class InspectorViewModel : ObservableObject
         OnPropertyChanged(nameof(HasNothing));
         OnPropertyChanged(nameof(IsBlock));
     }
+
+    private void EditWaveform(ParameterRowViewModel row) =>
+        Waveform.Open(Component?.Designator ?? "", row.Parameter, row.Text, text =>
+        {
+            row.Text = text;
+            row.Commit();
+        });
 
     private void SetParameter(ObjectId id, string name, string? value)
     {

@@ -46,6 +46,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         Editor = new SchematicEditorViewModel(Melange.Library.Sources.LibraryCatalog.CreateBasic());
         LibraryPane = new LibraryPaneViewModel(Editor);
         Inspector = new InspectorViewModel(Editor);
+        WaveformOverlay.DataContext = Inspector.Waveform;
         Simulation = new SimulationPaneViewModel(Editor);
         TitleProfilePicker.DataContext = Simulation;
         LocateSimulator = FindLTspiceAsync;

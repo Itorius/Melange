@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Text.RegularExpressions;
 using Melange.Core;
 using Melange.Core.Diagnostics;
 using Melange.Core.Units;
@@ -333,8 +332,6 @@ public sealed partial class ComponentDefinition
         return true;
     }
 
-    private static readonly string[] SourceFunctions = ["PULSE", "SINE", "SIN", "EXP", "SFFM", "PWL"];
-
     /// <summary>A waveform such as <c>PULSE(0 1 0 1n 1n 5u 10u)</c>; its numeric arguments are converted to SPICE form.</summary>
     private static bool TrySourceFunction(string value, out string spice, out string? problem)
     {
@@ -342,33 +339,20 @@ public sealed partial class ComponentDefinition
         problem = null;
 
         // LTspice's PWL from a file or with repeats, and .wav input: its own syntax, kept as written.
-        if (LTspiceWaveform().IsMatch(value))
+        if (SourceWaveform.IsLTspiceForm(value))
         {
             return true;
         }
 
-        var open = value.IndexOf('(', StringComparison.Ordinal);
-        if (open <= 0 || !value.EndsWith(')') || !SourceFunctions.Contains(value[..open].Trim(), StringComparer.OrdinalIgnoreCase))
+        if (!SourceWaveform.TrySplit(value, out var function, out var inner))
         {
             return false;
         }
 
-        // The parentheses must balance, and the first one must close only at the very end.
-        var depth = 0;
-        for (var i = open; i < value.Length; i++)
-        {
-            depth += value[i] switch { '(' => 1, ')' => -1, _ => 0 };
-            if (depth < 0 || (depth == 0 && i != value.Length - 1))
-            {
-                return false;
-            }
-        }
-
         // Arguments are separated by spaces or commas; brace expressions and anything nested stay as written.
-        var inner = value[(open + 1)..^1];
         var arguments = new List<string>();
-        var isPwl = value[..open].Trim().Equals("PWL", StringComparison.OrdinalIgnoreCase);
-        foreach (var token in Arguments(inner))
+        var isPwl = function == "PWL";
+        foreach (var token in SourceWaveform.ArgumentsOf(inner))
         {
             if (token.Contains('{', StringComparison.Ordinal) || token.Contains('(', StringComparison.Ordinal))
             {
@@ -378,7 +362,7 @@ public sealed partial class ComponentDefinition
 
             if (!TryNumber(token, out var argument, out var argumentProblem))
             {
-                problem = $"'{token}' in {value[..open].Trim()}(...) is not a number: {argumentProblem}";
+                problem = $"'{token}' in {function}(...) is not a number: {argumentProblem}";
                 return false;
             }
 
@@ -388,32 +372,8 @@ public sealed partial class ComponentDefinition
             arguments.Add(isPwl && token[0] == '+' ? "+" + argument : argument);
         }
 
-        spice = $"{value[..open].Trim().ToUpperInvariant()}({string.Join(' ', arguments)})";
+        spice = $"{function}({string.Join(' ', arguments)})";
         return true;
-    }
-
-    [GeneratedRegex(@"^(PWL\s+(file\s*=|repeat\b)|wavefile\s*=)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex LTspiceWaveform();
-
-    /// <summary>Splits at spaces and commas outside braces and parentheses, so <c>{a + max(b, c)}</c> stays one argument.</summary>
-    private static IEnumerable<string> Arguments(string text)
-    {
-        var depth = 0;
-        var start = 0;
-        for (var i = 0; i <= text.Length; i++)
-        {
-            var c = i < text.Length ? text[i] : ' ';
-            depth += c switch { '{' or '(' => 1, '}' or ')' => -1, _ => 0 };
-            if (i == text.Length || (depth <= 0 && c is ' ' or ','))
-            {
-                if (i > start)
-                {
-                    yield return text[start..i];
-                }
-
-                start = i + 1;
-            }
-        }
     }
 
     /// <summary>The index of the pin a <c>{pin_X}</c> or <c>{node_2}</c> placeholder names, or null.</summary>
