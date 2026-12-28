@@ -153,42 +153,14 @@ public sealed partial class LTspiceDialect : INetlistDialect
             text.Line(line);
         }
 
-        if (AnalysisLine(document, document.Profile.Analysis) is { } analysis)
-        {
-            text.Line(analysis);
-        }
-
-        foreach (var sweep in document.Profile.Sweeps)
-        {
-            text.Line(StepLine(document, sweep));
-        }
-
-        foreach (var line in tolerances.Lines())
+        foreach (var line in AnalysisLines(document).Concat(tolerances.Lines()).Concat(OutputLines(document)))
         {
             text.Line(line);
         }
 
-        foreach (var measurement in document.Profile.Measurements)
-        {
-            if (MeasureLine(document, measurement) is { } line)
-            {
-                text.Line(line);
-            }
-        }
-
-        if (!document.Profile.CompressWaveforms)
-        {
-            text.Line(".options plotwinsize=0");
-        }
-
-        foreach (var (name, value) in document.Profile.Options.Where(o => document.Profile.CompressWaveforms || o.Key != "plotwinsize"))
-        {
-            text.Line($".options {name}={value}");
-        }
-
         if (!document.Profile.Saves.IsEmpty)
         {
-            text.Line(".save " + string.Join(' ', document.Profile.Saves.Select(s => MapVector(document, s) ?? s)));
+            text.Line(SaveLine(document));
         }
         else if (!document.Subcircuits.IsEmpty && !HasSaveDirective(document) && document.Profile.Analysis is not Noise)
         {
@@ -228,6 +200,26 @@ public sealed partial class LTspiceDialect : INetlistDialect
             }
         }
     }
+
+    public IReadOnlyList<string> ProfileLines(NetlistDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return [.. AnalysisLines(document), .. OutputLines(document), .. document.Profile.Saves.IsEmpty ? [] : new[] { SaveLine(document) }];
+    }
+
+    /// <summary>The analysis and its sweeps.</summary>
+    private static IEnumerable<string> AnalysisLines(NetlistDocument document) =>
+        (AnalysisLine(document, document.Profile.Analysis) is { } analysis ? [analysis] : Array.Empty<string>())
+            .Concat(document.Profile.Sweeps.Select(s => StepLine(document, s)));
+
+    /// <summary>The measurements and options.</summary>
+    private static IEnumerable<string> OutputLines(NetlistDocument document) =>
+        document.Profile.Measurements.Select(m => MeasureLine(document, m)).OfType<string>()
+            .Concat(document.Profile.CompressWaveforms ? [] : [".options plotwinsize=0"])
+            .Concat(document.Profile.Options.Where(o => document.Profile.CompressWaveforms || o.Key != "plotwinsize").Select(o => $".options {o.Key}={o.Value}"));
+
+    private static string SaveLine(NetlistDocument document) =>
+        ".save " + string.Join(' ', document.Profile.Saves.Select(s => MapVector(document, s) ?? s));
 
     private static bool HasSaveDirective(NetlistDocument document) =>
         document.RawDirectives.Any(d => d.Text.ReplaceLineEndings("\n").Split('\n').Any(l => l.TrimStart().StartsWith(".save", StringComparison.OrdinalIgnoreCase)));

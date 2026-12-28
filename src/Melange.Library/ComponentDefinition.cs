@@ -141,6 +141,16 @@ public sealed partial class ComponentDefinition
             : definition.Default;
     }
 
+    /// <summary>
+    /// A value as <see cref="Render"/> writes it, in SPICE notation (<c>1M</c>, meaning mega, is <c>1meg</c>); the text as it is
+    /// when it is not valid or the part has no such parameter.
+    /// </summary>
+    public string SpiceText(string parameter, string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return FindParameter(parameter) is { } definition && TryNormalize(definition, value.Trim(), out var spice, out _) ? spice : value.Trim();
+    }
+
     public ParameterDefinition? FindParameter(string name) =>
         Parameters.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
 

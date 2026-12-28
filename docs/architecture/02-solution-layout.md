@@ -15,7 +15,7 @@ Melange.sln
 │  ├─ Melange.Netlist              Netlist IR, elaboration, source map, dialect writers
 │  ├─ Melange.Simulation           Backend abstraction, run orchestration, run folders,
 │  │                               installation detection, provisioning (download/install)
-│  ├─ Melange.Formats.LTspice       Parsers for LTspice files: .asy, .asc, lib/cmp databases
+│  ├─ Melange.Formats.LTspice       Reads LTspice files (.asy, .asc, lib/cmp databases), writes .asy and .asc
 │  ├─ Melange.Simulators.Ngspice   ngspice backend (shared lib + CLI) and dialect
 │  ├─ Melange.Simulators.LTspice    LTspice backend, dialect, library source (first backend)
 │  ├─ Melange.Simulators.Qspice     QSPICE backend and dialect

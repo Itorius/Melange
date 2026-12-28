@@ -34,6 +34,8 @@ on the command line): pick vectors to plot, zoom with the wheel (Ctrl: x only, S
 pan by dragging, right-drag to zoom to a box, double-click or Home to fit, C for cursors.
 Stepped runs get a colour per step; AC results show magnitude and phase on a log axis.
 
+*File > Export* writes schematics as PDF, SVG or PNG or for LTspice (`.asc`), plots as images, and their data as CSV.
+
 ## Examples
 
 [`samples`](samples/README.md) has a project for every feature: sweeps, noise, distortion, tolerances, blocks,
@@ -58,11 +60,12 @@ the BenchmarkDotNet suite, and `write` makes a synthetic LTspice raw file to ope
 ```sh
 dotnet run --project src/Melange.Cli -- netlist samples/rc-lowpass --profile Transient
 dotnet run --project src/Melange.Cli -- run samples/rc-lowpass --profile Transient
+dotnet run --project src/Melange.Cli -- export samples/rc-lowpass --output rc.asc
 dotnet run --project src/Melange.Cli -- vectors <run folder>/netlist.raw --names "V(in),V(out)" --max-points 20
 ```
 
 `run` needs LTspice (found in its default install locations, or pass `--simulator-path`). Runs
-are kept in the project's `.melange/runs/` folder.
+are kept in the project's `.melange/runs/` folder. `export` makes an LTspice schematic with the symbols it needs next to it.
 
 ## License
 

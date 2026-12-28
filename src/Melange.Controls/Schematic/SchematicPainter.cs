@@ -24,6 +24,21 @@ internal sealed class SchematicPainter : IDisposable
     private readonly SKPaint _fill = new() { Style = SKPaintStyle.Fill, IsAntialias = true };
     private readonly SKFont _font = new() { Subpixel = true, Edging = SKFontEdging.Antialias };
 
+    /// <summary>
+    /// Paints for a file rather than the screen: letters are placed exactly, and junctions are circles, because an SVG has
+    /// no round points.
+    /// </summary>
+    public bool ForPicture
+    {
+        get;
+        init
+        {
+            field = value;
+            _font.LinearMetrics = value;
+            _font.Hinting = value ? SKFontHinting.None : _font.Hinting;
+        }
+    }
+
     /// <summary>How many symbol pictures are cached; for tests.</summary>
     public int PictureCount => _pictures.Count;
 
@@ -92,19 +107,18 @@ internal sealed class SchematicPainter : IDisposable
 
         var radius = Math.Max((float)SchematicFrame.JunctionRadius, 2 * pixel);
 
-        // Round points: one call, and cheaper than a path of circles. Five pixels across or less, a square
-        // looks the same and is several times cheaper.
-        var dots = new SKPoint[frame.Junctions.Count];
-        for (var i = 0; i < dots.Length; i++)
+        if (ForPicture)
         {
-            dots[i] = new SKPoint(frame.Junctions[i].X, frame.Junctions[i].Y);
+            _fill.Color = ToSkia(theme.Junction);
+            foreach (var junction in frame.Junctions)
+            {
+                canvas.DrawCircle(junction.X, junction.Y, radius, _fill);
+            }
         }
-
-        _stroke.Color = ToSkia(theme.Junction);
-        _stroke.StrokeWidth = 2 * radius;
-        _stroke.StrokeCap = radius * view.Zoom <= 2.5 ? SKStrokeCap.Square : SKStrokeCap.Round;
-        canvas.DrawPoints(SKPointMode.Points, dots, _stroke);
-        _stroke.StrokeCap = SKStrokeCap.Round;
+        else
+        {
+            PaintJunctions(canvas, frame, radius);
+        }
 
         PaintMarkers(canvas, frame, frame.Markers);
 
@@ -150,6 +164,23 @@ internal sealed class SchematicPainter : IDisposable
             _fill.Color = ToSkia(theme.Text);
             canvas.DrawText(stats, 8, 8 + _font.Size, SKTextAlign.Left, _font, _fill);
         }
+    }
+
+    private void PaintJunctions(SKCanvas canvas, SchematicFrame frame, float radius)
+    {
+        // Round points: one call, and cheaper than a path of circles. Five pixels across or less, a square
+        // looks the same and is several times cheaper.
+        var dots = new SKPoint[frame.Junctions.Count];
+        for (var i = 0; i < dots.Length; i++)
+        {
+            dots[i] = new SKPoint(frame.Junctions[i].X, frame.Junctions[i].Y);
+        }
+
+        _stroke.Color = ToSkia(frame.Theme.Junction);
+        _stroke.StrokeWidth = 2 * radius;
+        _stroke.StrokeCap = radius * frame.View.Zoom <= 2.5 ? SKStrokeCap.Square : SKStrokeCap.Round;
+        canvas.DrawPoints(SKPointMode.Points, dots, _stroke);
+        _stroke.StrokeCap = SKStrokeCap.Round;
     }
 
     /// <summary>The bodies of the parts of one layer: symbols, and boxes for missing ones.</summary>
@@ -428,6 +459,11 @@ internal sealed class SchematicPainter : IDisposable
     private void PaintGrid(SKCanvas canvas, SchematicFrame frame)
     {
         var step = frame.GridStep;
+        if (step <= 0)
+        {
+            return;
+        }
+
         var view = frame.View;
         var visible = view.Visible(frame.Size);
         long firstX = FloorTo(visible.Min.X, step), firstY = FloorTo(visible.Min.Y, step);
@@ -633,19 +669,8 @@ internal sealed class SchematicPainter : IDisposable
             return;
         }
 
-        _font.Size = height * 0.8f;
         _fill.Color = ToSkia(text.Color);
-        var width = _font.MeasureText(text.Text);
-        var metrics = _font.Metrics;
-        float ascent = -metrics.Ascent, descent = metrics.Descent, capHeight = metrics.CapHeight > 0 ? metrics.CapHeight : ascent * 0.7f;
-        var (dx, dy) = text.Alignment switch
-        {
-            TextAlignment.Left => (0f, capHeight / 2),
-            TextAlignment.Right => (-width, capHeight / 2),
-            TextAlignment.Top => (-width / 2, ascent),
-            TextAlignment.Bottom => (-width / 2, -descent),
-            _ => (-width / 2, capHeight / 2),
-        };
+        var (dx, dy, width, capHeight) = Place(text, height);
 
         canvas.Save();
         canvas.Translate(text.Anchor.X, text.Anchor.Y);
@@ -662,6 +687,67 @@ internal sealed class SchematicPainter : IDisposable
         }
 
         canvas.Restore();
+    }
+
+    /// <summary>Sets the font for a text, and gives where it starts relative to its anchor before it is turned.</summary>
+    private (float X, float Y, float Width, float CapHeight) Place(FrameText text, float height)
+    {
+        _font.Size = height * 0.8f;
+        var width = _font.MeasureText(text.Text);
+        var metrics = _font.Metrics;
+        float ascent = -metrics.Ascent, descent = metrics.Descent, capHeight = metrics.CapHeight > 0 ? metrics.CapHeight : ascent * 0.7f;
+        var (x, y) = text.Alignment switch
+        {
+            TextAlignment.Left => (0f, capHeight / 2),
+            TextAlignment.Right => (-width, capHeight / 2),
+            TextAlignment.Top => (-width / 2, ascent),
+            TextAlignment.Bottom => (-width / 2, -descent),
+            _ => (-width / 2, capHeight / 2),
+        };
+        return (x, y, width, capHeight);
+    }
+
+    /// <summary>What the drawing covers of the sheet, text included.</summary>
+    public SKRect BoundsOf(SchematicFrame frame)
+    {
+        var all = SKRect.Empty;
+        var any = false;
+        foreach (var wire in frame.Wires)
+        {
+            Add(ToSkia(new GridRect(wire.A, wire.B)));
+        }
+
+        foreach (var symbol in frame.Symbols)
+        {
+            Add(ToSkia(symbol.Symbol.BoundsAt(symbol.Position, symbol.Orientation)));
+        }
+
+        foreach (var placeholder in frame.Placeholders)
+        {
+            Add(ToSkia(placeholder.Bounds));
+        }
+
+        foreach (var text in frame.Texts.Where(t => t.Text.Length > 0))
+        {
+            var (x, y, width, _) = Place(text, text.Size);
+            var box = new SKRect(x, y + _font.Metrics.Ascent, x + width, y + _font.Metrics.Descent);
+            if (text.Vertical)
+            {
+                // Turned to the left: x to the right becomes up.
+                box = new SKRect(box.Top, -box.Right, box.Bottom, -box.Left);
+            }
+
+            box.Offset(text.Anchor.X, text.Anchor.Y);
+            Add(box);
+        }
+
+        return all;
+
+        void Add(SKRect box)
+        {
+            all = any ? new SKRect(Math.Min(all.Left, box.Left), Math.Min(all.Top, box.Top), Math.Max(all.Right, box.Right), Math.Max(all.Bottom, box.Bottom)) : box;
+            any = true;
+        }
     }
 
     private static SKRect ToSkia(GridRect rect) => new(rect.Min.X, rect.Min.Y, rect.Max.X, rect.Max.Y);

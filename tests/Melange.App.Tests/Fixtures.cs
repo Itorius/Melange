@@ -4,7 +4,7 @@ internal static class Fixtures
 {
     public static string LTspice(string name) => Path.Combine(Root(), "tests", "fixtures", "ltspice", name);
 
-    private static string Root()
+    public static string Root()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {

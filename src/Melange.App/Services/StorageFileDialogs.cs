@@ -55,4 +55,18 @@ public sealed class StorageFileDialogs(TopLevel owner) : IFileDialogs
         }).ConfigureAwait(true);
         return file?.TryGetLocalPath();
     }
+
+    public async Task<string?> PickExportFileAsync(string title, string suggestedName, IReadOnlyList<ExportFileType> types)
+    {
+        ArgumentNullException.ThrowIfNull(types);
+        var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggestedName + types[0].Extension,
+            DefaultExtension = types[0].Extension.TrimStart('.'),
+            FileTypeChoices = [.. types.Select(t => new FilePickerFileType(t.Name) { Patterns = ["*" + t.Extension] })],
+            ShowOverwritePrompt = true,
+        }).ConfigureAwait(true);
+        return file?.TryGetLocalPath();
+    }
 }

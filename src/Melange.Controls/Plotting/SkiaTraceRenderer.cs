@@ -22,6 +22,22 @@ public sealed class SkiaTraceRenderer : ITraceRenderer, IDisposable
         _canvas = canvas;
     }
 
+    /// <summary>
+    /// Places letters exactly rather than on whole pixels. For pictures, which are shown at any size; on screen whole pixels
+    /// are sharper.
+    /// </summary>
+    public bool ExactText
+    {
+        init
+        {
+            foreach (var font in new[] { _font, _boldFont })
+            {
+                font.LinearMetrics = value;
+                font.Hinting = value ? SKFontHinting.None : font.Hinting;
+            }
+        }
+    }
+
     public void Clear(Color color) => _canvas.Clear(ToSkia(color));
 
     public void FillRectangle(Rect rect, Color color)

@@ -87,8 +87,9 @@ and live in run folders ([05](05-simulators.md)). They are never the source of t
 | Import | QSPICE `.qsch` | Low | Format to be investigated |
 | Import | KiCad symbols | Low | Possible source for a symbol library (licence permitting) |
 | Export | Netlist per dialect | High | Already produced by the netlister |
-| Export | LTspice `.asc` | Open question | Lets users hand a design to LTspice users |
-| Export | Plots | Medium | CSV, PNG, SVG |
+| Export | LTspice `.asc` | Built | Lets users hand a design to LTspice users |
+| Export | Schematics | Built | PDF, SVG, PNG |
+| Export | Plots | Built | CSV, PNG, SVG, PDF |
 
 ### LTspice `.asc` import (built in M7)
 
@@ -118,6 +119,37 @@ project; the `.asc` is only read. `Melange.IO.Import.AscImporter` does the mappi
   another folder.
 - Everything left out or changed is in a report (Problems pane, or the command's error output):
   warnings for what may simulate differently, infos for looks.
+
+### LTspice `.asc` export
+
+*File > Export > Schematic for LTspice* or `melange export` write a schematic that LTspice opens and simulates, with the
+files it needs next to it. The project stays as it is. `Melange.Application.Export.LTspiceExport` does the mapping:
+
+- Coordinates and orientations carry over 1:1, and so do wires, labels, ports, text and directives. Grounds become flags.
+- `ltspice:` parts keep their LTspice symbol. The pins of Melange's own parts are elsewhere than those of LTspice's stock
+  symbols, so each kind gets a symbol file of its own, `melange-resistor.asy` and so on. Their values are what the part's
+  netlist line has after its nodes. A prefix that a part has instead of its symbol's stays with it.
+- A sheet used as a block becomes a schematic and a symbol of type `BLOCK` with the same pins, `<name>-<block>.asc` and
+  `.asy`. The block's parameters go on the symbol and its instances instead of a `.param` line, which would override them.
+- The active profile becomes directives. Other profiles become comments, as LTspice keeps analyses that are switched off,
+  so that importing the file gives the profiles back.
+- LTspice has one top sheet: several go below each other. Names of nets stay those of Melange's netlist, and a net
+  without a label gets one when a directive mentions it.
+- Not carried over, and reported: tolerances, and parts that are in no library.
+- The files are in the Windows code page, because LTspice 26 does not open UTF-16 schematics. Characters it lacks are spelled
+  out (Ω as Ohm) or replaced, and reported.
+- Files next to the schematic that were there before with other contents are only replaced after asking (`--overwrite` on the
+  command line).
+
+The tests turn the exported files into a netlist by LTspice's rules and compare it with Melange's own.
+
+### Schematics and plots as pictures
+
+- *File > Export > Schematic as PDF or image*: a PDF has an A4 page for every sheet, SVG and PNG have the sheet that is
+  shown. Grid, selection and problem marks are left out.
+- *File > Export > Plot as image or PDF*: the plot as it is on screen (view, panes, cursors with their readout), with its
+  legend above it.
+- Both are always in the colours of the light theme. They use the drawing code of the screen (`Melange.Controls.Export`).
 
 ## Decisions
 

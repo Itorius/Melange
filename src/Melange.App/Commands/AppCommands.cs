@@ -13,6 +13,10 @@ public static class AppCommands
     public const string ImportLTspice = "file.importLTspice";
     public const string Save = "file.save";
     public const string SaveAs = "file.saveAs";
+    public const string ExportSchematic = "file.exportSchematic";
+    public const string ExportLTspice = "file.exportLTspice";
+    public const string ExportPlot = "plot.exportImage";
+    public const string ExportCsv = "plot.exportCsv";
     public const string Exit = "file.exit";
     public const string ZoomToFit = "view.zoomToFit";
     public const string FrameTime = "view.frameTime";
@@ -51,6 +55,10 @@ public static class AppCommands
         new(ImportLTspice, "Import LTspice schematic…", "File"),
         new(Save, "Save project", "File", "Ctrl+S", "Save"),
         new(SaveAs, "Save project as…", "File", "Ctrl+Shift+S"),
+        new(ExportSchematic, "Export schematic as PDF or image…", "File"),
+        new(ExportLTspice, "Export as LTspice schematic…", "File"),
+        new(ExportPlot, "Export plot as image or PDF…", "Plot"),
+        new(ExportCsv, "Export plotted data as CSV…", "Plot"),
         new(Settings, "Settings", "File", "Ctrl+OemComma", "Settings"),
         new(Exit, "Exit", "File", "Ctrl+Q"),
         new(ZoomToFit, "Zoom to fit", "View", "Home", "Scan"),

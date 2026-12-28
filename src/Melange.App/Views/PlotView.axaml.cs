@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Melange.App.ViewModels;
+using Melange.Controls.Export;
 using Melange.Controls.Plotting;
 
 namespace Melange.App.Views;
@@ -60,6 +61,11 @@ public sealed partial class PlotView : UserControl
 
     /// <summary>Fits the plot to its traces.</summary>
     public void AutoScale() => Plot.AutoScale();
+
+    /// <summary>The plot as it looks now, for a file.</summary>
+    public Picture ToPicture(string title) => DataContext is PlotViewModel plot
+        ? Plot.ToPicture(title, plot.PictureLegend, plot.PictureNotes)
+        : throw new InvalidOperationException("Nothing is plotted.");
 
     /// <summary>The vector whose item is under the pointer in a list of <see cref="VectorItemViewModel"/>s; null for none.</summary>
     internal static string? VectorUnder(PointerEventArgs e) =>

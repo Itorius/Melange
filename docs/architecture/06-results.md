@@ -187,7 +187,10 @@ Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backen
 - The steps of a stepped operating point are one value each and are drawn as one curve over the stepped parameter.
 - Plot layouts (which traces, panes, axis ranges) are saved per simulation profile
   so re-running a simulation refreshes the same view.
-- Export: CSV of visible traces, PNG/SVG of plots.
+- Export: plots as PNG, SVG or PDF ([07](07-file-formats.md#schematics-and-plots-as-pictures)), and their data as CSV
+  (`CsvExport`): every sample of the plotted traces, not only those in view. AC results are in dB and degrees. The runs of a
+  sweep are below each other with the swept values in columns of their own. Numbers have a decimal point in every
+  locale. A run it is compared with is not included.
 
 ## Decisions
 

@@ -85,6 +85,9 @@ internal sealed record SchematicFrame(
     /// <summary>At this zoom and below, symbols are drawn from cached images (sprites) rather than their paths.</summary>
     public const double MaxSpriteZoom = 0.5;
 
+    /// <summary>From one line of a text to the next, in base units.</summary>
+    public const int LineHeight = 24;
+
     /// <summary>Text smaller than this on screen, in pixels, is not drawn.</summary>
     public const double MinTextPixels = 5;
 

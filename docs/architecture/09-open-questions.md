@@ -19,9 +19,8 @@
 None of these block the start. Each has a recommendation that the plan assumes
 unless the owner says otherwise.
 
-1. **Interop depth.** LTspice `.asc` import is planned. Should Melange also export
-   `.asc` so designs can be handed to LTspice users?
-   *Recommendation:* import only in v1.
+1. **Interop depth.** *Decided:* Melange imports and exports LTspice `.asc`
+   ([07](07-file-formats.md#ltspice-asc-export)).
 
 2. **Netlist-only workflow.** Open an existing `.cir`/`.net` and simulate/plot it
    without a schematic?
