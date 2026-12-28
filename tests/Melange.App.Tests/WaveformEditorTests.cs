@@ -1,6 +1,8 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using Melange.Application;
 using Melange.App.Services;
 using Melange.App.ViewModels;
@@ -130,6 +132,52 @@ public sealed class WaveformEditorTests : IDisposable
         editor.ApplyCommand.Execute(null);
         Assert.Equal(["2"], applied);
     }
+
+    [Fact]
+    public Task Every_field_takes_typing_and_no_key_reaches_the_window_behind() => Headless.RunAsync(async () =>
+    {
+        var window = new MainWindow { Width = 1440, Height = 900 };
+        window.DataContext = new MainWindowViewModel(new SimulatorRegistry([]), new StorageFileDialogs(window));
+        window.Show();
+        Assert.Null(await window.OpenProjectAsync(RcProject.Create(_folder).Session.Path!));
+        var sheet = window.Editor.Sheet;
+        var editor = window.Inspector.Waveform;
+        editor.Open("V1", BasicLibrary.VoltageSource.FindParameter("value")!, "PWL(0 0 1m 1)", _ => { });
+        window.Settle();
+        Replace(window.Named<ItemsControl>("PointList").GetVisualDescendants().OfType<TextBox>().Last(), "2.5");
+        Assert.Equal("PWL(0 0 1m 2.5)", editor.Text);
+
+        editor.Text = "PULSE(0 1)";
+        window.Settle();
+        Replace(window.Named<ItemsControl>("FieldList").GetVisualDescendants().OfType<TextBox>().ElementAt(1), "3.3");
+        Assert.Equal("PULSE(0 3.3)", editor.Text);
+        Replace(window.Named<ItemsControl>("FieldList").GetVisualDescendants().OfType<TextBox>().ElementAt(2), "{c}");
+        Assert.Equal("PULSE(0 3.3 {c})", editor.Text);
+        Replace(window.Named<TextBox>("WaveformText"), "4k7");
+        Assert.Equal("4k7", editor.Text);
+
+        // Shortcuts of the window do nothing while the editor is open.
+        window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, null);
+        window.KeyPress(Key.A, RawInputModifiers.Alt, PhysicalKey.A, null);
+        window.Named<ComboBox>("KindBox").Focus();
+        window.KeyPress(Key.C, RawInputModifiers.None, PhysicalKey.C, "c");
+        window.Settle();
+        Assert.False(window.PaletteViewModel.IsOpen);
+        Assert.Null(window.Editor.Tool);
+        Assert.Same(sheet, window.Editor.Sheet);
+        Assert.True(editor.IsOpen);
+        window.Close();
+
+        void Replace(TextBox box, string text)
+        {
+            var at = box.TranslatePoint(new Point(box.Bounds.Width / 2, box.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(at, MouseButton.Left);
+            window.MouseUp(at, MouseButton.Left);
+            Assert.True(box.IsFocused);
+            box.SelectAll();
+            window.TypeKeys(text);
+        }
+    });
 
     [Theory]
     [InlineData(1440, 900, false)]

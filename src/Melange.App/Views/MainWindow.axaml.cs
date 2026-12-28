@@ -665,6 +665,12 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
+        // The popups leave the keys they do not use alone instead of handling them: Windows makes no text of a handled key press.
+        if (SettingsOverlay.IsVisible || WaveformOverlay.IsVisible)
+        {
+            return;
+        }
+
         if (!e.Handled && Commands.TryHandle(e.Key, e.KeyModifiers, FocusManager?.GetFocusedElement()))
         {
             e.Handled = true;

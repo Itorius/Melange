@@ -180,6 +180,11 @@ public sealed class SettingsPageTests
         window.Settle();
         var view = window.GetVisualDescendants().OfType<SettingsView>().Single();
         Assert.Same(window.SettingsPage, view.DataContext);
+        window.Named<TextBox>("ShortcutFilter").Focus();
+        window.TypeKeys("zoom");
+        Assert.Equal("zoom", window.SettingsPage.Filter);
+        window.SettingsPage.Filter = "";
+        window.Settle();
 
         // Record a new shortcut for Zoom to fit: the page takes the key before the window runs it.
         var row = window.SettingsPage.Shortcuts.Single(r => r.Id == AppCommands.ZoomToFit);

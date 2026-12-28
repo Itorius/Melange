@@ -68,7 +68,7 @@ public sealed partial class WaveformEditor : UserControl
 
     private void OnUnusedKey(object? sender, KeyEventArgs e)
     {
-        if (e.Handled || e.Key == Key.Tab)
+        if (e.Handled)
         {
             return;
         }
@@ -76,12 +76,12 @@ public sealed partial class WaveformEditor : UserControl
         if (e.Key == Key.Escape)
         {
             Waveform?.CancelCommand.Execute(null);
+            e.Handled = true;
         }
         else if (e.Key == Key.Enter && (e.Source as Visual)?.FindAncestorOfType<TextBox>(includeSelf: true) is not null)
         {
             Waveform?.ApplyCommand.Execute(null);
+            e.Handled = true;
         }
-
-        e.Handled = true;
     }
 }

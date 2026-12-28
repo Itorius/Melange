@@ -16,7 +16,7 @@ public sealed partial class SettingsView : UserControl
         InitializeComponent();
         // Tunnel, so the recorded keys reach the page before the window runs them as commands.
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
-        // Bubble, after what has the keyboard: Esc closes the settings, and no key reaches the window's commands behind them.
+        // Bubble, after what has the keyboard: Esc closes the settings.
         AddHandler(KeyDownEvent, OnUnusedKey, RoutingStrategies.Bubble);
         PropertyChanged += (_, e) =>
         {
@@ -50,17 +50,11 @@ public sealed partial class SettingsView : UserControl
 
     private void OnUnusedKey(object? sender, KeyEventArgs e)
     {
-        if (e.Handled || e.Key == Key.Tab)
-        {
-            return;
-        }
-
-        if (e.Key == Key.Escape)
+        if (!e.Handled && e.Key == Key.Escape)
         {
             (DataContext as SettingsViewModel)?.CloseCommand.Execute(null);
+            e.Handled = true;
         }
-
-        e.Handled = true;
     }
 
     private void OnScrimPressed(object? sender, PointerPressedEventArgs e)
