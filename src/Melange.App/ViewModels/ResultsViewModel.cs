@@ -425,8 +425,9 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
                         : $"{component.Designator} was not in the netlist of this run. Run again (F5).";
                 }
 
-                // A subcircuit has a current per pin (Ix(X1:OUT)); its first pin stands for it.
+                // A transistor's is that of its collector or drain. A subcircuit has one per pin (Ix(X1:OUT)); its first pin stands for it.
                 vector = plot.Find(isNoise ? $"V({element})" : $"I({element})")?.Name
+                    ?? (isNoise ? null : (plot.Find($"Ic({element})") ?? plot.Find($"Id({element})"))?.Name)
                     ?? plot.Vectors.FirstOrDefault(v => IsPinOf(v.Name, element))?.Name;
                 if (vector is null)
                 {

@@ -193,6 +193,10 @@ public sealed partial class PlotViewModel : ObservableObject
     [ObservableProperty]
     public partial string ExpressionText { get; set; } = "";
 
+    /// <summary>What could be typed in the expression box at the caret: the results' vectors and the functions.</summary>
+    public Completion Complete(string text, int caret, bool all) =>
+        Completion.Of(text, caret, [.. Waveform._all.Select(v => v.DisplayName)], TraceExpression.Functions, all);
+
     /// <summary>What is wrong with <see cref="ExpressionText"/>, after trying to add it.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasExpressionProblem))]

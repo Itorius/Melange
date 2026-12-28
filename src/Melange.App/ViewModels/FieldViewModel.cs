@@ -1,4 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Melange.Controls.Schematic.Tools;
 using Melange.Core.Units;
 
 namespace Melange.App.ViewModels;
@@ -102,6 +104,59 @@ public sealed partial class FieldViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool HasError { get; private set; }
+
+    /// <summary>For a field that names a signal, a source or a parameter: which; null for other text.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanPick))]
+    public partial SignalUse? Signal { get; set; }
+
+    /// <summary>The names of the schematic, which such a field suggests and picks from; set by the form that owns it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanPick))]
+    public partial SchematicSignals? Signals { get; set; }
+
+    /// <summary>Whether what the field names can be clicked on the schematic.</summary>
+    public bool CanPick => Signals is not null && Signal is { } use && SchematicSignals.CanPick(use);
+
+    /// <summary>Whether the schematic waits for a click for this field.</summary>
+    [ObservableProperty]
+    public partial bool IsPicking { get; private set; }
+
+    private SchematicTool? _picking;
+
+    /// <summary>Lets the user click the wire or part on the schematic; again to stop.</summary>
+    [RelayCommand]
+    private void Pick()
+    {
+        if (Signals is not { } signals || Signal is not { } use)
+        {
+            return;
+        }
+
+        if (_picking is { } current)
+        {
+            signals.Cancel(current);
+            return;
+        }
+
+        IsPicking = true;
+        _picking = signals.Pick(
+            use,
+            name =>
+            {
+                Text = name;
+                Commit();
+            },
+            () =>
+            {
+                _picking = null;
+                IsPicking = false;
+            });
+    }
+
+    /// <summary>What could be typed at the caret.</summary>
+    public Completion Complete(string text, int caret, bool all) =>
+        Signals is { } signals && Signal is { } use ? Completion.Of(text, caret, signals.Names(use), [], all) : Completion.None;
 
     /// <summary>Called when the field's committed value changes; set by the form that owns it.</summary>
     internal void OnChanged(Action changed) => _changed = changed;

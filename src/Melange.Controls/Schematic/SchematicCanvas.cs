@@ -748,10 +748,10 @@ public sealed class SchematicCanvas : Control
     /// <summary>What a click would plot now, which the pointer shows; none while not probing.</summary>
     public ProbeTarget ProbeTarget => _probeTarget;
 
-    /// <summary>Shows what a probe would measure under the pointer: with the probe tool, or while Alt is held in the select tool.</summary>
+    /// <summary>Shows what a probe would measure under the pointer: with the probe tool, while picking, or while Alt is held in the select tool.</summary>
     private void ShowProbeTarget(bool alt)
     {
-        var probing = !IsPreview && _panFrom is null && (_activeTool is ProbeTool || (alt && _activeTool is SelectTool { IsIdle: true }));
+        var probing = !IsPreview && _panFrom is null && (_activeTool is Tools.ProbeTool or Tools.PickTool || (alt && _activeTool is SelectTool { IsIdle: true }));
         var target = !probing || _pointerAt is not { } at ? ProbeTarget.None : TargetAt(at);
         if (target == _probeTarget)
         {
@@ -765,7 +765,13 @@ public sealed class SchematicCanvas : Control
     private ProbeTarget TargetAt(Point screen)
     {
         var pointer = ToolPointerAt(screen, KeyModifiers.None);
-        var hit = _index?.HitTest(pointer.Position, pointer.Tolerance) is { Count: > 0 } hits ? Sheet?.Find(hits[0]) : null;
+        var hits = _index?.HitTest(pointer.Position, pointer.Tolerance) ?? [];
+        if (_activeTool is PickTool pick)
+        {
+            return pick.Choose(hits).Target;
+        }
+
+        var hit = hits.Count > 0 ? Sheet?.Find(hits[0]) : null;
         return hit switch
         {
             Wire or NetLabel or Port => ProbeTarget.Voltage,

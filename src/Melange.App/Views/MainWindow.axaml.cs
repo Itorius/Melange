@@ -183,6 +183,8 @@ public sealed partial class MainWindow : Window, ICommandHost
 
             UpdateResultsText();
         };
+        // The sheet gets the keyboard, so Esc cancels.
+        Editor.PickingStarted += (_, _) => OnCanvas(_ => { });
         Results.ResultsOpened += (_, _) => Workbench.Show(WorkbenchIds.Results);
         Results.Probed += (_, _) => Workbench.Show(WorkbenchIds.Results);
         Results.LiveShown += (_, _) => Workbench.Show(WorkbenchIds.Results);

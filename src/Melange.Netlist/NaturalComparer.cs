@@ -1,7 +1,7 @@
 namespace Melange.Netlist;
 
 /// <summary>Orders names the way people expect: R2 before R10, case ignored.</summary>
-internal sealed class NaturalComparer : IComparer<string>
+public sealed class NaturalComparer : IComparer<string>
 {
     public static NaturalComparer Instance { get; } = new();
 

@@ -348,6 +348,19 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
         Tool = _lastPlacement;
     }
 
+    /// <summary>Raised when a field elsewhere asks for a click on the schematic; the window brings it into view.</summary>
+    public event EventHandler? PickingStarted;
+
+    /// <summary>Uses a tool that waits for one click on the schematic; the selection stays.</summary>
+    public void StartPicking(PickTool tool)
+    {
+        // Leaving the select tool drops the selection, which picking is not about.
+        var selection = Selection;
+        Tool = tool ?? throw new ArgumentNullException(nameof(tool));
+        Selection = selection;
+        PickingStarted?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>A part of Melange's own library.</summary>
     public static ComponentRef BasicPart(string name) => new(Melange.Library.Basic.BasicLibrary.SourceId, name);
 
