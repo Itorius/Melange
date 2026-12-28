@@ -282,6 +282,11 @@ public static class ProjectSerializer
                     writer.WriteBoolean("uic", true);
                 }
 
+                if (tran.Startup)
+                {
+                    writer.WriteBoolean("startup", true);
+                }
+
                 break;
             default:
                 throw new NotSupportedException($"Cannot save analysis {profile.Analysis?.GetType().Name ?? "null"}.");
@@ -370,7 +375,8 @@ public static class ProjectSerializer
                 OptionalTime(analysisJson, "step", analysisPath),
                 OptionalTime(analysisJson, "start", analysisPath),
                 OptionalTime(analysisJson, "maxStep", analysisPath),
-                JsonFile.OptionalBool(analysisJson, "uic", analysisPath)),
+                JsonFile.OptionalBool(analysisJson, "uic", analysisPath),
+                JsonFile.OptionalBool(analysisJson, "startup", analysisPath)),
             _ => throw new InvalidFileException($"'{type}' is not a known analysis type.", $"{analysisPath}.type"),
         };
 

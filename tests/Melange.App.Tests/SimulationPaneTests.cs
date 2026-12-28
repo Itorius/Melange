@@ -43,6 +43,20 @@ public sealed class SimulationPaneTests
     }
 
     [Fact]
+    public void Startup_is_a_toggle_that_keeps_the_other_settings()
+    {
+        var (editor, pane) = NewPane();
+        pane.AddProfileCommand.Execute(AnalysisFormViewModel.TranType);
+        var startup = Field(pane.Analysis!, "Ramp the sources up from zero (startup)");
+        Assert.Equal("false", startup.Text);
+
+        startup.Text = "true";
+
+        Assert.Equal(new Tran(new Core.Units.Time(10e-3), Startup: true), editor.Session.ActiveProfile!.Analysis);
+        Assert.Equal("true", new AnalysisFormViewModel(editor.Session.ActiveProfile.Analysis).Fields.Single(f => f.Key == "startup").Text);
+    }
+
+    [Fact]
     public void Tolerance_runs_are_a_choice_with_their_settings()
     {
         var (editor, pane) = NewPane();

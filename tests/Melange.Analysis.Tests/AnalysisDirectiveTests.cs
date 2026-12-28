@@ -11,6 +11,8 @@ public class AnalysisDirectiveTests
         { ".tran 5m", new Tran(new Time(5e-3)) },
         { ".tran 1u 5m", new Tran(new Time(5e-3), new Time(1e-6)) },
         { ".tran 0 5m 1m 10n uic", new Tran(new Time(5e-3), null, new Time(1e-3), new Time(1e-8), true) },
+        { ".tran 5m startup", new Tran(new Time(5e-3), Startup: true) },
+        { ".tran 0 5m 0 1u STARTUP uic", new Tran(new Time(5e-3), null, null, new Time(1e-6), UseInitialConditions: true, Startup: true) },
         { "  .tran 1M  ", new Tran(new Time(1e-3)) },
         { ".ac dec 100 1 1Meg", new Ac(AcSweepType.Decade, 100, new Frequency(1), new Frequency(1e6)) },
         { ".ac oct 10 10 10k", new Ac(AcSweepType.Octave, 10, new Frequency(10), new Frequency(1e4)) },
@@ -33,7 +35,7 @@ public class AnalysisDirectiveTests
     [InlineData(".dc V1 0 5")]
     [InlineData(".ac log 10 1 1k")]
     [InlineData(".ac dec 1.5 1 1k")]
-    [InlineData(".tran 0 5m 0 1u startup")]
+    [InlineData(".tran 0 5m 0 1u steady")]
     [InlineData(".tran")]
     [InlineData(".tran 1 2 3 4 5")]
     [InlineData(".tran 1..2")]

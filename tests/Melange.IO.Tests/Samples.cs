@@ -32,6 +32,7 @@ internal static class Samples
         {
             Saves = ["V(out)", "I(R1)"],
         }.WithOption("reltol", "1e-4"),
+        new SimulationProfile("Ramp", new Tran(new Time(1e-3), Startup: true)),
         new SimulationProfile("Bode", new Ac(AcSweepType.Decade, 100, new Frequency(1), new Frequency(10e6))) { CompressWaveforms = true },
         new SimulationProfile("Hiss", new Noise("V(out)", "V1", AcSweepType.Decade, 20, new Frequency(10), new Frequency(100e3)))
         {

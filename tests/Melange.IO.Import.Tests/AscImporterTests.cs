@@ -189,7 +189,7 @@ public sealed class AscImporterTests
     {
         var result = Import(Rc + """
 
-            TEXT 0 240 Left 2 !.tran {stop} startup\n.step param R 1k 2k 500\n.param stop=20m, k=2
+            TEXT 0 240 Left 2 !.tran {stop} startup steady\n.step param R 1k 2k 500\n.param stop=20m, k=2
             TEXT 0 300 Left 2 ;ac dec 10 1 1Meg
             TEXT 0 320 Left 2 ;op amp goes here
             TEXT 0 340 Left 2 !.meas TRAN vmax\n+ MAX V(out)
@@ -199,7 +199,7 @@ public sealed class AscImporterTests
 
         Assert.Equal(["Transient", "AC"], result.Project.Profiles.Select(p => p.Name));
         var (tran, ac) = (result.Project.Profiles[0], result.Project.Profiles[1]);
-        Assert.Equal(new Tran(new(0.02)), tran.Analysis);
+        Assert.Equal(new Tran(new(0.02), Startup: true), tran.Analysis);
         Assert.Equal(new Ac(AcSweepType.Decade, 10, new(1), new(1e6)), ac.Analysis);
         Assert.All(result.Project.Profiles, p => Assert.Equal([ParameterSweep.Linear(SweepTargetKind.Parameter, "R", 1000, 2000, 500)], p.Sweeps));
         Assert.Equal("vmax", Assert.Single(tran.Measurements).Name);
@@ -208,9 +208,9 @@ public sealed class AscImporterTests
         var sheet = SheetOf(result);
         Assert.Equal([".param stop=20m, k=2", ".meas TRAN odd PARAM vmax*2\n.step temp 0 50 25", ".options reltol=1m"], sheet.Directives.OrderBy(d => d.Id).Select(d => d.Text));
         Assert.Equal("op amp goes here", Assert.Single(sheet.Texts).Text);
-        Assert.Contains(result.Report, d => d.Severity == DiagnosticSeverity.Warning && d.Message.Contains("startup", StringComparison.Ordinal));
+        Assert.Contains(result.Report, d => d.Severity == DiagnosticSeverity.Warning && d.Message.EndsWith(": steady is not supported, so the profile runs without it.", StringComparison.Ordinal));
         Assert.Contains(result.Report, d => d.Severity == DiagnosticSeverity.Info && d.Message.Contains("parameter stop", StringComparison.Ordinal));
-        Netlist(result);
+        Assert.Contains(".tran 20m startup", Netlist(result));
         Netlist(result, 1);
     }
 

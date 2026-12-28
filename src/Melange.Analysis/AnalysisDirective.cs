@@ -20,7 +20,7 @@ public static class AnalysisDirective
 
     /// <summary>
     /// The analysis the line describes, or null with the reason when it is not an analysis card or uses a form
-    /// profiles cannot hold (a nested DC sweep, <c>.tran</c> modifiers other than <c>uic</c>).
+    /// profiles cannot hold (a nested DC sweep, <c>.tran</c> modifiers other than <c>uic</c> and <c>startup</c>).
     /// </summary>
     public static SimulationAnalysis? Parse(string line, out string? reason)
     {
@@ -73,12 +73,17 @@ public static class AnalysisDirective
 
             case ".tran":
                 var uic = false;
+                var startup = false;
                 var values = new List<double>();
                 foreach (var token in tokens.Skip(1))
                 {
                     if (token.Equals("uic", StringComparison.OrdinalIgnoreCase))
                     {
                         uic = true;
+                    }
+                    else if (token.Equals("startup", StringComparison.OrdinalIgnoreCase))
+                    {
+                        startup = true;
                     }
                     else if (char.IsAsciiLetter(token[0]))
                     {
@@ -98,13 +103,14 @@ public static class AnalysisDirective
                 // .tran Tstop, or .tran Tstep Tstop [Tstart [dTmax]]; a step of 0 lets the simulator choose.
                 return values.Count switch
                 {
-                    1 => new Tran(new Time(values[0]), UseInitialConditions: uic),
+                    1 => new Tran(new Time(values[0]), UseInitialConditions: uic, Startup: startup),
                     >= 2 and <= 4 => new Tran(
                         new Time(values[1]),
                         values[0] == 0 ? null : new Time(values[0]),
                         values.Count >= 3 && values[2] != 0 ? new Time(values[2]) : null,
                         values.Count == 4 ? new Time(values[3]) : null,
-                        uic),
+                        uic,
+                        startup),
                     _ => Fail(".tran needs a stop time, or a step and a stop time with an optional start time and largest step.", out reason),
                 };
 

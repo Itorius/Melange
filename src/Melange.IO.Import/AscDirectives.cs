@@ -187,8 +187,8 @@ internal sealed partial class AscDirectives
                 profile = [".op"];
                 break;
             case ".tran":
-                // startup, steady, nodiscard, step: profiles have no setting for these.
-                var modifiers = tokens.Skip(1).Where(t => char.IsAsciiLetter(t[0]) && !t.Equals("uic", StringComparison.OrdinalIgnoreCase)).ToList();
+                // steady, nodiscard, step: profiles have no setting for these.
+                var modifiers = tokens.Skip(1).Where(t => char.IsAsciiLetter(t[0]) && t.ToLowerInvariant() is not ("uic" or "startup")).ToList();
                 if (modifiers.Count > 0)
                 {
                     _report(AscImporter.AnalysisCode, line, $"'{text}': {string.Join(", ", modifiers)} is not supported, so the profile runs without it.", true);

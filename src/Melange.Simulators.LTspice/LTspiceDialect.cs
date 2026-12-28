@@ -353,6 +353,11 @@ public sealed partial class LTspiceDialect : INetlistDialect
             parts.Add("uic");
         }
 
+        if (tran.Startup)
+        {
+            parts.Add("startup");
+        }
+
         return ".tran " + string.Join(' ', parts);
     }
 

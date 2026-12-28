@@ -82,6 +82,7 @@ public sealed class AnalysisFormViewModel : FormViewModel
                 Remember("start", Format(t.Start?.Value));
                 Remember("maxStep", Format(t.MaxStep?.Value));
                 Remember("uic", t.UseInitialConditions ? "true" : "false");
+                Remember("startup", t.Startup ? "true" : "false");
                 break;
             case Ac ac:
                 Remember("sweep", AcSweeps[(int)ac.Sweep]);
@@ -147,7 +148,8 @@ public sealed class AnalysisFormViewModel : FormViewModel
                 Optional("step") is { } step ? new Time(step) : null,
                 Optional("start") is { } start ? new Time(start) : null,
                 Optional("maxStep") is { } max ? new Time(max) : null,
-                Text("uic") == "true"),
+                Text("uic") == "true",
+                Text("startup") == "true"),
             AcType => new Ac((AcSweepType)Array.IndexOf(AcSweeps, Text("sweep")), (int)Number("points"), new Frequency(Number("fstart")), new Frequency(Number("fstop"))),
             NoiseType => new Noise(Text("output"), Text("input"), (AcSweepType)Array.IndexOf(AcSweeps, Text("sweep")), (int)Number("points"), new Frequency(Number("fstart")), new Frequency(Number("fstop"))),
             DcType => new DcSweep(Text("source"), Number("dcstart"), Number("dcstop"), Number("increment")),
@@ -174,6 +176,7 @@ public sealed class AnalysisFormViewModel : FormViewModel
                 new FieldViewModel("start", "Save data from", FieldKind.Number, TextOf("start"), Unit.Second, optional: true, hint: "From the start"),
                 new FieldViewModel("maxStep", "Largest step", FieldKind.Number, TextOf("maxStep"), Unit.Second, optional: true),
                 new FieldViewModel("uic", "Skip the initial operating point (uic)", FieldKind.Toggle, TextOf("uic", "false")),
+                new FieldViewModel("startup", "Ramp the sources up from zero (startup)", FieldKind.Toggle, TextOf("startup", "false")),
             ],
             AcType => FrequencySweep(),
             NoiseType =>

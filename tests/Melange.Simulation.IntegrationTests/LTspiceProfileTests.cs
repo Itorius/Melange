@@ -113,6 +113,30 @@ public sealed class LTspiceProfileTests : IDisposable
         Assert.InRange(Assert.Single(result.Dataset!.Measurements).Value!.Value, 2e-3, 2.5e-3);
     }
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public async Task Startup_ramps_a_constant_source_up_from_zero(bool startup, double first)
+    {
+        var session = Project(new SimulationProfile("Transient", new Tran(new Time(10e-3), Startup: startup)));
+        var sheet = session.Schematic.Sheets[0];
+        var source = sheet.Components.Single(c => c.Designator == "V1");
+        session = DocumentSession.New(session.Project with
+        {
+            Schematic = session.Schematic.UpdateSheet(sheet.Id, s => s.With([source with { Properties = PropertyBag.Create([("value", "1")]) }])),
+        });
+        session.Save(Path.Combine(_folder, "startup.mproj"));
+
+        var (result, _) = await RunAsync(session, "Transient");
+
+        // R1 C1 is 1 ms: the capacitor is charged from the start without startup, and charges through R1 with it.
+        using var dataset = result.Dataset!;
+        var plot = dataset.Plots.Single(p => p.Scale is not null);
+        var output = plot.Find("V(out)")!;
+        Assert.Equal(first, output[0], 6);
+        Assert.Equal(1, output[plot.PointCount - 1], 3);
+    }
+
     [Fact]
     public async Task Stepped_transient_measures_the_rise_time_of_each_step()
     {
