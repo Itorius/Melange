@@ -3,7 +3,7 @@ using System.Text;
 namespace Melange.Formats.LTspice;
 
 /// <summary>
-/// Decodes LTspice's text files, which come as UTF-16 LE (LTspice 24 often writes it, with or
+/// Decodes and encodes LTspice's text files, which come as UTF-16 LE (LTspice 24 often writes it, with or
 /// without a byte order mark), UTF-8, or the Windows code page of older versions.
 /// </summary>
 public static class LTspiceText
@@ -39,5 +39,15 @@ public static class LTspiceText
             // Latin-1 matches Windows-1252 for the characters LTspice libraries use, such as µ.
             return Encoding.Latin1.GetString(bytes);
         }
+    }
+
+    /// <summary>
+    /// The bytes of a file every LTspice version reads the same: plain ASCII when the text is, else UTF-16 LE with a byte
+    /// order mark, because older versions take UTF-8 for the Windows code page.
+    /// </summary>
+    public static byte[] Encode(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return Ascii.IsValid(text) ? Encoding.ASCII.GetBytes(text) : [.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes(text)];
     }
 }

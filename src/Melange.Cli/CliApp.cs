@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using Melange.Application;
+using Melange.Application.Export;
 using Melange.Core;
 using Melange.Core.Diagnostics;
 using Melange.Library.Sources;
@@ -31,6 +32,9 @@ public static class CliApp
           melange import <schematic.asc> [--output <folder>]
               Make a project from an LTspice schematic, in a new folder (default: next to it, with its name),
               and list what was not carried over. The schematic is not changed.
+          melange export <project.mproj> [--output <schematic.asc>] [--profile <name>] [--overwrite]
+              Make an LTspice schematic of a project (default: next to it, with its name), with the symbols and
+              blocks it needs in files beside it. The profile becomes its analysis (default: the active one).
           melange vectors <file.raw> [--names <a,b,...>] [--max-points <n>]
               Print vectors from a result file, sampled to at most n points per step (default 50).
           melange --version
@@ -74,6 +78,7 @@ public static class CliApp
                 "netlist" => Netlist(arguments, output, error),
                 "run" => await RunProfileAsync(arguments, output, error, cancellationToken).ConfigureAwait(false),
                 "import" => Import(arguments, output, error),
+                "export" => Export(arguments, output, error),
                 "vectors" => Vectors(arguments, output, error),
                 _ => UsageError(error, $"Unknown command '{args[0]}'."),
             };
@@ -99,6 +104,7 @@ public static class CliApp
         ["netlist"] = new(StringComparer.OrdinalIgnoreCase) { "profile", "dialect" },
         ["run"] = new(StringComparer.OrdinalIgnoreCase) { "profile", "simulator", "simulator-path", "timeout" },
         ["import"] = new(StringComparer.OrdinalIgnoreCase) { "output" },
+        ["export"] = new(StringComparer.OrdinalIgnoreCase) { "output", "profile", "overwrite" },
         ["vectors"] = new(StringComparer.OrdinalIgnoreCase) { "names", "max-points" },
     };
 
@@ -154,6 +160,52 @@ public static class CliApp
         WriteDiagnostics(report, session.Schematic, error);
         output.WriteLine($"Project: {project}");
         output.WriteLine($"Profiles: {(session.Profiles.Count == 0 ? "none" : string.Join(", ", session.Profiles.Select(p => p.Name)))}");
+        return Success;
+    }
+
+    private static int Export(Arguments arguments, TextWriter output, TextWriter error)
+    {
+        var session = OpenProject(arguments, error);
+        if (session is null)
+        {
+            return Failure;
+        }
+
+        var project = session.Project;
+        if (arguments.Option("profile") is { } profile)
+        {
+            project = project with { ActiveProfile = PickProfile(session, profile).Name };
+        }
+
+        var file = Path.GetFullPath(arguments.Option("output") ?? Path.ChangeExtension(session.Path!, ProjectImport.LTspiceExtension));
+        if (!Path.GetExtension(file).Equals(ProjectImport.LTspiceExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new UsageException($"{file} is not an LTspice schematic (.asc).");
+        }
+
+        var folder = Path.GetDirectoryName(file)!;
+        var export = LTspiceExport.Create(project, Catalog(), new LTspiceDialect(), Path.GetFileNameWithoutExtension(file));
+        if (!arguments.Has("overwrite"))
+        {
+            var there = export.Conflicts(folder).ToList();
+            if (File.Exists(file))
+            {
+                there.Insert(0, Path.GetFileName(file));
+            }
+
+            if (there.Count > 0)
+            {
+                throw new FailureException($"{folder} has {string.Join(", ", there)} already. Replace with --overwrite, or give another file with --output.");
+            }
+        }
+
+        export.Write(folder);
+        WriteDiagnostics(export.Report, session.Schematic, error);
+        foreach (var written in export.Files)
+        {
+            output.WriteLine(Path.Combine(folder, written.Name));
+        }
+
         return Success;
     }
 
@@ -388,14 +440,19 @@ public static class CliApp
             null => id.ToString(),
         };
 
-    /// <summary>One positional argument and <c>--name value</c> options.</summary>
+    /// <summary>One positional argument, <c>--name value</c> options and flags.</summary>
     private sealed class Arguments
     {
+        private static readonly HashSet<string> Flags = new(StringComparer.OrdinalIgnoreCase) { "overwrite" };
+
         private readonly Dictionary<string, string> _options = new(StringComparer.OrdinalIgnoreCase);
 
         public string? Positional { get; private set; }
 
         public IEnumerable<string> Names => _options.Keys;
+
+        /// <summary>Whether an option without a value was given.</summary>
+        public bool Has(string name) => _options.ContainsKey(name);
 
         public string? Option(string name) => _options.GetValueOrDefault(name);
 
@@ -407,6 +464,12 @@ public static class CliApp
             {
                 if (args[i].StartsWith("--", StringComparison.Ordinal))
                 {
+                    if (Flags.Contains(args[i][2..]))
+                    {
+                        arguments._options[args[i][2..]] = "";
+                        continue;
+                    }
+
                     if (i + 1 >= args.Length)
                     {
                         problem = $"{args[i]} needs a value.";

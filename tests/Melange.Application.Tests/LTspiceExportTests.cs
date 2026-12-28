@@ -1,0 +1,304 @@
+using Melange.Analysis;
+using Melange.Application.Export;
+using Melange.Core;
+using Melange.Core.Geometry;
+using Melange.Core.Units;
+using Melange.Formats.LTspice.Schematics;
+using Melange.Formats.LTspice.Symbols;
+using Melange.IO;
+using Melange.Library.Sources;
+using Melange.Netlist;
+using Melange.Schematic;
+using Melange.Simulators.LTspice;
+using Melange.Simulators.LTspice.Library;
+
+namespace Melange.Application.Tests;
+
+public sealed class LTspiceExportTests : IDisposable
+{
+    private static readonly LTspiceDialect Dialect = new();
+    private readonly string _folder = Directory.CreateTempSubdirectory("melange-export-").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    [Theory]
+    [InlineData("audio-amplifier")]
+    [InlineData("buck-converter")]
+    [InlineData("butterworth-filter")]
+    [InlineData("opamp-stability")]
+    [InlineData("rc-lowpass")]
+    [InlineData("ring-oscillator")]
+    [InlineData("rlc-resonance")]
+    [InlineData("transistor-curves")]
+    public void LTspice_makes_the_same_circuit_of_a_sample(string sample)
+    {
+        var (session, _) = DocumentSession.Open(Path.Combine(Root(), "samples", sample, sample + ".mproj"));
+
+        Assert.All(Export(session!.Project).Report, d => Assert.Equal(LTspiceExport.ToleranceCode, d.Code));
+        AssertSameCircuit(session.Project);
+    }
+
+    [Fact]
+    public void An_imported_schematic_goes_back_to_the_same_circuit()
+    {
+        var samples = Path.Combine(Root(), "samples", "ltspice-import");
+        var original = Directory.GetFiles(samples).ToDictionary(f => Path.GetFileName(f), File.ReadAllText, StringComparer.OrdinalIgnoreCase);
+        var (session, _) = ProjectImport.FromLTspice(Path.Combine(samples, "two-stage-filter.asc"), Catalog());
+
+        var export = Export(session.Project);
+
+        Assert.Empty(export.Report);
+        AssertSameCircuit(session.Project);
+        var before = new LTspiceNetlister(original, Installed).Parts("two-stage-filter").ToDictionary(p => p.Name);
+        var after = new LTspiceNetlister(Files(export), Installed).Parts("export").ToDictionary(p => p.Name);
+        Assert.Equal(before.Keys.Order(), after.Keys.Order());
+        Assert.All(before.Values.Where(p => p.Name[0] != 'X'), p => Assert.Equal(p.Rest, after[p.Name].Rest));
+
+        var first = AscReader.Read(original["two-stage-filter.asc"]);
+        var second = AscReader.Read(export.Files[0].Text);
+        Assert.Equal(first.Wires.ToHashSet(), second.Wires.ToHashSet());
+        Assert.Equal(first.Symbols.Select(s => (s.Position, s.Orientation)).ToHashSet(), second.Symbols.Select(s => (s.Position, s.Orientation)).ToHashSet());
+        Assert.Equal(first.Flags.Select(f => (f.Position, f.Name)).ToHashSet(), second.Flags.Select(f => (f.Position, f.Name)).ToHashSet());
+    }
+
+    [Fact]
+    public void Every_orientation_keeps_its_connections()
+    {
+        var sheet = new Sheet(ObjectId.NewId(), "Main");
+        for (var i = 0; i < Orientation.All.Count; i++)
+        {
+            var part = Part("melange-basic:npn", $"Q{i + 1}", 400 * i, 0) with { Orientation = Orientation.All[i] };
+            sheet = sheet.With([part, .. "cbe".Select((name, pin) => new NetLabel(ObjectId.NewId(), PinOf(part, pin), $"{name}{i}"))]);
+        }
+
+        AssertSameCircuit(Project(sheet));
+        Assert.Equal(["c5", "b5", "e5"], new LTspiceNetlister(Files(Export(Project(sheet))), Installed).Parts("export").Single(p => p.Name == "Q6").Nodes);
+    }
+
+    [Fact]
+    public void Several_top_sheets_become_one_that_is_still_connected()
+    {
+        var one = new Sheet(ObjectId.NewId(), "One").With(
+        [
+            Part("melange-basic:resistor", "R1", 0, 0, ("value", "1k")),
+            new GlobalOrLocal("shared", 0, 0).Port(),
+            new GlobalOrLocal("local", 0, 64).Label(),
+        ]);
+        var two = new Sheet(ObjectId.NewId(), "Two").With(
+        [
+            Part("melange-basic:resistor", "R2", 0, 0, ("value", "2k")),
+            new GlobalOrLocal("shared", 0, 0).Port(),
+            new GlobalOrLocal("local", 0, 64).Label(),
+        ]);
+        var project = Project(one, two);
+
+        AssertSameCircuit(project);
+        Assert.Contains(Export(project).Report, d => d.Code == LTspiceExport.SheetsCode);
+    }
+
+    [Fact]
+    public void Names_inside_a_block_stay_apart_and_match_its_pins()
+    {
+        // The local x is not the global one, and "in 1" is not a name LTspice knows.
+        var inner = new Sheet(ObjectId.NewId(), "Inner").With(
+        [
+            Part("melange-basic:resistor", "R1", 0, 0, ("value", "1k")),
+            Part("melange-basic:resistor", "R2", 160, 0, ("value", "2k")),
+            new Port(ObjectId.NewId(), new GridPoint(0, 0), "in 1"),
+            new NetLabel(ObjectId.NewId(), new GridPoint(0, 0), "same"),
+            new NetLabel(ObjectId.NewId(), new GridPoint(0, 64), "x"),
+            new NetLabel(ObjectId.NewId(), new GridPoint(160, 0), "x", LabelScope.Global),
+            new NetLabel(ObjectId.NewId(), new GridPoint(160, 64), "0"),
+        ]);
+        var top = new Sheet(ObjectId.NewId(), "Top").With([new ComponentInstance(ObjectId.NewId(), ComponentRef.ForSheet(inner.Id), "X1", new GridPoint(0, 0))]);
+
+        var files = Files(Export(Project(top, inner)));
+        var netlister = new LTspiceNetlister(files, Installed);
+        var parts = netlister.Parts("export-Inner");
+
+        Assert.Equal([netlister.Symbol("export-Inner").Pins.Single().Attributes["PinName"], "x_2"], parts[0].Nodes);
+        Assert.Equal(["x", "0"], parts[1].Nodes);
+        Assert.Contains("!.global x", files["export.asc"], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Profiles_become_directives_and_comments_that_import_reads_back()
+    {
+        var (session, _) = RcProject.Create(_folder);
+        var project = session.Project with
+        {
+            Profiles =
+            [
+                new SimulationProfile("Transient", new Tran(new Time(5e-3))),
+                new SimulationProfile("Bode", new Ac(AcSweepType.Decade, 20, new Frequency(1), new Frequency(1e6))),
+            ],
+            ActiveProfile = "Bode",
+        };
+
+        var export = Export(project);
+        var texts = AscReader.Read(export.Files[0].Text).Texts;
+        Assert.Contains(texts, t => t.IsDirective && t.Text == ".ac dec 20 1 1meg");
+        Assert.Contains(texts, t => !t.IsDirective && t.Text == "tran 5m");
+
+        export.Write(_folder);
+        var (imported, _) = ProjectImport.FromLTspice(Path.Combine(_folder, "export.asc"), Catalog());
+        Assert.Equal([new Ac(AcSweepType.Decade, 20, new Frequency(1), new Frequency(1e6)), new Tran(new Time(5e-3))], imported.Profiles.Select(p => p.Analysis));
+        Assert.IsType<Ac>(imported.ActiveProfile!.Analysis);
+    }
+
+    [Fact]
+    public void A_net_without_a_label_that_a_directive_names_gets_one()
+    {
+        var (session, _) = RcProject.Create(_folder);
+        var sheet = session.Schematic.Sheets[0];
+        var node = Elaborate(session.Project).Elements.Single(e => e.Name == "R1").Nodes[0];
+        var project = session.Project with
+        {
+            Schematic = session.Schematic.ReplaceSheet(sheet.With([new Directive(ObjectId.NewId(), new GridPoint(0, 300), $".ic V({node})=1")])),
+        };
+
+        Assert.Contains(AscReader.Read(Export(project).Files[0].Text).Flags, f => f.Name == node);
+        AssertSameCircuit(project);
+    }
+
+    [Fact]
+    public void What_LTspice_cannot_have_is_reported()
+    {
+        var sheet = new Sheet(ObjectId.NewId(), "Main").With(
+        [
+            Part("nowhere:thing", "U1", 0, 0),
+            Part("melange-basic:resistor", "R1", 0, 200, ("value", "1k"), ("tol", "5%")),
+            new NetLabel(ObjectId.NewId(), new GridPoint(0, 200), "a b"),
+        ]);
+
+        var export = Export(Project(sheet));
+
+        Assert.Equal([LTspiceExport.SkippedCode, LTspiceExport.RenamedCode, LTspiceExport.ToleranceCode], export.Report.Select(d => d.Code).OrderBy(c => c != LTspiceExport.SkippedCode).ThenBy(c => c, StringComparer.Ordinal));
+        Assert.Contains("SYMATTR Value 1k\n", export.Files[0].Text.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Text_that_is_not_ASCII_and_line_breaks_survive()
+    {
+        var sheet = new Sheet(ObjectId.NewId(), "Main").With([new TextItem(ObjectId.NewId(), new GridPoint(0, 0), "10 µF, 5 Ω\nsecond \\n line")]);
+        Export(Project(sheet)).Write(_folder);
+
+        Assert.Equal("10 µF, 5 Ω\nsecond \\n line", AscReader.Read(File.ReadAllBytes(Path.Combine(_folder, "export.asc"))).Texts[0].Text);
+    }
+
+    [Fact]
+    public void Only_other_peoples_files_are_conflicts()
+    {
+        var (session, _) = RcProject.Create(_folder);
+        var export = Export(session.Project);
+        Assert.Empty(export.Conflicts(_folder));
+
+        export.Write(_folder);
+        Assert.Empty(export.Conflicts(_folder));
+
+        File.WriteAllText(Path.Combine(_folder, "melange-resistor.asy"), "mine");
+        Assert.Equal(["melange-resistor.asy"], export.Conflicts(_folder));
+    }
+
+    private static LTspiceExportResult Export(Project project) => LTspiceExport.Create(project, Catalog(), Dialect, "export");
+
+    private static NetlistDocument Elaborate(Project project) =>
+        new Elaborator(Catalog()).Elaborate(project.Schematic, new SimulationProfile("Any", new OperatingPoint()), "any", Dialect).Document;
+
+    /// <summary>
+    /// The netlist LTspice makes of the exported files has the parts, values and connections of Melange's own. Only the
+    /// numbers of nets without a name may differ.
+    /// </summary>
+    private static void AssertSameCircuit(Project project)
+    {
+        var document = Elaborate(project);
+        var ltspice = new LTspiceNetlister(Files(Export(project)), Installed);
+        Same(document.Elements, "export");
+        foreach (var block in document.Subcircuits)
+        {
+            Same(block.Elements, "export-" + block.Name);
+            var symbol = ltspice.Symbol("export-" + block.Name);
+            Assert.Equal(block.Ports, symbol.Pins.Select(p => p.Attributes["PinName"]));
+        }
+
+        void Same(IEnumerable<NetlistElement> elements, string schematic)
+        {
+            var actual = ltspice.Parts(schematic).ToDictionary(p => p.Name);
+            var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var expected = elements.ToList();
+            Assert.Equal(expected.Select(e => e.Name).Order(), actual.Keys.Order());
+            foreach (var element in expected)
+            {
+                var line = element.Definition.Render(element.Origin.Object, element.Name, element.Nodes, element.Properties, Dialect.Id).Text!.Split(' ', 2)[1];
+                var part = actual[element.Name];
+                foreach (var node in part.Nodes)
+                {
+                    var word = line.Split(' ', 2);
+                    if (!nodes.TryAdd(node, word[0]))
+                    {
+                        Assert.Equal(nodes[node], word[0]);
+                    }
+
+                    Assert.True(node[0] == '?' || node.Equals(word[0], StringComparison.OrdinalIgnoreCase), $"{element.Name}: {node} is not {word[0]}");
+                    line = word.Length > 1 ? word[1] : "";
+                }
+
+                if (element.Name[0] != 'X' || element.BlockSheet is null)
+                {
+                    Assert.Equal(line, part.Rest);
+                    continue;
+                }
+
+                // LTspice gets every parameter, Melange writes only those that differ from the block's.
+                var words = line.Split(' ');
+                Assert.StartsWith("export-" + words[0], part.Rest, StringComparison.Ordinal);
+                Assert.All(words.Skip(1), w => Assert.Contains(w, part.Rest.Split(' ')));
+            }
+
+            Assert.Equal(nodes.Count, nodes.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        }
+    }
+
+    private static Dictionary<string, string> Files(LTspiceExportResult export) => export.Files.ToDictionary(f => f.Name, f => f.Text, StringComparer.OrdinalIgnoreCase);
+
+    private static AsySymbol Installed(string name)
+    {
+        var part = new LTspicePrimitives().LoadDefinition(name)!;
+        var prefix = name is "npn" or "pnp" ? "Q" + name[0] : name is "nmos" or "pmos" ? "M" + name[0] : part.SpicePrefix;
+        return new AsySymbol("CELL", [], [], [], new Dictionary<string, string> { ["Prefix"] = prefix.ToUpperInvariant() },
+            [.. part.Pins.Select((p, i) => new AsyPin(p.Position, new AsyAlignment("NONE"), 0, new Dictionary<string, string> { ["SpiceOrder"] = $"{i + 1}" }))], []);
+    }
+
+    private static LibraryCatalog Catalog()
+    {
+        var catalog = LibraryCatalog.CreateBasic();
+        catalog.Add(new LTspicePrimitives());
+        return catalog;
+    }
+
+    private static Project Project(params Sheet[] sheets) => new("export") { Schematic = sheets.Aggregate(SchematicDocument.Empty, (d, s) => d.AddSheet(s)) };
+
+    private static ComponentInstance Part(string reference, string designator, int x, int y, params (string, string)[] properties) =>
+        new(ObjectId.NewId(), ComponentRef.Parse(reference), designator, new GridPoint(x, y)) { Properties = PropertyBag.Create(properties) };
+
+    private static GridPoint PinOf(ComponentInstance part, int pin) =>
+        part.Orientation.Apply(Catalog().Find(part.Definition.ToString())!.Pins[pin].Position) + part.Position;
+
+    private static string Root()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder.FullName, "Melange.slnx")))
+        {
+            folder = folder.Parent!;
+        }
+
+        return folder.FullName;
+    }
+
+    private sealed record GlobalOrLocal(string Name, int X, int Y)
+    {
+        public Port Port() => new(ObjectId.NewId(), new GridPoint(X, Y), Name, PortDirection.Bidirectional);
+
+        public NetLabel Label() => new(ObjectId.NewId(), new GridPoint(X, Y), Name);
+    }
+}

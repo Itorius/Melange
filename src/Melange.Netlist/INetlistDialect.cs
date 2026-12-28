@@ -40,4 +40,11 @@ public interface INetlistDialect
     /// no need to call both. When it has errors, the text is for inspection only: do not simulate it.
     /// </summary>
     NetlistArtifact Write(NetlistDocument document, NetlistWriteOptions? options = null);
+
+    /// <summary>
+    /// The statements that carry the profile of <paramref name="document"/>, as directives for a schematic of the simulator: its
+    /// analysis, sweeps, measurements, options and saved vectors, in netlist names. Without tolerance runs, which change
+    /// the parts too.
+    /// </summary>
+    IReadOnlyList<string> ProfileLines(NetlistDocument document) => [];
 }
