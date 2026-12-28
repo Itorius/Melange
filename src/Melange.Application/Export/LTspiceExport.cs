@@ -246,7 +246,8 @@ public static partial class LTspiceExport
         /// <summary>A part as an LTspice symbol instance; null when it cannot be one, which is reported.</summary>
         public AscSymbol? Symbol(ComponentInstance component, IReadOnlyDictionary<ObjectId, NetlistElement> elements, GridPoint offset)
         {
-            var definition = catalog.Find(component.Definition.ToString());
+            var found = catalog.Find(component.Definition.ToString());
+            var definition = found?.For(component.Properties) ?? found;
             var isBlock = component.Definition.SheetId is not null;
             var isLTspice = component.Definition.Source.Equals(LTspiceSource, StringComparison.OrdinalIgnoreCase);
             if ((definition is null && !isLTspice) || (isBlock && !elements.ContainsKey(component.Id)))
@@ -299,6 +300,7 @@ public static partial class LTspiceExport
                     "spiceline" => "SpiceLine",
                     "spiceline2" => "SpiceLine2",
                     "spicemodel" => "SpiceModel",
+                    ComponentDefinition.PrefixProperty => "Prefix",
 
                     // Some symbols name their file in SpiceModel (LTspiceSymbolMapper).
                     ComponentDefinition.ModelFileParameter => definition is not null && definition.FindParameter("spiceline") is null ? "SpiceModel" : "ModelFile",

@@ -61,6 +61,25 @@ public sealed class LTspiceExportTests : IDisposable
         Assert.Equal(first.Flags.Select(f => (f.Position, f.Name)).ToHashSet(), second.Flags.Select(f => (f.Position, f.Name)).ToHashSet());
     }
 
+    [Theory]
+    [InlineData("nmos", "SYMATTR Value UHF\nSYMATTR Prefix X", "XM1", "UHF")]
+    [InlineData("nmos", "SYMATTR Value MYFET\nSYMATTR Prefix MN", "M1", "MYFET")]
+    [InlineData("ind", "SYMATTR Value Hc=16. Bs=.44 Br=.10 A=0.0000251 Lm=0.0198 Lg=0.0006858 N=1000", "LM1", "Hc=16. Bs=.44 Br=.10 A=0.0000251 Lm=0.0198 Lg=0.0006858 N=1000")]
+    [InlineData("res", "SYMATTR Value R=V(a)*2", "RM1", "R=V(a)*2")]
+    public void An_imported_part_with_syntax_of_its_own_goes_back_as_it_was(string symbol, string attributes, string name, string rest)
+    {
+        var asc = Path.Combine(_folder, "part.asc");
+        File.WriteAllText(asc, $"Version 4\nSHEET 1 880 680\nSYMBOL {symbol} 0 0 R0\nSYMATTR InstName M1\n{attributes}\n");
+        var (session, _) = ProjectImport.FromLTspice(asc, Catalog());
+
+        var export = Export(session.Project);
+
+        Assert.Empty(export.Report);
+        AssertSameCircuit(session.Project);
+        var part = Assert.Single(new LTspiceNetlister(Files(export), Installed).Parts("export"));
+        Assert.Equal((name, rest), (part.Name.Replace("§", "", StringComparison.Ordinal), part.Rest));
+    }
+
     [Fact]
     public void Every_orientation_keeps_its_connections()
     {
