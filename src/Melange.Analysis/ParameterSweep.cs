@@ -35,12 +35,15 @@ public enum SweepSpacing
 /// A profile can nest up to <see cref="SimulationProfile.MaxSweeps"/> of them.
 /// </summary>
 /// <param name="Kind">Whether <paramref name="Target"/> is a parameter or a source.</param>
-/// <param name="Target">The parameter's name, or the source's designator such as <c>V1</c>.</param>
+/// <param name="Target">The parameter's name, or the source's designator such as <c>V1</c>, or <see cref="DcSweep.Temperature"/>.</param>
 /// <param name="Spacing">How the values are chosen.</param>
 public sealed record ParameterSweep(SweepTargetKind Kind, string Target, SweepSpacing Spacing)
 {
     /// <summary>More runs than this is almost certainly a mistake.</summary>
     public const long MaxRuns = 100_000;
+
+    /// <summary>Whether the temperature is swept, in a circuit without a part of that name.</summary>
+    public bool IsTemperature => Kind == SweepTargetKind.Source && string.Equals(Target, DcSweep.Temperature, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>First value (all spacings but <see cref="SweepSpacing.List"/>).</summary>
     public double Start { get; init; }

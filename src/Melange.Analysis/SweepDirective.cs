@@ -19,8 +19,16 @@ public static class SweepDirective
     public static ParameterSweep? Parse(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        var tokens = line.Split([' ', '\t', ','], StringSplitOptions.RemoveEmptyEntries).Skip(1).ToList();
-        if (!IsSweepCard(line) || tokens.Count == 0)
+        return IsSweepCard(line) ? Parse(line.Split([' ', '\t', ','], StringSplitOptions.RemoveEmptyEntries).Skip(1)) : null;
+    }
+
+    /// <summary>The sweep that the words after <c>.step</c> describe, which are also those of an outer sweep of a <c>.dc</c> line.</summary>
+    /// <param name="words">The words.</param>
+    /// <param name="temperature">Whether <c>temp</c> is taken as a target.</param>
+    internal static ParameterSweep? Parse(IEnumerable<string> words, bool temperature = false)
+    {
+        var tokens = words.ToList();
+        if (tokens.Count == 0)
         {
             return null;
         }
@@ -45,7 +53,8 @@ public static class SweepDirective
         }
 
         if (tokens.Count < 2 || !ParameterSweep.IsIdentifier(tokens[0]) ||
-            (kind == SweepTargetKind.Source && char.ToUpperInvariant(tokens[0][0]) is not ('V' or 'I')))
+            (kind == SweepTargetKind.Source && char.ToUpperInvariant(tokens[0][0]) is not ('V' or 'I') &&
+             !(temperature && tokens[0].Equals(DcSweep.Temperature, StringComparison.OrdinalIgnoreCase))))
         {
             return null;
         }
