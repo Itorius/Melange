@@ -42,12 +42,45 @@ public static class LTspiceText
     }
 
     /// <summary>
-    /// The bytes of a file every LTspice version reads the same: plain ASCII when the text is, else UTF-16 LE with a byte
-    /// order mark, because older versions take UTF-8 for the Windows code page.
+    /// The bytes of a schematic or symbol in the Windows code page, one per character. LTspice 26 does not open these files in
+    /// UTF-16, and takes UTF-8 for the code page. Characters it lacks are replaced as <see cref="Encodable"/> does.
     /// </summary>
-    public static byte[] Encode(string text)
+    public static byte[] Encode(string text) => Encoding.Latin1.GetBytes(Encodable(text));
+
+    /// <summary>The text with only characters <see cref="Encode"/> can write: common others spelled out (Ω as Ohm), the rest as <c>?</c>.</summary>
+    public static string Encodable(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return Ascii.IsValid(text) ? Encoding.ASCII.GetBytes(text) : [.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes(text)];
+        if (Ascii.IsValid(text))
+        {
+            return text;
+        }
+
+        var result = new StringBuilder(text.Length);
+        foreach (var rune in text.EnumerateRunes())
+        {
+            // Latin-1 matches Windows-1252 except for its control characters.
+            result.Append(rune.Value switch
+            {
+                < 0x80 or (>= 0xA0 and <= 0xFF) => rune.ToString(),
+                'μ' => "µ", // the Greek letter as the micro sign
+                'Ω' or 0x2126 => "Ohm",
+                '√' => "sqrt",
+                'Δ' => "delta ",
+                'π' => "pi",
+                '≤' => "<=",
+                '≥' => ">=",
+                '≈' => "~",
+                '−' or '–' or '—' => "-",
+                '‘' or '’' => "'",
+                '“' or '”' => "\"",
+                '…' => "...",
+                '→' => "->",
+                '•' => "·",
+                _ => "?",
+            });
+        }
+
+        return result.ToString();
     }
 }

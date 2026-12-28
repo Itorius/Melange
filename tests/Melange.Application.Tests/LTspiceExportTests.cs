@@ -178,12 +178,19 @@ public sealed class LTspiceExportTests : IDisposable
     }
 
     [Fact]
-    public void Text_that_is_not_ASCII_and_line_breaks_survive()
+    public void Text_is_in_the_Windows_code_page_which_LTspice_reads()
     {
-        var sheet = new Sheet(ObjectId.NewId(), "Main").With([new TextItem(ObjectId.NewId(), new GridPoint(0, 0), "10 µF, 5 Ω\nsecond \\n line")]);
-        Export(Project(sheet)).Write(_folder);
+        var sheet = new Sheet(ObjectId.NewId(), "Main").With([new TextItem(ObjectId.NewId(), new GridPoint(0, 0), "© 10 µF, 5 Ω, 雪\nsecond \\n line")]);
+        var export = Export(Project(sheet));
+        export.Write(_folder);
 
-        Assert.Equal("10 µF, 5 Ω\nsecond \\n line", AscReader.Read(File.ReadAllBytes(Path.Combine(_folder, "export.asc"))).Texts[0].Text);
+        // UTF-16 does not open in LTspice 26, and UTF-8 shows µ as Âµ.
+        var bytes = File.ReadAllBytes(Path.Combine(_folder, "export.asc"));
+        Assert.Equal((byte)'V', bytes[0]);
+        Assert.Contains((byte)0xB5, bytes);
+        Assert.DoesNotContain((byte)0xC2, bytes);
+        Assert.Equal("© 10 µF, 5 Ohm, ?\nsecond \\n line", AscReader.Read(bytes).Texts[0].Text);
+        Assert.EndsWith(": Ω雪", Assert.Single(export.Report, d => d.Code == LTspiceExport.CharactersCode).Message, StringComparison.Ordinal);
     }
 
     [Fact]

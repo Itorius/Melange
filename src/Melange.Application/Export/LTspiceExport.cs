@@ -63,6 +63,7 @@ public static partial class LTspiceExport
     public const string ToleranceCode = "export.tolerance";
     public const string RenamedCode = "export.renamed";
     public const string FileReferenceCode = "export.file-reference";
+    public const string CharactersCode = "export.characters";
     public const string SheetsCode = "export.sheets";
 
     private const string LTspiceSource = "ltspice";
@@ -145,7 +146,14 @@ public static partial class LTspiceExport
                 _report.Add(Diagnostic.Info(ToleranceCode, "Tolerances and tolerance runs are not carried over; LTspice runs the nominal values."));
             }
 
-            return new LTspiceExportResult([new LTspiceExportFile(name + ".asc", AscWriter.Write(top.ToSchematic())), .. _files],
+            LTspiceExportFile[] files = [new(name + ".asc", AscWriter.Write(top.ToSchematic())), .. _files];
+            var replaced = string.Concat(files.SelectMany(f => f.Text.EnumerateRunes()).Distinct().Select(r => r.ToString()).Where(c => LTspiceText.Encodable(c) != c && c != "μ"));
+            if (replaced.Length > 0)
+            {
+                _report.Add(Diagnostic.Warning(CharactersCode, $"LTspice files cannot have these characters, which are spelled out or replaced by a question mark: {replaced}"));
+            }
+
+            return new LTspiceExportResult([.. files.Select(f => f with { Text = LTspiceText.Encodable(f.Text) })],
                 [.. _report.DistinctBy(d => (d.Code, d.Message)).OrderByDescending(d => d.Severity)]);
         }
 
