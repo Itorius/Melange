@@ -21,6 +21,9 @@ public sealed record ProjectFileContent(
 
     /// <summary>How each profile's results were last plotted.</summary>
     public ImmutableDictionary<string, PlotLayout> PlotLayouts { get; init; } = ImmutableDictionary.Create<string, PlotLayout>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Result files kept with the project, relative to its folder or as full paths, with <c>/</c> separators.</summary>
+    public ImmutableList<string> ResultFiles { get; init; } = [];
 }
 
 /// <summary>Reads and writes <c>.mproj</c> files. Quantities are written in SPICE notation (<c>1m</c>, <c>10meg</c>).</summary>
@@ -29,7 +32,7 @@ public static class ProjectSerializer
     public const string Format = "melange.project";
     public const int Version = 1;
 
-    private static readonly HashSet<string> RootKeys = ["format", "version", "name", "sheets", "profiles", "activeProfile", "plotLayouts", "simulator"];
+    private static readonly HashSet<string> RootKeys = ["format", "version", "name", "sheets", "profiles", "activeProfile", "plotLayouts", "resultFiles", "simulator"];
     private static readonly HashSet<string> ProfileKeys = ["name", "analysis", "options", "saves", "sweeps", "tolerance", "measurements", "compressWaveforms"];
 
     private static readonly Dictionary<string, AcSweepType> Sweeps = new()
@@ -126,6 +129,17 @@ public static class ProjectSerializer
                 writer.WriteEndObject();
             }
 
+            if (!content.ResultFiles.IsEmpty)
+            {
+                writer.WriteStartArray("resultFiles");
+                foreach (var file in content.ResultFiles)
+                {
+                    writer.WriteStringValue(file);
+                }
+
+                writer.WriteEndArray();
+            }
+
             if (content.PreferredSimulator is not null)
             {
                 writer.WriteString("simulator", content.PreferredSimulator);
@@ -196,6 +210,7 @@ public static class ProjectSerializer
         {
             ActiveProfile = JsonFile.OptionalString(root, "activeProfile", "$"),
             PlotLayouts = ReadPlotLayouts(root),
+            ResultFiles = root["resultFiles"] is JsonArray files ? [.. files.Select(f => f is JsonValue v && v.TryGetValue<string>(out var file) ? file : null).OfType<string>().Where(f => f.Length > 0)] : [],
         };
     }
 

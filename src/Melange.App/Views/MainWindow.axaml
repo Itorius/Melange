@@ -150,6 +150,7 @@
             <MenuItem Header="Spectru_m (FFT)" x:Name="SpectrumItem" x:DataType="vm:ResultsViewModel" cmd:Cmd.Id="plot.toggleSpectrum" ToggleType="CheckBox"
                       IsChecked="{Binding SelectedPlot.IsSpectrum, Mode=TwoWay, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanShowSpectrum, FallbackValue=False}" />
             <Separator />
+            <MenuItem Header="Sche_matic" cmd:Cmd.Id="view.showSchematic" />
             <MenuItem Header="_Results" cmd:Cmd.Id="view.showResults" />
             <MenuItem Header="_Project" cmd:Cmd.Id="view.showProject" />
             <MenuItem Header="L_ibrary" cmd:Cmd.Id="view.showLibrary" />

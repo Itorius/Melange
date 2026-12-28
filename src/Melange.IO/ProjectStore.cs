@@ -89,6 +89,7 @@ public static class ProjectStore
             PreferredSimulator = content.PreferredSimulator,
             ActiveProfile = content.ActiveProfile,
             PlotLayouts = content.PlotLayouts,
+            ResultFiles = [.. content.ResultFiles.Select(f => FullResultPath(folder, f)).OfType<string>()],
             SheetPaths = paths.ToImmutable(),
             Preserved = preserved,
             IsReadOnly = readOnly,
@@ -138,12 +139,26 @@ public static class ProjectStore
             ActiveProfile = project.ActiveProfile,
             // Layouts of removed profiles are kept for undo, not saved.
             PlotLayouts = project.PlotLayouts.RemoveRange(project.PlotLayouts.Keys.Where(k => project.FindProfile(k) is null)),
+            ResultFiles = [.. project.ResultFiles.Select(f => Path.GetRelativePath(folder, f).Replace(Path.DirectorySeparatorChar, '/'))],
         };
         writes.Add((projectFile, ProjectSerializer.Write(content)));
         WriteAll(writes);
 
         // Forget paths of sheets that no longer exist.
         return project with { SheetPaths = paths.ToImmutable().RemoveRange(paths.Keys.Where(id => project.Schematic.FindSheet(id) is null)) };
+    }
+
+    /// <summary>The full path of a kept result file, which may be anywhere; null when it is not a path here (of another system, say).</summary>
+    private static string? FullResultPath(string folder, string file)
+    {
+        try
+        {
+            return Path.GetFullPath(Path.Combine(folder, file.Replace('/', Path.DirectorySeparatorChar)));
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
     }
 
     /// <summary>The full path of a sheet, or null when the path is absolute or leaves the project folder.</summary>

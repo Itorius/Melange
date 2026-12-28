@@ -218,7 +218,7 @@ public sealed partial class ResultsViewModel
         {
             null => null,
             { IsUnchanged: true } => "no changes",
-            var comparison => LogPaneViewModel.Describe(comparison, first: false),
+            var comparison => RunHistoryViewModel.Describe(comparison, first: false),
         };
     }
 

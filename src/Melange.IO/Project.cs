@@ -21,6 +21,12 @@ public sealed record Project(string Name)
     /// <summary>How each profile's results were last plotted, by profile name (ignoring case).</summary>
     public ImmutableDictionary<string, PlotLayout> PlotLayouts { get; init; } = ImmutableDictionary.Create<string, PlotLayout>(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Result files kept with the project besides its runs, as full paths. The project file has them relative to its
+    /// folder where it can, so a project that moves with its files still finds them.
+    /// </summary>
+    public ImmutableList<string> ResultFiles { get; init; } = [];
+
     /// <summary>The simulator to use when the user does not pick one, such as <c>ltspice</c>.</summary>
     public string? PreferredSimulator { get; init; }
 

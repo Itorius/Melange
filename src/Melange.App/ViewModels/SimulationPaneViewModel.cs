@@ -118,6 +118,17 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
         }
     }
 
+    /// <summary>Renames a profile; <see cref="Error"/> says why when it cannot have that name.</summary>
+    public void RenameProfile(string name, string newName)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(newName);
+        if (Session.FindProfile(name) is { } profile && !string.Equals(profile.Name, newName, StringComparison.Ordinal))
+        {
+            Execute(new UpdateProfile(profile.Name, profile with { Name = newName }));
+        }
+    }
+
     [RelayCommand]
     private void DuplicateProfile()
     {

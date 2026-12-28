@@ -26,13 +26,14 @@ public sealed class WorkbenchViewLocator : IDataTemplate
         {
             WorkbenchIds.Settings => new SettingsView(),
             WorkbenchIds.SchematicDocument => new SchematicEditorView(),
+            WorkbenchIds.Project => new ProjectPane(),
             WorkbenchIds.Library => new LibraryPane(),
             WorkbenchIds.Inspector => new InspectorPane(),
             WorkbenchIds.Simulation => new SimulationPane(),
             WorkbenchIds.Log => new LogPane(),
             WorkbenchIds.Results => new ResultsView(),
             WorkbenchIds.Problems => new ProblemsPane(),
-            _ => new EmptyStateView(),
+            _ => throw new ArgumentException($"{dockable.Id} is not a workbench pane.", nameof(param)),
         };
         view.DataContext = dockable.Context;
         if (dockable is INotifyPropertyChanged notifying)

@@ -27,6 +27,7 @@ public static class AppCommands
     public const string ToggleEveryRun = "plot.toggleEveryRun";
     public const string CommandPalette = "view.commandPalette";
     public const string ShortcutSheet = "help.shortcuts";
+    public const string ShowSchematic = "view.showSchematic";
     public const string ShowResults = "view.showResults";
     public const string ShowProject = "view.showProject";
     public const string ShowLibrary = "view.showLibrary";
@@ -72,6 +73,7 @@ public static class AppCommands
 
         // Panes, numbered like the tool windows of JetBrains IDEs.
         new(ShowResults, "Show Results", "View", "Alt+D1", "ChartLine"),
+        new(ShowSchematic, "Show Schematic", "View", "Alt+D8", "Cpu"),
         new(ShowProject, "Show Project", "View", "Alt+D2", "Folder"),
         new(ShowLibrary, "Show Library", "View", "Alt+D3", "BookOpen"),
         new(ShowInspector, "Show Inspector", "View", "Alt+D4", "Info"),

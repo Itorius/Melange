@@ -189,6 +189,24 @@ public sealed class DocumentSession
             : p with { PlotLayouts = p.PlotLayouts.Remove(profile.Name).Add(profile.Name, layout) });
     }
 
+    /// <summary>Keeps a result file with the project. Not an undo step; saved with the project.</summary>
+    public void KeepResultFile(string file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        var path = System.IO.Path.GetFullPath(file);
+        ChangeProject(p => p.ResultFiles.Contains(path, PathComparer) ? p : p with { ResultFiles = p.ResultFiles.Add(path) });
+    }
+
+    /// <summary>Takes a result file out of the project; the file itself stays.</summary>
+    public void ForgetResultFile(string file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        var path = System.IO.Path.GetFullPath(file);
+        ChangeProject(p => p.ResultFiles.Contains(path, PathComparer) ? p with { ResultFiles = p.ResultFiles.RemoveAll(f => PathComparer.Equals(f, path)) } : p);
+    }
+
+    private static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
     private T Change<T>(Func<T> action)
     {
         Project before, after;

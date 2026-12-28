@@ -1,5 +1,7 @@
+using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Media.Imaging;
+using Avalonia.VisualTree;
 using Melange.App.Services;
 using Melange.App.ViewModels;
 using Melange.App.Views;
@@ -69,7 +71,7 @@ public sealed class CompareRunsTests : IDisposable
         Task compared, loaded;
         do
         {
-            await window.Log.RefreshAsync();
+            await window.History.RefreshAsync();
             await (compared = window.Results.ComparisonLoaded);
             await (loaded = window.Results.SelectedPlot!.Loaded);
             window.Settle();
@@ -145,25 +147,25 @@ public sealed class CompareRunsTests : IDisposable
     public Task A_run_from_the_history_can_be_compared_and_then_deleted() => Headless.RunAsync(async () =>
     {
         var window = Window();
-        window.Log.ConfirmDelete = null;
+        window.History.ConfirmDelete = null;
         var (session, _) = RcProject.Create(_folder);
         Assert.Null(await window.OpenProjectAsync(session.Path!));
         await RunAsync(window);
         await RunAsync(window);
         var results = window.Results;
 
-        window.Log.SelectedRun = window.Log.Runs[0];
-        window.Log.CompareRunOfListCommand.Execute(null);
+        window.History.Selected = window.History.Runs[0];
+        window.History.CompareCommand.Execute(null);
         await SettleAsync(window);
         Assert.False(results.IsComparing);
 
-        window.Log.SelectedRun = window.Log.Runs.Single(r => r.Record.Folder == _runs[0]);
-        window.Log.CompareRunOfListCommand.Execute(null);
+        window.History.Selected = window.History.Runs.Single(r => r.Record.Folder == _runs[0]);
+        window.History.CompareCommand.Execute(null);
         await SettleAsync(window);
         Assert.Equal(_runs[0], results.ComparedRun!.Folder);
         Assert.Equal(["V(out)"], Dashed(results.SelectedPlot!));
 
-        await window.Log.DeleteRunCommand.ExecuteAsync(null);
+        await window.History.DeleteCommand.ExecuteAsync(null);
         await SettleAsync(window);
         Assert.False(Directory.Exists(_runs[0]));
         Assert.False(results.IsComparing);
@@ -177,7 +179,7 @@ public sealed class CompareRunsTests : IDisposable
     {
         _results = _ => Rc(1e-3);
         var window = Window();
-        window.Log.ConfirmDelete = null;
+        window.History.ConfirmDelete = null;
         var (session, r1) = RcProject.Create(_folder);
         Assert.Null(await window.OpenProjectAsync(session.Path!));
         await RunAsync(window);
@@ -186,9 +188,9 @@ public sealed class CompareRunsTests : IDisposable
         var last = results.Current;
         results.SelectedPlot!.Find("I(R1)")!.IsPlotted = true;
 
-        var first = window.Log.Runs.Single(r => r.Record.Folder == _runs[0]);
-        window.Log.SelectedRun = first;
-        await window.Log.OpenResultsCommand.ExecuteAsync(null);
+        var first = window.History.Runs.Single(r => r.Record.Folder == _runs[0]);
+        window.History.Selected = first;
+        await window.History.OpenResultsCommand.ExecuteAsync(null);
         await SettleAsync(window);
 
         // Shown like the last one, and still tied to the circuit it is of; what is changed in it does not touch the profile.
@@ -203,20 +205,20 @@ public sealed class CompareRunsTests : IDisposable
         Assert.Equal(["V(out)", "I(R1)"], window.Editor.Session.PlotLayoutOf("Transient")!.Vectors);
 
         // The last run is not opened twice.
-        window.Log.SelectedRun = window.Log.Runs.Single(r => r.Record.Folder == _runs[1]);
-        await window.Log.OpenResultsCommand.ExecuteAsync(null);
+        window.History.Selected = window.History.Runs.Single(r => r.Record.Folder == _runs[1]);
+        await window.History.OpenResultsCommand.ExecuteAsync(null);
         Assert.Same(last, results.Current);
 
-        window.Log.SelectedRun = window.Log.Runs.Single(r => r.Record.Folder == _runs[0]);
-        await window.Log.OpenResultsCommand.ExecuteAsync(null);
+        window.History.Selected = window.History.Runs.Single(r => r.Record.Folder == _runs[0]);
+        await window.History.OpenResultsCommand.ExecuteAsync(null);
         await RunAsync(window);
         Assert.Equal(ResultsSource.LastRun, results.Current!.Source);
         Assert.Equal(_runs[2], results.ShownRunFolder);
 
         // Deleting the run that is shown goes back to the last one.
-        window.Log.SelectedRun = window.Log.Runs.Single(r => r.Record.Folder == _runs[0]);
-        await window.Log.OpenResultsCommand.ExecuteAsync(null);
-        await window.Log.DeleteRunCommand.ExecuteAsync(null);
+        window.History.Selected = window.History.Runs.Single(r => r.Record.Folder == _runs[0]);
+        await window.History.OpenResultsCommand.ExecuteAsync(null);
+        await window.History.DeleteCommand.ExecuteAsync(null);
         Assert.Equal(_runs[2], results.ShownRunFolder);
         window.Close();
     });
@@ -259,6 +261,114 @@ public sealed class CompareRunsTests : IDisposable
         window.Close();
     });
 
+    private static ProjectNode Group(MainWindow window, ProjectNodeKind kind) => window.Project.Groups.Single(g => g.Kind == kind);
+
+    private static void Do(MainWindow window, ProjectNode node, string label) => window.Project.ActionsFor(node).Single(a => a.Label == label).Run!();
+
+    [Fact]
+    public Task The_project_pane_lists_the_runs_and_opens_them() => Headless.RunAsync(async () =>
+    {
+        _results = _ => Rc(1e-3);
+        var window = Window();
+        window.History.ConfirmDelete = null;
+        var (session, r1) = RcProject.Create(_folder);
+        Assert.Null(await window.OpenProjectAsync(session.Path!));
+        await RunAsync(window);
+        window.Editor.Apply(new SetProperty(window.Editor.Sheet!.Id, r1.Id, "value", "500"));
+        await RunAsync(window);
+        window.Commands.Execute(Commands.AppCommands.ShowProject);
+        window.Settle();
+
+        var profile = Assert.Single(Group(window, ProjectNodeKind.Simulations).Children);
+        Assert.Equal(("Transient", true), (profile.Title, profile.IsCurrent));
+        Assert.Equal([true, false], profile.Children.Select(r => r.IsCurrent));
+        using (var frame = (WriteableBitmap)window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(frame, "project-pane");
+        }
+
+        // A double click on the older run shows it.
+        var tree = window.Named<Avalonia.Controls.TreeView>("Tree");
+        var row = tree.GetVisualDescendants().OfType<Avalonia.Controls.TextBlock>().Last(t => t.Text == profile.Children[1].Title);
+        var at = row.TranslatePoint(new Avalonia.Point(4, 6), window)!.Value;
+        for (var i = 0; i < 2; i++)
+        {
+            window.MouseDown(at, Avalonia.Input.MouseButton.Left);
+            window.MouseUp(at, Avalonia.Input.MouseButton.Left);
+        }
+
+        await SettleAsync(window);
+        Assert.Equal(_runs[0], window.Results.ShownRunFolder);
+        Assert.Equal([false, true], profile.Children.Select(r => r.IsCurrent));
+        Assert.Equal(_runs[0], window.History.Selected!.Record.Folder);
+
+        // Its simulation goes back to the last results; comparing and what changed are in the menu.
+        window.Project.Open(profile);
+        Assert.Equal(_runs[1], window.Results.ShownRunFolder);
+        Do(window, profile.Children[1], "Compare with the shown results");
+        await SettleAsync(window);
+        Assert.Equal(_runs[0], window.Results.ComparedRun!.Folder);
+        Do(window, profile.Children[0], "What changed in the netlist");
+        window.Settle();
+        Assert.True(window.Workbench.IsVisible(Workbench.WorkbenchIds.Log));
+        Assert.Contains(window.Log.Diff, l => l.Kind == '+' && l.Text.Contains("500", StringComparison.Ordinal));
+        Assert.Null(window.Project.ActionsFor(profile.Children[1]).Single(a => a.Label == "What changed in the netlist").Run);
+
+        Do(window, profile.Children[1], "Delete run…");
+        await SettleAsync(window);
+        Assert.Single(profile.Children);
+
+        // A renamed simulation leaves the runs it had under the old name.
+        window.Project.Rename(profile, "Step");
+        Assert.Equal(["Step", "Transient"], Group(window, ProjectNodeKind.Simulations).Children.Select(c => c.Title));
+        Assert.Equal([0, 1], Group(window, ProjectNodeKind.Simulations).Children.Select(c => c.Children.Count));
+        window.Close();
+
+        // After opening the project again, the simulation shows its newest run from disk.
+        window.Editor.Undo();
+        window.Editor.Session.Save();
+        var reopened = Window();
+        Assert.Null(await reopened.OpenProjectAsync(session.Path!));
+        await reopened.History.RefreshAsync();
+        reopened.Project.Open(Group(reopened, ProjectNodeKind.Simulations).Children[0]);
+        await SettleAsync(reopened);
+        Assert.Equal(ResultsSource.EarlierRun, reopened.Results.Current!.Source);
+        reopened.Close();
+    });
+
+    [Fact]
+    public Task A_result_file_can_be_kept_in_the_project() => Headless.RunAsync(async () =>
+    {
+        var window = Window();
+        using var services = App.ConfigureServices();
+        var simulators = services.GetRequiredService<SimulatorRegistry>();
+        var (session, _) = RcProject.Create(_folder);
+        Assert.Null(await window.OpenProjectAsync(session.Path!));
+        Assert.DoesNotContain(window.Project.Groups, g => g.Kind == ProjectNodeKind.Files);
+        var raw = Path.Combine(_folder, "bench.raw");
+        File.Copy(Fixtures.LTspice("tran.raw"), raw);
+
+        window.Results.OpenFile(ResultsService.Open(raw, simulators)!);
+        var file = Assert.Single(Group(window, ProjectNodeKind.Files).Children);
+        Assert.Equal(("bench.raw", "not in the project", true), (file.Title, file.Detail, file.IsCurrent));
+        Do(window, file, "Keep in project");
+        Assert.Equal("", file.Detail);
+        window.Editor.Session.Save();
+        Do(window, file, "Close");
+        Assert.Same(file, Assert.Single(Group(window, ProjectNodeKind.Files).Children));
+        window.Close();
+
+        Assert.Contains("\"bench.raw\"", File.ReadAllText(session.Path!), StringComparison.Ordinal);
+        File.Delete(raw);
+        var reopened = Window();
+        Assert.Null(await reopened.OpenProjectAsync(session.Path!));
+        file = Assert.Single(Group(reopened, ProjectNodeKind.Files).Children);
+        Assert.Equal(("bench.raw", "not found", true), (file.Title, file.Detail, file.HasProblem));
+        Do(reopened, file, "Remove from project");
+        Assert.DoesNotContain(reopened.Project.Groups, g => g.Kind == ProjectNodeKind.Files);
+        reopened.Close();
+    });
+
     [Fact]
     public Task Steps_are_compared_with_the_same_steps() => Headless.RunAsync(async () =>
     {
@@ -290,7 +400,7 @@ public sealed class CompareRunsTests : IDisposable
         Assert.Null(await window.OpenProjectAsync(session.Path!));
         await RunAsync(window);
         await RunAsync(window);
-        Assert.Null(window.Results.CompareWith(window.Log.Runs.Single(r => r.Record.Folder == _runs[0]).Record));
+        Assert.Null(window.Results.CompareWith(window.History.Runs.Single(r => r.Record.Folder == _runs[0]).Record));
         await SettleAsync(window);
 
         Assert.Contains("another kind of analysis", window.Results.ComparisonText, StringComparison.Ordinal);

@@ -30,7 +30,7 @@ public sealed class LogPaneTests : IDisposable
     [InlineData(1536, "1.5 KB")]
     [InlineData(25 * 1024 * 1024, "25 MB")]
     public void Sizes_read_naturally(long bytes, string shown) =>
-        Assert.Equal(shown, LogPaneViewModel.FormatSize(bytes).Replace('\u00a0', ','));
+        Assert.Equal(shown, RunHistoryViewModel.FormatSize(bytes).Replace('\u00a0', ','));
 
     [Fact]
     public void Changes_are_told_in_one_line()
@@ -38,10 +38,10 @@ public sealed class LogPaneTests : IDisposable
         const string before = "* rc\nV1 in 0 1\nR1 in out 1k\nC1 out 0 1u\n.tran 5m\n.end\n";
         const string after = "* rc\nV1 in 0 1\nR1 in out 2k\nR2 out 0 10k\n.tran 10m\n.end\n";
 
-        Assert.Equal("First run of this profile", LogPaneViewModel.Describe(null, first: true));
-        Assert.Equal("Cannot compare: a netlist is missing", LogPaneViewModel.Describe(null, first: false));
-        Assert.Equal("No changes since the run before", LogPaneViewModel.Describe(RunHistory.Compare(before, before), first: false));
-        Assert.Equal("R1 changed, R2 added, C1 removed; 1 setting changed", LogPaneViewModel.Describe(RunHistory.Compare(before, after), first: false));
+        Assert.Equal("First run of this profile", RunHistoryViewModel.Describe(null, first: true));
+        Assert.Equal("Cannot compare: a netlist is missing", RunHistoryViewModel.Describe(null, first: false));
+        Assert.Equal("No changes since the run before", RunHistoryViewModel.Describe(RunHistory.Compare(before, before), first: false));
+        Assert.Equal("R1 changed, R2 added, C1 removed; 1 setting changed", RunHistoryViewModel.Describe(RunHistory.Compare(before, after), first: false));
     }
 
     [Fact]
@@ -55,54 +55,55 @@ public sealed class LogPaneTests : IDisposable
         var (session, r1) = RcProject.Create(_folder);
         Assert.Null(await window.OpenProjectAsync(session.Path!));
         var log = window.Log;
-        Assert.Equal("No runs kept", log.Total);
+        var history = window.History;
+        Assert.Equal("No runs kept", history.Total);
 
         await window.Run.RunCommand.ExecuteAsync(null);
-        await log.RefreshAsync();
+        await history.RefreshAsync();
         window.Settle();
 
         Assert.True(window.Workbench.IsVisible(WorkbenchIds.Log));
         Assert.Contains(log.Lines, l => l.Text == "fake simulator running");
         Assert.Contains(log.Lines, l => l.Text.StartsWith("Finished in", StringComparison.Ordinal));
-        var first = Assert.Single(log.Runs);
+        var first = Assert.Single(history.Runs);
         Assert.Equal("First run of this profile", first.Changes);
-        Assert.StartsWith("1 run · ", log.Total, StringComparison.Ordinal);
+        Assert.StartsWith("1 run · ", history.Total, StringComparison.Ordinal);
 
         var part = window.Editor.Sheet!.Get<ComponentInstance>(r1.Id);
         window.Editor.Apply(new SetProperty(window.Editor.Sheet.Id, part.Id, "value", "2k"));
         await window.Run.RunCommand.ExecuteAsync(null);
-        await log.RefreshAsync();
+        await history.RefreshAsync();
         window.Settle();
 
-        Assert.Equal(2, log.Runs.Count);
-        Assert.Equal("R1 changed", log.Runs[0].Changes);
-        Assert.True(log.Runs[0].Record.SizeInBytes > 0);
-        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "R1 changed" && t.IsEffectivelyVisible);
+        Assert.Equal(2, history.Runs.Count);
+        Assert.Equal("R1 changed", history.Runs[0].Changes);
+        Assert.True(history.Runs[0].Record.SizeInBytes > 0);
 
-        log.SelectedRun = log.Runs[0];
+        history.Selected = history.Runs[0];
         log.ShowingDiff = true;
         window.Settle();
+        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "R1 changed" && t.IsEffectivelyVisible);
         using (var frame = (Avalonia.Media.Imaging.WriteableBitmap)Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window)!)
         {
             Screenshots.Save(frame, "log-pane");
         }
 
         Assert.Contains(log.Diff, l => l.Kind == '+' && l.Text.Contains("2k", StringComparison.Ordinal));
-        Assert.True(log.OpenResultsCommand.CanExecute(null));
+        Assert.True(history.OpenResultsCommand.CanExecute(null));
 
         RunItemViewModel? asked = null;
-        log.ConfirmDelete = run =>
+        history.ConfirmDelete = run =>
         {
             asked = run;
             return Task.FromResult(true);
         };
-        var folder = log.Runs[0].Record.Folder;
-        await log.DeleteRunCommand.ExecuteAsync(null);
+        var folder = history.Runs[0].Record.Folder;
+        await history.DeleteCommand.ExecuteAsync(null);
 
         Assert.Equal(folder, asked?.Record.Folder);
         Assert.False(Directory.Exists(folder));
-        Assert.Single(log.Runs);
-        Assert.Null(log.SelectedRun);
+        Assert.Single(history.Runs);
+        Assert.Null(history.Selected);
         window.Close();
     });
 
@@ -115,14 +116,14 @@ public sealed class LogPaneTests : IDisposable
         var (session, _) = RcProject.Create(_folder);
         Assert.Null(await window.OpenProjectAsync(session.Path!));
         await window.Run.RunCommand.ExecuteAsync(null);
-        await window.Log.RefreshAsync();
+        await window.History.RefreshAsync();
 
-        window.Log.SelectedRun = window.Log.Runs[0];
-        window.Log.ConfirmDelete = _ => Task.FromResult(false);
-        await window.Log.DeleteRunCommand.ExecuteAsync(null);
+        window.History.Selected = window.History.Runs[0];
+        window.History.ConfirmDelete = _ => Task.FromResult(false);
+        await window.History.DeleteCommand.ExecuteAsync(null);
 
-        Assert.Single(window.Log.Runs);
-        Assert.True(Directory.Exists(window.Log.Runs[0].Record.Folder));
+        Assert.Single(window.History.Runs);
+        Assert.True(Directory.Exists(window.History.Runs[0].Record.Folder));
         window.Close();
     });
 }

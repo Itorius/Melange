@@ -85,6 +85,21 @@ public sealed partial class ResultsViewModel
         }
     }
 
+    /// <summary>Whether a profile's last results of this session are there to show.</summary>
+    public bool HasLast(string profile) => _results.ContainsKey(profile);
+
+    /// <summary>Shows a profile's last results; false when it has not run in this session.</summary>
+    public bool ShowLast(string profile)
+    {
+        if (!_results.TryGetValue(profile, out var results))
+        {
+            return false;
+        }
+
+        ShowOpened(results);
+        return true;
+    }
+
     /// <summary>Shows a run kept in the project.</summary>
     /// <returns>Why it could not be shown; null when it is, or when something else was opened meanwhile.</returns>
     public async Task<string?> OpenRunAsync(RunRecord run)

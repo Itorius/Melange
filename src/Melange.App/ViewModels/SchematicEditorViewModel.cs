@@ -124,6 +124,17 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
         }
     }
 
+    /// <summary>Shows a sheet seen through the given blocks.</summary>
+    public void ShowSheet(ObjectId id, BlockPath path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var document = Session.Schematic;
+        if (document.FindSheet(id) is not null && (id != Sheet?.Id || !path.Equals(Path)) && LeadsTo(document, SheetHierarchy.Of(document), path, id))
+        {
+            Show(id, path);
+        }
+    }
+
     /// <summary>Shows the sheet of a block on the current sheet; false when <paramref name="id"/> is not such a block.</summary>
     public bool OpenBlock(ObjectId id)
     {

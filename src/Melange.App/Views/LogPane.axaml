@@ -1,12 +1,8 @@
-<!--
-  The Log pane: every run kept in the project on the left (outcome, size on disk, what changed since the run before),
-  and on the right the output of the run going on or of the picked run, or its netlist diff.
--->
+<!-- The Log pane: the output of the run going on or of the run picked in the Project pane, or its netlist diff. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
              xmlns:app="using:Melange.Application"
-             xmlns:mc="using:Melange.Controls"
              x:Class="Melange.App.Views.LogPane"
              x:DataType="vm:LogPaneViewModel">
   <UserControl.Styles>
@@ -22,66 +18,15 @@
     <Style Selector="TextBlock.removed">
       <Setter Property="Foreground" Value="{DynamicResource MelangeErrorBrush}" />
     </Style>
-    <Style Selector="Button.row-action">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="6" />
-    </Style>
-    <Style Selector="Button.row-action:disabled">
-      <Setter Property="Opacity" Value="0.3" />
-    </Style>
   </UserControl.Styles>
 
-  <Grid ColumnDefinitions="2*,4,3*">
-    <!-- The run history. -->
-    <DockPanel Margin="8,6,0,6">
-      <TextBlock DockPanel.Dock="Top" x:Name="TotalText" Text="{Binding Total}" Classes="caption" Margin="2,0,0,6" />
-      <Grid>
-        <TextBlock Text="Runs are kept in the project folder until you delete them." Classes="muted" TextWrapping="Wrap"
-                   Margin="4" IsVisible="{Binding !Runs.Count}" />
-        <ListBox x:Name="RunList" ItemsSource="{Binding Runs}" SelectedItem="{Binding SelectedRun}">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:RunItemViewModel">
-              <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
-                <TextBlock Text="{Binding Profile}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="1" Text="{Binding Size}" Classes="caption mono" ToolTip.Tip="{Binding SizeInBytes}" Margin="8,0,0,0" />
-                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="caption" TextTrimming="CharacterEllipsis"
-                           Classes.error="{Binding Failed}">
-                  <Run Text="{Binding Started}" /><Run Text=" · " /><Run Text="{Binding Outcome}" /><Run Text=" · " /><Run Text="{Binding Simulator}" />
-                </TextBlock>
-                <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding Changes}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
-              </Grid>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-      </Grid>
-    </DockPanel>
-
-    <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
-
-    <!-- The output, or the netlist diff, with what can be done with the picked run. -->
-    <DockPanel Grid.Column="2" Margin="0,4,8,6">
+    <!-- The output, or the netlist diff. -->
+    <DockPanel Margin="8,4,8,6">
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" IsVisible="{Binding HasSelection}">
-          <ToggleButton x:Name="DiffToggle" Content="Netlist diff" IsChecked="{Binding ShowingDiff}" Padding="8,2"
-                        ToolTip.Tip="What changed in the netlist since the run before" />
-          <Button Classes="row-action" Command="{Binding OpenResultsCommand}" ToolTip.Tip="Open the results">
-            <mc:Icon Data="{StaticResource Icon.ChartLine}" Width="14" Height="14" />
-          </Button>
-          <Button Classes="row-action" x:Name="CompareRunButton" Command="{Binding CompareRunOfListCommand}" ToolTip.Tip="Compare the shown results with this run">
-            <mc:Icon Data="{StaticResource Icon.GitCompare}" Width="14" Height="14" />
-          </Button>
-          <Button Classes="row-action" Command="{Binding OpenNetlistCommand}" ToolTip.Tip="Open the netlist">
-            <mc:Icon Data="{StaticResource Icon.File}" Width="14" Height="14" />
-          </Button>
-          <Button Classes="row-action" Command="{Binding RevealFolderCommand}" ToolTip.Tip="Show the run folder">
-            <mc:Icon Data="{StaticResource Icon.FolderOpen}" Width="14" Height="14" />
-          </Button>
-          <Button Classes="row-action" x:Name="DeleteRunButton" Command="{Binding DeleteRunCommand}" ToolTip.Tip="Delete the run">
-            <mc:Icon Data="{StaticResource Icon.Trash}" Width="14" Height="14" />
-          </Button>
-        </StackPanel>
-        <TextBlock Text="{Binding Title}" Classes="subheading" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <ToggleButton DockPanel.Dock="Right" x:Name="DiffToggle" Content="Netlist diff" IsChecked="{Binding ShowingDiff}" Padding="8,2"
+                      IsVisible="{Binding HasSelection}" ToolTip.Tip="What changed in the netlist since the run before" />
+        <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" Classes="subheading" VerticalAlignment="Center" />
+        <TextBlock x:Name="ChangesText" Text="{Binding Changes}" Classes="muted" VerticalAlignment="Center" Margin="12,0" TextTrimming="CharacterEllipsis" />
       </DockPanel>
       <Border BorderBrush="{DynamicResource MelangeBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="6,4">
         <Panel>
@@ -112,5 +57,4 @@
         </Panel>
       </Border>
     </DockPanel>
-  </Grid>
 </UserControl>

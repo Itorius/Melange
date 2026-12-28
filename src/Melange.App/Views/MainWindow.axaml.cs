@@ -54,19 +54,30 @@ public sealed partial class MainWindow : Window, ICommandHost
             SaveProject = SaveProjectAsync,
         };
         RunStatus.DataContext = Run;
-        Log = new LogPaneViewModel(Editor, Run)
+        History = new RunHistoryViewModel(Editor, Run)
         {
             OpenFile = OpenWithSystemAsync,
             RevealFolder = OpenWithSystemAsync,
             ConfirmDelete = async run => await ChoiceDialog.AskAsync(this, "Melange", $"Delete the run of {run.Profile} from {run.Started}?", $"Its netlist, log and results ({run.Size}) are removed from the project folder.", "Delete", "Cancel").ConfigureAwait(true) == 0,
             ReportError = (title, message) => ViewModel?.Notifications.Error(title, message),
         };
+        Log = new LogPaneViewModel(History, Run);
         Results = new ResultsViewModel(Editor, Run)
         {
             OpenResults = path => ViewModel?.OpenDatasetAsync(path) ?? throw new IOException("The window is closed."),
             NetlistNow = NetlistOf,
         };
-        Log.OpenRun = OpenRunAsync;
+        History.OpenRun = OpenRunAsync;
+        Project = new ProjectPaneViewModel(Editor, Simulation, History, Results)
+        {
+            Execute = id => Commands.Execute(id),
+            OpenFile = path => ViewModel?.OpenAsync(path) ?? Task.CompletedTask,
+        };
+        Project.ChangesRequested += (_, _) =>
+        {
+            Log.ShowingDiff = true;
+            Workbench?.Show(WorkbenchIds.Log);
+        };
         CursorsItem.DataContext = LogXItem.DataContext = SpectrumItem.DataContext = Results;
         Commands.Handle(AppCommands.Run, Run.RunCommand);
         Commands.Handle(AppCommands.CancelRun, Run.CancelCommand);
@@ -150,9 +161,9 @@ public sealed partial class MainWindow : Window, ICommandHost
 
             Run.Notifications = ViewModel?.Notifications;
         };
-        Log.RunsListed += (_, _) => Results.SetRuns([.. Log.Runs.Select(r => r.Record)]);
-        Log.Deleting += (_, run) => Results.Release(run);
-        Log.CompareRun = run =>
+        History.RunsListed += (_, _) => Results.SetRuns([.. History.Runs.Select(r => r.Record)]);
+        History.Deleting += (_, run) => Results.Release(run);
+        History.CompareWith = run =>
         {
             if (Results.CompareWith(run) is { } why)
             {
@@ -265,6 +276,7 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     private static readonly (string Command, string Pane)[] PaneCommands =
     [
+        (AppCommands.ShowSchematic, WorkbenchIds.SchematicDocument),
         (AppCommands.ShowResults, WorkbenchIds.Results),
         (AppCommands.ShowProject, WorkbenchIds.Project),
         (AppCommands.ShowLibrary, WorkbenchIds.Library),
@@ -273,11 +285,6 @@ public sealed partial class MainWindow : Window, ICommandHost
         (AppCommands.ShowProblems, WorkbenchIds.Problems),
         (AppCommands.ShowSimulation, WorkbenchIds.Simulation),
     ];
-
-    private static readonly Dictionary<string, EmptyStateViewModel> EmptyStates = new(StringComparer.Ordinal)
-    {
-        [WorkbenchIds.Project] = new("Folder", "No project open", "Projects with schematics and simulation setups come in a later version."),
-    };
 
     /// <summary>How the top bar works on this platform.</summary>
     public TitleBarLayout TitleBarLayout { get; }
@@ -306,7 +313,13 @@ public sealed partial class MainWindow : Window, ICommandHost
     /// <summary>The results: the last run's, or an opened run or file.</summary>
     public ResultsViewModel Results { get; }
 
-    /// <summary>The Log pane: the simulator's output and the run history.</summary>
+    /// <summary>The runs kept in the project.</summary>
+    public RunHistoryViewModel History { get; }
+
+    /// <summary>The Project pane: sheets, simulations with their runs, and other result files.</summary>
+    public ProjectPaneViewModel Project { get; }
+
+    /// <summary>The Log pane: the simulator's output.</summary>
     public LogPaneViewModel Log { get; }
 
     /// <summary>Finds the simulator Run uses; LTspice, where the settings say or where it is installed.</summary>
@@ -340,7 +353,8 @@ public sealed partial class MainWindow : Window, ICommandHost
         WorkbenchIds.Log => Log,
         WorkbenchIds.Results => Results,
         WorkbenchIds.Problems => Problems,
-        _ => EmptyStates.TryGetValue(id, out var state) ? state : DataContext,
+        WorkbenchIds.Project => Project,
+        _ => DataContext,
     };
 
     /// <summary>

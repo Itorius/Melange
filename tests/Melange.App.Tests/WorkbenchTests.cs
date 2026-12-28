@@ -221,9 +221,7 @@ public sealed class WorkbenchTests
 
         Assert.True(window.Workbench.IsVisible(WorkbenchIds.Log));
         Assert.Contains("active", window.Named<Button>("RailProject").Classes);
-        var shown = window.GetVisualDescendants().OfType<EmptyStateView>()
-            .Where(v => v.IsEffectivelyVisible).Select(v => ((EmptyStateViewModel)v.DataContext!).Title).ToList();
-        Assert.Contains("No project open", shown);
+        Assert.Contains(window.GetVisualDescendants().OfType<ProjectPane>(), pane => pane.IsEffectivelyVisible);
         Assert.Contains(window.GetVisualDescendants().OfType<LogPane>(), pane => pane.IsEffectivelyVisible);
 
         Assert.True(window.Commands.Execute(AppCommands.ResetLayout));

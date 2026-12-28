@@ -91,6 +91,16 @@ public sealed class BlockEditorTests
         Assert.Equal("Default: 1k", Assert.Single(window.Inspector.Parameters).Interpreted);
         Save(window, "block-placed");
 
+        // The Project pane has the sheet under both blocks.
+        var sheet = Assert.Single(window.Project.Groups[0].Children);
+        Assert.Equal(["X1: Filter", "X2: Filter"], sheet.Children.Select(c => c.Title));
+        window.Project.Open(sheet.Children[0]);
+        Assert.Equal(BlockPath.Root.Enter(blocks[0].Id), editor.Path);
+        Assert.True(sheet.Children[0].IsCurrent);
+        Assert.False(sheet.Children[1].IsCurrent);
+        window.Project.Open(sheet);
+        window.Settle();
+
         // Double click opens it, seen through X2; up goes back.
         canvas.ZoomToFit();
         Click(window, canvas, new GridPoint(400, 64), times: 2);
