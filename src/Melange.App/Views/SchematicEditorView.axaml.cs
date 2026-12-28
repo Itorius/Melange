@@ -68,6 +68,19 @@ public sealed partial class SchematicEditorView : UserControl
         UpdateTools();
     }
 
+    /// <summary>Names the transistors before their menu is first opened.</summary>
+    protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (Commands.CommandRouter.For(this) is { } router && TransistorMenu.Flyout is MenuFlyout menu)
+        {
+            foreach (var item in menu.Items.OfType<MenuItem>())
+            {
+                router.Wire(item);
+            }
+        }
+    }
+
     private SchematicEditorViewModel? _editor;
 
     /// <summary>Marks the button of the tool in use, and closes the list of ICs once one is being placed.</summary>

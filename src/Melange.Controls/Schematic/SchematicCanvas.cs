@@ -538,7 +538,7 @@ public sealed class SchematicCanvas : Control
         tool.HintChanged += OnToolHintChanged;
         tool.Activate(_host);
         ToolHint = tool.Hint;
-        if (tool is PlacementTool)
+        if (!CanShowProblems)
         {
             ShowProblemAt(null);
         }
@@ -723,10 +723,21 @@ public sealed class SchematicCanvas : Control
 
     private string? _shownProblem;
 
-    /// <summary>Shows what is wrong at a screen point, or nothing; a tool that places objects is not interrupted by it.</summary>
+    /// <summary>
+    /// Whether a popup may say what is wrong under the pointer. Not while something is placed, drawn or dragged: its own
+    /// loose end is right under the pointer then, and the popup would be in the way until it is connected.
+    /// </summary>
+    private bool CanShowProblems => _activeTool switch
+    {
+        PlacementTool or Tools.WireTool => false,
+        Tools.SelectTool select => select.IsIdle,
+        _ => true,
+    };
+
+    /// <summary>Shows what is wrong at a screen point, or nothing.</summary>
     private void ShowProblemAt(Point? screen)
     {
-        var problem = screen is { } point && _activeTool is not PlacementTool ? ProblemAt(point) : null;
+        var problem = screen is { } point && CanShowProblems ? ProblemAt(point) : null;
         if (problem == _shownProblem)
         {
             return;

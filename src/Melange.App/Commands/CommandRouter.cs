@@ -28,12 +28,12 @@ public sealed class CommandRouter
 
     /// <summary>
     /// The router of the window <paramref name="control"/> is in, or of the window that owns it
-    /// (a floating pane's window, say); null when there is none.
+    /// (a floating pane's window, say) or shows it (a menu, which has a window of its own on a desktop); null when there is none.
     /// </summary>
     public static CommandRouter? For(Control control)
     {
         ArgumentNullException.ThrowIfNull(control);
-        for (var top = TopLevel.GetTopLevel(control); top is not null; top = (top as Window)?.Owner)
+        for (var top = TopLevel.GetTopLevel(control); top is not null; top = top is PopupRoot popup ? popup.ParentTopLevel : (top as Window)?.Owner)
         {
             if (top is ICommandHost host)
             {

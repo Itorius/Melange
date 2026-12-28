@@ -120,6 +120,62 @@ public sealed class PartsStripTests : IDisposable
     });
 
     [Fact]
+    public Task The_transistor_menu_names_its_parts_and_places_one() => Headless.RunAsync(async () =>
+    {
+        var window = await WindowAsync();
+        // Before it opens: on a desktop the menu is in a window of its own, which these tests do not have.
+        var items = ((MenuFlyout)window.Named<Button>("TransistorMenu").Flyout!).Items.OfType<MenuItem>().ToList();
+        Assert.Equal(["NPN transistor", "PNP transistor", "N-channel MOSFET", "P-channel MOSFET"], items.Select(i => i.Header));
+        Assert.All(items, i => Assert.NotNull(i.Command));
+        items[2].Command!.Execute(null);
+        Assert.Equal($"{BasicLibrary.SourceId}:nmos", Assert.IsType<PlaceTool>(window.Editor.Tool).Part.ToString());
+        window.Close();
+    });
+
+    [Fact]
+    public Task No_popup_opens_while_a_wire_is_drawn_or_a_part_is_dragged() => Headless.RunAsync(async () =>
+    {
+        var window = await WindowAsync();
+        var canvas = window.Named<SchematicCanvas>("Canvas");
+        Press(window, "ToolWire");
+        Click(new GridPoint(240, 240));
+        foreach (var x in new[] { 256, 288, 320 })
+        {
+            // The loose end under the pointer is marked, but says nothing until it is left there.
+            window.MouseMove(At(window, new GridPoint(x, 272)));
+            Assert.Contains(canvas.DisplayedSheet!.Objects.Values.OfType<Wire>(), w => w.B == new GridPoint(x, 272));
+            Assert.False(ToolTip.GetIsOpen(canvas));
+        }
+
+        // Twice on the same point ends it; then its end can be asked about.
+        Click(new GridPoint(320, 272));
+        Click(new GridPoint(320, 272));
+        Press(window, "ToolSelect");
+        window.MouseMove(At(window, new GridPoint(320, 272)));
+        Assert.True(ToolTip.GetIsOpen(canvas));
+
+        // The part's pins come loose while it is dragged over the pointer.
+        window.MouseMove(At(window, new GridPoint(200, 90)));
+        window.MouseDown(At(window, new GridPoint(200, 90)), MouseButton.Left);
+        for (var y = 98; y < 200; y += 8)
+        {
+            window.MouseMove(At(window, new GridPoint(200, y)), RawInputModifiers.LeftMouseButton);
+            Assert.False(ToolTip.GetIsOpen(canvas));
+        }
+
+        window.MouseUp(At(window, new GridPoint(200, 194)), MouseButton.Left);
+        window.Close();
+
+        void Click(GridPoint at)
+        {
+            window.MouseMove(At(window, at));
+            window.MouseDown(At(window, at), MouseButton.Left);
+            window.MouseUp(At(window, at), MouseButton.Left);
+            window.Settle();
+        }
+    });
+
+    [Fact]
     public Task Select_all_takes_the_whole_sheet() => Headless.RunAsync(async () =>
     {
         var window = await WindowAsync();
