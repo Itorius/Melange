@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
@@ -20,14 +21,29 @@ namespace Melange.App;
 
 public sealed class App : Avalonia.Application
 {
-    // A tooltip that opens under the pointer (at the edge of the screen, say) would take the click meant for what is below it.
-    static App() => Control.LoadedEvent.AddClassHandler<ToolTip>((tip, _) =>
+    static App()
     {
-        if (tip.Parent is Popup popup)
+        // A tooltip that opens under the pointer (at the edge of the screen, say) would take the click meant for what is below it.
+        Control.LoadedEvent.AddClassHandler<ToolTip>((tip, _) =>
         {
-            popup.IsHitTestVisible = false;
-        }
-    });
+            if (tip.Parent is Popup popup)
+            {
+                popup.IsHitTestVisible = false;
+            }
+        });
+
+        // Avalonia leaves out only a tip that is null; an empty text, such as the hint of a field without one, would open an empty box.
+        ToolTip.ToolTipOpeningEvent.AddClassHandler<Control>((control, e) => e.Cancel |= IsBlank(ToolTip.GetTip(control)));
+        ToolTip.TipProperty.Changed.AddClassHandler<Control>((control, e) =>
+        {
+            if (IsBlank(e.NewValue) && ToolTip.GetIsOpen(control))
+            {
+                ToolTip.SetIsOpen(control, false);
+            }
+        });
+    }
+
+    private static bool IsBlank(object? tip) => tip is string text && string.IsNullOrWhiteSpace(text);
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
