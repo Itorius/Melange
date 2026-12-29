@@ -1,5 +1,6 @@
 using Avalonia.Collections;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Melange.Application.Models;
 using Melange.Core;
 using Melange.Core.Geometry;
 using Melange.Library;
@@ -87,6 +88,22 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
     public bool IsEmpty => Parts.Count == 0;
 
     private bool IsSearching => !string.IsNullOrWhiteSpace(Query);
+
+    /// <summary>Shows a part and selects it, with its category opened; false when it is not listed.</summary>
+    public bool Show(PartInfo part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        Query = "";
+        Refresh();
+        if (Rows.OfType<LibraryCategoryItem>().FirstOrDefault(c => c.Parts.Any(p => p.Part.Reference == part.Reference)) is not { } category)
+        {
+            return false;
+        }
+
+        SetExpanded(category, true);
+        SelectedRow = category.Parts.First(p => p.Part.Reference == part.Reference);
+        return true;
+    }
 
     /// <summary>Starts placing the selected part in the editor; false when no part is selected.</summary>
     public bool PlaceSelected()
@@ -185,7 +202,7 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
 
     /// <summary>Basic parts are in view at once; the long lists of a simulator's library open on demand.</summary>
     private bool StartsExpanded(string category) =>
-        _expanded.TryGetValue(category, out var expanded) ? expanded : PartCategories.Basic.Contains(category, StringComparer.OrdinalIgnoreCase);
+        _expanded.TryGetValue(category, out var expanded) ? expanded : category == PartCategories.Imported || PartCategories.Basic.Contains(category, StringComparer.OrdinalIgnoreCase);
 
     private static int Rank(string category)
     {
@@ -197,6 +214,10 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
             }
         }
 
-        return category == PartCategories.Other ? int.MaxValue : PartCategories.Basic.Count;
+        // The user's own files come before a simulator's library.
+        return category == PartCategories.Other ? int.MaxValue
+            : category == ImportedModels.BuildingBlocks ? PartCategories.Basic.Count + 1
+            : category.Split('/')[0] == PartCategories.Imported ? PartCategories.Basic.Count
+            : PartCategories.Basic.Count + 2;
     }
 }

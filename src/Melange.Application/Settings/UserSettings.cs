@@ -48,6 +48,9 @@ public sealed class UserSettings
     /// <summary>The LTspice program to run when it is not where Melange looks for it; null to find it.</summary>
     public string? LTspiceExecutable { get; set; }
 
+    /// <summary>SPICE model files, and folders of them, whose parts are in the library.</summary>
+    public List<string> ModelLibraries { get; set; } = [];
+
     /// <summary>Plot a run's results while the simulator still works on it.</summary>
     public bool PlotDuringRuns { get; set; } = true;
 
@@ -73,6 +76,25 @@ public sealed class UserSettings
         }
     }
 
+    /// <summary>Adds a file or folder to <see cref="ModelLibraries"/>; false when it is there already, also as part of a folder.</summary>
+    public bool AddModelLibrary(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        for (var folder = full; folder is not null; folder = Path.GetDirectoryName(folder))
+        {
+            if (ModelLibraries.Exists(p => SamePath(p, folder)))
+            {
+                return false;
+            }
+        }
+
+        ModelLibraries.Add(full);
+        return true;
+    }
+
+    public bool RemoveModelLibrary(string path) => ModelLibraries.RemoveAll(p => SamePath(p, path)) > 0;
+
     public bool RemoveRecentFile(string path) => RecentFiles.RemoveAll(p => SamePath(p, path)) > 0;
 
     /// <summary>Brings values read from disk into range; returns this.</summary>
@@ -91,6 +113,7 @@ public sealed class UserSettings
         }
 
         RecentFiles = [.. (RecentFiles ?? []).Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(PathComparer).Take(MaxRecentFiles)];
+        ModelLibraries = [.. (ModelLibraries ?? []).Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(PathComparer)];
         KeyBindings = new Dictionary<string, string>(
             (KeyBindings ?? []).Where(b => !string.IsNullOrWhiteSpace(b.Key) && b.Value is not null),
             StringComparer.Ordinal);

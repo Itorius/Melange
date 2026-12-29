@@ -7,7 +7,7 @@ namespace Melange.Simulators.LTspice;
 /// <summary>
 /// The lines that load the models a circuit uses, which LTspice's own netlister adds too: the default models
 /// (<c>.model D D</c>), the standard component databases (<c>.lib standard.dio</c>), and the files the symbols name
-/// (<c>.lib LTC.lib</c>). LTspice finds them in its own library by name.
+/// (<c>.lib LTC.lib</c>). LTspice finds them in its own library by name. Imported parts bring the text of their models.
 /// </summary>
 internal static partial class LTspiceModels
 {
@@ -21,7 +21,15 @@ internal static partial class LTspiceModels
 
     public static IEnumerable<string> Lines(NetlistDocument document)
     {
+        var imported = document.Elements.Concat(document.Subcircuits.SelectMany(s => s.Elements))
+            .Select(e => e.Definition)
+            .Where(d => d.ModelText is not null)
+            .DistinctBy(d => d.Reference, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(d => d.Reference, StringComparer.OrdinalIgnoreCase)
+            .Select(d => (d.SpicePrefix, Text: d.ModelText!()))
+            .ToList();
         var global = Defined(document.RawDirectives);
+        global.UnionWith(imported.Where(m => !m.SpicePrefix.Equals("X", StringComparison.OrdinalIgnoreCase)).SelectMany(m => ModelLine().Matches(m.Text)).Select(m => m.Groups[1].Value));
         var parts = document.Elements.Select(e => (Element: e, Models: global))
             .Concat(document.Subcircuits.SelectMany(s =>
             {
@@ -58,6 +66,17 @@ internal static partial class LTspiceModels
             .Order(StringComparer.OrdinalIgnoreCase))
         {
             yield return ".lib " + (file!.Contains(' ', StringComparison.Ordinal) ? $"\"{file}\"" : file);
+        }
+
+        // An absolute path is always in quotes: it depends on the user's name and can have anything in it.
+        foreach (var path in parts.Select(p => p.Element.Definition.ModelPath).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase))
+        {
+            yield return $".lib \"{path}\"";
+        }
+
+        foreach (var (_, text) in imported)
+        {
+            yield return text;
         }
     }
 

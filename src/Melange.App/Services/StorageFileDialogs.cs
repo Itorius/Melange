@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using Melange.Application;
+using Melange.Application.Models;
 using Melange.IO;
 
 namespace Melange.App.Services;
@@ -28,9 +29,31 @@ public sealed class StorageFileDialogs(TopLevel owner) : IFileDialogs
         Patterns = ["*" + ProjectImport.LTspiceExtension],
     };
 
+    private static readonly FilePickerFileType ModelFiles = new("SPICE model files")
+    {
+        Patterns = [.. ImportedModels.Extensions.Select(e => "*" + e)],
+    };
+
     public Task<string?> PickResultFileAsync() => PickAsync("Open", [Supported, Projects, RawFiles, FilePickerFileTypes.All]);
 
     public Task<string?> PickImportFileAsync() => PickAsync("Import LTspice schematic", [LTspiceSchematics, FilePickerFileTypes.All]);
+
+    public async Task<IReadOnlyList<string>> PickModelFilesAsync()
+    {
+        var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Import SPICE model files",
+            AllowMultiple = true,
+            FileTypeFilter = [ModelFiles, FilePickerFileTypes.All],
+        }).ConfigureAwait(true);
+        return [.. files.Select(f => f.TryGetLocalPath()).OfType<string>()];
+    }
+
+    public async Task<string?> PickModelFolderAsync()
+    {
+        var folders = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Add a folder of SPICE models" }).ConfigureAwait(true);
+        return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+    }
 
     private async Task<string?> PickAsync(string title, IReadOnlyList<FilePickerFileType> types)
     {

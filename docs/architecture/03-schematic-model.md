@@ -181,6 +181,7 @@ public interface ILibrarySource
 |---|---|---|
 | `melange-basic` | Small open library drawn by us: R, L, C, K, V/I sources (DC, pulse, sine, PWL, AC), E/F/G/H, B, diode, BJT, MOSFET, JFET, switch, ideal opamp subckt, ground, ports | Yes (same licence as Melange) |
 | `ltspice` | Read **in place** from the user's LTspice installation: symbols (`lib/sym/**/*.asy`), standard component databases (`lib/cmp/standard.*`), models and subcircuits (`lib/sub`, vendor `.lib` files) | No, never copied or redistributed |
+| `models` | Parts made of the SPICE model files (`.lib`, `.sub`, `.mod`, ...) and folders listed in the settings, read **in place** | No, manufacturers' files keep their own licences |
 | Open libraries (candidates) | KiCad's simulation symbols (CC-BY-SA 4.0 with a design exception), vendor-published SPICE models that allow redistribution | Not in v1 (owner decision); revisit after the LTspice milestones |
 | `project` | Project-local symbols, components and models in the project folder | n/a |
 
@@ -216,6 +217,30 @@ Notes:
 - Models written in LTspice syntax may not work on other simulators. ngspice has an
   LTspice compatibility mode (`ngbehavior=lt`) that its dialect turns on when an
   LTspice model library is used; anything else is reported by dialect validation.
+
+### Imported model files
+
+*Settings > Model libraries* lists model files and folders of them (`UserSettings.ModelLibraries`). *File > Import SPICE model
+file*, the button beside the Library pane's search, or dropping a file or folder on the window add to that list. The files
+stay where they are and are read at every start; the whole KiCad Spice Library, 2,000 files with 60,000 parts, takes about
+three seconds in the background. `Melange.Application.Models.ImportedModels` makes the parts:
+
+- Every subcircuit and every diode or transistor model is a part, `models:<file>/<name>`, with the path in the listed folder
+  before the file. Parts that others in the file are made of go under *Building blocks*.
+- When a part is not at its path, the first file of the same name that has it is used, as folders differ between computers.
+- Files that a model file includes are read too, by paths relative to it. Absolute paths are not followed.
+- Pin names come from the `.subckt` line. When that has only numbers, they come from the comments next to it
+  (`NodeLabels`); without such comments the pins stay numbers.
+- Op amps, transistors and diodes are drawn as such when their pins, and the polarity of the first transistor, are known.
+  Everything else is a box with named pins.
+- Only LTspice can read a file that is encrypted for it. When the comments at its top have the `.subckt` line, as Toshiba's
+  do, the part can be placed, and the netlist loads the whole file. Other encrypted files are refused.
+- What LTspice cannot run is left out and reported: parts encrypted for PSpice, PSpice's digital parts, parts without `.ends`.
+- LTspice stops at a subcircuit or model that is defined twice, and manufacturers reuse names between files. So the netlist
+  has the text of each part that is used, once, with the building blocks it needs inside its own `.subckt`. Checked
+  with LTspice 26.2.1.
+- Two parts of the same name from different files still clash when one circuit uses both, and LTspice says so.
+- The files belong to the user, not to the project: on another computer they have to be listed in its settings too.
 
 ## ERC (electrical rules check)
 
