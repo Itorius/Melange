@@ -102,7 +102,8 @@ A rename (`RenameNet`) takes the other labels and ports along that are joined by
 and after by their keys, and changes what refers to them by name in the same undo step: measurements, swept sources, a
 noise analysis's output and source, saved signals, directives, and expressions in part
 values. Named expressions and plot layouts are not undo steps; the session changes them along with it, and back. When
-another net or part still has the old name, what refers to it is left alone.
+another net or part still has the old name, what refers to it is left alone. The Inspector can also
+change just the name, for one rename at a time.
 
 Output: `Connectivity { Nets, PinToNet, NetToObjects }`, used by the netlister, ERC,
 highlighting and cross-probing. Junction dots are drawn from this data; they are

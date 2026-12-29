@@ -9,6 +9,7 @@ using Melange.App.Views;
 using Melange.App.Workbench;
 using Melange.Core;
 using Melange.Core.Geometry;
+using Melange.IO;
 using Melange.Library.Basic;
 using Melange.Library.Sources;
 using Melange.Schematic;
@@ -31,6 +32,56 @@ public sealed class InspectorTests
         editor.Selection = new HashSet<ObjectId> { part.Id };
         return (editor, inspector, part);
     }
+
+    [Fact]
+    public Task A_rename_can_leave_what_uses_the_name_alone() => Headless.RunAsync(() =>
+    {
+        var editor = new SchematicEditorViewModel(LibraryCatalog.CreateBasic());
+        ComponentInstance R(string name, int x) => new(ObjectId.NewId(), ComponentRef.Parse("melange-basic:resistor"), name, new GridPoint(x, 0)) { Properties = PropertyBag.Create(("value", "1k")) };
+        var (r1, r2) = (R("R1", 0), R("R2", 200));
+        var label = new NetLabel(ObjectId.NewId(), GridPoint.Origin, "out");
+        editor.Apply(new AddObjects(editor.Sheet!.Id, [r1, r2, label]));
+        editor.Session.SetExpressions([new NamedExpression("p", "V(out)*I(R1)*I(R2)")]);
+        string Formula() => editor.Session.Project.Expressions.Single().Formula;
+        var inspector = new InspectorViewModel(editor);
+        var pane = new InspectorPane { DataContext = inspector };
+        var outside = new Button { Content = "x" };
+        var window = new Window { Content = new StackPanel { Children = { pane, outside } }, Width = 300, Height = 600 };
+        window.Show();
+
+        // The option can still be changed after typing: the name is applied when both are left.
+        editor.Selection = new HashSet<ObjectId> { label.Id };
+        window.UpdateLayout();
+        pane.FocusFirstField();
+        window.TypeKeys("vout");
+        var uses = pane.FindControl<CheckBox>("LabelUsesBox")!;
+        Assert.True(uses.IsChecked);
+        uses.Focus();
+        Assert.Equal("out", editor.Sheet!.Get<NetLabel>(label.Id).Name);
+        uses.IsChecked = false;
+        Screenshots.Save((WriteableBitmap)window.CaptureRenderedFrame()!, "inspector-label-uses");
+        outside.Focus();
+        Assert.Equal("vout", editor.Sheet!.Get<NetLabel>(label.Id).Name);
+        Assert.Equal("V(out)*I(R1)*I(R2)", Formula());
+
+        // On again for a part.
+        editor.Selection = new HashSet<ObjectId> { r1.Id };
+        window.UpdateLayout();
+        Assert.True(pane.FindControl<CheckBox>("DesignatorUsesBox")!.IsChecked);
+        inspector.Designator = "Ra";
+        inspector.CommitDesignator();
+        Assert.Equal("V(out)*I(Ra)*I(R2)", Formula());
+        inspector.UpdatesUses = false;
+        inspector.Designator = "Rb";
+        inspector.CommitDesignator();
+        Assert.Equal("Rb", editor.Sheet!.Get<ComponentInstance>(r1.Id).Designator);
+        Assert.Equal("V(out)*I(Ra)*I(R2)", Formula());
+        Assert.False(inspector.UpdatesUses);
+        editor.Selection = new HashSet<ObjectId> { r2.Id };
+        Assert.True(inspector.UpdatesUses);
+        Screenshots.Save((WriteableBitmap)window.CaptureRenderedFrame()!, "inspector-part-uses");
+        window.Close();
+    });
 
     [Fact]
     public Task Other_labels_of_a_net_are_renamed_too_unless_told_not_to() => Headless.RunAsync(() =>

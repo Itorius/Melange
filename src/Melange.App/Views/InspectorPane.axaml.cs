@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -36,14 +37,23 @@ public sealed partial class InspectorPane : UserControl
                 e.Handled = true;
             }
         };
-        LabelNameBox.LostFocus += (_, _) => Inspector?.CommitLabelName();
-        PortNameBox.LostFocus += (_, _) => Inspector?.CommitPortName();
-        DesignatorBox.LostFocus += (_, _) => Inspector?.CommitDesignator();
+        CommitOnLeaving(LabelGroup, () => Inspector?.CommitLabelName());
+        CommitOnLeaving(PortGroup, () => Inspector?.CommitPortName());
+        CommitOnLeaving(DesignatorGroup, () => Inspector?.CommitDesignator());
         AddHandler(KeyDownEvent, OnParameterKeyDown, RoutingStrategies.Tunnel);
         AddHandler(LostFocusEvent, OnParameterLostFocus, RoutingStrategies.Bubble);
     }
 
     private InspectorViewModel? Inspector => DataContext as InspectorViewModel;
+
+    /// <summary>Applies a name when the keyboard leaves it and its options, so that they can still be changed after typing.</summary>
+    private static void CommitOnLeaving(Panel group, Action commit) => group.AddHandler(LostFocusEvent, (_, e) =>
+    {
+        if (e.NewFocusedElement is not Visual next || !group.IsVisualAncestorOf(next))
+        {
+            commit();
+        }
+    });
 
     /// <summary>Puts the keyboard in the first field (the inspect command, E or a double click on a part).</summary>
     public void FocusFirstField()

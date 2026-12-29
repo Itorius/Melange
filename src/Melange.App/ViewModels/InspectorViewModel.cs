@@ -218,7 +218,7 @@ public sealed partial class InspectorViewModel : ObservableObject
     {
         if (Label is { } label && LabelName.Trim() is var name && name != label.Name && _editor.Sheet is { } sheet)
         {
-            _editor.ApplyRename(new RenameNet(sheet.Id, label.Id, name, RenamesOthers));
+            Rename(new RenameNet(sheet.Id, label.Id, name, RenamesOthers));
         }
 
         LabelName = Label?.Name ?? ""; // what it is now, also when the name was refused
@@ -227,6 +227,25 @@ public sealed partial class InspectorViewModel : ObservableObject
     /// <summary>Whether a new name goes to the <see cref="OthersText"/> too, so the net stays in one piece.</summary>
     [ObservableProperty]
     public partial bool RenamesOthers { get; set; } = true;
+
+    /// <summary>
+    /// Whether what refers to a net or part by its name gets the new one too: measurements, plots, expressions and so on.
+    /// It is on again for the next one that is selected.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool UpdatesUses { get; set; } = true;
+
+    private void Rename(SchematicEdit edit)
+    {
+        if (UpdatesUses)
+        {
+            _editor.ApplyRename(edit);
+        }
+        else
+        {
+            _editor.Apply(edit);
+        }
+    }
 
     /// <summary>The other labels and ports that are one net with the selected one by their name; null for none.</summary>
     [ObservableProperty]
@@ -240,6 +259,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         if (isAnother)
         {
             RenamesOthers = true;
+            UpdatesUses = true;
         }
 
         var count = named is null ? 0 : RenameNet.Namesakes(_editor.Session.Schematic, _editor.Sheet!.Id, named.Id).Length;
@@ -302,7 +322,7 @@ public sealed partial class InspectorViewModel : ObservableObject
     {
         if (Port is { } port && PortName.Trim() is var name && name != port.Name && _editor.Sheet is { } sheet)
         {
-            _editor.ApplyRename(new RenameNet(sheet.Id, port.Id, name, RenamesOthers));
+            Rename(new RenameNet(sheet.Id, port.Id, name, RenamesOthers));
         }
 
         ShowPort();
@@ -339,7 +359,7 @@ public sealed partial class InspectorViewModel : ObservableObject
     {
         if (Component is { } component && _editor.Sheet is { } sheet && Designator.Trim() is { Length: > 0 } name && name != component.Designator)
         {
-            _editor.ApplyRename(new SetDesignator(sheet.Id, component.Id, name));
+            Rename(new SetDesignator(sheet.Id, component.Id, name));
         }
 
         Designator = Component?.Designator ?? "";
@@ -383,7 +403,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         var selected = sheet is null ? [] : _editor.Selection.Where(sheet.Objects.ContainsKey).ToList();
         var component = selected.Count == 1 ? sheet!.Objects[selected[0]] as ComponentInstance : null;
         var port = selected.Count == 1 ? sheet!.Objects[selected[0]] as Port : null;
-        ShowOthers(selected.Count == 1 ? sheet!.Objects[selected[0]] : null, selected is not [var only] || only != (Label?.Id ?? Port?.Id));
+        ShowOthers(selected.Count == 1 ? sheet!.Objects[selected[0]] : null, selected is not [var only] || only != (Label?.Id ?? Port?.Id ?? Component?.Id));
         if (!Equals(port, Port))
         {
             Port = null; // so that filling in the fields is not taken for an edit
