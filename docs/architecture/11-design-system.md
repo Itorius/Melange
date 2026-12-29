@@ -237,7 +237,8 @@ shortcut is recorded, Esc only cancels that. Every change applies at once and is
   by less than a pixel to keep its borders sharp and steady while a splitter is dragged.
 - **Simulators:** the LTspice program or its folder, for when Melange does not find it, and below it the program
   that Run uses, with its version. It looks again when the settings open and when the location changes, and says so
-  when LTspice is missing or not at the location entered.
+  when LTspice is missing or not at the location entered. While it is missing, the page offers to install it, with the
+  download's progress, or links to its download page where Melange cannot install it.
 - **Keyboard shortcuts:** every registered command with its shortcuts, filterable. Click a
   shortcut and press the new keys (Esc cancels); the page takes the keys before the window can
   run them. A shortcut used by two commands is marked on both, naming the other. Each row can be

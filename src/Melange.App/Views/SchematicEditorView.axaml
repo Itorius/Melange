@@ -58,7 +58,7 @@
                   <Panel Width="340" Height="420">
                     <views:LibraryPane x:Name="IcList" />
                     <TextBlock x:Name="NoIcs" Classes="muted" TextWrapping="Wrap" Margin="24" TextAlignment="Center" VerticalAlignment="Center"
-                               Text="Melange uses LTspice's integrated circuits, and no LTspice library was found. Install LTspice, or set where it is in Settings, then start Melange again." />
+                               Text="Melange uses LTspice's integrated circuits, and no LTspice library was found. Install LTspice from Settings, or set where it is there. LTspice unpacks its library when it is first started." />
                   </Panel>
                 </Flyout>
               </Button.Flyout>

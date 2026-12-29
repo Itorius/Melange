@@ -1,0 +1,35 @@
+namespace Melange.Simulation.Provisioning;
+
+/// <summary>
+/// An installer a simulator's vendor publishes (docs/architecture/05-simulators.md, "Provisioning"): a Windows Installer package
+/// under an address of its own version, so its hash is known.
+/// </summary>
+/// <param name="SimulatorId">The backend id, such as <c>ltspice</c>.</param>
+/// <param name="DisplayName">The simulator's name, such as "LTspice".</param>
+/// <param name="Vendor">Who publishes it.</param>
+/// <param name="Version">The version, as shown to the user.</param>
+/// <param name="Url">The vendor's address of the installer.</param>
+/// <param name="Domain">The vendor's domain; the download never leaves it, also when it is redirected.</param>
+/// <param name="SizeInBytes">How large the file is.</param>
+/// <param name="Sha256">The file's SHA-256 in hex.</param>
+public sealed record SimulatorDownload(
+    string SimulatorId,
+    string DisplayName,
+    string Vendor,
+    string Version,
+    Uri Url,
+    string Domain,
+    long SizeInBytes,
+    string Sha256)
+{
+    /// <summary>Whether <paramref name="address"/> is HTTPS on the vendor's domain.</summary>
+    public bool Allows(Uri address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        return address.IsAbsoluteUri
+            && address.Scheme == Uri.UriSchemeHttps
+            && address.IsDefaultPort
+            && (address.IdnHost.Equals(Domain, StringComparison.OrdinalIgnoreCase)
+                || address.IdnHost.EndsWith("." + Domain, StringComparison.OrdinalIgnoreCase));
+    }
+}

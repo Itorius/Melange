@@ -162,6 +162,24 @@ Spice3 reader), register in DI. Candidates: Xyce, PSpice (process), SIMetrix.
 
 ## Provisioning: downloading simulators from Settings
 
+**Built so far (December 2026): LTspice on Windows (x64).** While LTspice is not found, Settings >
+Simulators offers to install it, and so does the message when Run does not find it.
+`SimulatorInstaller` downloads the installer named in `LTspiceDownloads`, only over HTTPS and only
+from analog.com, checks its pinned SHA-256, and opens it with `msiexec /i`. LTspice is looked for again
+when the installer closes. LTspice unpacks its library itself, so its parts are added when Melange's
+window is next activated after that, without a restart (`InstalledLibraries`).
+
+Different from the plan below, for now:
+
+- The catalog is code, not `simulators.json`: a newer LTspice is offered after a Melange update.
+- macOS gets a link to the download page. The package is replaced under one address, so it has no
+  hash to pin, and it is signed with the Developer ID of a person, not of Analog Devices (seen with
+  26.2.1), so the signature does not say that the package is theirs.
+- Linux gets the link too, until Melange runs LTspice under Wine. So does Windows on Arm, which the
+  installer refuses.
+
+The plan:
+
 Owner decision: Melange bundles **no** simulator. Instead, Settings > Simulators
 lets the user find, download and install them.
 

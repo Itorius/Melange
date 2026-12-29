@@ -101,6 +101,28 @@ public sealed class LibraryCatalog : ISymbolCatalog
         }
     }
 
+    /// <summary>Adds a source in place of the one with the same id, whose parts are taken off the list; just adds it when there is none.</summary>
+    public void Replace(ILibrarySource source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        lock (_lock)
+        {
+            foreach (var old in _sources.Where(s => string.Equals(s.Id, source.Id, StringComparison.OrdinalIgnoreCase)).ToList())
+            {
+                _sources.Remove(old);
+                _scanned.Remove(old);
+            }
+
+            foreach (var part in _parts.Where(p => string.Equals(p.Source, source.Id, StringComparison.OrdinalIgnoreCase)).ToList())
+            {
+                _parts.Remove(part);
+                _references.Remove(part.Reference);
+            }
+        }
+
+        Add(source);
+    }
+
     /// <summary>
     /// Lists the parts of every source not scanned yet, all sources in parallel on the thread
     /// pool. A source that fails adds a diagnostic and does not stop the others.
@@ -193,6 +215,12 @@ public sealed class LibraryCatalog : ISymbolCatalog
         var added = new List<PartInfo>(batch.Count);
         lock (_lock)
         {
+            if (!_sources.Contains(source))
+            {
+                // Replaced while it was being scanned.
+                return;
+            }
+
             foreach (var part in batch)
             {
                 if (!string.Equals(part.Source, source.Id, StringComparison.OrdinalIgnoreCase))
