@@ -1,3 +1,6 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Melange.App.Commands;
 using Melange.App.Services;
 using Melange.App.ViewModels;
@@ -135,6 +138,49 @@ public sealed class ProjectFileTests : IDisposable
     });
 
     [Fact]
+    public Task Closing_the_window_asks_about_unsaved_changes() => Headless.RunAsync(() =>
+    {
+        // The close button that Avalonia draws in the title bar on Windows (not here) calls Close().
+        var window = Window(new FakeDialogs());
+        AddResistor(window.Editor);
+
+        window.Close();
+        window.Settle();
+        var question = Assert.IsType<ChoiceDialog>(Assert.Single(window.OwnedWindows));
+
+        // Closing again while it asks does not ask twice.
+        window.Close();
+        window.Settle();
+        Assert.True(window.IsVisible);
+        Assert.Same(question, Assert.Single(window.OwnedWindows));
+
+        Answer("Cancel");
+        Assert.True(window.IsVisible);
+        Assert.Empty(window.OwnedWindows);
+        Assert.Single(window.Editor.Sheet!.Components);
+
+        window.Close();
+        window.Settle();
+        Answer("Don't save");
+        Assert.False(window.IsVisible);
+
+        void Answer(string text)
+        {
+            var dialog = window.OwnedWindows.OfType<ChoiceDialog>().Single();
+            dialog.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, text)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.Settle();
+        }
+    });
+
+    [Fact]
+    public Task Closing_without_unsaved_changes_does_not_ask() => Headless.RunAsync(() =>
+    {
+        var window = Window(new FakeDialogs());
+        window.Close();
+        Assert.False(window.IsVisible);
+    });
+
+    [Fact]
     public Task A_project_file_opens_from_the_open_command_and_a_bad_one_is_reported() => Headless.RunAsync(async () =>
     {
         var window = Window(new FakeDialogs());
@@ -180,7 +226,7 @@ public sealed class ProjectFileTests : IDisposable
         first.Editor.Apply(new SetProperty(first.Editor.Sheet!.Id, r1.Id, "value", "4k7"));
         Assert.True(await first.AutosaveAsync());
         Assert.Equal(saved, File.ReadAllBytes(sheet)); // autosave never writes the project's files
-        first.Close();
+        first.Autosave = null; // it dies: nothing is asked, and the copy stays
 
         // Next start: the copy is offered; recovering it gives the changed project, not yet saved.
         var second = Window(new FakeDialogs());
@@ -214,7 +260,7 @@ public sealed class ProjectFileTests : IDisposable
         first.Autosave = new AutosaveStore(State, int.MaxValue - 13, 1);
         AddResistor(first.Editor);
         Assert.True(await first.AutosaveAsync());
-        first.Close();
+        first.Autosave = null; // it dies: nothing is asked, and the copy stays
 
         var second = Window(new FakeDialogs());
         second.Autosave = new AutosaveStore(State);

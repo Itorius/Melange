@@ -24,6 +24,7 @@ public sealed partial class MainWindow
     private AutosaveStore? _autosave;
     private DispatcherTimer? _autosaveTimer;
     private bool _closeConfirmed;
+    private bool _askingToClose;
 
     /// <summary>Asks what to do with unsaved changes to the named project. Tests replace it.</summary>
     public Func<string, Task<UnsavedChoice>> ConfirmUnsaved { get; set; }
@@ -273,11 +274,27 @@ public sealed partial class MainWindow
     /// <summary>Closes the window after asking about unsaved changes (the Exit command).</summary>
     public async Task RequestCloseAsync()
     {
-        if (await ConfirmDiscardAsync().ConfigureAwait(true))
+        // A second close, from the taskbar say, while the question is still open.
+        if (_askingToClose)
         {
-            _closeConfirmed = true;
-            Close();
+            return;
         }
+
+        _askingToClose = true;
+        try
+        {
+            if (!await ConfirmDiscardAsync().ConfigureAwait(true))
+            {
+                return;
+            }
+        }
+        finally
+        {
+            _askingToClose = false;
+        }
+
+        _closeConfirmed = true;
+        Close();
     }
 
     /// <summary>True when the project may be replaced: it has no unsaved changes, or the user saved or discarded them.</summary>
@@ -303,10 +320,11 @@ public sealed partial class MainWindow
         Run.ForgetLastRun();
     }
 
-    // The window's close button asks first; Close() from code (tests, or after RequestCloseAsync) does not.
+    // Every close asks first, Close() from code too: the close button that Avalonia draws in the title bar on Windows calls
+    // Close(), so WindowClosingEventArgs.IsProgrammatic does not tell the user's close from ours.
     private void OnClosingProject(object? sender, WindowClosingEventArgs e)
     {
-        if (!_closeConfirmed && !e.IsProgrammatic && Editor.IsDirty)
+        if (!_closeConfirmed && Editor.IsDirty)
         {
             e.Cancel = true;
             _ = RequestCloseAsync();

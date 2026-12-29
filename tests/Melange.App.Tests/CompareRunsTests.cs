@@ -322,7 +322,9 @@ public sealed class CompareRunsTests : IDisposable
         window.Project.Rename(profile, "Step");
         Assert.Equal(["Step", "Transient"], Group(window, ProjectNodeKind.Simulations).Children.Select(c => c.Title));
         Assert.Equal([0, 1], Group(window, ProjectNodeKind.Simulations).Children.Select(c => c.Children.Count));
+        window.ConfirmUnsaved = _ => Task.FromResult(UnsavedChoice.Discard);
         window.Close();
+        Assert.False(window.IsVisible);
 
         // After opening the project again, the simulation shows its newest run from disk.
         window.Editor.Undo();
