@@ -42,8 +42,3 @@ unless the owner says otherwise.
 7. **Parameter sweeps on ngspice** (M6). Orchestrate N runs from Melange vs generate
     `.control` scripts.
     *Recommendation:* orchestrate from Melange.
-
-## Process
-
-8. **GitHub repository.** The local repo has no remote yet. Once the plan is
-    approved, create the GitHub repository, then split M0 and M1 into issues.

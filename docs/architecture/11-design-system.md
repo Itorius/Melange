@@ -1,9 +1,7 @@
 # Design system
 
 Melange keeps Avalonia's Fluent theme as the control base and layers its own design tokens on
-top. The full plan (workbench shell, commands, docking) is the
-[UI modernization spec](https://claude.ai/artifact/WfmunBQ9soxsyVmBQruqkn); this page records
-what the code relies on.
+top. This page records what the code relies on.
 
 ## Where the theme lives
 
