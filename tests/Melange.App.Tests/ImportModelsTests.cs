@@ -1,4 +1,3 @@
-using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Styling;
 using Melange.App.Commands;
