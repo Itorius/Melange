@@ -290,9 +290,38 @@ public class SelectToolTests
         Drag(window, canvas, new GridPoint(112, -8), new GridPoint(112, -8));
         Assert.Equal([label.Id], canvas.Selection);
 
-        Drag(window, canvas, new GridPoint(112, -8), new GridPoint(160, -8));
-        Assert.Equal(new GridPoint(112, 0), canvas.Sheet!.Get<NetLabel>(label.Id).Anchor);
+        Drag(window, canvas, new GridPoint(112, -8), new GridPoint(160, 2));
+        Assert.Equal(new GridPoint(160, 0), canvas.Sheet!.Get<NetLabel>(label.Id).Anchor);
         Assert.Equal(new GridSegment(new GridPoint(0, 0), new GridPoint(256, 0)), Assert.Single(canvas.Sheet.Wires).Segment);
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(Key.M)]
+    [InlineData(Key.G)]
+    public void M_and_G_carry_a_net_label_by_its_origin(Key key)
+    {
+        Click(256, 0);
+        _tool.PointerMoved(At(320, 32));
+        _tool.KeyDown(key, KeyModifiers.None);
+        _tool.PointerMoved(At(400, 48));
+        Click(400, 48);
+
+        Assert.Equal(new GridPoint(400, 48), _host.Sheet!.Get<NetLabel>(_label.Id).Anchor);
+    }
+
+    [Fact]
+    public Task What_is_selected_with_a_label_keeps_its_place_to_it() => Headless.RunAsync(() =>
+    {
+        var label = new NetLabel(ObjectId.NewId(), new GridPoint(64, 0), "OUTPUT");
+        var (window, canvas) = ShowOnWire(label);
+        var wire = Assert.Single(canvas.Sheet!.Wires);
+        canvas.Selection = new HashSet<ObjectId> { label.Id, wire.Id };
+
+        Drag(window, canvas, new GridPoint(112, -8), new GridPoint(96, 32));
+
+        Assert.Equal(new GridPoint(96, 32), canvas.Sheet!.Get<NetLabel>(label.Id).Anchor);
+        Assert.Equal(new GridSegment(new GridPoint(32, 32), new GridPoint(288, 32)), Assert.Single(canvas.Sheet.Wires).Segment);
         window.Close();
     });
 
@@ -351,14 +380,14 @@ public class SelectToolTests
     {
         var label = new NetLabel(ObjectId.NewId(), new GridPoint(64, 0), "OUTPUT");
         var (window, canvas) = ShowOnWire(label);
-        var (start, end) = (canvas.View.ToScreen(new GridPoint(112, -8)), canvas.View.ToScreen(new GridPoint(160, -8)));
+        var (start, end) = (canvas.View.ToScreen(new GridPoint(112, -8)), canvas.View.ToScreen(new GridPoint(160, 2)));
 
         window.MouseDown(start, MouseButton.Left);
         window.MouseMove(end);
         canvas.PressToolKey(Key.R, KeyModifiers.None);
         window.MouseUp(end, MouseButton.Left);
 
-        Assert.Equal(label with { Anchor = new GridPoint(112, 0), Vertical = true }, canvas.Sheet!.Get<NetLabel>(label.Id));
+        Assert.Equal(label with { Anchor = new GridPoint(160, 0), Vertical = true }, canvas.Sheet!.Get<NetLabel>(label.Id));
         window.Close();
     });
 

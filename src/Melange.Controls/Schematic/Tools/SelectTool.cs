@@ -121,6 +121,7 @@ public sealed class SelectTool : SchematicTool
         {
             case State.Pressed when Far(pointer):
                 _keepWires = true;
+                HoldByOrigin(_pressedOn);
                 _turn = Orientation.R0;
                 _state = State.Dragging;
                 Hint = "Release to drop. R rotates, X and Y mirror, Esc cancels.";
@@ -222,6 +223,7 @@ public sealed class SelectTool : SchematicTool
             case Key.M or Key.G when plain:
                 _keepWires = key == Key.G;
                 _pressSnapped = _lastSnapped;
+                HoldByOrigin(selected.Count == 1 ? selected[0] : null);
                 _turn = Orientation.R0;
                 _state = State.Carrying;
                 Hint = (_keepWires ? "Dragging with wires" : "Moving free of wires") + ": click to drop. R rotates, X and Y mirror, Esc cancels.";
@@ -358,6 +360,17 @@ public sealed class SelectTool : SchematicTool
     private bool Far(ToolPointer pointer) =>
         Math.Max(Math.Abs(pointer.Position.X - _pressAt.X), Math.Abs(pointer.Position.Y - _pressAt.Y)) > Math.Max(DragThreshold, pointer.Tolerance);
 
+    /// <summary>
+    /// A net label is dragged by its origin wherever its name was pressed: the point that goes on the wire is at the pointer.
+    /// </summary>
+    private void HoldByOrigin(ObjectId? held)
+    {
+        if (held is { } id && Host.Sheet?.Find(id) is NetLabel label)
+        {
+            _pressSnapped = label.Anchor;
+        }
+    }
+
     private void Follow(GridPoint snapped)
     {
         var sheet = Host.Sheet!;
@@ -392,10 +405,8 @@ public sealed class SelectTool : SchematicTool
 
         if (_turn != Orientation.R0)
         {
-            // Turned while moving: about the pointer, after the move, as one step. A label turns about its anchor, because
-            // it is held by its name and would leave its wire otherwise.
-            var pivot = ids.Count == 1 && sheet.Objects[ids[0]] is NetLabel label ? label.Anchor + delta : snapped;
-            var turn = new TransformObjects(sheet.Id, [.. ids], _turn, pivot);
+            // Turned while moving: about the pointer, after the move, as one step.
+            var turn = new TransformObjects(sheet.Id, [.. ids], _turn, snapped);
             edit = new CompositeEdit(edit.Label, [edit, turn]);
             preview = turn.ApplyTo(preview);
         }
