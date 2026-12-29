@@ -139,7 +139,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         SheetViewModel = new ShortcutSheetViewModel(Commands);
         Sheet.DataContext = SheetViewModel;
         Commands.Handle(AppCommands.ShortcutSheet, new RelayCommand(SheetViewModel.Open));
-        SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(registry));
+        SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(registry, locate: FindInstallationAsync));
         Workbench = new WorkbenchController(PaneContext);
         DockHost.Layout = Workbench.Layout;
         Workbench.PropertyChanged += (_, e) =>
@@ -450,11 +450,15 @@ public sealed partial class MainWindow : Window, ICommandHost
         ArgumentNullException.ThrowIfNull(settings);
         _settings = settings;
         Run.FollowsRuns = () => settings.Current.PlotDuringRuns;
-        SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings));
+        SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings, FindInstallationAsync));
         ApplyScale();
     }
 
     private SettingsService? _settings;
+
+    /// <summary>The installation Run would use, for the settings page.</summary>
+    private async Task<Melange.Simulation.SimulatorInstallation?> FindInstallationAsync(CancellationToken cancellationToken) =>
+        (await LocateSimulator(cancellationToken).ConfigureAwait(false)).Installation;
 
     private Task<SimulatorChoice> FindLTspiceAsync(CancellationToken cancellationToken)
     {
