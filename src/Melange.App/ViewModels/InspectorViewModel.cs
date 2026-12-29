@@ -17,12 +17,14 @@ namespace Melange.App.ViewModels;
 public sealed partial class ParameterRowViewModel : ObservableObject
 {
     private readonly Action<string, string?> _commit;
+    private readonly Action<ParameterRowViewModel>? _editWaveform;
     private string _committed;
 
-    public ParameterRowViewModel(ParameterDefinition parameter, string? value, IReadOnlyList<string> modelChoices, Action<string, string?> commit)
+    public ParameterRowViewModel(ParameterDefinition parameter, string? value, IReadOnlyList<string> modelChoices, Action<string, string?> commit, Action<ParameterRowViewModel>? editWaveform = null)
     {
         Parameter = parameter;
         _commit = commit;
+        _editWaveform = editWaveform;
         _committed = value ?? "";
         ModelChoices = modelChoices;
         Text = _committed;
@@ -42,6 +44,13 @@ public sealed partial class ParameterRowViewModel : ObservableObject
     public bool IsModel => string.Equals(Parameter.Name, "model", StringComparison.OrdinalIgnoreCase);
 
     public bool IsPlain => !IsModel;
+
+    /// <summary>Whether the value can be edited as a waveform: it is what a source puts out.</summary>
+    public bool IsWaveform => _editWaveform is not null && Parameter.Kind == ParameterKind.SourceValue;
+
+    /// <summary>Opens the waveform editor on the value.</summary>
+    [RelayCommand]
+    private void EditWaveform() => _editWaveform?.Invoke(this);
 
     [ObservableProperty]
     public partial string Text { get; set; }
@@ -105,7 +114,7 @@ public sealed partial class ParameterRowViewModel : ObservableObject
 
 /// <summary>
 /// The Inspector pane, driven by the editor's selection: one part shows its designator and parameters, with a model
-/// picker for semiconductors; several objects show how many there are.
+/// picker for semiconductors; a port or net label shows its name and settings; several objects show how many there are.
 /// </summary>
 public sealed partial class InspectorViewModel : ObservableObject
 {
@@ -142,6 +151,9 @@ public sealed partial class InspectorViewModel : ObservableObject
     /// <summary>Model names for a device type from installed libraries, such as LTspice's standard models.</summary>
     public Func<string, IReadOnlyList<string>>? LibraryModels { get; set; }
 
+    /// <summary>The waveform editor, which the value of a source opens.</summary>
+    public WaveformViewModel Waveform { get; } = new();
+
     [ObservableProperty]
     public partial ComponentInstance? Component { get; private set; }
 
@@ -163,7 +175,14 @@ public sealed partial class InspectorViewModel : ObservableObject
 
     public bool HasPort => Port is not null;
 
-    public bool HasNothing => !HasComponent && !HasPort;
+    /// <summary>The selected net label, when only that is selected.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLabel), nameof(HasNothing))]
+    public partial NetLabel? Label { get; private set; }
+
+    public bool HasLabel => Label is not null;
+
+    public bool HasNothing => !HasComponent && !HasPort && !HasLabel;
 
     /// <summary>Whether the part is a block, whose sheet can be opened.</summary>
     public bool IsBlock => Component?.Definition.SheetId is not null;
@@ -176,6 +195,67 @@ public sealed partial class InspectorViewModel : ObservableObject
     public partial int PortDirectionIndex { get; set; }
 
     public static IReadOnlyList<string> PortDirections { get; } = ["Input", "Output", "Bidirectional"];
+
+    [ObservableProperty]
+    public partial string LabelName { get; set; } = "";
+
+    /// <summary>How the name reads, as an index: horizontal, vertical.</summary>
+    [ObservableProperty]
+    public partial int LabelRotationIndex { get; set; }
+
+    /// <summary>The point of the name on the wire, as an index of <see cref="LabelOrigins"/>.</summary>
+    [ObservableProperty]
+    public partial int LabelOriginIndex { get; set; }
+
+    public static IReadOnlyList<string> LabelRotations { get; } = ["Horizontal", "Vertical"];
+
+    /// <summary>In the order of <see cref="LabelOrigin"/>.</summary>
+    public static IReadOnlyList<string> LabelOrigins { get; } =
+        ["Bottom left", "Bottom center", "Bottom right", "Middle left", "Center", "Middle right", "Top left", "Top center", "Top right"];
+
+    /// <summary>Renames the label when its name changed; one undo step.</summary>
+    public void CommitLabelName()
+    {
+        if (Label is { } label)
+        {
+            ApplyLabel(label with { Name = LabelName.Trim() });
+        }
+    }
+
+    partial void OnLabelRotationIndexChanged(int value)
+    {
+        if (value >= 0 && Label is { } label)
+        {
+            ApplyLabel(label with { Vertical = value == 1 });
+        }
+    }
+
+    partial void OnLabelOriginIndexChanged(int value)
+    {
+        if (value >= 0 && Label is { } label)
+        {
+            ApplyLabel(label with { Origin = (LabelOrigin)value });
+        }
+    }
+
+    private void ApplyLabel(NetLabel changed)
+    {
+        if (changed != Label && _editor.Sheet is { } sheet)
+        {
+            _editor.Apply(new SetLabel(sheet.Id, changed.Id, changed.Name, changed.Origin, changed.Vertical));
+        }
+
+        LabelName = Label?.Name ?? ""; // what it is now, also when the name was refused
+    }
+
+    private void ShowLabel(NetLabel? label)
+    {
+        Label = null; // so that filling in the fields is not taken for an edit
+        LabelName = label?.Name ?? "";
+        LabelRotationIndex = label?.Vertical == true ? 1 : 0;
+        LabelOriginIndex = (int)(label?.Origin ?? default);
+        Label = label;
+    }
 
     /// <summary>Shows the block's sheet in the editor.</summary>
     [RelayCommand]
@@ -273,10 +353,16 @@ public sealed partial class InspectorViewModel : ObservableObject
             ShowPort();
         }
 
+        var label = selected.Count == 1 ? sheet!.Objects[selected[0]] as NetLabel : null;
+        if (label != Label)
+        {
+            ShowLabel(label);
+        }
+
         Summary = selected.Count switch
         {
             0 => "Nothing selected",
-            1 when port is not null => "",
+            1 when port is not null || label is not null => "",
             1 when component is null => $"A {sheet!.Objects[selected[0]].Describe()} is selected",
             1 => "",
             _ => $"{selected.Count} items selected",
@@ -315,7 +401,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         {
             component.Properties.TryGetValue(parameter.Name, out var value);
             var choices = string.Equals(parameter.Name, "model", StringComparison.OrdinalIgnoreCase) ? models : [];
-            Parameters.Add(new ParameterRowViewModel(parameter, value, choices, (name, text) => SetParameter(component.Id, name, text)));
+            Parameters.Add(new ParameterRowViewModel(parameter, value, choices, (name, text) => SetParameter(component.Id, name, text), EditWaveform));
         }
 
         NotifyComponent();
@@ -327,6 +413,13 @@ public sealed partial class InspectorViewModel : ObservableObject
         OnPropertyChanged(nameof(HasNothing));
         OnPropertyChanged(nameof(IsBlock));
     }
+
+    private void EditWaveform(ParameterRowViewModel row) =>
+        Waveform.Open(Component?.Designator ?? "", row.Parameter, row.Text, text =>
+        {
+            row.Text = text;
+            row.Commit();
+        });
 
     private void SetParameter(ObjectId id, string name, string? value)
     {

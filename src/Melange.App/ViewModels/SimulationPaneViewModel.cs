@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Melange.Analysis;
 using Melange.Application;
+using Melange.Core.Units;
 using Melange.Schematic;
 
 namespace Melange.App.ViewModels;
@@ -16,12 +17,14 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
 {
     private readonly SchematicEditorViewModel _editor;
     private SimulationProfile? _shown;
+    private readonly SchematicSignals _signals;
     private bool _loading;
     private string? _active;
 
     public SimulationPaneViewModel(SchematicEditorViewModel editor)
     {
         _editor = editor ?? throw new ArgumentNullException(nameof(editor));
+        _signals = new SchematicSignals(editor);
         editor.PropertyChanged += (_, e) =>
         {
             // The editor refreshes on every session change, on the UI thread; Sheet is set on each.
@@ -99,11 +102,11 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
     {
         SimulationAnalysis analysis = type switch
         {
-            AnalysisFormViewModel.AcType => new Ac(AcSweepType.Decade, 100, new Melange.Core.Units.Frequency(1), new Melange.Core.Units.Frequency(1e6)),
-            AnalysisFormViewModel.NoiseType => new Noise("V(out)", FirstSource() ?? "V1", AcSweepType.Decade, 100, new Melange.Core.Units.Frequency(10), new Melange.Core.Units.Frequency(100e3)),
+            AnalysisFormViewModel.AcType => new Ac(AcSweepType.Decade, 100, new Frequency(1), new Frequency(1e6)),
+            AnalysisFormViewModel.NoiseType => new Noise("V(out)", FirstSource() ?? "V1", AcSweepType.Decade, 100, new Frequency(10), new Frequency(100e3)),
             AnalysisFormViewModel.DcType => new DcSweep(FirstSource() ?? "V1", 0, 5, 0.1),
             AnalysisFormViewModel.OperatingPointType => new OperatingPoint(),
-            _ => new Tran(new Melange.Core.Units.Time(10e-3)),
+            _ => new Tran(new Time(10e-3)),
         };
         var baseName = DirectiveToProfile.DefaultName(analysis);
         var name = baseName;
@@ -115,6 +118,17 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
         if (Execute(new AddProfile(new SimulationProfile(name, analysis))))
         {
             ActiveProfile = name;
+        }
+    }
+
+    /// <summary>Renames a profile; <see cref="Error"/> says why when it cannot have that name.</summary>
+    public void RenameProfile(string name, string newName)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(newName);
+        if (Session.FindProfile(name) is { } profile && !string.Equals(profile.Name, newName, StringComparison.Ordinal))
+        {
+            Execute(new UpdateProfile(profile.Name, profile with { Name = newName }));
         }
     }
 
@@ -229,6 +243,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
             // Shown before it is applied, so the refresh the change causes keeps the forms (and the keyboard) as they are.
             var name = _shown.Name;
             _shown = profile;
+            UpdateSummary();
             Execute(new UpdateProfile(name, profile), merge);
         }
     }
@@ -313,20 +328,20 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
             Name.OnChanged(FormChanged);
             Compress = new FieldViewModel("compress", "Let LTspice compress waveforms (smaller, less exact)", FieldKind.Toggle, profile.CompressWaveforms ? "true" : "false");
             Compress.OnChanged(FormChanged);
-            Analysis = new AnalysisFormViewModel(profile.Analysis);
+            Analysis = new AnalysisFormViewModel(profile.Analysis) { Signals = _signals };
             Analysis.OnChanged(FormChanged);
             Tolerance = new ToleranceFormViewModel(profile.Tolerance);
             Tolerance.OnChanged(FormChanged);
             foreach (var sweep in profile.Sweeps)
             {
-                var form = new SweepFormViewModel(sweep);
+                var form = new SweepFormViewModel(sweep) { Signals = _signals };
                 form.OnChanged(FormChanged);
                 Sweeps.Add(form);
             }
 
             foreach (var measurement in profile.Measurements)
             {
-                var form = new MeasurementFormViewModel(measurement);
+                var form = new MeasurementFormViewModel(measurement) { Signals = _signals };
                 form.OnChanged(FormChanged);
                 Measurements.Add(form);
             }
@@ -342,8 +357,65 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
         OnPropertyChanged(nameof(CanAddSweep));
     }
 
+    /// <summary>What Run will do, in one line, such as "Transient, 10 ms, 5 values of R1 = 5 runs".</summary>
+    [ObservableProperty]
+    public partial string Summary { get; private set; } = "";
+
+    /// <summary>The tab with the sweeps and tolerances, with how many there are.</summary>
+    [ObservableProperty]
+    public partial string RepeatTitle { get; private set; } = "Repeat";
+
+    /// <summary>The tab with the measurements, with how many there are.</summary>
+    [ObservableProperty]
+    public partial string MeasureTitle { get; private set; } = "Measure";
+
+    private void UpdateSummary()
+    {
+        var repeats = (_shown?.Sweeps.Length ?? 0) + (_shown?.Tolerance is null ? 0 : 1);
+        var measurements = _shown?.Measurements.Length ?? 0;
+        RepeatTitle = repeats == 0 ? "Repeat" : $"Repeat ({repeats})";
+        MeasureTitle = measurements == 0 ? "Measure" : $"Measure ({measurements})";
+        Summary = _shown is null ? "" : SummaryOf(_shown);
+    }
+
+    internal static string SummaryOf(SimulationProfile profile)
+    {
+        var parts = new List<string>
+        {
+            profile.Analysis switch
+            {
+                Tran t => $"Transient, {Show(t.Stop.Value, Unit.Second)}",
+                Ac ac => $"AC, {Frequencies(ac.Sweep, ac.Start, ac.Stop, ac.Frequencies.Count())}",
+                Noise n => $"Noise at {n.Output}, {Frequencies(n.Sweep, n.Start, n.Stop, n.Frequencies.Count())}",
+                DcSweep dc => $"DC sweep of {dc.Source}, {Show(dc.Start)} to {Show(dc.Stop)}",
+                _ => "Operating point",
+            },
+        };
+        long? runs = 1;
+        foreach (var sweep in profile.Sweeps)
+        {
+            parts.Add(sweep.RunCount is { } n ? $"{n} {(n == 1 ? "value" : "values")} of {sweep.Target}" : $"values of {sweep.Target}");
+            runs *= sweep.RunCount;
+        }
+
+        if (profile.Tolerance is { } tolerance)
+        {
+            // How many runs a worst case takes depends on the parts, so it is known only when it runs.
+            parts.Add(tolerance.Mode == ToleranceMode.MonteCarlo ? $"{tolerance.Runs + 1} tolerance runs" : "worst case of the tolerances");
+            runs = tolerance.Mode == ToleranceMode.MonteCarlo ? runs * (tolerance.Runs + 1) : null;
+        }
+
+        return string.Join(", ", parts) + (parts.Count > 1 && runs is { } total ? $" = {total} {(total == 1 ? "run" : "runs")}" : "");
+
+        static string Show(double value, Unit? unit = null) => EngineeringNotation.FormatDisplay(value, unit);
+
+        static string Frequencies(AcSweepType sweep, Frequency start, Frequency stop, int listed) =>
+            sweep == AcSweepType.List ? $"{listed} {(listed == 1 ? "frequency" : "frequencies")}" : $"{Show(start.Value, Unit.Hertz)} to {Show(stop.Value, Unit.Hertz)}";
+    }
+
     private void UpdateProblems()
     {
+        UpdateSummary();
         Problems.Clear();
         foreach (var diagnostic in _shown?.Validate() ?? [])
         {

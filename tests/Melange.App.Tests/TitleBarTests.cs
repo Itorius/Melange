@@ -53,14 +53,14 @@ public sealed class TitleBarTests
         Assert.True(search.TranslatePoint(new(0, 0), window)!.Value.X >= 78);
 
         var menu = NativeMenu.GetMenu(window)!;
-        Assert.Equal(["File", "View", "Help"], menu.Items.OfType<NativeMenuItem>().Select(i => i.Header));
+        Assert.Equal(["File", "Edit", "View", "Simulation", "Help"], menu.Items.OfType<NativeMenuItem>().Select(i => i.Header));
         var file = menu.Items.OfType<NativeMenuItem>().First().Menu!.Items.OfType<NativeMenuItem>().ToList();
         var open = file.Single(i => i.Header == "Open...");
         Assert.Equal(Gestures.ToKeyGesture("Ctrl+O"), open.Gesture);
         Assert.Same(window.Commands.CommandFor(AppCommands.Open), open.Command);
         Assert.NotNull(file.Single(i => i.Header == "Open recent").Menu);
 
-        var view = menu.Items.OfType<NativeMenuItem>().ElementAt(1).Menu!.Items.OfType<NativeMenuItem>().ToList();
+        var view = menu.Items.OfType<NativeMenuItem>().ElementAt(2).Menu!.Items.OfType<NativeMenuItem>().ToList();
         var cursors = view.Single(i => i.Header == "Measurement cursors");
         Assert.Equal(MenuItemToggleType.CheckBox, cursors.ToggleType);
         Assert.Contains(view, i => i.Header == "Reset layout");
@@ -119,7 +119,7 @@ public sealed class TitleBarTests
             RequestedThemeVariant = variantName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark,
         };
         using var services = App.ConfigureServices();
-        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
         window.DataContext = vm;
         window.Show();
         window.Settle();

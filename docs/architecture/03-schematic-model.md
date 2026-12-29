@@ -40,6 +40,8 @@ classDiagram
         GridPoint Anchor
         string Name
         LabelScope Scope
+        LabelOrigin Origin
+        bool Vertical
     }
     Project "1" --> "*" Sheet
     Sheet "1" --> "*" ComponentInstance

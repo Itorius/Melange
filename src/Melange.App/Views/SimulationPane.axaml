@@ -1,5 +1,5 @@
 <!--
-  The Simulation pane: the project's profiles, and the picked one's analysis, sweeps and measurements as forms.
+  The Simulation setup: the project's profiles, and the picked one as three tabs of forms: its analysis, what is repeated, and what is measured.
   Typed fields apply on Enter or when the keyboard leaves them (Esc puts them back); choices apply at once.
 -->
 <UserControl xmlns="https://github.com/avaloniaui"
@@ -30,10 +30,14 @@
     <Style Selector="Button.row-action:disabled">
       <Setter Property="Opacity" Value="0.3" />
     </Style>
+    <!-- Close together, so the three stay on one line in a narrow pane. -->
+    <Style Selector="TabItem">
+      <Setter Property="Padding" Value="7,0" />
+    </Style>
     <Style Selector="Border.card">
       <Setter Property="BorderBrush" Value="{DynamicResource MelangeBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="CornerRadius" Value="{DynamicResource MelangeControlCornerRadius}" />
       <Setter Property="Padding" Value="8" />
     </Style>
   </UserControl.Styles>
@@ -65,7 +69,17 @@
       </Button>
     </Grid>
 
+    <!-- What Run will do, whichever tab is open. -->
+    <TextBlock DockPanel.Dock="Top" x:Name="SummaryText" Text="{Binding Summary}" Classes="muted" TextWrapping="Wrap" Margin="0,0,0,6" IsVisible="{Binding HasProfile}" />
+
     <StackPanel DockPanel.Dock="Bottom" Spacing="2">
+      <ItemsControl ItemsSource="{Binding Problems}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="x:String">
+            <TextBlock Text="{Binding}" Classes="error" TextWrapping="Wrap" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
       <TextBlock Text="{Binding Error}" Classes="error" TextWrapping="Wrap"
                  IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
     </StackPanel>
@@ -77,13 +91,15 @@
                 CommandParameter="Transient" HorizontalAlignment="Center" />
       </StackPanel>
 
-      <ScrollViewer IsVisible="{Binding HasProfile}">
-        <StackPanel Spacing="12" Margin="0,0,14,0">
+      <TabControl x:Name="Tabs" IsVisible="{Binding HasProfile}" Padding="0,10,0,0">
+        <TabItem x:Name="AnalysisTab" Header="Analysis">
+          <ScrollViewer>
+          <StackPanel Spacing="12" Margin="0,0,14,0">
           <ContentControl Content="{Binding Name}" ContentTemplate="{StaticResource FieldTemplate}" />
 
           <!-- The analysis. -->
           <StackPanel Spacing="8">
-            <TextBlock Text="Analysis" Classes="section" />
+            <TextBlock Text="Type" Classes="muted" />
             <ComboBox x:Name="AnalysisType" ItemsSource="{x:Static vm:SimulationPaneViewModel.AnalysisTypes}"
                       SelectedItem="{Binding Analysis.Type, FallbackValue={x:Null}}" HorizontalAlignment="Stretch" />
             <ItemsControl ItemsSource="{Binding Analysis.Fields, FallbackValue={x:Null}}" ItemTemplate="{StaticResource FieldTemplate}">
@@ -96,6 +112,12 @@
             <ContentControl Content="{Binding Compress}" ContentTemplate="{StaticResource FieldTemplate}" />
           </StackPanel>
 
+          </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem x:Name="RepeatTab" Header="{Binding RepeatTitle}">
+          <ScrollViewer>
+          <StackPanel Spacing="16" Margin="0,0,14,0">
           <!-- Stepped parameters and sources (.step), at most three. -->
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="*,Auto">
@@ -150,6 +172,12 @@
                        IsVisible="{Binding !Tolerance.IsOff, FallbackValue=False}" />
           </StackPanel>
 
+          </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem x:Name="MeasureTab" Header="{Binding MeasureTitle}">
+          <ScrollViewer>
+          <StackPanel Spacing="12" Margin="0,0,14,0">
           <!-- Measurements (.meas), read back after each run. -->
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="*,Auto">
@@ -189,15 +217,10 @@
             </ItemsControl>
           </StackPanel>
 
-          <ItemsControl ItemsSource="{Binding Problems}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="x:String">
-                <TextBlock Text="{Binding}" Classes="error" TextWrapping="Wrap" />
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
-      </ScrollViewer>
+          </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+      </TabControl>
     </Grid>
   </DockPanel>
 </UserControl>

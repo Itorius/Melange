@@ -300,6 +300,7 @@ public sealed partial class MainWindow
     {
         Autosave?.Clear(Editor.Session);
         Editor.Load(session);
+        Run.ForgetLastRun();
     }
 
     // The window's close button asks first; Close() from code (tests, or after RequestCloseAsync) does not.

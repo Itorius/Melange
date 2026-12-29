@@ -2,6 +2,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
+             xmlns:mc="using:Melange.Controls"
              x:Class="Melange.App.Views.InspectorPane"
              x:DataType="vm:InspectorViewModel">
   <Grid Margin="10">
@@ -19,6 +20,24 @@
                   ItemsSource="{x:Static vm:InspectorViewModel.PortDirections}" SelectedIndex="{Binding PortDirectionIndex}" />
       </StackPanel>
       <TextBlock Classes="muted" TextWrapping="Wrap" Text="A port is a pin of the block when this sheet is placed on another one." />
+    </StackPanel>
+    <StackPanel Spacing="10" IsVisible="{Binding HasLabel}">
+      <TextBlock Text="Net label" Classes="subheading" />
+      <StackPanel Spacing="2">
+        <TextBlock Text="Name" Classes="muted" />
+        <TextBox x:Name="LabelNameBox" Text="{Binding LabelName}" />
+      </StackPanel>
+      <StackPanel Spacing="2">
+        <TextBlock Text="Rotation" Classes="muted" />
+        <ComboBox x:Name="LabelRotationBox" HorizontalAlignment="Stretch"
+                  ItemsSource="{x:Static vm:InspectorViewModel.LabelRotations}" SelectedIndex="{Binding LabelRotationIndex}" />
+      </StackPanel>
+      <StackPanel Spacing="2">
+        <TextBlock Text="Origin" Classes="muted" />
+        <ComboBox x:Name="LabelOriginBox" HorizontalAlignment="Stretch"
+                  ItemsSource="{x:Static vm:InspectorViewModel.LabelOrigins}" SelectedIndex="{Binding LabelOriginIndex}" />
+      </StackPanel>
+      <TextBlock Classes="muted" TextWrapping="Wrap" Text="The origin is the point of the name that sits on the wire. R turns the label around it." />
     </StackPanel>
     <ScrollViewer IsVisible="{Binding HasComponent}">
       <StackPanel Spacing="10">
@@ -38,7 +57,13 @@
             <DataTemplate x:DataType="vm:ParameterRowViewModel">
               <StackPanel Spacing="2" ToolTip.Tip="{Binding Description}">
                 <TextBlock Text="{Binding Label}" Classes="muted" />
-                <TextBox Classes="parameter" Text="{Binding Text}" IsVisible="{Binding IsPlain}" />
+                <DockPanel IsVisible="{Binding IsPlain}">
+                  <Button DockPanel.Dock="Right" Classes="icon waveform" Margin="4,0,0,0" IsVisible="{Binding IsWaveform}" Command="{Binding EditWaveformCommand}"
+                          ToolTip.Tip="Edit the waveform" AutomationProperties.Name="Edit the waveform">
+                    <mc:Icon Data="{StaticResource Icon.Activity}" />
+                  </Button>
+                  <TextBox Classes="parameter" Text="{Binding Text}" />
+                </DockPanel>
                 <AutoCompleteBox Classes="parameter" Text="{Binding Text}" ItemsSource="{Binding ModelChoices}"
                                  FilterMode="ContainsOrdinal" MinimumPrefixLength="0" IsVisible="{Binding IsModel}" />
                 <TextBlock Text="{Binding Interpreted}" Classes="muted" FontSize="11" TextWrapping="Wrap"

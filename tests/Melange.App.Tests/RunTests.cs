@@ -94,7 +94,8 @@ public sealed class RunTests : IDisposable
         Assert.True(window.Commands.Execute(AppCommands.Run));
         await window.Run.LastRun!.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         window.Settle();
-        Assert.Equal("Transient finished", notifications.History[0].Title);
+        Assert.StartsWith("Transient finished in ", window.Named<TextBlock>("LastRunText").Text, StringComparison.Ordinal);
+        Assert.Equal("Transient cancelled", notifications.History[0].Title);
         Assert.True(window.Run.RunCommand.CanExecute(null));
         Assert.Contains(RunHistory.List(window.Editor.Session.Folder!), r => r.Info.Status == RunStatus.Succeeded);
         window.Close();
@@ -142,7 +143,7 @@ public sealed class RunTests : IDisposable
         var button = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Open settings");
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         window.Settle();
-        Assert.True(window.Workbench.IsVisible(Workbench.WorkbenchIds.Settings));
+        Assert.True(window.SettingsPage.IsOpen);
         Assert.DoesNotContain(error, notifications.Toasts);
         window.Close();
     });

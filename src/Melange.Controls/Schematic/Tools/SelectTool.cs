@@ -50,6 +50,9 @@ public sealed class SelectTool : SchematicTool
         Carrying,
     }
 
+    /// <summary>Whether nothing is being dragged, moved or boxed.</summary>
+    public bool IsIdle => _state == State.Idle;
+
     public override string Name => "Select";
 
     /// <summary>The edit the current drag would make, or null.</summary>
@@ -118,6 +121,7 @@ public sealed class SelectTool : SchematicTool
         {
             case State.Pressed when Far(pointer):
                 _keepWires = true;
+                HoldByOrigin(_pressedOn);
                 _turn = Orientation.R0;
                 _state = State.Dragging;
                 Hint = "Release to drop. R rotates, X and Y mirror, Esc cancels.";
@@ -203,6 +207,12 @@ public sealed class SelectTool : SchematicTool
             return true;
         }
 
+        if (control && key == Key.A)
+        {
+            Host.Selection = sheet.Objects.Keys.ToHashSet();
+            return true;
+        }
+
         if (selected.Count == 0)
         {
             return false;
@@ -213,6 +223,7 @@ public sealed class SelectTool : SchematicTool
             case Key.M or Key.G when plain:
                 _keepWires = key == Key.G;
                 _pressSnapped = _lastSnapped;
+                HoldByOrigin(selected.Count == 1 ? selected[0] : null);
                 _turn = Orientation.R0;
                 _state = State.Carrying;
                 Hint = (_keepWires ? "Dragging with wires" : "Moving free of wires") + ": click to drop. R rotates, X and Y mirror, Esc cancels.";
@@ -255,7 +266,8 @@ public sealed class SelectTool : SchematicTool
         _ => null,
     };
 
-    /// <summary>A single part turns about its origin; anything else about the middle of what is selected, on the grid.</summary>
+    /// <summary>A single part turns about its origin and a single label or text about its anchor; anything else about the middle
+    /// of what is selected, on the grid. The words of a label do not turn, so only its anchor counts.</summary>
     private GridPoint PivotOf(Sheet sheet, IReadOnlyList<ObjectId> ids)
     {
         if (ids.Count == 1 && sheet.Objects[ids[0]] is ComponentInstance component)
@@ -268,7 +280,8 @@ public sealed class SelectTool : SchematicTool
         {
             if (Host.Index?.ShapeOf(id) is { } shape)
             {
-                bounds = bounds is { } b ? b.Union(shape.Bounds) : shape.Bounds;
+                var box = shape.Anchor is { } anchor ? new GridRect(anchor, anchor) : shape.Bounds;
+                bounds = bounds is { } b ? b.Union(box) : box;
             }
         }
 
@@ -346,6 +359,17 @@ public sealed class SelectTool : SchematicTool
 
     private bool Far(ToolPointer pointer) =>
         Math.Max(Math.Abs(pointer.Position.X - _pressAt.X), Math.Abs(pointer.Position.Y - _pressAt.Y)) > Math.Max(DragThreshold, pointer.Tolerance);
+
+    /// <summary>
+    /// A net label is dragged by its origin wherever its name was pressed: the point that goes on the wire is at the pointer.
+    /// </summary>
+    private void HoldByOrigin(ObjectId? held)
+    {
+        if (held is { } id && Host.Sheet?.Find(id) is NetLabel label)
+        {
+            _pressSnapped = label.Anchor;
+        }
+    }
 
     private void Follow(GridPoint snapped)
     {

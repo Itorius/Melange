@@ -121,7 +121,7 @@ public sealed partial class PlotViewModel
     {
         ArgumentNullException.ThrowIfNull(other);
         RestoreExpressions(other.Expressions);
-        foreach (var gone in _expressions.Where(e => !other.Expressions.Contains(e.Name)).ToList())
+        foreach (var gone in _expressions.Where(e => !other.Expressions.Contains(e.Source)).ToList())
         {
             _expressions.Remove(gone);
             gone.IsPlotted = false;

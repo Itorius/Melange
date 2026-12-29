@@ -17,6 +17,20 @@ public abstract partial class FormViewModel : ObservableObject
 
     public ObservableCollection<FieldViewModel> Fields { get; } = [];
 
+    /// <summary>The names of the schematic, for the fields that name a signal or a part.</summary>
+    public SchematicSignals? Signals
+    {
+        get;
+        set
+        {
+            field = value;
+            foreach (var shown in Fields)
+            {
+                shown.Signals = value;
+            }
+        }
+    }
+
     /// <summary>Whether every field reads correctly.</summary>
     public bool IsValid => Fields.All(f => !f.HasError);
 
@@ -39,6 +53,7 @@ public abstract partial class FormViewModel : ObservableObject
         foreach (var field in fields)
         {
             field.OnChanged(() => Changed(field));
+            field.Signals = Signals;
             Fields.Add(field);
         }
     }
@@ -214,13 +229,13 @@ public sealed class AnalysisFormViewModel : FormViewModel
             AcType => FrequencySweep(),
             NoiseType =>
             [
-                new FieldViewModel("output", "Output", FieldKind.Text, TextOf("output", "V(out)"), hint: "Where to measure the noise: V(out), or V(a,b) between two nets"),
-                new FieldViewModel("input", "Input source", FieldKind.Text, TextOf("input", TextOf("source", "V1")), hint: "The source the noise is referred to, such as V1"),
+                new FieldViewModel("output", "Output", FieldKind.Text, TextOf("output", "V(out)"), hint: "Where to measure the noise: V(out), or V(a,b) between two nets") { Signal = SignalUse.Voltage },
+                new FieldViewModel("input", "Input source", FieldKind.Text, TextOf("input", TextOf("source", "V1")), hint: "The source the noise is referred to, such as V1") { Signal = SignalUse.Source },
                 .. FrequencySweep(),
             ],
             DcType =>
             [
-                new FieldViewModel("source", "Source", FieldKind.Text, TextOf("source", "V1"), hint: "A voltage or current source, such as V1, or temp for the temperature"),
+                new FieldViewModel("source", "Source", FieldKind.Text, TextOf("source", "V1"), hint: "A voltage or current source, such as V1, or temp for the temperature") { Signal = SignalUse.Source },
                 new FieldViewModel("dcstart", "Start", FieldKind.Number, TextOf("dcstart", "0")),
                 new FieldViewModel("dcstop", "Stop", FieldKind.Number, TextOf("dcstop", "5")),
                 new FieldViewModel("increment", "Increment", FieldKind.Number, TextOf("increment", "100m")),
@@ -286,16 +301,22 @@ public sealed class SweepFormViewModel : FormViewModel
         {
             Reshape(field.Text);
         }
+        else if (field.Key == "kind" && Field("target") is { } target)
+        {
+            target.Signal = UseOf(field.Text);
+        }
 
         base.Changed(field);
     }
+
+    private static SignalUse UseOf(string kind) => kind == SourceTarget ? SignalUse.Source : SignalUse.Parameter;
 
     private void Reshape(string spacing)
     {
         var fields = new List<FieldViewModel>
         {
             new("kind", "Sweep", FieldKind.Choice, Field("kind")?.Text ?? TextOf("kind", ParameterTarget), choices: Targets),
-            new("target", "Name", FieldKind.Text, Field("target")?.Text ?? TextOf("target"), hint: "A .param name, or a source such as V1 (temp for the temperature)"),
+            new("target", "Name", FieldKind.Text, Field("target")?.Text ?? TextOf("target"), hint: "A .param name, or a source such as V1 (temp for the temperature)") { Signal = UseOf(Field("kind")?.Text ?? TextOf("kind")) },
             new("spacing", "Values", FieldKind.Choice, spacing, choices: Spacings),
         };
         fields.AddRange(spacing switch
@@ -412,7 +433,7 @@ public sealed class MeasurementFormViewModel : FormViewModel
 
     private IEnumerable<FieldViewModel> CrossingFields(string prefix, string what) =>
     [
-        new($"{prefix}.vector", $"{what}: signal", FieldKind.Text, TextOf($"{prefix}.vector", "V(out)")),
+        new($"{prefix}.vector", $"{what}: signal", FieldKind.Text, TextOf($"{prefix}.vector", "V(out)")) { Signal = SignalUse.Signal },
         new($"{prefix}.level", $"{what}: crosses", FieldKind.Number, TextOf($"{prefix}.level", "0")),
         new($"{prefix}.edge", $"{what}: going", FieldKind.Choice, TextOf($"{prefix}.edge", "Rising"), choices: Edges),
         new($"{prefix}.count", $"{what}: which crossing", FieldKind.Occurrence, TextOf($"{prefix}.count", "1"), hint: "1 for the first, or last"),
@@ -429,14 +450,14 @@ public sealed class MeasurementFormViewModel : FormViewModel
         {
             ValueAt =>
             [
-                new FieldViewModel("vector", "Signal", FieldKind.Text, TextOf("vector", "V(out)")),
+                new FieldViewModel("vector", "Signal", FieldKind.Text, TextOf("vector", "V(out)")) { Signal = SignalUse.Signal },
                 new FieldViewModel("at", "At", FieldKind.Number, TextOf("at"), optional: true, hint: "Time, frequency or sweep value; empty for an operating point"),
             ],
-            ValueWhen => [new FieldViewModel("vector", "Signal", FieldKind.Text, TextOf("vector", "V(out)")), .. CrossingFields("when", "When")],
+            ValueWhen => [new FieldViewModel("vector", "Signal", FieldKind.Text, TextOf("vector", "V(out)")) { Signal = SignalUse.Signal }, .. CrossingFields("when", "When")],
             Interval => [.. CrossingFields("trig", "From"), .. CrossingFields("targ", "To")],
             _ =>
             [
-                new FieldViewModel("vector", "Signal", FieldKind.Text, TextOf("vector", "V(out)")),
+                new FieldViewModel("vector", "Signal", FieldKind.Text, TextOf("vector", "V(out)")) { Signal = SignalUse.Signal },
                 new FieldViewModel("from", "From", FieldKind.Number, TextOf("from"), optional: true, hint: "From the start"),
                 new FieldViewModel("to", "To", FieldKind.Number, TextOf("to"), optional: true, hint: "To the end"),
             ],

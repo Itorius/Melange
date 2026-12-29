@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using Dock.Model.Core;
@@ -12,12 +13,12 @@ public sealed class WorkbenchTests
     private static WorkbenchController Controller() => new(id => id);
 
     [Fact]
-    public Task The_default_layout_shows_results_and_hides_log_and_problems() => Headless.RunAsync(() =>
+    public Task The_default_layout_shows_the_project_and_the_schematic() => Headless.RunAsync(() =>
     {
         var workbench = Controller();
 
-        Assert.Equal(WorkbenchIds.Results, workbench.ActiveLeftTool);
-        Assert.True(workbench.IsVisible(WorkbenchIds.ResultsDocument));
+        Assert.Equal(WorkbenchIds.Project, workbench.ActiveLeftTool);
+        Assert.True(workbench.IsVisible(WorkbenchIds.SchematicDocument));
         Assert.True(workbench.IsVisible(WorkbenchIds.Inspector));
         Assert.False(workbench.IsVisible(WorkbenchIds.Log));
         Assert.False(workbench.IsVisible(WorkbenchIds.Problems));
@@ -84,19 +85,19 @@ public sealed class WorkbenchTests
     public Task A_pane_closed_while_it_floats_can_be_shown_again() => Headless.RunAsync(() =>
     {
         var workbench = Controller();
-        workbench.Show(WorkbenchIds.Settings);
-        workbench.Factory.FloatDockable(workbench.Find(WorkbenchIds.Settings)!);
-        workbench.Factory.CloseDockable(workbench.Find(WorkbenchIds.Settings)!);
-        Assert.False(workbench.IsVisible(WorkbenchIds.Settings));
+        workbench.Show(WorkbenchIds.Results);
+        workbench.Factory.FloatDockable(workbench.Find(WorkbenchIds.Results)!);
+        workbench.Factory.CloseDockable(workbench.Find(WorkbenchIds.Results)!);
+        Assert.False(workbench.IsVisible(WorkbenchIds.Results));
 
         var restored = Controller();
         Assert.True(restored.Restore(workbench.Save()), restored.RestoreWarning);
 
         foreach (var each in new[] { workbench, restored })
         {
-            each.Show(WorkbenchIds.Settings);
-            Assert.True(each.IsVisible(WorkbenchIds.Settings));
-            Assert.Equal(WorkbenchIds.Documents, each.Find(WorkbenchIds.Settings)!.Owner!.Id);
+            each.Show(WorkbenchIds.Results);
+            Assert.True(each.IsVisible(WorkbenchIds.Results));
+            Assert.Equal(WorkbenchIds.ResultsDock, each.Find(WorkbenchIds.Results)!.Owner!.Id);
             each.ResetLayout();
         }
     });
@@ -139,6 +140,38 @@ public sealed class WorkbenchTests
         }
 
         Assert.Null(workbench.ActiveLeftTool);
+    });
+
+    [Fact]
+    public Task Results_open_below_the_schematic_and_either_can_have_the_window() => Headless.RunAsync(() =>
+    {
+        var window = new MainWindow { Width = 1440, Height = 900 };
+        window.Show();
+        window.Workbench.Show(WorkbenchIds.Results);
+        window.Workbench.Show(WorkbenchIds.Simulation);
+        window.Settle();
+        var schematic = window.GetVisualDescendants().OfType<SchematicEditorView>().Single();
+        var results = window.GetVisualDescendants().OfType<ResultsView>().Single();
+        Rect In(Control view) => new(view.TranslatePoint(default, window)!.Value, view.Bounds.Size);
+        Assert.True(In(results).Top > In(schematic).Bottom);
+        Assert.Equal(In(schematic).Width, In(results).Width, 2.0);
+        Assert.True(In(results).Width > 700, $"{In(results)}");
+        var split = In(results).Height;
+
+        Assert.True(window.Commands.Execute(AppCommands.MaximizeResults));
+        window.Settle();
+        Assert.False(window.Workbench.IsVisible(WorkbenchIds.SchematicDocument));
+        Assert.False(window.Workbench.IsVisible(WorkbenchIds.Project));
+        Assert.True(window.GetVisualDescendants().OfType<ResultsView>().Single().Bounds.Height > 700);
+
+        Assert.True(window.Commands.Execute(AppCommands.MaximizeResults));
+        window.Settle();
+        Assert.True(window.Workbench.IsVisible(WorkbenchIds.SchematicDocument));
+        Assert.True(window.Workbench.IsShown(WorkbenchIds.Project));
+        Assert.True(window.Workbench.IsShown(WorkbenchIds.Simulation));
+        Assert.False(window.Workbench.IsVisible(WorkbenchIds.Log));
+        Assert.Equal(split, window.GetVisualDescendants().OfType<ResultsView>().Single().Bounds.Height, 2.0);
+        window.Close();
     });
 
     [Fact]
@@ -209,24 +242,39 @@ public sealed class WorkbenchTests
         var window = new MainWindow();
         window.Show();
         window.Settle();
-        Assert.Contains("active", window.Named<Button>("RailResults").Classes);
+        Assert.Contains("active", window.Named<Button>("RailProject").Classes);
 
         Assert.True(window.Commands.Execute(AppCommands.ShowLog));
+        // The schematic alone and the rail's panes have no tabs; the Inspector and the simulation setup do.
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Dock.Avalonia.Controls.DocumentTabStrip>(), t => t.IsEffectivelyVisible);
+        Assert.Single(window.GetVisualDescendants().OfType<Dock.Avalonia.Controls.ToolTabStrip>(), t => t.IsEffectivelyVisible);
+
+        window.Named<Button>("RailLibrary").Command!.Execute("toggle");
+        window.Settle();
+        Assert.Contains("active", window.Named<Button>("RailLibrary").Classes);
+        Assert.DoesNotContain("active", window.Named<Button>("RailProject").Classes);
         window.Named<Button>("RailProject").Command!.Execute(null);
         window.Settle();
 
         Assert.True(window.Workbench.IsVisible(WorkbenchIds.Log));
         Assert.Contains("active", window.Named<Button>("RailProject").Classes);
-        Assert.DoesNotContain("active", window.Named<Button>("RailResults").Classes);
-        var shown = window.GetVisualDescendants().OfType<EmptyStateView>()
-            .Where(v => v.IsEffectivelyVisible).Select(v => ((EmptyStateViewModel)v.DataContext!).Title).ToList();
-        Assert.Contains("No project open", shown);
+        Assert.Contains(window.GetVisualDescendants().OfType<ProjectPane>(), pane => pane.IsEffectivelyVisible);
         Assert.Contains(window.GetVisualDescendants().OfType<LogPane>(), pane => pane.IsEffectivelyVisible);
+
+        // Clicked again, the rail's button closes the pane, and so does the status bar's.
+        window.Named<Button>("RailProject").Command!.Execute("toggle");
+        window.Named<Button>("StatusLog").Command!.Execute("toggle");
+        window.Settle();
+        Assert.Null(window.Workbench.ActiveLeftTool);
+        Assert.False(window.Workbench.IsVisible(WorkbenchIds.Log));
+        window.Named<Button>("StatusProblems").Command!.Execute("toggle");
+        window.Settle();
+        Assert.True(window.Workbench.IsShown(WorkbenchIds.Problems));
 
         Assert.True(window.Commands.Execute(AppCommands.ResetLayout));
         window.Settle();
         Assert.False(window.Workbench.IsVisible(WorkbenchIds.Log));
-        Assert.Contains("active", window.Named<Button>("RailResults").Classes);
+        Assert.Contains("active", window.Named<Button>("RailProject").Classes);
         window.Close();
     });
 }

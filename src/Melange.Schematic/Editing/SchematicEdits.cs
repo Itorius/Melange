@@ -155,6 +155,28 @@ public sealed record SetPort(ObjectId SheetId, ObjectId PortId, string Name, Por
     }
 }
 
+/// <summary>Changes a net label's name and how it lies at its anchor. Other labels with the old name keep it.</summary>
+public sealed record SetLabel(ObjectId SheetId, ObjectId LabelId, string Name, LabelOrigin Origin, bool Vertical) : SchematicEdit
+{
+    public override string Label => $"Change label {Name}";
+
+    public override SchematicDocument Apply(SchematicDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (string.IsNullOrWhiteSpace(Name) || Name.Any(char.IsWhiteSpace))
+        {
+            throw new EditException($"'{Name}' is not a valid net name; it must not be empty or contain spaces.");
+        }
+
+        return document.UpdateSheet(SheetId, sheet =>
+        {
+            var label = sheet.Get<NetLabel>(LabelId);
+            var changed = label with { Name = Name, Origin = Origin, Vertical = Vertical };
+            return changed == label ? sheet : sheet.With(changed);
+        });
+    }
+}
+
 /// <summary>Adds components, wires, labels or other objects to a sheet.</summary>
 public sealed record AddObjects(ObjectId SheetId, ImmutableArray<SheetObject> Objects) : SchematicEdit
 {

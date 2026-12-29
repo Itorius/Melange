@@ -15,9 +15,9 @@ namespace Melange.App.Workbench;
 public sealed partial class WorkbenchController : ObservableObject
 {
     /// <summary>The layout format; a saved layout of another version is not used.</summary>
-    public const int LayoutVersion = 4;
+    public const int LayoutVersion = 6;
 
-    private static readonly string[] HiddenAtStart = [WorkbenchIds.Log, WorkbenchIds.Problems, WorkbenchIds.Settings, WorkbenchIds.SimulationResults];
+    private static readonly string[] HiddenAtStart = [WorkbenchIds.Log, WorkbenchIds.Problems, WorkbenchIds.Results];
 
     private readonly DockSerializer _serializer = new();
 
@@ -46,7 +46,7 @@ public sealed partial class WorkbenchController : ObservableObject
     [NotifyPropertyChangedFor(nameof(ActiveLeftTool))]
     public partial IRootDock Layout { get; private set; }
 
-    /// <summary>The pane shown in the left dock: Results, Project or Library; null when none is.</summary>
+    /// <summary>The pane shown in the left dock: Project or Library; null when none is.</summary>
     public string? ActiveLeftTool
     {
         get
@@ -110,7 +110,11 @@ public sealed partial class WorkbenchController : ObservableObject
         }
 
         OnPropertyChanged(nameof(ActiveLeftTool));
+        PaneShown?.Invoke(this, id);
     }
+
+    /// <summary>Raised when <see cref="Show"/> brought a pane into view, with its id.</summary>
+    public event EventHandler<string>? PaneShown;
 
     /// <summary>Hides a pane; <see cref="Show"/> brings it back where it was.</summary>
     public void Hide(string id)
@@ -122,18 +126,101 @@ public sealed partial class WorkbenchController : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Shows a pane, or, when it is the one shown in its dock, closes the dock: what the buttons of the activity rail
+    /// and the status bar do.
+    /// </summary>
+    public void Toggle(string id)
+    {
+        if (!IsShown(id) || Find(id)?.Owner is not IDock { VisibleDockables: { } panes })
+        {
+            Show(id);
+            return;
+        }
+
+        foreach (var pane in panes.Where(p => p.Id is not null).ToList())
+        {
+            Hide(pane.Id);
+        }
+    }
+
+    /// <summary>Whether a pane is in the layout and the one its dock shows.</summary>
+    public bool IsShown(string id) => IsVisible(id) && Find(id) is { Owner: IDock owner } pane && owner.ActiveDockable == pane;
+
+    /// <summary>The pane that has the window to itself; null when none does.</summary>
+    [ObservableProperty]
+    public partial string? Maximized { get; private set; }
+
+    private IReadOnlyList<(string Id, bool Active)> _beforeMaximized = [];
+    private IReadOnlyList<(IDock Dock, double Proportion)> _proportions = [];
+
+    /// <summary>Hides every pane but this one, or brings those panes back.</summary>
+    public void ToggleMaximized(string id)
+    {
+        if (Maximized == id)
+        {
+            RestorePanes();
+            return;
+        }
+
+        RestorePanes();
+        Show(id);
+        _beforeMaximized = [.. WorkbenchIds.Dockables.Where(other => other != id && IsVisible(other) && Factory.FindDockable(Layout, d => d.Id == other) is not null).Select(other => (other, IsShown(other)))];
+        _proportions = [.. Docks().Select(d => (d, d.Proportion))];
+        foreach (var (other, _) in _beforeMaximized)
+        {
+            Hide(other);
+        }
+
+        Maximized = id;
+    }
+
+    /// <summary>Ends <see cref="ToggleMaximized"/>: the hidden panes come back, the ones that were in front in front.</summary>
+    private void RestorePanes()
+    {
+        if (Maximized is not { } maximized)
+        {
+            return;
+        }
+
+        Maximized = null;
+        foreach (var (id, _) in _beforeMaximized.OrderBy(p => p.Active))
+        {
+            Show(id);
+        }
+
+        _beforeMaximized = [];
+        Show(maximized);
+        foreach (var (dock, proportion) in _proportions)
+        {
+            dock.Proportion = proportion;
+        }
+
+        _proportions = [];
+    }
+
+    /// <summary>The docks of the main window that share its space.</summary>
+    private IEnumerable<IDock> Docks()
+    {
+        static IEnumerable<IDock> Of(IDock dock) => (dock.VisibleDockables ?? []).OfType<IDock>().SelectMany(d => Of(d).Prepend(d));
+        return Of(Layout);
+    }
+
     public bool IsVisible(string id) => Find(id) is { } dockable && Layout.HiddenDockables?.Contains(dockable) != true;
 
     /// <summary>Throws away the current layout, floating panes included, for the default one.</summary>
     public void ResetLayout()
     {
         CloseWindows(Layout);
+        Maximized = null;
+        _beforeMaximized = [];
         Layout = CreateDefaultLayout();
     }
 
     /// <summary>The layout as text, for the settings file.</summary>
     public string Save()
     {
+        RestorePanes();
         foreach (var window in Layout.Windows ?? [])
         {
             window.Save();

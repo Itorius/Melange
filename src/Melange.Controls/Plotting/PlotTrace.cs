@@ -6,8 +6,14 @@ namespace Melange.Controls.Plotting;
 /// <summary>Which y axis a trace is drawn against.</summary>
 public enum PlotAxis
 {
+    /// <summary>The left axis of the plot.</summary>
     Left,
+
+    /// <summary>The right axis, or one of its own in a pane below with <see cref="WaveformPlot.StackedAxes"/>.</summary>
     Right,
+
+    /// <summary>The axis of a plot of its own below the others, with the same x axis: for a third unit.</summary>
+    Below,
 }
 
 /// <summary>

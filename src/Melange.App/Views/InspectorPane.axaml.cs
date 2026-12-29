@@ -28,6 +28,15 @@ public sealed partial class InspectorPane : UserControl
                 e.Handled = true;
             }
         };
+        LabelNameBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                Inspector?.CommitLabelName();
+                e.Handled = true;
+            }
+        };
+        LabelNameBox.LostFocus += (_, _) => Inspector?.CommitLabelName();
         PortNameBox.LostFocus += (_, _) => Inspector?.CommitPortName();
         DesignatorBox.LostFocus += (_, _) => Inspector?.CommitDesignator();
         AddHandler(KeyDownEvent, OnParameterKeyDown, RoutingStrategies.Tunnel);
@@ -40,7 +49,7 @@ public sealed partial class InspectorPane : UserControl
     public void FocusFirstField()
     {
         var first = this.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.Classes.Contains("parameter") && c.IsEffectivelyVisible)
-            ?? (Control)(Inspector?.HasPort == true ? PortNameBox : DesignatorBox);
+            ?? (Control)(Inspector?.HasPort == true ? PortNameBox : Inspector?.HasLabel == true ? LabelNameBox : DesignatorBox);
         first.Focus();
         (first as TextBox)?.SelectAll();
     }

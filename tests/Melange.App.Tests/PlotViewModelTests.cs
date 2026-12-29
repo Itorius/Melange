@@ -53,9 +53,19 @@ public sealed class PlotViewModelTests
         Assert.Equal(["V(out)", "V(in)"], vm.Traces.Select(t => t.Name));
         Assert.NotEqual(vm.Traces[0].Color, vm.Traces[1].Color);
 
+        // A second unit gets the right axis, a third a plot below.
         vm.Find("I(R1)")!.IsPlotted = true;
         await vm.Loaded;
-        Assert.Equal("", vm.YUnit);
+        Assert.Equal(("V", "A", ""), (vm.YUnit, vm.Y2Unit, vm.Y3Unit));
+        Assert.Equal([PlotAxis.Left, PlotAxis.Left, PlotAxis.Right], vm.Traces.Select(t => t.Axis));
+        Assert.Equal(["", "", "right axis"], vm.Legend.Select(v => v.AxisNote));
+        Assert.False(vm.ShowsTwoPanes);
+        vm.ExpressionText = "V(out)*I(R1)";
+        vm.SubmitExpressionCommand.Execute(null);
+        await vm.Loaded;
+        Assert.Equal(("V", "A", "W"), (vm.YUnit, vm.Y2Unit, vm.Y3Unit));
+        Assert.Equal(PlotAxis.Below, vm.Traces[^1].Axis);
+        vm.RemoveExpressionCommand.Execute(vm.Vectors[0]);
 
         vm.Find("V(out)")!.IsPlotted = false;
         vm.Find("I(R1)")!.IsPlotted = false;

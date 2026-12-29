@@ -54,7 +54,7 @@ public sealed class NoiseViewTests : IDisposable
         Assert.Equal(new Noise("V(out)", "V1", AcSweepType.Decade, 100, new Frequency(10), new Frequency(100e3)), profile.Analysis);
 
         await window.Run.RunCommand.ExecuteAsync(null);
-        var results = window.RunResults;
+        var results = window.Results;
         var plot = results.SelectedPlot!;
         await plot.Loaded;
         await plot.Measured;

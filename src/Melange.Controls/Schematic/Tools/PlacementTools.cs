@@ -16,7 +16,7 @@ public abstract class PlacementTool : SchematicTool
     private GridPoint _pointer;
     private bool _busy;
 
-    /// <summary>How the next object is turned: R or Space turns it, X and Y mirror it (components only).</summary>
+    /// <summary>How the next object is turned: R or Space turns it, X and Y mirror it (components and labels).</summary>
     public Orientation Turn { get; private set; } = Orientation.R0;
 
     public override bool KeyDown(Key key, KeyModifiers modifiers)
@@ -48,7 +48,7 @@ public abstract class PlacementTool : SchematicTool
         }
     }
 
-    /// <summary>True when the placed object has an orientation (a component).</summary>
+    /// <summary>True when the placed object has an orientation (a component or a label).</summary>
     protected virtual bool Turns => false;
 
     public override void PointerMoved(ToolPointer pointer)
@@ -147,7 +147,7 @@ public sealed class NetLabelTool : PlacementTool
 
     public NetLabelTool()
     {
-        Hint = "Click on a wire to name its net. Esc to stop.";
+        Hint = "Click on a wire to name its net. R rotates, Esc to stop.";
     }
 
     public override string Name => "Net label";
@@ -173,7 +173,9 @@ public sealed class NetLabelTool : PlacementTool
     protected override GridPoint? TargetFor(Sheet sheet, GridPoint anchor) =>
         Connections.At(Host, anchor) is ConnectionKind.WireEnd or ConnectionKind.WireInterior or ConnectionKind.Pin ? anchor : null;
 
-    protected override SheetObject Ghost(Sheet sheet, GridPoint at) => new NetLabel(GhostId, at, _next);
+    protected override SheetObject Ghost(Sheet sheet, GridPoint at) => new NetLabel(GhostId, at, _next).Turn(Turn);
+
+    protected override bool Turns => true;
 
     protected override async Task<SheetObject?> CreateAsync(Sheet sheet, GridPoint at)
     {
@@ -184,7 +186,7 @@ public sealed class NetLabelTool : PlacementTool
         }
 
         _next = Designators.Increment(name);
-        return new NetLabel(ObjectId.NewId(), at, name);
+        return new NetLabel(ObjectId.NewId(), at, name).Turn(Turn);
     }
 
     /// <summary>The point on a horizontal or vertical wire nearest <paramref name="snapped"/>, or null for a slanted wire.</summary>

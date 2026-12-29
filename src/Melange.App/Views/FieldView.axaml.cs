@@ -11,6 +11,7 @@ public sealed partial class FieldView : UserControl
     public FieldView()
     {
         InitializeComponent();
+        CompletionBehavior.Attach(TypedText, (text, caret, all) => (DataContext as FieldViewModel)?.Complete(text, caret, all) ?? Completion.None);
         AddHandler(KeyDownEvent, OnFieldKeyDown, RoutingStrategies.Tunnel);
         AddHandler(LostFocusEvent, (_, e) => FieldOf(e.Source)?.Commit(), RoutingStrategies.Bubble);
     }
@@ -19,7 +20,8 @@ public sealed partial class FieldView : UserControl
 
     private void OnFieldKeyDown(object? sender, KeyEventArgs e)
     {
-        if (FieldOf(e.Source) is not { } field)
+        // While names are suggested, the keys are the list's.
+        if (FieldOf(e.Source) is not { } field || CompletionBehavior.IsOpen(TypedText))
         {
             return;
         }

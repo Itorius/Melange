@@ -18,9 +18,10 @@ public sealed partial class PlotViewModel
         get
         {
             var shown = Legend.Where(v => !v.IsHidden).ToList();
-            return ColoursBySteps && shown.Count == 1
+            IReadOnlyList<PlotLegendEntry> own = ColoursBySteps && shown.Count == 1
                 ? [.. Steps.Where(s => s.IsSelected).Select(s => new PlotLegendEntry($"{shown[0].DisplayName}  {s.Label}", s.Color))]
                 : [.. shown.Select(v => new PlotLegendEntry(v.DisplayName, v.Color))];
+            return [.. own, .. ComparedKeys.Select(k => new PlotLegendEntry($"{k.Label} (dashed)", k.Color))];
         }
     }
 
@@ -28,6 +29,7 @@ public sealed partial class PlotViewModel
     public IReadOnlyList<string> PictureNotes =>
     [
         .. HasPhase && !StackedAxes ? ["Dashed: phase, on the right axis"] : Array.Empty<string>(),
+        .. !HasPhase && Legend.Where(v => v.AxisNote.StartsWith("right", StringComparison.Ordinal)).Select(v => v.DisplayName).ToList() is { Count: > 0 } right ? [$"On the right axis: {string.Join(", ", right)}"] : Array.Empty<string>(),
         .. IsToleranceRun ? [SpreadText] : Array.Empty<string>(),
         .. ComparisonNote is { } note ? [note] : Array.Empty<string>(),
     ];

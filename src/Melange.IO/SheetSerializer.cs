@@ -25,11 +25,24 @@ public static class SheetSerializer
     private static readonly HashSet<string> RootKeys = ["format", "version", "id", "name", "components", "wires", "labels", "ports", "texts", "directives"];
     private static readonly HashSet<string> ComponentKeys = ["id", "definition", "designator", "position", "orientation", "properties"];
     private static readonly HashSet<string> WireKeys = ["id", "a", "b"];
-    private static readonly HashSet<string> LabelKeys = ["id", "anchor", "name", "scope"];
+    private static readonly HashSet<string> LabelKeys = ["id", "anchor", "name", "scope", "origin", "vertical"];
     private static readonly HashSet<string> PortKeys = ["id", "anchor", "name", "direction", "pin"];
     private static readonly HashSet<string> TextKeys = ["id", "anchor", "text"];
 
     private static readonly Dictionary<string, LabelScope> Scopes = new() { ["sheet"] = LabelScope.Local, ["global"] = LabelScope.Global };
+    private static readonly Dictionary<string, LabelOrigin> Origins = new()
+    {
+        ["bottom-left"] = LabelOrigin.BottomLeft,
+        ["bottom"] = LabelOrigin.BottomCenter,
+        ["bottom-right"] = LabelOrigin.BottomRight,
+        ["left"] = LabelOrigin.MiddleLeft,
+        ["center"] = LabelOrigin.Center,
+        ["right"] = LabelOrigin.MiddleRight,
+        ["top-left"] = LabelOrigin.TopLeft,
+        ["top"] = LabelOrigin.TopCenter,
+        ["top-right"] = LabelOrigin.TopRight,
+    };
+
     private static readonly Dictionary<string, PortDirection> Directions = new()
     {
         ["input"] = PortDirection.Input,
@@ -74,6 +87,15 @@ public static class SheetSerializer
                 JsonFile.WritePoint(w, "anchor", l.Anchor);
                 w.WriteString("name", l.Name);
                 w.WriteString("scope", Scopes.Single(s => s.Value == l.Scope).Key);
+                if (l.Origin != default)
+                {
+                    w.WriteString("origin", Origins.Single(o => o.Value == l.Origin).Key);
+                }
+
+                if (l.Vertical)
+                {
+                    w.WriteBoolean("vertical", true);
+                }
             });
             WriteArray(writer, "ports", sheet.Ports, preserved, (w, p) =>
             {
@@ -189,7 +211,11 @@ public static class SheetSerializer
         foreach (var (json, path) in JsonFile.Objects(root, "labels", "$"))
         {
             var scope = JsonFile.ParseEnum(JsonFile.OptionalString(json, "scope", path) ?? "sheet", Scopes, $"{path}.scope");
-            Add(new NetLabel(JsonFile.RequireId(json, path), JsonFile.RequirePoint(json, "anchor", path), JsonFile.RequireString(json, "name", path), scope), json, LabelKeys, path);
+            Add(new NetLabel(JsonFile.RequireId(json, path), JsonFile.RequirePoint(json, "anchor", path), JsonFile.RequireString(json, "name", path), scope)
+            {
+                Origin = JsonFile.ParseEnum(JsonFile.OptionalString(json, "origin", path) ?? "bottom-left", Origins, $"{path}.origin"),
+                Vertical = JsonFile.OptionalBool(json, "vertical", path),
+            }, json, LabelKeys, path);
         }
 
         foreach (var (json, path) in JsonFile.Objects(root, "ports", "$"))

@@ -9,8 +9,8 @@ using Melange.Application.Settings;
 namespace Melange.App.ViewModels;
 
 /// <summary>
-/// The settings page: theme, interface scale, where LTspice is, and keyboard shortcuts. Every change applies at once
-/// and is saved; there is no OK button.
+/// The settings, shown over the window in sections: theme and interface scale, where LTspice is, and keyboard
+/// shortcuts. Every change applies at once and is saved; there is no OK button.
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
@@ -57,6 +57,33 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial bool IsChoosingUiScale { get; set; }
 
     public string UiScalePercent => $"{Math.Round(ChosenUiScale * 100):0} %";
+
+    /// <summary>Whether the settings are shown.</summary>
+    [ObservableProperty]
+    public partial bool IsOpen { get; private set; }
+
+    /// <summary>The sections, as listed on the left.</summary>
+    public static IReadOnlyList<string> Sections { get; } = ["Appearance", "Simulators", "Keyboard shortcuts"];
+
+    /// <summary>The section shown, one of <see cref="Sections"/>.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsAppearance), nameof(ShowsSimulators), nameof(ShowsShortcuts))]
+    public partial string Section { get; set; } = Sections[0];
+
+    public bool ShowsAppearance => Section == Sections[0];
+
+    public bool ShowsSimulators => Section == Sections[1];
+
+    public bool ShowsShortcuts => Section == Sections[2];
+
+    public void Open() => IsOpen = true;
+
+    [RelayCommand]
+    private void Close()
+    {
+        CancelRecording();
+        IsOpen = false;
+    }
 
     /// <summary>Shown rows: every command, or those matching <see cref="Filter"/>.</summary>
     public ObservableCollection<ShortcutRowViewModel> Shortcuts { get; }
@@ -180,7 +207,7 @@ public sealed partial class SettingsViewModel : ObservableObject
                 .SelectMany(c => c.CommandIds).Where(id => id != row.Id).Distinct()
                 .Select(id => _registry.Find(id)?.Title ?? id).ToList();
             row.Update(
-                display: shortcuts.Count == 0 ? "Not set" : string.Join("  ·  ", shortcuts.Select(Gestures.Display)),
+                display: shortcuts.Count == 0 ? _registry.Find(row.Id)?.ViewKey is { } key ? $"{Gestures.Display(key)} on the sheet" : "Not set" : string.Join("  ·  ", shortcuts.Select(Gestures.Display)),
                 isSet: shortcuts.Count > 0,
                 isOverridden: _registry.Overrides.ContainsKey(row.Id),
                 conflict: clashes.Count == 0 ? null : $"Also used by {string.Join(", ", clashes)}",

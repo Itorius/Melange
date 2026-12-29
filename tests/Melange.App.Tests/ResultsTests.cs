@@ -15,7 +15,7 @@ using Melange.Schematic.Editing;
 
 namespace Melange.App.Tests;
 
-public sealed class RunResultsTests : IDisposable
+public sealed class ResultsTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "melange-tests", Guid.NewGuid().ToString("N"));
 
@@ -39,11 +39,11 @@ public sealed class RunResultsTests : IDisposable
     private static async Task RunAsync(MainWindow window)
     {
         await window.Run.RunCommand.ExecuteAsync(null);
-        await (window.RunResults.SelectedPlot?.Loaded ?? Task.CompletedTask);
+        await (window.Results.SelectedPlot?.Loaded ?? Task.CompletedTask);
         window.Settle();
     }
 
-    private static string[] Legend(MainWindow window) => [.. window.RunResults.SelectedPlot!.Legend.Select(v => v.Name)];
+    private static string[] Legend(MainWindow window) => [.. window.Results.SelectedPlot!.Legend.Select(v => v.Name)];
 
     [Fact]
     public Task Run_add_a_trace_rerun_and_the_trace_is_still_there() => Headless.RunAsync(async () =>
@@ -51,16 +51,16 @@ public sealed class RunResultsTests : IDisposable
         var window = Window();
         var (session, r1) = RcProject.Create(_folder);
         Assert.Null(await window.OpenProjectAsync(session.Path!));
-        Assert.False(window.Workbench.IsVisible(WorkbenchIds.SimulationResults));
+        Assert.False(window.Workbench.IsVisible(WorkbenchIds.Results));
 
         await RunAsync(window);
 
-        Assert.True(window.Workbench.IsVisible(WorkbenchIds.SimulationResults));
+        Assert.True(window.Workbench.IsVisible(WorkbenchIds.Results));
         Assert.Equal(["V(out)"], Legend(window));
-        Assert.False(window.RunResults.IsStale);
+        Assert.False(window.Results.IsStale);
 
-        window.RunResults.SelectedPlot!.Find("I(R1)")!.IsPlotted = true;
-        await window.RunResults.SelectedPlot.Loaded;
+        window.Results.SelectedPlot!.Find("I(R1)")!.IsPlotted = true;
+        await window.Results.SelectedPlot.Loaded;
         window.Settle();
         Assert.Equal(["V(out)", "I(R1)"], window.Editor.Session.PlotLayoutOf("Transient")!.Vectors);
 
@@ -68,15 +68,15 @@ public sealed class RunResultsTests : IDisposable
         var part = window.Editor.Sheet!.Get<ComponentInstance>(r1.Id);
         window.Editor.Apply(new SetProperty(window.Editor.Sheet.Id, part.Id, "value", "2k"));
         window.Settle();
-        Assert.True(window.RunResults.IsStale);
+        Assert.True(window.Results.IsStale);
 
-        var first = window.RunResults.Current;
+        var first = window.Results.Current;
         await RunAsync(window);
 
-        Assert.NotSame(first, window.RunResults.Current);
+        Assert.NotSame(first, window.Results.Current);
         Assert.Equal(["V(out)", "I(R1)"], Legend(window));
-        Assert.False(window.RunResults.IsStale);
-        var plot = window.GetVisualDescendants().OfType<RunResultsView>().Single().GetVisualDescendants().OfType<WaveformPlot>().Single();
+        Assert.False(window.Results.IsStale);
+        var plot = window.GetVisualDescendants().OfType<ResultsView>().Single().GetVisualDescendants().OfType<WaveformPlot>().Single();
         Assert.Equal(2, plot.Traces!.Count);
 
         using (var frame = (WriteableBitmap)window.CaptureRenderedFrame()!)
@@ -94,15 +94,15 @@ public sealed class RunResultsTests : IDisposable
         var (session, _) = RcProject.Create(_folder);
         Assert.Null(await window.OpenProjectAsync(session.Path!));
         await RunAsync(window);
-        window.RunResults.SelectedPlot!.Find("V(out)")!.IsPlotted = false;
-        window.RunResults.SelectedPlot.Find("I(R1)")!.IsPlotted = true;
-        await window.RunResults.SelectedPlot.Loaded;
+        window.Results.SelectedPlot!.Find("V(out)")!.IsPlotted = false;
+        window.Results.SelectedPlot.Find("I(R1)")!.IsPlotted = true;
+        await window.Results.SelectedPlot.Loaded;
         window.Editor.Session.Save();
         window.Close();
 
         var reopened = Window();
         Assert.Null(await reopened.OpenProjectAsync(session.Path!));
-        Assert.Null(reopened.RunResults.Current);
+        Assert.Null(reopened.Results.Current);
         Assert.Equal(["I(R1)"], reopened.Editor.Session.PlotLayoutOf("Transient")!.Vectors);
 
         await RunAsync(reopened);
@@ -116,16 +116,16 @@ public sealed class RunResultsTests : IDisposable
         var window = Window([new MeasuredValue("rise", null, 2.197e-3), new MeasuredValue("t50", null, 0.5, At: 7.03e-4), new MeasuredValue("never", null, null)]);
         var (session, _) = RcProject.Create(_folder);
         Assert.Null(await window.OpenProjectAsync(session.Path!));
-        Assert.False(window.RunResults.HasMeasurements);
+        Assert.False(window.Results.HasMeasurements);
 
         await RunAsync(window);
 
-        Assert.True(window.RunResults.HasMeasurements);
+        Assert.True(window.Results.HasMeasurements);
         var panel = window.GetVisualDescendants().OfType<Avalonia.Controls.Border>().Single(b => b.Name == "MeasurementPanel");
         Assert.True(panel.IsEffectivelyVisible);
         Assert.Equal(
             [new MeasurementRow("rise", "", "2.197m", "", false), new MeasurementRow("t50", "", "500m", "at 703µs", false), new MeasurementRow("never", "", "Failed", "", true)],
-            window.RunResults.Measurements);
+            window.Results.Measurements);
         using (var frame = (WriteableBitmap)window.CaptureRenderedFrame()!)
         {
             Screenshots.Save(frame, "measurements-beside-plot");
@@ -164,12 +164,12 @@ public sealed class RunResultsTests : IDisposable
         Assert.Null(await window.OpenProjectAsync(session.Path!));
         await RunAsync(window);
 
-        var view = window.GetVisualDescendants().OfType<RunResultsView>().Single();
+        var view = window.GetVisualDescendants().OfType<ResultsView>().Single();
         var box = view.GetVisualDescendants().OfType<ExpressionBox>().Single();
         box.FocusText();
         window.KeyTextInput("V(out)*I(R1)");
         window.KeyPressQwerty(Avalonia.Input.PhysicalKey.Enter, Avalonia.Input.RawInputModifiers.None);
-        await window.RunResults.SelectedPlot!.Loaded;
+        await window.Results.SelectedPlot!.Loaded;
         window.Settle();
         Assert.Equal(["V(out)", "V(out)*I(R1)"], Legend(window));
 
@@ -187,18 +187,18 @@ public sealed class RunResultsTests : IDisposable
         }
 
         // Its hover lights what it is made of: the net's objects and the part.
-        window.RunResults.SelectedPlot.HoveredVector = "V(out)*I(R1)";
+        window.Results.SelectedPlot.HoveredVector = "V(out)*I(R1)";
         var part = window.Editor.Sheet!.Components.Single(c => c.Designator == "R1");
         Assert.Contains(part.Id, window.Editor.TraceHighlight!);
         Assert.True(window.Editor.TraceHighlight!.Count > 1);
-        window.RunResults.SelectedPlot.HoveredVector = null;
+        window.Results.SelectedPlot.HoveredVector = null;
 
         await RunAsync(window);
         Assert.Equal(["V(out)", "V(out)*I(R1)"], Legend(window));
 
         // Kept when it is not plotted, too.
-        window.RunResults.SelectedPlot!.Find("V(out)*I(R1)")!.IsPlotted = false;
-        await window.RunResults.SelectedPlot.Loaded;
+        window.Results.SelectedPlot!.Find("V(out)*I(R1)")!.IsPlotted = false;
+        await window.Results.SelectedPlot.Loaded;
         window.Editor.Session.Save();
         var (reopened, _) = DocumentSession.Open(session.Path!);
         var layout = reopened!.PlotLayoutOf("Transient")!;

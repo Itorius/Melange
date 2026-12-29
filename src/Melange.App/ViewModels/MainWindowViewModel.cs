@@ -6,12 +6,11 @@ using Melange.Application;
 using Melange.Application.Notifications;
 using Melange.Application.Settings;
 using Melange.Results;
-using Melange.Results.Decimation;
 
 namespace Melange.App.ViewModels;
 
-/// <summary>The main window: which result is open, and opening another one or a project.</summary>
-public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
+/// <summary>The main window: opening projects and results, recent files and notifications.</summary>
+public sealed partial class MainWindowViewModel : ObservableObject
 {
     private const string AppName = "Melange";
 
@@ -57,11 +56,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>One line for the status bar: what is open, or what is going on.</summary>
     public string StatusText =>
         IsBusy ? "Opening…"
-        : Dataset is null ? "Ready"
-        : SelectedPlot is null ? Path.GetFileName(Dataset.Path)
-        : $"{Path.GetFileName(Dataset.Path)} · {SelectedPlot.Name} · {Count(SelectedPlot.Plot.Vectors.Count, "vector")}";
+        : ResultsText ?? "Ready";
 
-    private static string Count(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
+    /// <summary>What the results view shows, for the status bar; null for nothing. Set by the window.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
+    public partial string? ResultsText { get; set; }
 
     /// <summary>File pickers.</summary>
     public IFileDialogs Dialogs => _dialogs;
@@ -75,7 +75,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Imports an LTspice schematic as a new project, given by the window; answers as <see cref="ProjectOpener"/> does.</summary>
     public Func<string, Task<string?>>? Importer { get; set; }
 
-    /// <summary>The open project's tab title, for the window title when no result is open.</summary>
+    /// <summary>Shows an opened result file and closes it when it is done with it, given by the window.</summary>
+    public Action<Dataset>? ResultsOpener { get; set; }
+
+    /// <summary>The result file shown while no project is open, for the window title; null for none. Set by the window.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Title))]
+    public partial string? ResultTitle { get; set; }
+
+    /// <summary>The open project's title, for the window title.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Title))]
     public partial string? ProjectTitle { get; set; }
@@ -85,10 +93,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public bool HasRecentFiles => RecentFiles.Count > 0;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Title), nameof(HasDataset), nameof(StatusText))]
-    public partial Dataset? Dataset { get; private set; }
-
     /// <summary>What went wrong with the last open; null when nothing did.</summary>
     [ObservableProperty]
     public partial string? ErrorMessage { get; private set; }
@@ -97,49 +101,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(StatusText))]
     public partial bool IsBusy { get; private set; }
 
-    /// <summary>One per analysis in the open result.</summary>
-    public ObservableCollection<PlotViewModel> PlotViews { get; } = [];
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText))]
-    [NotifyPropertyChangedFor(nameof(SelectedAnalysis))]
-    public partial PlotViewModel? SelectedPlot { get; set; }
-
-    /// <summary>The one of <see cref="PlotViews"/> that is shown, as itself or as its spectrum.</summary>
-    public PlotViewModel? SelectedAnalysis
-    {
-        get => SelectedPlot?.Waveform;
-        set
-        {
-            if (value is not null && !ReferenceEquals(value, SelectedAnalysis))
-            {
-                SelectedPlot = value;
-            }
-        }
-    }
-
-    partial void OnSelectedPlotChanged(PlotViewModel? oldValue, PlotViewModel? newValue)
-    {
-        if (oldValue is not null)
-        {
-            oldValue.Replaced -= OnPlotReplaced;
-        }
-
-        if (newValue is not null)
-        {
-            newValue.Replaced += OnPlotReplaced;
-        }
-    }
-
-    private void OnPlotReplaced(object? sender, PlotViewModel other) => SelectedPlot = other;
-
-    public bool HasSeveralPlots => PlotViews.Count > 1;
-
-    public string Title => Dataset is not null ? $"{Path.GetFileName(Dataset.Path)} - {AppName}"
+    public string Title => ResultTitle is not null ? $"{ResultTitle} - {AppName}"
         : ProjectTitle is not null ? $"{ProjectTitle} - {AppName}"
         : AppName;
-
-    public bool HasDataset => Dataset is not null;
 
     /// <summary>Whether the plot shows how long each frame took to draw.</summary>
     [ObservableProperty]
@@ -156,7 +120,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Opens a project (through <see cref="ProjectOpener"/>), an LTspice schematic (through <see cref="Importer"/>) or a result file, replacing the current one. Failures
+    /// Opens a project (through <see cref="ProjectOpener"/>), an LTspice schematic (through <see cref="Importer"/>) or a result file (through <see cref="ResultsOpener"/>). Failures
     /// are reported through <see cref="ErrorMessage"/>; what was open stays open then.
     /// </summary>
     public async Task OpenAsync(string path)
@@ -178,18 +142,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             var dataset = await OpenDatasetAsync(path).ConfigureAwait(true);
-            Dataset?.Dispose();
-            Dataset = dataset;
-            PlotViews.Clear();
-            var pyramids = new PyramidCache();
-            foreach (var plot in dataset.Plots)
+            if (ResultsOpener is { } show)
             {
-                PlotViews.Add(new PlotViewModel(plot, pyramids));
+                show(dataset);
             }
-
-            OnPropertyChanged(nameof(HasSeveralPlots));
-            SelectedPlot = PlotViews.FirstOrDefault();
-            SelectedPlot?.PlotDefault();
+            else
+            {
+                dataset.Dispose();
+            }
 
             ShowError(null);
             UpdateRecentFiles(s => s.AddRecentFile(path));
@@ -306,14 +266,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(HasRecentFiles));
-    }
-
-    public void Dispose()
-    {
-        SelectedPlot = null;
-        PlotViews.Clear();
-        Dataset?.Dispose();
-        Dataset = null;
     }
 
     /// <summary>Opens a result file without showing it; the caller closes it.</summary>

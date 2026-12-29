@@ -4,7 +4,7 @@
 
 | File | Extension (proposed) | Content |
 |---|---|---|
-| Project | `.mproj` | Sheet list, library references, simulation profiles, simulator preferences, plot layouts |
+| Project | `.mproj` | Sheet list, library references, simulation profiles, simulator preferences, plot layouts, named expressions |
 | Schematic sheet | `.msch` | One sheet: components, wires, labels, ports, texts, directives |
 | Symbol | `.msym` | Graphics + pins for one symbol |
 | Component library | `.mlib` | Component definitions (symbol ref, SPICE template, parameter schema) |
@@ -72,6 +72,10 @@ Example (abridged):
   ]
 }
 ```
+
+A label can also have an `origin`, the point of its name that sits on the anchor (`left`, `bottom`, `top-right`,
+`center` and so on), and `"vertical": true` when it reads from bottom to top. Both are left out for the usual
+`bottom-left` and horizontal.
 
 ## Netlists and results
 

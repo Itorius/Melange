@@ -70,7 +70,7 @@ public sealed class App : Avalonia.Application
             _ = InstalledLibraries.AddAsync(window, services.GetRequiredService<HostEnvironment>(), settings.Current);
             desktop.Exit += (_, _) =>
             {
-                viewModel.Dispose();
+                window.Results.Dispose();
                 services.Dispose();
             };
 

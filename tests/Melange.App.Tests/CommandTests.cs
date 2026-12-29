@@ -41,10 +41,14 @@ public sealed class CommandTests
     });
 
     [Fact]
-    public Task Menus_and_tooltips_show_the_current_shortcut() => Headless.RunAsync(() =>
+    public Task Menus_and_tooltips_show_the_current_shortcut() => Headless.RunAsync(async () =>
     {
+        using var services = App.ConfigureServices();
         var window = new MainWindow();
+        var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        window.DataContext = vm;
         window.Show();
+        await vm.OpenAsync(Fixtures.LTspice("tran.raw"));
         var open = window.GetLogicalDescendants().OfType<MenuItem>().Single(m => Cmd.GetId(m) == AppCommands.Open);
         var fit = window.Named<Button>("ZoomToFitButton");
 
@@ -64,29 +68,29 @@ public sealed class CommandTests
     {
         using var services = App.ConfigureServices();
         var window = new MainWindow();
-        using var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
+        var vm = new MainWindowViewModel(services.GetRequiredService<SimulatorRegistry>(), new StorageFileDialogs(window));
         window.DataContext = vm;
         window.Show();
         await vm.OpenAsync(Fixtures.LTspice("tran.raw"));
-        await vm.SelectedPlot!.Loaded;
+        await window.Results.SelectedPlot!.Loaded;
         window.UpdateLayout();
         window.Named<Avalonia.Controls.Control>("Plot").Focus();
 
         window.KeyPressQwerty(PhysicalKey.C, RawInputModifiers.None);
-        Assert.True(vm.SelectedPlot.ShowCursors);
+        Assert.True(window.Results.SelectedPlot.ShowCursors);
 
         var filter = window.Named<TextBox>("VectorFilter");
         filter.Focus();
         window.KeyPressQwerty(PhysicalKey.C, RawInputModifiers.None);
-        Assert.True(vm.SelectedPlot.ShowCursors);
+        Assert.True(window.Results.SelectedPlot.ShowCursors);
 
         // A rebound command answers to its new key only.
         window.Commands.Registry.SetShortcut(AppCommands.ToggleCursors, "X");
         window.Named<Avalonia.Controls.Control>("Plot").Focus();
         window.KeyPressQwerty(PhysicalKey.C, RawInputModifiers.None);
-        Assert.True(vm.SelectedPlot.ShowCursors);
+        Assert.True(window.Results.SelectedPlot.ShowCursors);
         window.KeyPressQwerty(PhysicalKey.X, RawInputModifiers.None);
-        Assert.False(vm.SelectedPlot.ShowCursors);
+        Assert.False(window.Results.SelectedPlot.ShowCursors);
         window.Close();
     });
 

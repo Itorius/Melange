@@ -393,7 +393,8 @@ public sealed class SchematicCanvas : Control
                     AddComponent(component, selected, lit, theme, symbols, placeholders, texts, coveredPins);
                     break;
                 case NetLabel label:
-                    texts.Add(new FrameText(label.Anchor + new GridPoint(4, -8), label.Name, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : lit ? theme.Highlight : theme.Label));
+                    var (at, side) = SheetWords.PlaceOf(label);
+                    texts.Add(new FrameText(at, label.Name, side, label.Vertical, SymbolText.DefaultSize, selected ? theme.Selection : lit ? theme.Highlight : theme.Label));
                     break;
                 case Port port:
                     var portColour = selected ? theme.Selection : lit ? theme.Highlight : theme.Label;
@@ -443,7 +444,7 @@ public sealed class SchematicCanvas : Control
         // An imported comment can have several lines; the anchor is at the first.
         void AddLines(GridPoint anchor, string text, Color color)
         {
-            foreach (var line in text.ReplaceLineEndings("\n").Split('\n'))
+            foreach (var line in SheetWords.Lines(text))
             {
                 texts.Add(new FrameText(anchor, line, TextAlignment.Left, false, SymbolText.DefaultSize, color));
                 anchor += new GridPoint(0, SchematicFrame.LineHeight);
@@ -538,10 +539,12 @@ public sealed class SchematicCanvas : Control
         tool.HintChanged += OnToolHintChanged;
         tool.Activate(_host);
         ToolHint = tool.Hint;
-        if (tool is PlacementTool)
+        if (!CanShowProblems)
         {
             ShowProblemAt(null);
         }
+
+        ShowProbeTarget(alt: false);
     }
 
     private void OnToolHintChanged(object? sender, EventArgs e) => ToolHint = _activeTool.Hint;
@@ -571,7 +574,7 @@ public sealed class SchematicCanvas : Control
 
         if (_index is null || rebuild)
         {
-            _index = new SpatialIndex(sheet, new SheetGeometry(ComponentBounds));
+            _index = new SpatialIndex(sheet, new SheetGeometry(ComponentBounds, SheetWords.BoundsOf));
         }
         else
         {
@@ -673,6 +676,9 @@ public sealed class SchematicCanvas : Control
             _activeTool.PointerMoved(ToolPointerAt(position, e.KeyModifiers));
             ShowProblemAt(position);
         }
+
+        _pointerAt = position;
+        ShowProbeTarget(e.KeyModifiers.HasFlag(KeyModifiers.Alt));
     }
 
     /// <summary>The badges of <see cref="Problems"/> on a sheet: each at the top right corner of its part.</summary>
@@ -718,10 +724,21 @@ public sealed class SchematicCanvas : Control
 
     private string? _shownProblem;
 
-    /// <summary>Shows what is wrong at a screen point, or nothing; a tool that places objects is not interrupted by it.</summary>
+    /// <summary>
+    /// Whether a popup may say what is wrong under the pointer. Not while something is placed, drawn or dragged: its own
+    /// loose end is right under the pointer then, and the popup would be in the way until it is connected.
+    /// </summary>
+    private bool CanShowProblems => _activeTool switch
+    {
+        PlacementTool or Tools.WireTool => false,
+        Tools.SelectTool select => select.IsIdle,
+        _ => true,
+    };
+
+    /// <summary>Shows what is wrong at a screen point, or nothing.</summary>
     private void ShowProblemAt(Point? screen)
     {
-        var problem = screen is { } point && _activeTool is not PlacementTool ? ProblemAt(point) : null;
+        var problem = screen is { } point && CanShowProblems ? ProblemAt(point) : null;
         if (problem == _shownProblem)
         {
             return;
@@ -735,6 +752,64 @@ public sealed class SchematicCanvas : Control
         {
             ToolTip.SetIsOpen(this, true);
         }
+    }
+
+    private Point? _pointerAt;
+    private ProbeTarget _probeTarget;
+
+    /// <summary>What a click would plot now, which the pointer shows; none while not probing.</summary>
+    public ProbeTarget ProbeTarget => _probeTarget;
+
+    /// <summary>Shows what a probe would measure under the pointer: with the probe tool, while picking, or while Alt is held in the select tool.</summary>
+    private void ShowProbeTarget(bool alt)
+    {
+        var probing = !IsPreview && _panFrom is null && (_activeTool is Tools.ProbeTool or Tools.PickTool || (alt && _activeTool is SelectTool { IsIdle: true }));
+        var target = !probing || _pointerAt is not { } at ? ProbeTarget.None : TargetAt(at);
+        if (target == _probeTarget)
+        {
+            return;
+        }
+
+        _probeTarget = target;
+        Cursor = ProbeCursors.For(target, TopLevel.GetTopLevel(this)?.RenderScaling ?? 1);
+    }
+
+    private ProbeTarget TargetAt(Point screen)
+    {
+        var pointer = ToolPointerAt(screen, KeyModifiers.None);
+        var hits = _index?.HitTest(pointer.Position, pointer.Tolerance) ?? [];
+        if (_activeTool is PickTool pick)
+        {
+            return pick.Choose(hits).Target;
+        }
+
+        var hit = hits.Count > 0 ? Sheet?.Find(hits[0]) : null;
+        return hit switch
+        {
+            Wire or NetLabel or Port => ProbeTarget.Voltage,
+            ComponentInstance part when Library?.Find(part.Definition.ToString())?.Kind != ComponentKind.Ground => ProbeTarget.Current,
+            _ => ProbeTarget.Nothing,
+        };
+    }
+
+    /// <summary>
+    /// Does what a key does on the sheet, for a menu or a button: the tool in use gets it first (turning the part being
+    /// placed, say), and otherwise the select tool.
+    /// </summary>
+    public bool PressToolKey(Key key, KeyModifiers modifiers)
+    {
+        if (_activeTool.KeyDown(key, modifiers))
+        {
+            return true;
+        }
+
+        if (_activeTool is Tools.SelectTool)
+        {
+            return false;
+        }
+
+        SetCurrentValue(ToolProperty, null);
+        return _activeTool.KeyDown(key, modifiers);
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -764,12 +839,19 @@ public sealed class SchematicCanvas : Control
     {
         base.OnPointerExited(e);
         PointerPosition = null;
+        _pointerAt = null;
         ShowProblemAt(null);
+        ShowProbeTarget(alt: false);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (e.Key is Key.LeftAlt or Key.RightAlt)
+        {
+            ShowProbeTarget(alt: true);
+        }
+
         if (e.Key == Key.Space)
         {
             // Space+drag pans; Space pressed and let go without a drag goes to the tool (rotate).
@@ -868,6 +950,11 @@ public sealed class SchematicCanvas : Control
     protected override void OnKeyUp(KeyEventArgs e)
     {
         base.OnKeyUp(e);
+        if (e.Key is Key.LeftAlt or Key.RightAlt)
+        {
+            ShowProbeTarget(alt: false);
+        }
+
         if (e.Key == Key.Space)
         {
             _spaceHeld = false;

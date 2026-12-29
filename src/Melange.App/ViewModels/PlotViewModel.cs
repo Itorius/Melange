@@ -7,7 +7,6 @@ using Melange.Controls.Theme;
 using Melange.Core.Units;
 using Melange.Results;
 using Melange.Results.Decimation;
-using Melange.Results.Expressions;
 using Melange.Results.Measurements;
 using Melange.Results.Spectra;
 
@@ -21,7 +20,6 @@ public sealed partial class PlotViewModel : ObservableObject
 {
     private readonly PyramidCache _pyramids;
     private readonly List<VectorItemViewModel> _all;
-    private readonly List<VectorItemViewModel> _expressions = [];
     private int _loading;
     private int _measuring;
 
@@ -60,7 +58,7 @@ public sealed partial class PlotViewModel : ObservableObject
 
     public string XUnit => Plot.Scale?.Unit ?? "";
 
-    /// <summary>The unit of the plotted traces when they share one, else empty.</summary>
+    /// <summary>The unit of the left axis: that of the first plotted trace.</summary>
     [ObservableProperty]
     public partial string YUnit { get; private set; } = "";
 
@@ -128,16 +126,24 @@ public sealed partial class PlotViewModel : ObservableObject
     /// <summary>Whether the x axis can be logarithmic: the scale is positive.</summary>
     public bool CanUseLogX => Plot.Scale is { Length: > 0 } scale && Plot.Steps.All(s => s.Count == 0 || (scale[s.Start] > 0 && scale[s.Start + s.Count - 1] > 0));
 
-    /// <summary>The unit of the right axis: degrees when complex (AC) vectors are plotted, else empty.</summary>
+    /// <summary>The unit of the right axis: degrees when complex (AC) vectors are plotted, else the second unit plotted.</summary>
     [ObservableProperty]
     public partial string Y2Unit { get; private set; } = "";
 
+    /// <summary>The unit of the plot below: the third one; empty when more units share it.</summary>
+    [ObservableProperty]
+    public partial string Y3Unit { get; private set; } = "";
+
     /// <summary>AC results as magnitude over phase in two panes (a Bode plot), rather than in one with two axes.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsTwoPanes))]
     public partial bool StackedAxes { get; set; } = true;
 
     /// <summary>Whether there are phases to show: the results are complex.</summary>
     public bool HasPhase => Plot.IsComplex && HasScale;
+
+    /// <summary>Whether the right axis has a pane of its own. Only a Bode plot's phase does; a second unit shares the plot.</summary>
+    public bool ShowsTwoPanes => StackedAxes && HasPhase;
 
     /// <summary>Whether the two measurement cursors are shown.</summary>
     [ObservableProperty]
@@ -185,161 +191,6 @@ public sealed partial class PlotViewModel : ObservableObject
     public VectorItemViewModel? Find(string name) =>
         _all.Find(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase)) ??
         _expressions.Find(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>The expressions, as written, in the order they were added.</summary>
-    public IReadOnlyList<string> Expressions => [.. _expressions.Select(e => e.Name)];
-
-    /// <summary>What is typed in the expression box.</summary>
-    [ObservableProperty]
-    public partial string ExpressionText { get; set; } = "";
-
-    /// <summary>What is wrong with <see cref="ExpressionText"/>, after trying to add it.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasExpressionProblem))]
-    public partial string? ExpressionProblem { get; private set; }
-
-    public bool HasExpressionProblem => ExpressionProblem is not null;
-
-    /// <summary>The expression being changed in the box; null when the box adds a new one.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditingExpression))]
-    public partial VectorItemViewModel? EditedExpression { get; private set; }
-
-    public bool IsEditingExpression => EditedExpression is not null;
-
-    /// <summary>Adds the expression in the box and plots it, or replaces the one being edited; keeps the text and says why when it is not valid.</summary>
-    [RelayCommand]
-    private void SubmitExpression()
-    {
-        if (string.IsNullOrWhiteSpace(ExpressionText))
-        {
-            CancelExpression();
-            return;
-        }
-
-        if (!TraceExpression.TryParse(ExpressionText, Waveform.Plot, out var expression, out var problem, Waveform.FindForUser))
-        {
-            ExpressionProblem = problem!.Message;
-            return;
-        }
-
-        var edited = EditedExpression;
-        var item = FindForUserItem(expression!.Text) ?? _expressions.Find(e => string.Equals(e.Name, expression.Text, StringComparison.OrdinalIgnoreCase));
-        if (item is null || item.HasProblem)
-        {
-            var at = edited is not null ? _expressions.IndexOf(edited) : _expressions.Count;
-            item = ItemOf(expression);
-            _expressions.Insert(Math.Max(at, 0), item);
-        }
-
-        if (edited is not null && !ReferenceEquals(edited, item))
-        {
-            // Its trace keeps its colour and place in the legend.
-            var place = Legend.IndexOf(edited);
-            if (place >= 0 && !Legend.Contains(item))
-            {
-                item.Color = edited.Color;
-                Legend[place] = item;
-            }
-
-            _expressions.Remove(edited);
-            edited.IsPlotted = false;
-        }
-
-        item.IsPlotted = true;
-        CancelExpression();
-        OnExpressionsChanged();
-    }
-
-    /// <summary>Empties the box and leaves the expression being edited as it is.</summary>
-    [RelayCommand]
-    private void CancelExpression()
-    {
-        EditedExpression = null;
-        ExpressionText = "";
-        ExpressionProblem = null;
-    }
-
-    [RelayCommand]
-    private void EditExpression(VectorItemViewModel item)
-    {
-        ArgumentNullException.ThrowIfNull(item);
-        ExpressionText = item.Name;
-        EditedExpression = item;
-        ExpressionProblem = item.Problem;
-    }
-
-    [RelayCommand]
-    private void RemoveExpression(VectorItemViewModel item)
-    {
-        ArgumentNullException.ThrowIfNull(item);
-        if (_expressions.Remove(item))
-        {
-            if (ReferenceEquals(EditedExpression, item))
-            {
-                CancelExpression();
-            }
-
-            item.IsPlotted = false;
-            OnExpressionsChanged();
-        }
-    }
-
-    /// <summary>
-    /// Adds expressions saved with a layout, not plotted yet. One these results cannot evaluate is kept, marked with
-    /// the reason, so it works again once the circuit has its nets back.
-    /// </summary>
-    public void RestoreExpressions(IEnumerable<string> texts)
-    {
-        ArgumentNullException.ThrowIfNull(texts);
-        foreach (var text in texts.Where(t => !string.IsNullOrWhiteSpace(t) && Find(t.Trim()) is null))
-        {
-            _expressions.Add(TraceExpression.TryParse(text, Waveform.Plot, out var expression, out var problem, Waveform.FindForUser)
-                ? ItemOf(expression!)
-                : new VectorItemViewModel(Missing(text.Trim()), OnVectorChanged)
-                {
-                    Expression = text.Trim(),
-                    References = [],
-                    Problem = problem!.Message,
-                });
-        }
-
-        OnExpressionsChanged();
-    }
-
-    private VectorItemViewModel ItemOf(TraceExpression expression) => new(Spectrum?.Transform(expression.Vector) ?? expression.Vector, OnVectorChanged)
-    {
-        Expression = expression.Text,
-        References = [.. expression.References.Select(r => r.Name)],
-    };
-
-    /// <summary>A vector by the name the user sees, else by the simulator's.</summary>
-    private VectorItemViewModel? FindForUserItem(string name) =>
-        _all.Find(v => string.Equals(v.DisplayName, name, StringComparison.OrdinalIgnoreCase)) ??
-        _all.Find(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase));
-
-    private ResultVector? FindForUser(string name) =>
-        FindForUserItem(name)?.Vector ?? (string.Equals(Plot.Scale?.Name, name, StringComparison.OrdinalIgnoreCase) ? Plot.Scale : null);
-
-    private ResultVector Missing(string name) => new(name, VectorKind.Other, new MissingValues(Plot.PointCount));
-
-    private void OnExpressionsChanged()
-    {
-        OnFilterChanged(Filter);
-        OnPropertyChanged(nameof(Expressions));
-    }
-
-    /// <summary>Stands in for the values of an expression these results cannot evaluate: all gaps.</summary>
-    private sealed class MissingValues(int length) : IVectorStorage
-    {
-        public int Length => length;
-
-        public bool IsComplex => false;
-
-        public double GetReal(int index) => double.NaN;
-
-        public System.Numerics.Complex GetComplex(int index) => new(double.NaN, 0);
-    }
 
     /// <summary>Shows the vectors under the names <paramref name="displayName"/> gives (null keeps a name); before plotting, so the traces carry them.</summary>
     public void Rename(Func<string, string?> displayName)
@@ -423,6 +274,7 @@ public sealed partial class PlotViewModel : ObservableObject
             var bySteps = IsStepped && !IsToleranceRun && Legend.Count == 1;
             var steps = IsStepped ? Steps.Where(s => s.IsSelected).ToList() : null;
             var spread = (ShowsEveryRun, PickedRun);
+            var axes = AxesOf(shown);
             var traces = new List<PlotTrace>();
             foreach (var item in shown)
             {
@@ -441,7 +293,7 @@ public sealed partial class PlotViewModel : ObservableObject
 
                 if (IsToleranceRun)
                 {
-                    traces.AddRange(SpreadOf(item, pyramid, phase));
+                    traces.AddRange(SpreadOf(item, pyramid, phase, axes.Of(item)));
                     continue;
                 }
 
@@ -450,24 +302,27 @@ public sealed partial class PlotViewModel : ObservableObject
                     ?? Ranges.Select(s => (Step: s, item.Color, Label: item.DisplayName));
                 foreach (var (step, color, label) in runs)
                 {
-                    traces.AddRange(TracesOf(item.Name, label, color, pyramid, phase, step));
+                    traces.AddRange(TracesOf(item.Name, label, color, pyramid, phase, step, axes.Of(item)));
                 }
             }
 
             var compared = Compared;
-            var (overlay, note) = compared is null || traces.Count == 0 ? ([], null) : await CompareAsync(compared, shown, bySteps).ConfigureAwait(true);
+            var (overlay, note, keys) = compared.Count == 0 || traces.Count == 0 ? ([], null, []) : await CompareAsync(compared, shown, bySteps, axes).ConfigureAwait(true);
 
             // A later change may have finished first; only the newest list counts.
-            if (shown.SequenceEqual(Legend.Where(v => !v.IsHidden)) && ReferenceEquals(compared, Compared) && spread == (ShowsEveryRun, PickedRun) && (steps is null || steps.SequenceEqual(Steps.Where(s => s.IsSelected))))
+            if (shown.SequenceEqual(Legend.Where(v => !v.IsHidden)) && compared.SequenceEqual(Compared) && spread == (ShowsEveryRun, PickedRun) && (steps is null || steps.SequenceEqual(Steps.Where(s => s.IsSelected))))
             {
                 _comparedTraces.Clear();
                 _comparedTraces.UnionWith(overlay);
                 Traces = [.. traces, .. overlay];
                 ComparisonNote = note;
+                ComparedKeys = keys;
                 ColoursBySteps = bySteps;
-                var units = shown.Select(v => UnitOf(v.Vector)).Distinct().ToList();
-                YUnit = units.Count == 1 ? units[0] : "";
-                Y2Unit = shown.Any(v => v.Vector.IsComplex) ? "°" : "";
+                (YUnit, Y2Unit, Y3Unit) = (axes.Left, axes.Right, axes.Below);
+                foreach (var item in Legend)
+                {
+                    item.AxisNote = item.IsHidden ? "" : axes.Of(item) switch { PlotAxis.Right => "right axis", PlotAxis.Below => "below", _ => "" };
+                }
             }
         }
         finally
@@ -549,6 +404,27 @@ public sealed partial class PlotViewModel : ObservableObject
             Response = [.. measured.Select((r, i) => ResponseRow.Of(IsStepped ? steps[i].Label : "", r))];
             IsResponseInverted = measured.Any(r => r.IsInverted && (r.PhaseMargin ?? r.GainMargin) is not null);
         }
+    }
+
+    /// <summary>Which axis each unit has, and the axes' units.</summary>
+    private sealed record Axes(string Left, string Right, string Below, IReadOnlyDictionary<string, PlotAxis> OfUnit)
+    {
+        public PlotAxis Of(VectorItemViewModel item) => OfUnit.GetValueOrDefault(UnitOf(item.Vector));
+    }
+
+    /// <summary>
+    /// The first unit goes on the left axis and the second on the right one, so a voltage and a current can be compared; a
+    /// third gets a plot of its own below. The magnitude and phase of AC results always have the first two.
+    /// </summary>
+    private static Axes AxesOf(IReadOnlyList<VectorItemViewModel> shown)
+    {
+        var isBode = shown.Any(v => v.Vector.IsComplex);
+        var units = (isBode ? ["dB", "°"] : Array.Empty<string>()).Concat(shown.Select(v => UnitOf(v.Vector))).Distinct().ToList();
+        return new Axes(
+            units.ElementAtOrDefault(0) ?? "",
+            units.ElementAtOrDefault(1) ?? "",
+            units.Count == 3 ? units[2] : "",
+            units.Select((unit, i) => (unit, i)).ToDictionary(u => u.unit, u => u.i switch { 0 => PlotAxis.Left, 1 => PlotAxis.Right, _ => PlotAxis.Below }));
     }
 
     private static string UnitOf(ResultVector vector) => vector.IsComplex ? "dB" : vector.Unit;

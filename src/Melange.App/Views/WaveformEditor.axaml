@@ -1,0 +1,104 @@
+<!-- The waveform editor, over the window like the settings: the kind and its fields, a preview, and the SPICE text. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Melange.App.ViewModels"
+             xmlns:mc="using:Melange.Controls"
+             xmlns:plot="using:Melange.Controls.Plotting"
+             x:Class="Melange.App.Views.WaveformEditor"
+             x:DataType="vm:WaveformViewModel"
+             IsVisible="{Binding IsOpen, FallbackValue=False}">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.error">
+      <Setter Property="Foreground" Value="{DynamicResource MelangeErrorBrush}" />
+    </Style>
+    <Style Selector="Button.close">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="6" />
+    </Style>
+  </UserControl.Styles>
+
+  <Panel Background="{DynamicResource MelangeScrimBrush}" PointerPressed="OnScrimPressed">
+    <Border x:Name="Box" MaxWidth="860" MaxHeight="600" Margin="8,16" ClipToBounds="True"
+            HorizontalAlignment="Stretch" VerticalAlignment="Center" KeyboardNavigation.TabNavigation="Cycle"
+            Background="{DynamicResource MelangeSurfaceRaisedBrush}" BorderBrush="{DynamicResource MelangeBorderBrush}"
+            BorderThickness="1" CornerRadius="{DynamicResource MelangePanelCornerRadius}" BoxShadow="{DynamicResource MelangePopupShadow}">
+      <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="20,12,12,8">
+          <Button DockPanel.Dock="Right" x:Name="CloseWaveform" Classes="close" Command="{Binding CancelCommand}" ToolTip.Tip="Close without changes (Esc)" AutomationProperties.Name="Close without changes">
+            <mc:Icon Data="{StaticResource Icon.X}" />
+          </Button>
+          <TextBlock Classes="subheading" Text="{Binding Title}" VerticalAlignment="Center" />
+        </DockPanel>
+
+        <DockPanel DockPanel.Dock="Bottom" Margin="20,8,20,16">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Bottom">
+            <Button x:Name="CancelWaveform" Content="Cancel" Command="{Binding CancelCommand}" />
+            <Button x:Name="ApplyWaveform" Classes="accent" Content="Apply" Command="{Binding ApplyCommand}" />
+          </StackPanel>
+          <StackPanel Spacing="2">
+            <TextBlock Classes="muted" Text="SPICE text" />
+            <TextBox x:Name="WaveformText" Text="{Binding Text}" FontFamily="{DynamicResource MelangeMonoFont}" />
+          </StackPanel>
+        </DockPanel>
+
+        <DockPanel Margin="20,0">
+          <!-- Beside the fields, or above them in a narrow window (see OnSizeChanged). -->
+          <Border x:Name="PreviewPane" DockPanel.Dock="Right" Width="440" Height="300" VerticalAlignment="Top" ClipToBounds="True"
+                  BorderThickness="1" BorderBrush="{DynamicResource MelangeBorderBrush}" CornerRadius="{DynamicResource MelangePanelCornerRadius}">
+            <plot:WaveformPlot x:Name="Preview" HandlesShortcutKeys="False" Traces="{Binding Traces, FallbackValue={x:Null}}" XUnit="s"
+                               YUnit="{Binding ValueUnit, FallbackValue=''}" Message="{Binding Message, FallbackValue={x:Null}}" />
+          </Border>
+          <DockPanel Margin="0,0,16,0">
+            <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,0,0,10">
+              <TextBlock Classes="muted" Text="Kind" />
+              <ComboBox x:Name="KindBox" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:WaveformViewModel.Kinds}"
+                        SelectedIndex="{Binding KindIndex}" PlaceholderText="As written" />
+            </StackPanel>
+            <ScrollViewer>
+              <StackPanel>
+                <ItemsControl x:Name="FieldList" ItemsSource="{Binding Fields}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <UniformGrid Columns="2" ColumnSpacing="10" RowSpacing="6" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:WaveformFieldViewModel">
+                      <StackPanel Spacing="2" ToolTip.Tip="{Binding Description}">
+                        <TextBlock Classes="muted" Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                        <TextBox Text="{Binding Text}" AutomationProperties.Name="{Binding Label}" />
+                        <TextBlock Classes="muted" FontSize="11" Text="{Binding Interpreted}" TextWrapping="Wrap" Classes.error="{Binding HasError}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel IsVisible="{Binding IsPoints}" Spacing="4">
+                  <Grid ColumnDefinitions="*,*,36" ColumnSpacing="6">
+                    <TextBlock Classes="muted" Text="{Binding TimeLabel}" />
+                    <TextBlock Grid.Column="1" Classes="muted" Text="{Binding ValueLabel}" />
+                  </Grid>
+                  <ItemsControl x:Name="PointList" ItemsSource="{Binding Points}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:WaveformPointViewModel">
+                        <Grid ColumnDefinitions="*,*,36" ColumnSpacing="6" Margin="0,0,0,4">
+                          <TextBox Text="{Binding Time.Text}" ToolTip.Tip="{Binding Time.Interpreted}" AutomationProperties.Name="Time" />
+                          <TextBox Grid.Column="1" Text="{Binding Value.Text}" ToolTip.Tip="{Binding Value.Interpreted}" AutomationProperties.Name="Value" />
+                          <Button Grid.Column="2" Classes="icon" ToolTip.Tip="Remove the point" AutomationProperties.Name="Remove the point"
+                                  Command="{Binding $parent[UserControl].((vm:WaveformViewModel)DataContext).RemovePointCommand}" CommandParameter="{Binding}">
+                            <mc:Icon Data="{StaticResource Icon.Trash}" />
+                          </Button>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <Button x:Name="AddPointButton" Content="Add point" Command="{Binding AddPointCommand}" HorizontalAlignment="Left" />
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </DockPanel>
+        </DockPanel>
+      </DockPanel>
+    </Border>
+  </Panel>
+</UserControl>

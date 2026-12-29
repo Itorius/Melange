@@ -29,14 +29,14 @@ internal static class PlotPainter
             var px = Snap(x.ToPixel(tick.Value));
             var line = tick.IsMajor ? theme.Grid : minorGrid;
             r.DrawLine(new Point(px, area.Top), new Point(px, area.Bottom), line, 1);
-            if (lower is { } pane)
+            foreach (var pane in new[] { lower, frame.Below?.Area }.OfType<Rect>())
             {
                 r.DrawLine(new Point(px, pane.Top), new Point(px, pane.Bottom), line, 1);
             }
 
             if (tick.IsMajor)
             {
-                r.DrawText(Ticks.Label(tick.Value, tick.Step, frame.XUnit), new Point(px, (lower ?? area).Bottom + 4), TextAnchor.TopCenter, theme.Foreground, FontSize);
+                r.DrawText(Ticks.Label(tick.Value, tick.Step, frame.XUnit), new Point(px, (frame.Below?.Area ?? lower ?? area).Bottom + 4), TextAnchor.TopCenter, theme.Foreground, FontSize);
             }
         }
 
@@ -60,19 +60,17 @@ internal static class PlotPainter
 
         if (lower is { } clip)
         {
-            r.PushClip(clip);
-            DrawTraces(inLowerPane: true);
-            foreach (var cursor in frame.Cursors)
-            {
-                DrawCursor(clip, cursor, cursor.LowerMarkerY);
-            }
+            DrawPane(clip, PlotPane.Lower, c => c.LowerMarkerY);
+        }
 
-            r.PopClip();
-            r.DrawRectangle(clip, theme.Axis, 1);
+        if (frame.Below is { } below)
+        {
+            LeftAxis(below.Area, new AxisMapping(below.Y, below.Area.Bottom, below.Area.Top), below.Ticks, below.Unit);
+            DrawPane(below.Area, PlotPane.Below, c => c.BelowMarkerY);
         }
 
         r.PushClip(area);
-        DrawTraces(inLowerPane: false);
+        DrawTraces(PlotPane.Main);
         foreach (var cursor in frame.Cursors)
         {
             var px = DrawCursor(area, cursor, cursor.MarkerY);
@@ -110,14 +108,27 @@ internal static class PlotPainter
             }
         }
 
-        void DrawTraces(bool inLowerPane)
+        void DrawPane(Rect pane, PlotPane which, Func<CursorMark, double> marker)
         {
-            foreach (var band in (frame.Bands ?? []).Where(b => b.InLowerPane == inLowerPane))
+            r.PushClip(pane);
+            DrawTraces(which);
+            foreach (var cursor in frame.Cursors)
+            {
+                DrawCursor(pane, cursor, marker(cursor));
+            }
+
+            r.PopClip();
+            r.DrawRectangle(pane, theme.Axis, 1);
+        }
+
+        void DrawTraces(PlotPane pane)
+        {
+            foreach (var band in (frame.Bands ?? []).Where(b => b.Pane == pane))
             {
                 r.FillPolygon(band.Points, band.Color);
             }
 
-            foreach (var trace in frame.Traces.Where(t => t.InLowerPane == inLowerPane))
+            foreach (var trace in frame.Traces.Where(t => t.Pane == pane))
             {
                 r.DrawPolyline(trace.Points.AsSpan(0, trace.Length), trace.Color, trace.Thickness, trace.Dashed, trace.Antialias);
             }

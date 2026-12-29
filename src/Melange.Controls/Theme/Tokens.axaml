@@ -163,5 +163,7 @@
   <x:Double x:Key="MelangeToolbarButtonSize">32</x:Double>
   <CornerRadius x:Key="MelangeControlCornerRadius">6</CornerRadius>
   <CornerRadius x:Key="MelangePanelCornerRadius">8</CornerRadius>
+  <!-- Inside a panel's 1 px line. -->
+  <CornerRadius x:Key="MelangePanelInnerCornerRadius">7</CornerRadius>
   <BoxShadows x:Key="MelangePopupShadow">0 8 24 0 #40000000</BoxShadows>
 </ResourceDictionary>

@@ -1,7 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Melange.Controls.Plotting;
 using Melange.Results;
-using Melange.Results.Expressions;
 
 namespace Melange.App.ViewModels;
 
@@ -54,11 +53,8 @@ public sealed partial class PlotViewModel
             Replace(item, vector);
         }
 
-        foreach (var item in _expressions)
-        {
-            // Parsed again: an expression reads the vectors it was made with.
-            Replace(item, !item.HasProblem && TraceExpression.TryParse(item.Name, longer, out var expression, out _, FindForUser) ? expression!.Vector : Missing(item.Name));
-        }
+        // Worked out again: an expression reads the vectors it was made with.
+        Evaluate(_expressions, (before, after) => grown[before] = after);
 
         _pyramids.Grow(grown, same);
         UpdateSteps();

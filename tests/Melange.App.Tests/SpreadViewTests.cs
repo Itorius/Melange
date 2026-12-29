@@ -44,11 +44,11 @@ public sealed class SpreadViewTests : IDisposable
         Task loaded, measured;
         do
         {
-            await (loaded = window.RunResults.SelectedPlot!.Loaded);
-            await (measured = window.RunResults.SelectedPlot!.Measured);
+            await (loaded = window.Results.SelectedPlot!.Loaded);
+            await (measured = window.Results.SelectedPlot!.Measured);
             window.Settle();
         }
-        while (loaded != window.RunResults.SelectedPlot!.Loaded || measured != window.RunResults.SelectedPlot!.Measured);
+        while (loaded != window.Results.SelectedPlot!.Loaded || measured != window.Results.SelectedPlot!.Measured);
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public sealed class SpreadViewTests : IDisposable
         window.Editor.Session.Execute(new UpdateProfile(profile.Name, profile with { Tolerance = new ToleranceSettings(ToleranceMode.MonteCarlo) { Runs = Runs } }));
 
         await window.Run.RunCommand.ExecuteAsync(null);
-        var results = window.RunResults;
+        var results = window.Results;
         var plot = results.SelectedPlot!;
         await SettleAsync(window);
 

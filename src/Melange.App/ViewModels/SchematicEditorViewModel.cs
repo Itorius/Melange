@@ -95,6 +95,7 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
 
     /// <summary>The sheet in the editor.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SheetTitle))]
     public partial Sheet? Sheet { get; private set; }
 
     /// <summary>
@@ -102,11 +103,12 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     /// one sheet, but its results differ per block.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanGoUp))]
+    [NotifyPropertyChangedFor(nameof(CanGoUp), nameof(SheetTitle))]
     public partial BlockPath Path { get; private set; } = BlockPath.Root;
 
     /// <summary>Where <see cref="Sheet"/> is inside other sheets, such as <c>Main / X1 / X2</c>; empty at the top level.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SheetTitle))]
     public partial string PathText { get; private set; } = "";
 
     /// <summary>All sheets, in document order.</summary>
@@ -115,12 +117,26 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
 
     public bool CanGoUp => !Path.IsRoot;
 
+    /// <summary>The sheet shown, with the blocks it was opened through: "Main" or "Main / X2".</summary>
+    public string SheetTitle => CanGoUp ? PathText : Sheet?.Name ?? "";
+
     /// <summary>Shows a sheet, seen through the current blocks if they lead to it, else through the first ones that do.</summary>
     public void ShowSheet(ObjectId id)
     {
         if (id != Sheet?.Id && Session.Schematic.FindSheet(id) is not null)
         {
             Show(id, SheetHierarchy.Of(Session.Schematic).PathTo(id) ?? BlockPath.Root);
+        }
+    }
+
+    /// <summary>Shows a sheet seen through the given blocks.</summary>
+    public void ShowSheet(ObjectId id, BlockPath path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var document = Session.Schematic;
+        if (document.FindSheet(id) is not null && (id != Sheet?.Id || !path.Equals(Path)) && LeadsTo(document, SheetHierarchy.Of(document), path, id))
+        {
+            Show(id, path);
         }
     }
 
@@ -331,6 +347,22 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
         _lastPlacement = new PlaceTool(reference, prefix, part.Name);
         Tool = _lastPlacement;
     }
+
+    /// <summary>Raised when a field elsewhere asks for a click on the schematic; the window brings it into view.</summary>
+    public event EventHandler? PickingStarted;
+
+    /// <summary>Uses a tool that waits for one click on the schematic; the selection stays.</summary>
+    public void StartPicking(PickTool tool)
+    {
+        // Leaving the select tool drops the selection, which picking is not about.
+        var selection = Selection;
+        Tool = tool ?? throw new ArgumentNullException(nameof(tool));
+        Selection = selection;
+        PickingStarted?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>A part of Melange's own library.</summary>
+    public static ComponentRef BasicPart(string name) => new(Melange.Library.Basic.BasicLibrary.SourceId, name);
 
     /// <summary>Places the last placed part again (Insert); false when nothing was placed yet.</summary>
     public bool RepeatPlacement()

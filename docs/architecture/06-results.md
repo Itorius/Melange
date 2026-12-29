@@ -123,6 +123,11 @@ Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backen
   any other: opening stays lazy and decimation, cursors and steps work unchanged. AC results stay
   complex until a function such as `mag` or `db` makes them real; units follow the operands
   (`V*A` is W) where they are clear.
+- **Named expressions** (`ExpressionNames`): `gain = V(out)/V(in)` gives an expression a name, which the plot, the legend
+  and the cursors show and other expressions can use. Names belong to the project (`Project.Expressions`), so every
+  profile has them; unnamed expressions are part of a profile's layout. Renaming one renames it in the expressions that
+  use it. A name cannot be that of a function or a constant, or depend on itself. For a result file opened on its own,
+  names last until it is closed.
 - **Cursors**: two cursors per plot pane, with readouts of value, delta, slope and 1/dt.
 - **Frequency response** (`Melange.Results.Measurements.FrequencyResponse`, built in M7): with
   the cursors on an AC trace, the readout also lists -3 dB bandwidth, unity-gain frequency, phase
@@ -151,7 +156,7 @@ Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backen
   exactly. A semiconductor also has its noise by source (`V(Q1.rb)`), which can be plotted but does not count beside the
   part's total. `sqrt(integ(V(onoise)^2))` plots the running total. Probing a part plots its noise.
 - **`.meas` results** reported by the simulator are parsed from its log and shown in
-  a table under the plot beside the schematic (built in M4): a row per measurement and
+  a table beside the plot, or under it in a narrow window (built in M4): a row per measurement and
   step, steps labelled with their `.step` values. `Dataset.Measurements` carries them
   (`MeasuredValue`: the value, where it was taken, and for AC values dB and phase, as
   LTspice prints `(-3.01dB,-45°)`).
@@ -159,6 +164,9 @@ Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backen
 ## Viewer UX (target)
 
 - Plot window with multiple stacked panes sharing an X axis; drag traces between panes.
+- **An axis per unit:** the first unit plotted has the left axis and the second the right one. A third gets a plot of its
+  own below, with the same x axis (`PlotAxis.Below`); more units share it, without a unit on its axis. AC plots keep
+  magnitude and phase.
 - AC plots (built in M7): magnitude in dB over phase in two panes that share the log frequency
   axis, pan, zoom and cursors; a toggle in the plot toolbar puts both on one pane with two Y
   axes, and the choice is saved with the layout. Phase is continuous: it runs through ±180°
@@ -171,11 +179,13 @@ Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backen
   run's source map links the two, and vectors are shown in the user's names (`I(load)`
   for the netlist's `I(Rload)`), while the saved layout keeps the simulator's names.
 - **Comparing runs** (built in M10): a list above the plot draws another run of the profile over the shown one, dashed in
-  the same colours; "The run before" stays with the run before after every new run. The Log pane compares with
+  the same colours; "The run before" stays with the run before after every new run. The Project pane compares with
   any run kept in the project that did the same kind of analysis. Traces and expressions are matched by the simulator's names, so
   a net without a label may have another number in an older run; what the other run does not have is named. A line
   says which parts changed in between, and measurements are listed side by side with their change. The other run is
   read from its own raw file, which is closed when the comparison ends or the run is deleted.
+  Several runs selected in the Project pane are drawn together: each has a colour of its own, since the shown run's colours
+  would not tell them apart, and the measurements get a column per run.
 - **Tolerance runs** (built in M10): for Monte Carlo and worst case the plot draws the nominal run as a line and, behind it,
   a band from the lowest to the highest value of all runs, or every run as a thin line (a toggle in the toolbar). The
   band is worked out per pixel column from the decimated runs (`Envelope`), and again only when the x axis or the

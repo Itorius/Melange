@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using Melange.App.Commands;
 using Melange.App.ViewModels;
@@ -30,6 +31,56 @@ public sealed class InspectorTests
         editor.Selection = new HashSet<ObjectId> { part.Id };
         return (editor, inspector, part);
     }
+
+    [Fact]
+    public Task A_net_label_is_renamed_turned_and_moved_on_its_anchor() => Headless.RunAsync(() =>
+    {
+        var editor = new SchematicEditorViewModel(LibraryCatalog.CreateBasic());
+        var label = new NetLabel(ObjectId.NewId(), GridPoint.Origin, "out");
+        var other = new NetLabel(ObjectId.NewId(), new GridPoint(64, 0), "in") { Origin = LabelOrigin.TopRight, Vertical = true };
+        editor.Apply(new AddObjects(editor.Sheet!.Id, [label, other]));
+        var inspector = new InspectorViewModel(editor);
+        var pane = new InspectorPane { DataContext = inspector };
+        var window = new Window { Content = pane, Width = 300, Height = 500 };
+        window.Show();
+        NetLabel Now() => editor.Sheet!.Get<NetLabel>(label.Id);
+
+        editor.Selection = new HashSet<ObjectId> { label.Id };
+        Assert.True(inspector.HasLabel);
+        Assert.False(inspector.HasNothing);
+        window.UpdateLayout();
+        pane.FocusFirstField();
+        window.TypeKeys("vout");
+        Assert.Equal("out", Now().Name);
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Assert.Equal("vout", Now().Name);
+
+        pane.FindControl<ComboBox>("LabelRotationBox")!.SelectedIndex = 1;
+        pane.FindControl<ComboBox>("LabelOriginBox")!.SelectedIndex = InspectorViewModel.LabelOrigins.ToList().IndexOf("Middle right");
+        Assert.Equal(label with { Name = "vout", Vertical = true, Origin = LabelOrigin.MiddleRight }, Now());
+        using (var frame = (WriteableBitmap)window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(frame, "inspector-label");
+        }
+
+        inspector.LabelName = "a b";
+        inspector.CommitLabelName();
+        Assert.Equal("vout", inspector.LabelName);
+
+        // Showing another label changes neither.
+        var before = editor.Sheet;
+        editor.Selection = new HashSet<ObjectId> { other.Id };
+        Assert.Equal(("in", 1, (int)LabelOrigin.TopRight), (inspector.LabelName, inspector.LabelRotationIndex, inspector.LabelOriginIndex));
+        editor.Selection = new HashSet<ObjectId> { label.Id };
+        editor.Selection = new HashSet<ObjectId>();
+        Assert.Same(before, editor.Sheet);
+
+        editor.Undo();
+        editor.Undo();
+        editor.Undo();
+        Assert.Equal(label, Now());
+        window.Close();
+    });
 
     [Theory]
     [InlineData("1M", "= 1 MΩ")]

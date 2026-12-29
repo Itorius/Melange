@@ -1,6 +1,7 @@
 using Melange.Analysis;
 using Melange.Core.Diagnostics;
 using Melange.IO;
+using Melange.Results.Expressions;
 using Melange.Schematic;
 using Melange.Schematic.Editing;
 
@@ -188,6 +189,49 @@ public sealed class DocumentSession
             ? p
             : p with { PlotLayouts = p.PlotLayouts.Remove(profile.Name).Add(profile.Name, layout) });
     }
+
+    /// <summary>Sets the expressions with a name, which every profile's plots can use. Not an undo step; saved with the project.</summary>
+    public void SetExpressions(IReadOnlyList<NamedExpression> expressions)
+    {
+        ArgumentNullException.ThrowIfNull(expressions);
+        ChangeProject(p => p.Expressions.SequenceEqual(expressions) ? p : p with { Expressions = [.. expressions] });
+    }
+
+    /// <summary>Gives a named expression another name, also where the other named ones and the plots use it.</summary>
+    public void RenameExpression(string name, string newName)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(newName);
+        ChangeProject(p => !p.Expressions.Exists(e => Is(e.Name)) ? p : p with
+        {
+            Expressions = [.. p.Expressions.Select(e => new NamedExpression(Is(e.Name) ? newName : e.Name, ExpressionNames.Rename(e.Formula, name, newName)))],
+            PlotLayouts = p.PlotLayouts.SetItems(p.PlotLayouts.Select(l => KeyValuePair.Create(l.Key, l.Value with
+            {
+                Vectors = [.. l.Value.Vectors.Select(v => Is(v) ? newName : l.Value.Expressions.Contains(v) ? ExpressionNames.Rename(v, name, newName) : v)],
+                Expressions = [.. l.Value.Expressions.Select(e => ExpressionNames.Rename(e, name, newName))],
+            }))),
+        });
+
+        bool Is(string other) => string.Equals(other, name, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Keeps a result file with the project. Not an undo step; saved with the project.</summary>
+    public void KeepResultFile(string file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        var path = System.IO.Path.GetFullPath(file);
+        ChangeProject(p => p.ResultFiles.Contains(path, PathComparer) ? p : p with { ResultFiles = p.ResultFiles.Add(path) });
+    }
+
+    /// <summary>Takes a result file out of the project; the file itself stays.</summary>
+    public void ForgetResultFile(string file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        var path = System.IO.Path.GetFullPath(file);
+        ChangeProject(p => p.ResultFiles.Contains(path, PathComparer) ? p with { ResultFiles = p.ResultFiles.RemoveAll(f => PathComparer.Equals(f, path)) } : p);
+    }
+
+    private static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     private T Change<T>(Func<T> action)
     {

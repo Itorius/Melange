@@ -45,6 +45,14 @@
       <Setter Property="Padding" Value="4" />
       <Setter Property="Margin" Value="8,0,0,0" />
     </Style>
+    <!-- The status bar's words that open a pane. -->
+    <Style Selector="Button.status-text">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="6,0" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
     <Style Selector="Button.icon.status">
       <Setter Property="Width" Value="28" />
       <Setter Property="Height" Value="22" />
@@ -58,7 +66,7 @@
     </Style>
     <Style Selector="Border.badge">
       <Setter Property="Background" Value="{DynamicResource MelangeAccentBrush}" />
-      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="CornerRadius" Value="{DynamicResource MelangeControlCornerRadius}" />
       <Setter Property="MinWidth" Value="12" />
       <Setter Property="Height" Value="12" />
       <Setter Property="Padding" Value="3,0" />
@@ -136,26 +144,55 @@
               <MenuItem Header="Plotted _data as CSV..." cmd:Cmd.Id="plot.exportCsv" />
             </MenuItem>
             <Separator />
-            <MenuItem Header="_Settings..." cmd:Cmd.Id="app.settings" />
-            <Separator />
             <MenuItem Header="E_xit" cmd:Cmd.Id="file.exit" />
+          </MenuItem>
+          <MenuItem Header="_Edit">
+            <MenuItem Header="_Undo" cmd:Cmd.Id="edit.undo" />
+            <MenuItem Header="_Redo" cmd:Cmd.Id="edit.redo" />
+            <Separator />
+            <MenuItem Header="Cu_t" cmd:Cmd.Id="edit.cut" />
+            <MenuItem Header="_Copy" cmd:Cmd.Id="edit.copy" />
+            <MenuItem Header="_Paste" cmd:Cmd.Id="edit.paste" />
+            <MenuItem Header="_Duplicate" cmd:Cmd.Id="edit.duplicate" />
+            <MenuItem Header="D_elete" cmd:Cmd.Id="edit.delete" />
+            <MenuItem Header="Select _all" cmd:Cmd.Id="edit.selectAll" />
+            <Separator />
+            <MenuItem Header="R_otate" cmd:Cmd.Id="edit.rotate" />
+            <MenuItem Header="_Mirror left to right" cmd:Cmd.Id="edit.mirrorX" />
+            <MenuItem Header="Mirror top to _bottom" cmd:Cmd.Id="edit.mirrorY" />
+            <MenuItem Header="Properties" cmd:Cmd.Id="schematic.inspect" />
+            <Separator />
+            <MenuItem Header="P_lace">
+              <MenuItem Header="_Wire" cmd:Cmd.Id="schematic.wire" />
+              <MenuItem Header="Net _label" cmd:Cmd.Id="schematic.label" />
+              <MenuItem Header="_Ground" cmd:Cmd.Id="schematic.ground" />
+              <MenuItem Header="P_ort" cmd:Cmd.Id="schematic.port" />
+              <MenuItem Header="_Text" cmd:Cmd.Id="schematic.text" />
+              <MenuItem Header="SPICE _directive" cmd:Cmd.Id="schematic.directive" />
+              <Separator />
+              <MenuItem Header="_Part from the library..." cmd:Cmd.Id="schematic.placePart" />
+              <MenuItem Header="Last part _again" cmd:Cmd.Id="schematic.repeatPlacement" />
+            </MenuItem>
+            <MenuItem Header="Add _sheet" cmd:Cmd.Id="schematic.addSheet" />
+            <Separator />
+            <MenuItem Header="Settin_gs..." cmd:Cmd.Id="app.settings" />
           </MenuItem>
           <!-- A check item flips its own IsChecked, which binds one way unless told otherwise. -->
           <MenuItem Header="_View">
             <MenuItem Header="_Zoom to fit" cmd:Cmd.Id="view.zoomToFit" />
-            <MenuItem Header="Measurement _cursors" x:Name="CursorsItem" cmd:Cmd.Id="plot.toggleCursors" ToggleType="CheckBox"
+            <MenuItem Header="Measurement _cursors" x:Name="CursorsItem" x:DataType="vm:ResultsViewModel" cmd:Cmd.Id="plot.toggleCursors" ToggleType="CheckBox"
                       IsChecked="{Binding SelectedPlot.ShowCursors, Mode=TwoWay, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.HasScale, FallbackValue=False}" />
-            <MenuItem Header="_Logarithmic x axis" x:Name="LogXItem" cmd:Cmd.Id="plot.toggleLogX" ToggleType="CheckBox"
+            <MenuItem Header="_Logarithmic x axis" x:Name="LogXItem" x:DataType="vm:ResultsViewModel" cmd:Cmd.Id="plot.toggleLogX" ToggleType="CheckBox"
                       IsChecked="{Binding SelectedPlot.XLogarithmic, Mode=TwoWay, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanUseLogX, FallbackValue=False}" />
-            <MenuItem Header="Spectru_m (FFT)" x:Name="SpectrumItem" cmd:Cmd.Id="plot.toggleSpectrum" ToggleType="CheckBox"
+            <MenuItem Header="Spectru_m (FFT)" x:Name="SpectrumItem" x:DataType="vm:ResultsViewModel" cmd:Cmd.Id="plot.toggleSpectrum" ToggleType="CheckBox"
                       IsChecked="{Binding SelectedPlot.IsSpectrum, Mode=TwoWay, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanShowSpectrum, FallbackValue=False}" />
             <Separator />
+            <MenuItem Header="Sche_matic" cmd:Cmd.Id="view.showSchematic" />
             <MenuItem Header="_Results" cmd:Cmd.Id="view.showResults" />
             <MenuItem Header="_Project" cmd:Cmd.Id="view.showProject" />
             <MenuItem Header="L_ibrary" cmd:Cmd.Id="view.showLibrary" />
             <MenuItem Header="_Inspector" cmd:Cmd.Id="view.showInspector" />
-            <MenuItem Header="Si_mulation" cmd:Cmd.Id="view.showSimulation" />
-            <MenuItem Header="Simulation res_ults" cmd:Cmd.Id="view.showSimulationResults" />
+            <MenuItem Header="Si_mulation setup" cmd:Cmd.Id="view.showSimulation" />
             <MenuItem Header="L_og" cmd:Cmd.Id="view.showLog" />
             <MenuItem Header="Pro_blems" cmd:Cmd.Id="view.showProblems" />
             <MenuItem Header="Reset _layout" cmd:Cmd.Id="view.resetLayout" />
@@ -164,6 +201,16 @@
             <Separator />
             <MenuItem Header="Show _frame time" x:Name="FrameTimeItem" cmd:Cmd.Id="view.frameTime" ToggleType="CheckBox"
                       IsChecked="{Binding ShowFrameTime, Mode=TwoWay}" />
+          </MenuItem>
+          <MenuItem Header="_Simulation">
+            <MenuItem Header="_Run" cmd:Cmd.Id="simulation.run" />
+            <MenuItem Header="_Cancel" cmd:Cmd.Id="simulation.cancel" />
+            <Separator />
+            <MenuItem Header="_Set up..." cmd:Cmd.Id="view.showSimulation" />
+            <MenuItem Header="_Probe the schematic" cmd:Cmd.Id="schematic.probe" />
+            <Separator />
+            <MenuItem Header="Res_ults" cmd:Cmd.Id="view.showResults" />
+            <MenuItem Header="_Log" cmd:Cmd.Id="view.showLog" />
           </MenuItem>
           <MenuItem Header="_Help">
             <MenuItem Header="_Keyboard shortcuts" cmd:Cmd.Id="help.shortcuts" />
@@ -196,7 +243,7 @@
     </Border>
 
     <!-- Status bar: what is open or going on, and the notifications bell. -->
-    <Border x:Name="StatusBar" DockPanel.Dock="Bottom" Height="26" Padding="10,0,4,0"
+    <Border x:Name="StatusBar" DockPanel.Dock="Bottom" Height="26" Padding="4,0"
             Background="{DynamicResource MelangeBackgroundBrush}" BorderBrush="{DynamicResource MelangeDividerBrush}" BorderThickness="0,1,0,0">
       <DockPanel>
         <Button DockPanel.Dock="Right" x:Name="NotificationsButton" Classes="icon status" cmd:Cmd.Id="view.notifications">
@@ -246,11 +293,28 @@
             <mc:Icon Data="{StaticResource Icon.X}" Width="14" Height="14" />
           </Button>
         </StackPanel>
+        <!-- The panes below the results, which these buttons open and close. -->
+        <Button DockPanel.Dock="Left" x:Name="StatusProblems" x:DataType="vm:ProblemsViewModel" Classes="status-text" cmd:Cmd.Id="view.showProblems" CommandParameter="toggle">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Panel Width="14" Height="14">
+              <mc:Icon Data="{StaticResource Icon.CircleCheck}" Width="14" Height="14" Foreground="{DynamicResource MelangeSuccessBrush}" IsVisible="{Binding IsEmpty}" />
+              <mc:Icon Data="{StaticResource Icon.CircleX}" Width="14" Height="14" Foreground="{DynamicResource MelangeErrorBrush}" IsVisible="{Binding HasErrors}" />
+              <mc:Icon Data="{StaticResource Icon.TriangleExclamationPoint}" Width="14" Height="14" Foreground="{DynamicResource MelangeWarningBrush}" IsVisible="{Binding HasOnlyWarnings}" />
+            </Panel>
+            <TextBlock Text="{Binding Summary}" Classes="caption" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button DockPanel.Dock="Left" x:Name="StatusLog" x:DataType="vm:RunViewModel" Classes="status-text" cmd:Cmd.Id="view.showLog" CommandParameter="toggle" Margin="0,0,8,0">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <mc:Icon Data="{StaticResource Icon.Terminal}" Width="14" Height="14" />
+            <TextBlock x:Name="LastRunText" Text="{Binding LastRunText}" Classes="caption" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
         <TextBlock x:Name="StatusText" Text="{Binding StatusText, FallbackValue=''}" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
       </DockPanel>
     </Border>
 
-    <!-- Activity rail: switches the left pane between Results, Project and Library. -->
+    <!-- Activity rail: switches the left pane between Project and Library, and closes it. -->
     <Border DockPanel.Dock="Left" x:Name="ActivityRail" Background="{DynamicResource MelangeBackgroundBrush}"
             BorderBrush="{DynamicResource MelangeDividerBrush}" BorderThickness="0,0,1,0" Padding="4">
       <DockPanel>
@@ -258,20 +322,20 @@
           <mc:Icon Data="{StaticResource Icon.Settings}" />
         </Button>
         <StackPanel Spacing="4">
-        <Button Classes="icon rail" x:Name="RailResults" cmd:Cmd.Id="view.showResults">
-          <mc:Icon Data="{StaticResource Icon.ChartLine}" />
-        </Button>
-        <Button Classes="icon rail" x:Name="RailProject" cmd:Cmd.Id="view.showProject">
+        <Button Classes="icon rail" x:Name="RailProject" cmd:Cmd.Id="view.showProject" CommandParameter="toggle">
           <mc:Icon Data="{StaticResource Icon.Folder}" />
         </Button>
-        <Button Classes="icon rail" x:Name="RailLibrary" cmd:Cmd.Id="view.showLibrary">
+        <Button Classes="icon rail" x:Name="RailLibrary" cmd:Cmd.Id="view.showLibrary" CommandParameter="toggle">
           <mc:Icon Data="{StaticResource Icon.BookOpen}" />
         </Button>
         </StackPanel>
       </DockPanel>
     </Border>
 
-    <DockControl x:Name="DockHost" InitializeFactory="False" InitializeLayout="False" />
+    <Panel>
+      <DockControl x:Name="DockHost" Margin="4" InitializeFactory="False" InitializeLayout="False" />
+      <views:StartPage x:Name="StartPage" />
+    </Panel>
   </DockPanel>
 
   <!-- Toasts: the newest notifications, bottom right above the status bar. -->
@@ -303,7 +367,9 @@
     </ItemsControl.ItemTemplate>
   </ItemsControl>
 
-  <!-- Overlays: the command palette and the shortcut sheet. -->
+  <!-- Overlays: the settings, the waveform editor, the command palette and the shortcut sheet. -->
+  <views:SettingsView x:Name="SettingsOverlay" />
+  <views:WaveformEditor x:Name="WaveformOverlay" />
   <views:CommandPalette x:Name="Palette" />
   <views:ShortcutSheet x:Name="Sheet" />
   </Panel>

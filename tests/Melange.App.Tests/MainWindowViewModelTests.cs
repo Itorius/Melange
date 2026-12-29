@@ -11,36 +11,37 @@ public sealed class MainWindowViewModelTests : IDisposable
 {
     private readonly ServiceProvider _services = App.ConfigureServices();
 
-    public void Dispose() => _services.Dispose();
+    private readonly List<Dataset> _opened = [];
+
+    public void Dispose()
+    {
+        _opened.ForEach(d => d.Dispose());
+        _services.Dispose();
+    }
 
     [Fact]
-    public async Task Opening_a_raw_file_lists_its_plots()
+    public async Task Opening_a_raw_file_hands_over_its_results()
     {
-        using var vm = NewViewModel();
+        var vm = NewViewModel();
 
         await vm.OpenAsync(Fixtures.LTspice("tran.raw"));
 
         Assert.Null(vm.ErrorMessage);
-        Assert.NotNull(vm.Dataset);
-        Assert.Equal("tran.raw - Melange", vm.Title);
-        var plot = Assert.Single(vm.PlotViews);
-        Assert.Same(plot, vm.SelectedPlot);
-        Assert.Equal(AnalysisKind.Transient, plot.Plot.Kind);
-        Assert.False(vm.HasSeveralPlots);
+        var dataset = Assert.Single(_opened);
+        Assert.Equal(AnalysisKind.Transient, Assert.Single(dataset.Plots).Kind);
     }
 
     [Fact]
     public async Task A_file_that_is_not_a_result_shows_an_error_and_keeps_the_open_one()
     {
-        using var vm = NewViewModel();
+        var vm = NewViewModel();
         await vm.OpenAsync(Fixtures.LTspice("tran.raw"));
-        var open = vm.Dataset;
 
         await vm.OpenAsync(Fixtures.LTspice("tran.net"));
 
         Assert.NotNull(vm.ErrorMessage);
         Assert.Contains("tran.net", vm.ErrorMessage, StringComparison.Ordinal);
-        Assert.Same(open, vm.Dataset);
+        Assert.Single(_opened);
 
         vm.DismissErrorCommand.Execute(null);
         Assert.Null(vm.ErrorMessage);
@@ -49,12 +50,12 @@ public sealed class MainWindowViewModelTests : IDisposable
     [Fact]
     public async Task A_missing_file_shows_an_error()
     {
-        using var vm = NewViewModel();
+        var vm = NewViewModel();
 
         await vm.OpenAsync(Path.Combine(Path.GetTempPath(), "melange-does-not-exist.raw"));
 
         Assert.NotNull(vm.ErrorMessage);
-        Assert.Null(vm.Dataset);
+        Assert.Empty(_opened);
         Assert.Equal("Melange", vm.Title);
     }
 
@@ -62,18 +63,18 @@ public sealed class MainWindowViewModelTests : IDisposable
     public async Task The_open_command_uses_the_picked_file_and_ignores_cancel()
     {
         var dialogs = new FakeDialogs();
-        using var vm = new MainWindowViewModel(_services.GetRequiredService<SimulatorRegistry>(), dialogs);
+        var vm = new MainWindowViewModel(_services.GetRequiredService<SimulatorRegistry>(), dialogs) { ResultsOpener = _opened.Add };
 
         await vm.OpenCommand.ExecuteAsync(null);
-        Assert.Null(vm.Dataset);
+        Assert.Empty(_opened);
         Assert.Null(vm.ErrorMessage);
 
         dialogs.Next = Fixtures.LTspice("ac.raw");
         await vm.OpenCommand.ExecuteAsync(null);
-        Assert.Equal(AnalysisKind.Ac, Assert.Single(vm.PlotViews).Plot.Kind);
+        Assert.Equal(AnalysisKind.Ac, Assert.Single(Assert.Single(_opened).Plots).Kind);
     }
 
-    private MainWindowViewModel NewViewModel() => new(_services.GetRequiredService<SimulatorRegistry>(), new FakeDialogs());
+    private MainWindowViewModel NewViewModel() => new(_services.GetRequiredService<SimulatorRegistry>(), new FakeDialogs()) { ResultsOpener = _opened.Add };
 
     private sealed class FakeDialogs : IFileDialogs
     {
@@ -86,7 +87,7 @@ public sealed class MainWindowViewModelTests : IDisposable
     public async Task An_opened_file_becomes_the_most_recent_file()
     {
         using var settings = new TempSettings();
-        using var vm = new MainWindowViewModel(_services.GetRequiredService<SimulatorRegistry>(), new NoDialogs(), settings.Service);
+        var vm = new MainWindowViewModel(_services.GetRequiredService<SimulatorRegistry>(), new NoDialogs(), settings.Service);
 
         await vm.OpenAsync(Fixtures.LTspice("tran.raw"));
         await vm.OpenAsync(Fixtures.LTspice("ac.raw"));
@@ -102,7 +103,7 @@ public sealed class MainWindowViewModelTests : IDisposable
         using var settings = new TempSettings();
         var gone = Path.Combine(settings.Folder, "gone.raw");
         settings.Service.Update(s => s.AddRecentFile(gone));
-        using var vm = new MainWindowViewModel(_services.GetRequiredService<SimulatorRegistry>(), new NoDialogs(), settings.Service);
+        var vm = new MainWindowViewModel(_services.GetRequiredService<SimulatorRegistry>(), new NoDialogs(), settings.Service);
         Assert.Single(vm.RecentFiles);
 
         await vm.OpenRecentCommand.ExecuteAsync(gone);
@@ -116,7 +117,7 @@ public sealed class MainWindowViewModelTests : IDisposable
     public void A_damaged_settings_file_is_reported()
     {
         using var settings = new TempSettings("{ broken");
-        using var vm = new MainWindowViewModel(_services.GetRequiredService<SimulatorRegistry>(), new NoDialogs(), settings.Service);
+        var vm = new MainWindowViewModel(_services.GetRequiredService<SimulatorRegistry>(), new NoDialogs(), settings.Service);
 
         Assert.Contains("damaged", vm.ErrorMessage, StringComparison.Ordinal);
     }

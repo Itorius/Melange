@@ -6,6 +6,7 @@ using Melange.IO;
 using Melange.Netlist;
 using Melange.Results;
 using Melange.Results.Decimation;
+using Melange.Results.Expressions;
 using Melange.Results.Measurements;
 using Melange.Results.Spectra;
 using Melange.Schematic;
@@ -25,7 +26,20 @@ public enum ResultsState
     Unfinished,
 }
 
-/// <summary>The results of one profile's last run: its analyses as plots, and the dataset they read from.</summary>
+/// <summary>Where results come from.</summary>
+public enum ResultsSource
+{
+    /// <summary>The last run of a profile in this session.</summary>
+    LastRun,
+
+    /// <summary>A run kept in the project, opened again.</summary>
+    EarlierRun,
+
+    /// <summary>A result file that is not one of the project's runs.</summary>
+    File,
+}
+
+/// <summary>The results of one run or file: its analyses as plots, and the dataset they read from.</summary>
 public sealed class ProfileResults : IDisposable
 {
     public ProfileResults(string profile, Dataset dataset, DateTimeOffset finished, SourceMap? sourceMap = null, ToleranceRuns? tolerance = null)
@@ -38,7 +52,10 @@ public sealed class ProfileResults : IDisposable
         Plots = [.. dataset.Plots.Select(p => new PlotViewModel(p, pyramids) { Tolerance = tolerance })];
     }
 
+    /// <summary>The profile that ran; the file's name for a result file.</summary>
     public string Profile { get; }
+
+    public ResultsSource Source { get; internal init; }
 
     public ResultsState State { get; internal set; }
 
@@ -55,11 +72,12 @@ public sealed class ProfileResults : IDisposable
 }
 
 /// <summary>
-/// The simulation results beside the schematic (M4): the last results of the picked profile, plotted the way they
-/// were last looked at. A re-run replaces the data and keeps the traces (and the plot's zoom); the traces are saved
-/// per profile in the project file. Results older than the circuit or the profile are marked stale.
+/// The one results view: the last results of the picked profile, plotted the way they were last looked at, or an
+/// earlier run or a result file the user opened (see <c>ResultsViewModel.Opened.cs</c>). A re-run replaces the data and
+/// keeps the traces (and the plot's zoom); the traces are saved per profile in the project file. Results older than the
+/// circuit or the profile are marked stale.
 /// </summary>
-public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
+public sealed partial class ResultsViewModel : ObservableObject, IDisposable
 {
     private readonly SchematicEditorViewModel _editor;
     private readonly RunViewModel _run;
@@ -67,10 +85,11 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
     private PlotViewModel? _watched;
     private bool _restoring;
 
-    public RunResultsViewModel(SchematicEditorViewModel editor, RunViewModel run)
+    public ResultsViewModel(SchematicEditorViewModel editor, RunViewModel run)
     {
         _editor = editor ?? throw new ArgumentNullException(nameof(editor));
         _run = run ?? throw new ArgumentNullException(nameof(run));
+        _followed = Profile;
         run.RunFinished += (_, e) =>
         {
             if (e.Result.Dataset is { } dataset)
@@ -110,14 +129,14 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
         };
     }
 
-    /// <summary>The picked profile's results; null before it has run in this session.</summary>
+    /// <summary>The results that are shown: the opened ones, else the picked profile's; null before it has run in this session.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasResults), nameof(Plots), nameof(HasSeveralPlots), nameof(Title), nameof(Measurements), nameof(HasMeasurements), nameof(Spreads), nameof(HasSpreads), nameof(CanCompare), nameof(IsLive), nameof(IsUnfinished))]
+    [NotifyPropertyChangedFor(nameof(HasResults), nameof(Plots), nameof(HasSeveralPlots), nameof(Title), nameof(Measurements), nameof(HasMeasurements), nameof(Spreads), nameof(HasSpreads), nameof(CanCompare), nameof(IsLive), nameof(IsUnfinished), nameof(StatusText))]
     public partial ProfileResults? Current { get; private set; }
 
     /// <summary>The run's measurements (<c>.meas</c>), a row per measurement and step.</summary>
     public IReadOnlyList<MeasurementRow> Measurements => Current is { } results
-        ? MeasurementRow.From(results.Dataset.Measurements, results.Plots.FirstOrDefault(p => p.HasScale)?.Plot, _comparedResults?.Dataset.Measurements)
+        ? MeasurementRow.From(results.Dataset.Measurements, results.Plots.FirstOrDefault(p => p.HasScale)?.Plot, [.. _comparedResults.Select(r => r.Dataset.Measurements)])
         : [];
 
     /// <summary>The measurements of a tolerance analysis over all its runs, a row each; empty for other results.</summary>
@@ -134,7 +153,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
     public bool HasSeveralPlots => Plots.Count > 1;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SelectedAnalysis))]
+    [NotifyPropertyChangedFor(nameof(SelectedAnalysis), nameof(StatusText))]
     public partial PlotViewModel? SelectedPlot { get; set; }
 
     /// <summary>The one of <see cref="Plots"/> that is shown, as itself or as its spectrum.</summary>
@@ -152,15 +171,22 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
 
     /// <summary>Which profile and when, such as "Transient, 14:02".</summary>
     public string Title => Current is { } results
-        ? results.State == ResultsState.Running ? $"{results.Profile}, running"
+        ? results.Source == ResultsSource.File ? results.Profile
+            : results.State == ResultsState.Running ? $"{results.Profile}, running"
+            : results.Source == ResultsSource.EarlierRun ? $"{results.Profile}, {ComparisonChoice.When(results.Finished)}"
             : $"{results.Profile}, {results.Finished.ToLocalTime().ToString("t", CultureInfo.CurrentCulture)}"
         : _editor.Session.ActiveProfile is { } profile ? $"{profile.Name}: not run yet" : "No simulation profile";
+
+    /// <summary>One line for the status bar: what is shown; null for nothing.</summary>
+    public string? StatusText => Current is null ? null
+        : SelectedPlot is not { } plot ? Title
+        : $"{Title} · {plot.Name} · {plot.Plot.Vectors.Count} {(plot.Plot.Vectors.Count == 1 ? "vector" : "vectors")}";
 
     /// <summary>The circuit or the profile changed since these results were made.</summary>
     [ObservableProperty]
     public partial bool IsStale { get; private set; }
 
-    /// <summary>The profile whose results are shown: the picked one.</summary>
+    /// <summary>The picked profile, whose last results are shown unless others were opened.</summary>
     public string? Profile => _editor.Session.ActiveProfile?.Name;
 
     /// <summary>Raised when the plot should fit its traces: results of another profile were shown.</summary>
@@ -183,11 +209,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
             results.Plots[0].Follow(xRange);
         }
 
-        foreach (var plot in results.Plots)
-        {
-            plot.Rename(name => DisplayNameOf(results.SourceMap, name, plot.Plot.Kind == AnalysisKind.Noise));
-        }
-
+        NameVectors(results);
         _results.Remove(profile, out var old);
         _results[profile] = results;
 
@@ -198,7 +220,18 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
             ContinueLive(old, results);
         }
 
-        if (string.Equals(profile, Profile, StringComparison.OrdinalIgnoreCase))
+        var isPicked = string.Equals(profile, Profile, StringComparison.OrdinalIgnoreCase);
+        if (old is not null && ReferenceEquals(_opened, old))
+        {
+            Opened = isPicked ? null : results;
+        }
+        else if (isPicked && old?.State != ResultsState.Running)
+        {
+            // A new run is what the user wants to see now; but what was opened while it ran stays.
+            Opened = null;
+        }
+
+        if (ReferenceEquals(_opened, results) || (_opened is null && isPicked))
         {
             var wasShown = Current is not null && ReferenceEquals(Current, old);
             Current = results;
@@ -214,6 +247,14 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
         UpdateStale();
     }
 
+    private static void NameVectors(ProfileResults results)
+    {
+        foreach (var plot in results.Plots)
+        {
+            plot.Rename(name => DisplayNameOf(results.SourceMap, name, plot.Plot.Kind == AnalysisKind.Noise));
+        }
+    }
+
     private static PlotViewModel? SelectedPlotOf(ProfileResults results) => results.Plots.FirstOrDefault(p => p.Legend.Count > 0) ?? results.Plots.FirstOrDefault();
 
     private void Restore(ProfileResults results, PlotLayout? layout)
@@ -225,6 +266,14 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
             if (plot is null)
             {
                 return;
+            }
+
+            if (results.Source != ResultsSource.File)
+            {
+                foreach (var each in results.Plots.Where(p => p.HasScale))
+                {
+                    each.SetNamedExpressions(NamedExpressions);
+                }
             }
 
             if (layout is null)
@@ -280,7 +329,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
     private static PlotLayout? LayoutOf(PlotViewModel? plot) =>
         plot is null ? null : new PlotLayout(plot.Waveform.Name, [.. plot.Legend.Select(v => v.Name)], plot.XLogarithmic)
         {
-            Expressions = [.. plot.Expressions],
+            Expressions = [.. plot.Expressions.Where(e => ExpressionNames.Split(e).Name is null)],
             StackedAxes = plot.StackedAxes,
             Spectrum = plot.Spectrum?.Settings is { } s ? new SpectrumLayout(s.Window.ToString(), s.Start, s.Stop, s.Fundamental) : null,
         };
@@ -291,6 +340,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
         {
             _watched.PropertyChanged -= OnPlotChanged;
             _watched.Replaced -= OnPlotReplaced;
+            _watched.ExpressionRenamed -= OnExpressionRenamed;
             _watched.HoveredVector = null;
         }
 
@@ -301,7 +351,56 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
         {
             value.PropertyChanged += OnPlotChanged;
             value.Replaced += OnPlotReplaced;
+            value.ExpressionRenamed += OnExpressionRenamed;
             SaveLayout();
+        }
+    }
+
+    /// <summary>The project's named expressions, as text.</summary>
+    private IReadOnlyList<string> NamedExpressions => [.. _editor.Session.Project.Expressions.Select(e => ExpressionNames.Join(e.Name, e.Formula))];
+
+    private void OnExpressionRenamed(object? sender, ExpressionRenamedEventArgs e)
+    {
+        if (Current?.Source != ResultsSource.File)
+        {
+            _editor.Session.RenameExpression(e.Name, e.NewName);
+            ShareNamedExpressions(sender as PlotViewModel, (e.Name, e.NewName));
+        }
+    }
+
+    /// <summary>
+    /// Names belong to the project: one given in a plot is there for the plots of every profile. A result file is of some
+    /// other circuit, so its names stay with it.
+    /// </summary>
+    private void SaveNamedExpressions()
+    {
+        if (_restoring || Current is not { } results || results.Source == ResultsSource.File || SelectedPlot is not { } plot)
+        {
+            return;
+        }
+
+        _editor.Session.SetExpressions([.. plot.Expressions.Select(ExpressionNames.Split).Where(e => e.Name is not null).Select(e => new NamedExpression(e.Name!, e.Formula))]);
+        ShareNamedExpressions(plot);
+    }
+
+    /// <summary>Gives every other plot of the project the named expressions there are now.</summary>
+    private void ShareNamedExpressions(PlotViewModel? from, (string From, string To)? renamed = null)
+    {
+        var names = NamedExpressions;
+        _restoring = true;
+        try
+        {
+            foreach (var plot in _results.Values.Append(_opened).OfType<ProfileResults>().Where(r => r.Source != ResultsSource.File).Distinct().SelectMany(r => r.Plots))
+            {
+                if (!ReferenceEquals(plot, from))
+                {
+                    plot.SetNamedExpressions(names, renamed);
+                }
+            }
+        }
+        finally
+        {
+            _restoring = false;
         }
     }
 
@@ -309,6 +408,11 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
 
     private void OnPlotChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(PlotViewModel.Expressions))
+        {
+            SaveNamedExpressions();
+        }
+
         if (e.PropertyName is nameof(PlotViewModel.Traces) or nameof(PlotViewModel.XLogarithmic) or nameof(PlotViewModel.StackedAxes) or nameof(PlotViewModel.Expressions))
         {
             SaveLayout();
@@ -326,6 +430,13 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
     /// <returns>Why nothing could be plotted, for the status line; null when a trace was plotted.</returns>
     public string? Probe(ObjectId id)
     {
+        if (Current?.Source == ResultsSource.File)
+        {
+            // A file is of some other circuit; the schematic's own results are what is probed.
+            Opened = null;
+            Follow();
+        }
+
         if (Current is not { } results)
         {
             return Profile is { } profile ? $"Run {profile} first (F5), then probe." : "Add a simulation profile and run it first, then probe.";
@@ -369,7 +480,8 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
 
                 break;
             case ComponentInstance component:
-                var element = map.ElementOf(_editor.Path, id)?.Element;
+                // An earlier run of another version of the circuit has no map; its parts most likely had the names they have now.
+                var element = map.ElementOf(_editor.Path, id)?.Element ?? (map.Elements.IsEmpty && _editor.Path.IsRoot ? component.Designator : null);
                 if (element is null)
                 {
                     return _editor.Checks?.Connectivity.NetsOf(id) is { Length: > 0 } nets && nets.All(n => n.IsGround)
@@ -377,8 +489,9 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
                         : $"{component.Designator} was not in the netlist of this run. Run again (F5).";
                 }
 
-                // A subcircuit has a current per pin (Ix(X1:OUT)); its first pin stands for it.
+                // A transistor's is that of its collector or drain. A subcircuit has one per pin (Ix(X1:OUT)); its first pin stands for it.
                 vector = plot.Find(isNoise ? $"V({element})" : $"I({element})")?.Name
+                    ?? (isNoise ? null : (plot.Find($"Ic({element})") ?? plot.Find($"Id({element})"))?.Name)
                     ?? plot.Vectors.FirstOrDefault(v => IsPinOf(v.Name, element))?.Name;
                 if (vector is null)
                 {
@@ -516,7 +629,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
     /// <summary>Remembers the shown traces in the project, so the next run and the next session plot them again.</summary>
     private void SaveLayout()
     {
-        if (_restoring || Current is not { } results || SelectedPlot is not { } plot || !results.Plots.Contains(plot.Waveform))
+        if (_restoring || Current is not { Source: ResultsSource.LastRun } results || SelectedPlot is not { } plot || !results.Plots.Contains(plot.Waveform))
         {
             return;
         }
@@ -537,22 +650,34 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
     private void Follow()
     {
         var profile = Profile;
-        var results = profile is not null && _results.TryGetValue(profile, out var r) ? r : null;
-        if (!ReferenceEquals(results, Current))
+        if (!string.Equals(profile, _followed, StringComparison.OrdinalIgnoreCase))
         {
-            CloseComparison();
-            Current = results;
-            SelectedPlot = results is null ? null : SelectedPlotOf(results);
-            ListComparisons();
-            FitRequested?.Invoke(this, EventArgs.Empty);
+            // Picking another profile asks for its results.
+            _followed = profile;
+            Opened = null;
         }
 
+        ShowCurrent(_opened ?? (profile is not null && _results.TryGetValue(profile, out var r) ? r : null));
         OnPropertyChanged(nameof(Title));
         UpdateStale();
     }
 
+    private void ShowCurrent(ProfileResults? results)
+    {
+        if (ReferenceEquals(results, Current))
+        {
+            return;
+        }
+
+        CloseComparison();
+        Current = results;
+        SelectedPlot = results is null ? null : SelectedPlotOf(results);
+        ListComparisons();
+        FitRequested?.Invoke(this, EventArgs.Empty);
+    }
+
     private void UpdateStale() =>
-        IsStale = Current is { } results && _run.Runs.IsStale(_editor.Session, results.Profile, running: results.State == ResultsState.Running);
+        IsStale = Current is { Source: ResultsSource.LastRun } results && _run.Runs.IsStale(_editor.Session, results.Profile, running: results.State == ResultsState.Running);
 
     private void Clear()
     {
@@ -568,6 +693,7 @@ public sealed partial class RunResultsViewModel : ObservableObject, IDisposable
         }
 
         _results.Clear();
+        ClearOpened();
         IsStale = false;
         OnPropertyChanged(nameof(Title));
     }

@@ -149,8 +149,12 @@ public sealed partial class MainWindow
     /// <summary>What a plot is of: the project and the profile, or the result file.</summary>
     private string NameOf(PlotViewModel plot)
     {
-        var ofRun = RunResults.Plots.Contains(plot.Waveform);
-        var name = ofRun ? $"{Editor.ProjectName} - {RunResults.Current?.Profile}" : Path.GetFileNameWithoutExtension(ViewModel?.Dataset?.Path) ?? "Plot";
+        var name = Results.Current switch
+        {
+            { Source: ResultsSource.File } file => Path.GetFileNameWithoutExtension(file.Profile),
+            { } run => $"{Editor.ProjectName} - {run.Profile}",
+            null => "Plot",
+        };
         return plot.IsSpectrum ? name + " spectrum" : name;
     }
 

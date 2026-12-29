@@ -85,12 +85,12 @@ public sealed partial class PlotViewModel
     }
 
     /// <summary>A vector of a tolerance analysis: the nominal run, with the others as a band or as thin lines behind it.</summary>
-    private IEnumerable<PlotTrace> SpreadOf(VectorItemViewModel item, MinMaxPyramid values, MinMaxPyramid? phase)
+    private IEnumerable<PlotTrace> SpreadOf(VectorItemViewModel item, MinMaxPyramid values, MinMaxPyramid? phase, PlotAxis axis)
     {
         var nominal = Steps[0];
         var others = Steps.Where(s => s.IsSelected && s.Step.Index > 0).ToList();
         var runs = ShowsEveryRun ? [] : others.Select(s => (s.Step.Start, s.Step.Count)).Prepend((nominal.Step.Start, nominal.Step.Count)).ToList();
-        foreach (var trace in TracesOf(item.Name, $"{item.DisplayName} {nominal.Label}", item.Color, values, phase, nominal.Step, band: runs, onTop: true))
+        foreach (var trace in TracesOf(item.Name, $"{item.DisplayName} {nominal.Label}", item.Color, values, phase, nominal.Step, axis, band: runs, onTop: true))
         {
             yield return trace;
         }
@@ -98,7 +98,7 @@ public sealed partial class PlotViewModel
         var thin = Color.FromArgb(RunAlpha, item.Color.R, item.Color.G, item.Color.B);
         foreach (var run in ShowsEveryRun ? others : [])
         {
-            foreach (var trace in TracesOf(item.Name, $"{item.DisplayName} {run.Label}", thin, values, phase, run.Step, thickness: 1))
+            foreach (var trace in TracesOf(item.Name, $"{item.DisplayName} {run.Label}", thin, values, phase, run.Step, axis, thickness: 1))
             {
                 yield return trace;
             }
@@ -106,7 +106,7 @@ public sealed partial class PlotViewModel
 
         if (PickedRun is { Step.Index: > 0 } picked)
         {
-            foreach (var trace in TracesOf(item.Name, $"{item.DisplayName} {picked.Label}", item.Color, values, phase, picked.Step, thickness: 1, onTop: true))
+            foreach (var trace in TracesOf(item.Name, $"{item.DisplayName} {picked.Label}", item.Color, values, phase, picked.Step, axis, thickness: 1, onTop: true))
             {
                 yield return trace;
             }

@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Interactivity;
 using Melange.App.ViewModels;
 using Melange.Controls.Schematic;
@@ -36,6 +35,11 @@ public sealed partial class SchematicEditorView : UserControl
                 OnSheetChanged(e.OldValue as Sheet, e.NewValue as Sheet);
             }
 
+            if (e.Property == SchematicCanvas.ToolProperty)
+            {
+                UpdateTools();
+            }
+
             if (e.Property == SchematicCanvas.PointerPositionProperty || e.Property == SchematicCanvas.ToolHintProperty || e.Property == SchematicCanvas.ToolProperty)
             {
                 UpdateStatus();
@@ -61,9 +65,48 @@ public sealed partial class SchematicEditorView : UserControl
             UpdateStatus();
         };
         UpdateStatus();
+        UpdateTools();
+    }
+
+    /// <summary>Names the transistors before their menu is first opened.</summary>
+    protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (Commands.CommandRouter.For(this) is { } router && TransistorMenu.Flyout is MenuFlyout menu)
+        {
+            foreach (var item in menu.Items.OfType<MenuItem>())
+            {
+                router.Wire(item);
+            }
+        }
     }
 
     private SchematicEditorViewModel? _editor;
+
+    /// <summary>Marks the button of the tool in use, and closes the list of ICs once one is being placed.</summary>
+    private void UpdateTools()
+    {
+        var tool = Canvas.ActiveTool;
+        ToolSelect.Classes.Set("active", tool == Canvas.SelectTool);
+        ToolWire.Classes.Set("active", tool == Canvas.WireTool);
+        ToolLabel.Classes.Set("active", tool == Canvas.NetLabelTool);
+        ToolGround.Classes.Set("active", tool == Canvas.GroundTool);
+        ToolPort.Classes.Set("active", tool == Canvas.PortTool);
+        ToolTextButton.Classes.Set("active", tool == Canvas.TextTool);
+        ToolDirective.Classes.Set("active", tool == Canvas.DirectiveTool);
+        ToolProbe.Classes.Set("active", tool == Canvas.ProbeTool);
+        var part = (tool as Melange.Controls.Schematic.Tools.PlaceTool)?.Part;
+        foreach (var button in new[] { PartR, PartC, PartL, PartD, PartV, PartI })
+        {
+            var command = Commands.Cmd.GetId(button);
+            button.Classes.Set("active", part is { } placed && Commands.AppCommands.BasicParts.Any(p => p.Command == command && placed == SchematicEditorViewModel.BasicPart(p.Part)));
+        }
+
+        if (part is not null)
+        {
+            IcMenu.Flyout?.Hide();
+        }
+    }
 
     private void OnEditorChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -98,89 +141,62 @@ public sealed partial class SchematicEditorView : UserControl
         }
     }
 
-    private static SheetTab? TabOf(object? sender) => (sender as Control)?.DataContext as SheetTab;
-
-    private void OnSheetClick(object? sender, RoutedEventArgs e)
+    /// <summary>The sheets to show, adding one, and placing one here as a block.</summary>
+    private void OnSheetMenu(object? sender, RoutedEventArgs e)
     {
-        if (TabOf(sender) is { } tab)
-        {
-            _editor?.ShowSheet(tab.Id);
-        }
-    }
-
-    private void OnPlaceSheet(object? sender, RoutedEventArgs e)
-    {
-        if (TabOf(sender) is { } tab)
-        {
-            Place(tab.Id);
-        }
-    }
-
-    private void OnDeleteSheet(object? sender, RoutedEventArgs e)
-    {
-        if (TabOf(sender) is { } tab)
-        {
-            _editor?.RemoveSheet(tab.Id);
-        }
-    }
-
-    private void OnRenameSheet(object? sender, RoutedEventArgs e) => Rename(TabOf(sender));
-
-    private void OnSheetDoubleTapped(object? sender, TappedEventArgs e)
-    {
-        Rename(TabOf(sender));
-        e.Handled = true;
-    }
-
-    private void Rename(SheetTab? tab)
-    {
-        // Showing the sheet made new buttons, so find the one of the sheet now.
-        var index = _editor?.Sheets.ToList().FindIndex(s => s.Id == tab?.Id) ?? -1;
-        if (tab is null || index < 0 || SheetTabs.ContainerFromIndex(index) is not { } anchor)
+        if (_editor is not { } editor)
         {
             return;
         }
 
-        var box = new TextBox { Name = "SheetNameBox", Text = tab.Name, MinWidth = 160 };
-        var flyout = new Flyout { Content = box };
-        box.KeyDown += (_, e) =>
+        static MenuItem Item(string header, Action? click)
         {
-            if (e.Key is Key.Enter or Key.Escape)
-            {
-                flyout.Hide();
-                if (e.Key == Key.Enter)
-                {
-                    _editor?.RenameSheet(tab.Id, box.Text ?? "");
-                }
+            var item = new MenuItem { Header = header.Replace("_", "__", StringComparison.Ordinal), IsEnabled = click is not null };
+            item.Click += (_, _) => click?.Invoke();
+            return item;
+        }
 
-                e.Handled = true;
-            }
-        };
-        flyout.Opened += (_, _) =>
+        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        foreach (var sheet in editor.Sheets)
         {
-            box.Focus();
-            box.SelectAll();
-        };
-        flyout.ShowAt(anchor);
-    }
-
-    private void OnPlaceBlock(object? sender, RoutedEventArgs e)
-    {
-        var tabs = _editor?.Sheets.Where(s => s.CanPlace).ToList() ?? [];
-        var menu = new MenuFlyout();
-        foreach (var tab in tabs)
-        {
-            var item = new MenuItem { Header = tab.Name.Replace("_", "__", StringComparison.Ordinal) };
-            item.Click += (_, _) => Place(tab.Id);
+            var item = Item(sheet.Name, () => editor.ShowSheet(sheet.Id));
+            item.ToggleType = MenuItemToggleType.Radio;
+            item.IsChecked = sheet.IsCurrent;
             menu.Items.Add(item);
         }
 
-        if (tabs.Count == 0)
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Add sheet", editor.AddSheet));
+        var blocks = new MenuItem { Header = "Place as block" };
+        foreach (var sheet in editor.Sheets.Where(s => s.CanPlace))
         {
-            menu.Items.Add(new MenuItem { Header = "Add a sheet with ports (H) first, then place it here", IsEnabled = false });
+            blocks.Items.Add(Item(sheet.Name, () => Place(sheet.Id)));
         }
 
-        menu.ShowAt(PlaceBlockButton);
+        if (blocks.Items.Count == 0)
+        {
+            blocks.Items.Add(Item("Add a sheet with ports (H) first, then place it here", null));
+        }
+
+        menu.Items.Add(blocks);
+        menu.ShowAt(SheetMenuButton);
+    }
+
+    private void OnIcsOpened(object? sender, EventArgs e)
+    {
+        if (_editor is not { } editor)
+        {
+            return;
+        }
+
+        if (IcList.DataContext is not LibraryPaneViewModel { OnlyIcs: true } list || !ReferenceEquals(list.Catalog, editor.Library))
+        {
+            IcList.DataContext = list = new LibraryPaneViewModel(editor, onlyIcs: true);
+        }
+
+        NoIcs.IsVisible = list.IsEmpty && list.Query.Length == 0;
+        IcList.IsVisible = !NoIcs.IsVisible;
+        IcList.FocusSearch();
     }
 
     private void Place(ObjectId sheet)

@@ -21,6 +21,12 @@ public sealed record ProjectFileContent(
 
     /// <summary>How each profile's results were last plotted.</summary>
     public ImmutableDictionary<string, PlotLayout> PlotLayouts { get; init; } = ImmutableDictionary.Create<string, PlotLayout>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The expressions with a name.</summary>
+    public ImmutableList<NamedExpression> Expressions { get; init; } = [];
+
+    /// <summary>Result files kept with the project, relative to its folder or as full paths, with <c>/</c> separators.</summary>
+    public ImmutableList<string> ResultFiles { get; init; } = [];
 }
 
 /// <summary>Reads and writes <c>.mproj</c> files. Quantities are written in SPICE notation (<c>1m</c>, <c>10meg</c>).</summary>
@@ -29,7 +35,7 @@ public static class ProjectSerializer
     public const string Format = "melange.project";
     public const int Version = 1;
 
-    private static readonly HashSet<string> RootKeys = ["format", "version", "name", "sheets", "profiles", "activeProfile", "plotLayouts", "simulator"];
+    private static readonly HashSet<string> RootKeys = ["format", "version", "name", "sheets", "profiles", "activeProfile", "plotLayouts", "expressions", "resultFiles", "simulator"];
     private static readonly HashSet<string> ProfileKeys = ["name", "analysis", "options", "saves", "sweeps", "tolerance", "measurements", "compressWaveforms"];
 
     private static readonly Dictionary<string, AcSweepType> Sweeps = new()
@@ -126,6 +132,31 @@ public static class ProjectSerializer
                 writer.WriteEndObject();
             }
 
+            if (!content.Expressions.IsEmpty)
+            {
+                writer.WriteStartArray("expressions");
+                foreach (var (name, formula) in content.Expressions)
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString("name", name);
+                    writer.WriteString("formula", formula);
+                    writer.WriteEndObject();
+                }
+
+                writer.WriteEndArray();
+            }
+
+            if (!content.ResultFiles.IsEmpty)
+            {
+                writer.WriteStartArray("resultFiles");
+                foreach (var file in content.ResultFiles)
+                {
+                    writer.WriteStringValue(file);
+                }
+
+                writer.WriteEndArray();
+            }
+
             if (content.PreferredSimulator is not null)
             {
                 writer.WriteString("simulator", content.PreferredSimulator);
@@ -196,8 +227,19 @@ public static class ProjectSerializer
         {
             ActiveProfile = JsonFile.OptionalString(root, "activeProfile", "$"),
             PlotLayouts = ReadPlotLayouts(root),
+            Expressions = ReadExpressions(root),
+            ResultFiles = root["resultFiles"] is JsonArray files ? [.. files.Select(f => f is JsonValue v && v.TryGetValue<string>(out var file) ? file : null).OfType<string>().Where(f => f.Length > 0)] : [],
         };
     }
+
+    /// <summary>The named expressions; those that cannot be read, or have the name of an earlier one, are left out.</summary>
+    private static ImmutableList<NamedExpression> ReadExpressions(JsonObject root) =>
+        root["expressions"] is not JsonArray items ? []
+        : [.. items.OfType<JsonObject>()
+            .Select(e => e["name"] is JsonValue n && n.TryGetValue<string>(out var name) && e["formula"] is JsonValue f && f.TryGetValue<string>(out var formula) && name.Length > 0
+                ? new NamedExpression(name, formula) : null)
+            .OfType<NamedExpression>()
+            .DistinctBy(e => e.Name, StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>The plot layouts; view state, so entries that cannot be read are left out rather than refused.</summary>
     private static ImmutableDictionary<string, PlotLayout> ReadPlotLayouts(JsonObject root)

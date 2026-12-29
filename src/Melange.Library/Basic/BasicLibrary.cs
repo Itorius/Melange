@@ -65,7 +65,7 @@ public static class BasicLibrary
 
     public static ComponentDefinition CurrentSource { get; } = new(
         SourceId, "current", "I", SourcePins,
-        [new("value", Unit: Unit.Ampere, Required: true, Default: "0", Description: "DC current, flowing from + through the source to -")],
+        [new("value", ParameterKind.SourceValue, Unit.Ampere, Required: true, Default: "0", Description: "DC current, flowing from + through the source to -, or a waveform such as PULSE(...) or SINE(...)")],
         "{name} {nodes} {value}")
     { Description = "Independent current source" };
 

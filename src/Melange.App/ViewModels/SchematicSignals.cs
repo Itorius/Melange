@@ -1,0 +1,166 @@
+using System.Text.RegularExpressions;
+using Melange.Analysis;
+using Melange.Controls.Schematic;
+using Melange.Controls.Schematic.Tools;
+using Melange.Core;
+using Melange.Library;
+using Melange.Netlist;
+using Melange.Schematic;
+
+namespace Melange.App.ViewModels;
+
+/// <summary>What a field that names a signal or a part is for, which decides what it suggests and what can be picked for it.</summary>
+public enum SignalUse
+{
+    /// <summary>A voltage or a current, as a measurement takes; for a noise analysis, a total or what a part adds.</summary>
+    Signal,
+
+    /// <summary>The voltage of a net, or between two.</summary>
+    Voltage,
+
+    /// <summary>A voltage or current source, by its name.</summary>
+    Source,
+
+    /// <summary>A parameter defined with <c>.param</c>.</summary>
+    Parameter,
+}
+
+/// <summary>
+/// The names of the open schematic's nets and parts as a simulator's results have them, such as <c>V(out)</c> and
+/// <c>I(X1:R1)</c>. They come from the circuit itself, so they are there before the first run.
+/// </summary>
+public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
+{
+    private (SchematicDocument Schematic, BlockCatalog Catalog)? _for;
+    private SourceMap _map = SourceMap.Empty;
+    private Dictionary<ObjectId, ComponentDefinition> _definitions = [];
+
+    private bool IsNoise => editor.Session.ActiveProfile?.Analysis is Noise;
+
+    /// <summary>The names a field of this kind can have, the likeliest first.</summary>
+    public IReadOnlyList<string> Names(SignalUse use)
+    {
+        var map = Update();
+        var elements = map.Elements.Values.OrderBy(e => e.Path.Blocks.Length).ThenBy(e => e.DisplayName, NaturalComparer.Instance);
+        return use switch
+        {
+            SignalUse.Voltage => [.. Voltages(map)],
+            SignalUse.Source => [.. elements.Where(e => e.Path.IsRoot && IsSource(e)).Select(e => e.DisplayName), DcSweep.Temperature],
+            SignalUse.Parameter => Parameters(),
+            _ when IsNoise => ["V(onoise)", "V(inoise)", .. elements.Where(AddsNoise).Select(e => $"V({e.DisplayName})")],
+            _ => [.. Voltages(map), .. elements.Select(CurrentOf).OfType<string>()],
+        };
+    }
+
+    /// <summary>The name of something on the shown sheet for a field of this kind; null when it has none.</summary>
+    public string? NameOf(ObjectId id, SignalUse use)
+    {
+        var map = Update();
+        switch (editor.Sheet?.Find(id))
+        {
+            case Wire or NetLabel or Port when use == SignalUse.Voltage || (use == SignalUse.Signal && !IsNoise):
+                return editor.Checks?.NetOf(id) is { IsGround: false } net && map.NodeOf(editor.Path, net.Key) is { } node ? $"V({node.DisplayName})" : null;
+            case ComponentInstance when map.ElementOf(editor.Path, id) is { } element:
+                return use switch
+                {
+                    SignalUse.Source => element.Path.IsRoot && IsSource(element) ? element.DisplayName : null,
+                    SignalUse.Signal when IsNoise => AddsNoise(element) ? $"V({element.DisplayName})" : null,
+                    SignalUse.Signal => CurrentOf(element),
+                    _ => null,
+                };
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>Whether something on the schematic can be clicked for a field of this kind.</summary>
+    public static bool CanPick(SignalUse use) => use != SignalUse.Parameter;
+
+    /// <summary>Lets the user click a wire or a part on the schematic and hands over its name.</summary>
+    /// <param name="use">What the name is for.</param>
+    /// <param name="picked">Gets the name; not called when the user cancels.</param>
+    /// <param name="ended">Called when the picking is over either way.</param>
+    /// <returns>The tool that is picking, for <see cref="Cancel"/>.</returns>
+    public SchematicTool Pick(SignalUse use, Action<string> picked, Action ended)
+    {
+        var help = use switch
+        {
+            SignalUse.Source => "Click a voltage or current source to use it. Esc to cancel.",
+            SignalUse.Voltage => "Click a wire or label to use its voltage. Esc to cancel.",
+            _ when IsNoise => "Click a part to use the noise it adds. Esc to cancel.",
+            _ => "Click a wire or label to use its voltage, a part to use its current. Esc to cancel.",
+        };
+        var tool = new PickTool(
+            help,
+            id => NameOf(id, use) is null ? ProbeTarget.Nothing : editor.Sheet?.Find(id) is ComponentInstance ? ProbeTarget.Current : ProbeTarget.Voltage,
+            id => picked(NameOf(id, use)!),
+            ended);
+        editor.StartPicking(tool);
+        return tool;
+    }
+
+    public void Cancel(SchematicTool tool)
+    {
+        if (ReferenceEquals(editor.Tool, tool))
+        {
+            editor.Tool = null;
+        }
+    }
+
+    private SourceMap Update()
+    {
+        var now = (editor.Session.Schematic, editor.Catalog);
+        if (_for != now)
+        {
+            _for = now;
+            var document = new Elaborator(editor.Library).Elaborate(now.Schematic, new SimulationProfile("Names", new OperatingPoint()), "Names").Document;
+            _map = document.SourceMap;
+            _definitions = document.Elements.Concat(document.Subcircuits.SelectMany(s => s.Elements)).DistinctBy(e => e.Origin.Object).ToDictionary(e => e.Origin.Object, e => e.Definition);
+        }
+
+        return _map;
+    }
+
+    /// <summary>The nets the user named come before the numbered ones, and those of the top level before those in blocks.</summary>
+    private IEnumerable<string> Voltages(SourceMap map)
+    {
+        var numbered = editor.Checks?.Connectivity.Nets.Where(n => n.NameSource == Schematic.Connectivity.NetNameSource.Auto).Select(n => n.Key).ToHashSet() ?? [];
+        return map.Nodes.Values
+            .Where(n => n.Node != "0")
+            .OrderBy(n => numbered.Contains(n.Net)).ThenBy(n => n.Path.Blocks.Length).ThenBy(n => n.DisplayName, NaturalComparer.Instance)
+            .Select(n => $"V({n.DisplayName})");
+    }
+
+    private string Prefix(ElementInfo element) => _definitions.GetValueOrDefault(element.Component)?.SpicePrefix ?? "";
+
+    private bool IsSource(ElementInfo element) => Prefix(element) is "V" or "I";
+
+    private bool AddsNoise(ElementInfo element) => Prefix(element) is "R" or "D" or "Q" or "M" or "J" or "X";
+
+    /// <summary>The current of a part: of the collector or drain for a transistor. A block has one per pin, so none of its own.</summary>
+    private string? CurrentOf(ElementInfo element) => Prefix(element) switch
+    {
+        "" or "X" or "K" or "A" => null,
+        "Q" => $"Ic({element.DisplayName})",
+        "M" or "J" or "Z" => $"Id({element.DisplayName})",
+        _ => $"I({element.DisplayName})",
+    };
+
+    /// <summary>The parameters the directives define, and those the parts use without one.</summary>
+    private List<string> Parameters()
+    {
+        var sheets = editor.Session.Schematic.Sheets;
+        var defined = sheets.SelectMany(s => s.Directives).SelectMany(d => ParamLine().Matches(d.Text)).SelectMany(m => Name().Matches(m.Groups["list"].Value)).Select(m => m.Groups["name"].Value);
+        var used = sheets.SelectMany(s => s.Components).SelectMany(c => c.Properties).SelectMany(p => Braced().Matches(p.Value)).Select(m => m.Groups["name"].Value);
+        return [.. defined.Concat(used).Distinct(StringComparer.OrdinalIgnoreCase).Order(NaturalComparer.Instance)];
+    }
+
+    [GeneratedRegex(@"^\s*\.param\s+(?<list>.*(\n\+.*)*)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    private static partial Regex ParamLine();
+
+    [GeneratedRegex(@"(?<![\w{(])(?<name>[A-Za-z_]\w*)\s*=")]
+    private static partial Regex Name();
+
+    [GeneratedRegex(@"\{\s*(?<name>[A-Za-z_]\w*)\s*\}")]
+    private static partial Regex Braced();
+}

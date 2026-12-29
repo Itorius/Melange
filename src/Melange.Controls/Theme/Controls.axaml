@@ -145,6 +145,28 @@
   <Style Selector="ListBoxItem">
     <Setter Property="MinHeight" Value="{DynamicResource MelangeListRowHeight}" />
   </Style>
+  <!-- Names suggested under a text box. -->
+  <Style Selector="Border.completions">
+    <Setter Property="Background" Value="{DynamicResource MelangeSurfaceRaisedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource MelangeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource MelangePanelCornerRadius}" />
+    <Setter Property="Padding" Value="4" />
+  </Style>
+  <Style Selector="ListBox.completions">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox.completions ListBoxItem">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="FontFamily" Value="{DynamicResource MelangeMonoFont}" />
+  </Style>
+  <!-- Fluent's rows are square; theirs are rounded like every other control. -->
+  <Style Selector="ListBoxItem, TreeViewItem, ComboBoxItem, MenuItem">
+    <Setter Property="CornerRadius" Value="{DynamicResource MelangeControlCornerRadius}" />
+  </Style>
+  <Style Selector="MenuItem /template/ Border#PART_LayoutRoot">
+    <Setter Property="CornerRadius" Value="{DynamicResource MelangeControlCornerRadius}" />
+  </Style>
 
   <!--
     A scroll bar is a thin line in a narrow column of its own, there only when there is something to scroll. Fluent's lies

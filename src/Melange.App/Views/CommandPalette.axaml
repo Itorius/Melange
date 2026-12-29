@@ -21,7 +21,7 @@
             <DataTemplate x:DataType="vm:PaletteItem">
               <DockPanel Opacity="{Binding IsEnabled, Converter={x:Static vm:PaletteConverters.EnabledOpacity}}">
                 <Border DockPanel.Dock="Right" IsVisible="{Binding HasShortcut}" Padding="6,1" Margin="12,0,0,0"
-                        VerticalAlignment="Center" CornerRadius="4"
+                        VerticalAlignment="Center" CornerRadius="{DynamicResource MelangeControlCornerRadius}"
                         BorderBrush="{DynamicResource MelangeBorderBrush}" BorderThickness="1">
                   <TextBlock Text="{Binding Shortcut}" Classes="mono" FontSize="{DynamicResource MelangeFontSizeDense}" />
                 </Border>

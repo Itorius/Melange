@@ -123,6 +123,38 @@ public sealed class ProjectStoreTests : IDisposable
     }
 
     [Fact]
+    public void Kept_result_files_are_saved_relative_to_the_project_and_unreadable_ones_are_dropped()
+    {
+        var inside = Path.Combine(_folder, "measured", "bench.raw");
+        var outside = Path.Combine(Path.GetDirectoryName(_folder)!, "elsewhere.raw");
+        ProjectStore.Save(Sample() with { ResultFiles = [inside, outside] }, ProjectFile);
+
+        var json = JsonNode.Parse(File.ReadAllText(ProjectFile))!.AsObject();
+        Assert.Equal(["measured/bench.raw", "../elsewhere.raw"], json["resultFiles"]!.AsArray().Select(f => f!.GetValue<string>()));
+        Assert.Equal([inside, outside], ProjectStore.Load(ProjectFile).Project!.ResultFiles);
+
+        json["resultFiles"]!.AsArray().Add(7);
+        File.WriteAllText(ProjectFile, json.ToJsonString());
+        Assert.Equal([inside, outside], ProjectStore.Load(ProjectFile).Project!.ResultFiles);
+    }
+
+    [Fact]
+    public void Named_expressions_are_saved_in_order_and_unreadable_ones_are_dropped()
+    {
+        ProjectStore.Save(Sample(), ProjectFile);
+        Assert.DoesNotContain("\"expressions\"", File.ReadAllText(ProjectFile), StringComparison.Ordinal);
+        NamedExpression[] named = [new("gain", "V(out)/V(in)"), new("loss", "1/gain")];
+        ProjectStore.Save(Sample() with { Expressions = [.. named] }, ProjectFile);
+        Assert.Equal(named, ProjectStore.Load(ProjectFile).Project!.Expressions);
+
+        var json = JsonNode.Parse(File.ReadAllText(ProjectFile))!.AsObject();
+        json["expressions"]!.AsArray().Add(7);
+        json["expressions"]!.AsArray().Add(new JsonObject { ["name"] = "GAIN", ["formula"] = "2" });
+        File.WriteAllText(ProjectFile, json.ToJsonString());
+        Assert.Equal(named, ProjectStore.Load(ProjectFile).Project!.Expressions);
+    }
+
+    [Fact]
     public void Unknown_project_properties_survive_load_and_save()
     {
         ProjectStore.Save(Sample(), ProjectFile);

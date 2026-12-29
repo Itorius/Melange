@@ -3,7 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
              x:Class="Melange.App.Views.FieldView"
-             x:DataType="vm:FieldViewModel">
+             x:DataType="vm:FieldViewModel"
+             xmlns:mc="using:Melange.Controls">
   <UserControl.Styles>
     <Style Selector="TextBlock.error">
       <Setter Property="Foreground" Value="{DynamicResource MelangeErrorBrush}" />
@@ -11,7 +12,14 @@
   </UserControl.Styles>
   <StackPanel Spacing="2" ToolTip.Tip="{Binding Hint}">
     <TextBlock Text="{Binding Label}" Classes="muted" IsVisible="{Binding !IsToggle}" />
-    <TextBox Classes="field" Text="{Binding Text}" IsVisible="{Binding IsTyped}" PlaceholderText="{Binding Hint}" />
+    <DockPanel IsVisible="{Binding IsTyped}">
+      <ToggleButton DockPanel.Dock="Right" x:Name="PickButton" Classes="icon" Margin="4,0,0,0" IsVisible="{Binding CanPick}"
+                    IsChecked="{Binding IsPicking, Mode=OneWay}" Command="{Binding PickCommand}"
+                    ToolTip.Tip="Pick on the schematic" AutomationProperties.Name="Pick on the schematic">
+        <mc:Icon Data="{StaticResource Icon.Target}" />
+      </ToggleButton>
+      <TextBox x:Name="TypedText" Classes="field" Text="{Binding Text}" PlaceholderText="{Binding Hint}" />
+    </DockPanel>
     <ComboBox Classes="field" ItemsSource="{Binding Choices}" SelectedItem="{Binding Text}" IsVisible="{Binding IsChoice}"
               HorizontalAlignment="Stretch" />
     <CheckBox Classes="field" Content="{Binding Label}" IsChecked="{Binding IsChecked}" IsVisible="{Binding IsToggle}" />

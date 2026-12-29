@@ -1,0 +1,68 @@
+<!-- The Project pane: the sheets, the simulations with their runs, and other result files, as a tree. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Melange.App.ViewModels"
+             xmlns:mc="using:Melange.Controls"
+             x:Class="Melange.App.Views.ProjectPane"
+             x:DataType="vm:ProjectPaneViewModel">
+  <UserControl.Styles>
+    <Style Selector="TreeViewItem" x:DataType="vm:ProjectNode">
+      <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+      <Setter Property="MinHeight" Value="28" />
+    </Style>
+    <Style Selector="TextBlock.current">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="mc|Icon.current">
+      <Setter Property="Foreground" Value="{DynamicResource MelangeAccentBrush}" />
+    </Style>
+    <Style Selector="TextBlock.problem">
+      <Setter Property="Foreground" Value="{DynamicResource MelangeErrorBrush}" />
+    </Style>
+    <!-- Grey is hard to read on the colour of a selected row. -->
+    <Style Selector="TreeViewItem:selected TextBlock.caption">
+      <Setter Property="Foreground" Value="{DynamicResource MelangeTextBrush}" />
+    </Style>
+    <Style Selector="Button.add">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="5" />
+    </Style>
+  </UserControl.Styles>
+  <DockPanel Margin="4,6">
+    <TextBlock DockPanel.Dock="Bottom" x:Name="RunsTotal" Text="{Binding Total}" Classes="caption" Margin="8,6,8,0"
+               ToolTip.Tip="Runs are kept in the project folder until you delete them. Hold Ctrl or Shift and click to select several."
+               IsVisible="{Binding Total, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <!-- What can be done with several runs at once. -->
+    <DockPanel DockPanel.Dock="Bottom" x:Name="PickedBar" Margin="8,6,4,0" IsVisible="{Binding HasSeveralRuns}">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+        <Button x:Name="ComparePickedButton" Content="Compare" Command="{Binding ComparePickedCommand}" ToolTip.Tip="Draw the selected runs in one plot" />
+        <Button x:Name="DeletePickedButton" Content="Delete…" Command="{Binding DeletePickedCommand}" ToolTip.Tip="Delete the selected runs from the project folder (Del)" />
+      </StackPanel>
+      <TextBlock Text="{Binding PickedText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </DockPanel>
+    <TreeView x:Name="Tree" SelectionMode="Multiple" ItemsSource="{Binding Groups}" SelectedItem="{Binding Selected}" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" DoubleTapped="OnDoubleTapped">
+      <TreeView.ItemTemplate>
+        <TreeDataTemplate x:DataType="vm:ProjectNode" ItemsSource="{Binding Children}">
+          <DockPanel Background="Transparent" ToolTip.Tip="{Binding Tip}">
+            <Button DockPanel.Dock="Right" Classes="add" IsVisible="{Binding IsGroup}" ToolTip.Tip="Add" Click="OnAdd">
+              <mc:Icon Data="{StaticResource Icon.Plus}" Width="14" Height="14" />
+            </Button>
+            <Panel DockPanel.Dock="Left" Margin="0,0,6,0" VerticalAlignment="Center" IsVisible="{Binding !IsGroup}">
+              <mc:Icon Data="{StaticResource Icon.Cpu}" Width="14" Height="14" IsVisible="{Binding IsSheet}" Classes.current="{Binding IsCurrent}" />
+              <mc:Icon Data="{StaticResource Icon.Activity}" Width="14" Height="14" IsVisible="{Binding IsProfile}" Classes.current="{Binding IsCurrent}" />
+              <mc:Icon Data="{StaticResource Icon.ChartLine}" Width="14" Height="14" IsVisible="{Binding IsRun}" Classes.current="{Binding IsCurrent}" />
+              <mc:Icon Data="{StaticResource Icon.File}" Width="14" Height="14" IsVisible="{Binding IsFile}" Classes.current="{Binding IsCurrent}" />
+            </Panel>
+            <!-- In a narrow pane the detail is cut before the name. -->
+            <Grid ColumnDefinitions="Auto,*">
+              <TextBlock Text="{Binding Title}" Classes.current="{Binding IsCurrent}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding Detail}" Classes="caption" Classes.problem="{Binding HasProblem}" Margin="8,0,6,0" VerticalAlignment="Center"
+                         HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+            </Grid>
+          </DockPanel>
+        </TreeDataTemplate>
+      </TreeView.ItemTemplate>
+    </TreeView>
+  </DockPanel>
+</UserControl>
