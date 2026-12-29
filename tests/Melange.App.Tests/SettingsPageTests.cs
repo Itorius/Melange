@@ -11,6 +11,8 @@ using Melange.App.ViewModels;
 using Melange.App.Views;
 using Melange.Application.Commands;
 using Melange.Application.Settings;
+using Melange.Simulation;
+using Melange.Simulators.LTspice;
 
 namespace Melange.App.Tests;
 
@@ -63,6 +65,50 @@ public sealed class SettingsPageTests
         page.LTspiceExecutable = "";
         Assert.Null(settings.Current.LTspiceExecutable);
     }
+
+    private const string Installed = @"C:\Program Files\ADI\LTspice\LTspice.exe";
+
+    private static SimulatorInstallation LTspiceAt(string path, string source) => new("ltspice", path, "24.1.9", source);
+
+    [Theory]
+    [InlineData("", LTspiceLocator.KnownLocationSource, "Found LTspice 24.1.9 at:", false)]
+    [InlineData(Installed, LTspiceLocator.ConfiguredSource, "Using LTspice 24.1.9 at:", false)]
+    [InlineData(@"D:\Wrong", LTspiceLocator.KnownLocationSource, "LTspice is not at this location. Using LTspice 24.1.9, found at:", true)]
+    [InlineData("", null, "LTspice was not found. Enter where it is above.", true)]
+    [InlineData(@"D:\Wrong", null, "LTspice is not at this location, and was not found elsewhere.", true)]
+    public void The_settings_say_which_LTspice_is_used(string entered, string? source, string status, bool isProblem)
+    {
+        var found = source is null ? null : LTspiceAt(Installed, source);
+        var page = new SettingsViewModel(AppCommands.CreateRegistry(), TempSettings(), _ => Task.FromResult(found)) { LTspiceExecutable = entered };
+        Assert.Null(page.LTspiceStatus);
+
+        page.Open();
+
+        Assert.Equal(status, page.LTspiceStatus);
+        Assert.Equal(found?.Executable, page.LTspiceLocation);
+        Assert.Equal(isProblem, page.HasLTspiceProblem);
+    }
+
+    [Fact]
+    public Task A_new_LTspice_location_is_looked_up_at_once_and_an_older_search_does_not_replace_it() => Headless.RunAsync(async () =>
+    {
+        var searches = new List<TaskCompletionSource<SimulatorInstallation?>>();
+        var page = new SettingsViewModel(AppCommands.CreateRegistry(), TempSettings(), _ =>
+        {
+            searches.Add(new TaskCompletionSource<SimulatorInstallation?>());
+            return searches[^1].Task;
+        });
+        page.Open();
+        page.LTspiceExecutable = @"D:\LTspice.exe";
+        Assert.Equal(2, searches.Count);
+
+        searches[1].SetResult(LTspiceAt(@"D:\LTspice.exe", LTspiceLocator.ConfiguredSource));
+        searches[0].SetResult(LTspiceAt(Installed, LTspiceLocator.KnownLocationSource));
+        await Task.WhenAll(searches.Select(s => s.Task));
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(@"D:\LTspice.exe", page.LTspiceLocation);
+    });
 
     [Fact]
     public void Plotting_during_a_run_is_on_until_turned_off()
@@ -228,6 +274,8 @@ public sealed class SettingsPageTests
         var settings = TempSettings();
         CommandSettings.Bind(window.Commands.Registry, settings);
         window.UseSettings(settings);
+        var installation = LTspiceAt(Installed, LTspiceLocator.KnownLocationSource);
+        window.LocateSimulator = _ => Task.FromResult(new SimulatorChoice(new FakeBackend(), installation));
         window.Show();
         window.Commands.Execute(AppCommands.Settings);
         var page = window.SettingsPage;
@@ -238,6 +286,20 @@ public sealed class SettingsPageTests
         using (var appearance = (WriteableBitmap)window.CaptureRenderedFrame()!)
         {
             Screenshots.Save(appearance, $"settings-appearance-{variantName.ToLowerInvariant()}");
+        }
+
+        page.Section = SettingsViewModel.Sections[1];
+        Assert.Equal(Installed, window.Named<SelectableTextBlock>("LTspiceLocationText").Text);
+        using (var simulators = (WriteableBitmap)window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(simulators, $"settings-simulators-{variantName.ToLowerInvariant()}");
+        }
+
+        page.LTspiceExecutable = @"D:\Wrong";
+        window.Settle();
+        using (var wrong = (WriteableBitmap)window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(wrong, $"settings-simulators-wrong-{variantName.ToLowerInvariant()}");
         }
 
         page.Section = SettingsViewModel.Sections[2];
