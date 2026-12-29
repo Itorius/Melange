@@ -217,6 +217,38 @@ public sealed class InterfacePolishTests
     });
 
     [Fact]
+    public Task A_field_without_a_hint_has_no_tooltip() => Headless.RunAsync(() =>
+    {
+        var plain = new FieldView { DataContext = new FieldViewModel("name", "Name", FieldKind.Text, "Transient") };
+        var hinted = new FieldView { DataContext = new FieldViewModel("stop", "Stop time", FieldKind.Text, hint: "When to stop") };
+        var window = new Window { Width = 300, Height = 200, Content = new StackPanel { Children = { plain, hinted } } };
+        window.Show();
+        window.Settle();
+
+        ToolTip.SetIsOpen((Control)plain.Content!, true);
+        Assert.False(ToolTip.GetIsOpen((Control)plain.Content!));
+        ToolTip.SetIsOpen((Control)hinted.Content!, true);
+        Assert.True(ToolTip.GetIsOpen((Control)hinted.Content!));
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_tooltip_closes_when_its_text_becomes_empty() => Headless.RunAsync(() =>
+    {
+        var button = new Button();
+        ToolTip.SetTip(button, "5 ms");
+        var window = new Window { Width = 300, Height = 200, Content = button };
+        window.Show();
+        window.Settle();
+        ToolTip.SetIsOpen(button, true);
+        Assert.True(ToolTip.GetIsOpen(button));
+
+        ToolTip.SetTip(button, "");
+        Assert.False(ToolTip.GetIsOpen(button));
+        window.Close();
+    });
+
+    [Fact]
     public Task Dragging_the_interface_size_applies_it_when_let_go() => Headless.RunAsync(() =>
     {
         var window = new MainWindow { Width = 1600, Height = 900 };
