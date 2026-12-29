@@ -99,8 +99,8 @@ Design notes:
 
 - The attached-mode server is **off by default**. The user enables it in Settings,
   it binds to localhost only and requires a token. The token stays the same between starts, so an agent
-  is set up once (the owner asked for this in December 2026). It is kept encrypted for the Windows user
-  and *New key* replaces it. Where it cannot be encrypted, it is new at each start. Requests from web pages (with an `Origin`) are refused.
+  is set up once. It is kept encrypted for the Windows user, and *New key* replaces it. Where it cannot be encrypted, it is new at
+  each start. Requests from web pages (with an `Origin`) are refused.
 - Each agent tool call that edits is **one named undo step** ("Agent: place R3"), so
   the user can review and revert. The status bar shows that agents can connect, and which one is working.
 - Agents work within the project folder; no arbitrary file system access. Headless, only projects in the folder
