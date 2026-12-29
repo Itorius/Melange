@@ -12,8 +12,7 @@ using ModelContextProtocol.Server;
 namespace Melange.Mcp;
 
 /// <summary>
-/// The MCP server of the running app: Streamable HTTP on this computer only. Every request needs the token, which is new each time
-/// the server starts, so neither a web page nor another user can reach the project.
+/// The MCP server of the running app: Streamable HTTP on this computer only. Every request needs the token, so neither a web page nor another user can reach the project.
 /// </summary>
 public sealed class HttpAgentServer : IAsyncDisposable
 {
@@ -27,31 +26,35 @@ public sealed class HttpAgentServer : IAsyncDisposable
 
     private readonly HttpListener _listener;
     private readonly McpServerOptions _options;
-    private readonly byte[] _authorization;
+    private volatile byte[] _authorization;
     private readonly ConcurrentDictionary<string, Session> _sessions = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _stop = new();
     private readonly TimeProvider _time;
     private readonly Task _accepting;
     private int _disposed;
 
-    private HttpAgentServer(HttpListener listener, int port, IAgentHost host, TimeProvider time)
+    private HttpAgentServer(HttpListener listener, int port, bool isUsualPort, IAgentHost host, string token, TimeProvider time)
     {
         _listener = listener;
         _time = time;
         _options = AgentServer.Options(host);
         Port = port;
-        Token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
-        _authorization = Encoding.ASCII.GetBytes($"Bearer {Token}");
+        IsUsualPort = isUsualPort;
+        Token = token;
+        _authorization = Authorization(token);
         _accepting = AcceptAsync();
     }
 
     public int Port { get; }
 
+    /// <summary>Whether it has the port that was asked for, and so the address clients know.</summary>
+    public bool IsUsualPort { get; }
+
     /// <summary>Where clients connect.</summary>
     public Uri Address => new($"http://127.0.0.1:{Port}/mcp");
 
     /// <summary>What clients send as a bearer token.</summary>
-    public string Token { get; }
+    public string Token { get; private set; }
 
     /// <summary>The name of the agent that asked for something last, and when; null before the first.</summary>
     public (string Name, DateTimeOffset At)? LastAgent { get; private set; }
@@ -60,19 +63,23 @@ public sealed class HttpAgentServer : IAsyncDisposable
     public event EventHandler? AgentSeen;
 
     /// <summary>Starts it on <paramref name="port"/>, or on any free port when that is taken.</summary>
+    /// <param name="host">What agents work on.</param>
+    /// <param name="port">The port; 0 for any.</param>
+    /// <param name="token">The token of an earlier start, so that its clients still can connect; a new one when null.</param>
+    /// <param name="time">The clock.</param>
     /// <exception cref="IOException">It could not listen on any port.</exception>
-    public static HttpAgentServer Start(IAgentHost host, int port = DefaultPort, TimeProvider? time = null)
+    public static HttpAgentServer Start(IAgentHost host, int port = DefaultPort, string? token = null, TimeProvider? time = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         HttpListenerException? last = null;
-        foreach (var candidate in new[] { port, FreePort(), FreePort() })
+        foreach (var candidate in new[] { port == 0 ? FreePort() : port, FreePort(), FreePort() })
         {
             var listener = new HttpListener { IgnoreWriteExceptions = true };
             listener.Prefixes.Add($"http://127.0.0.1:{candidate}/");
             try
             {
                 listener.Start();
-                return new HttpAgentServer(listener, candidate, host, time ?? TimeProvider.System);
+                return new HttpAgentServer(listener, candidate, port == 0 || candidate == port, host, token ?? CreateToken(), time ?? TimeProvider.System);
             }
             catch (HttpListenerException e)
             {
@@ -84,6 +91,17 @@ public sealed class HttpAgentServer : IAsyncDisposable
         throw new IOException($"Melange could not listen for agents: {last!.Message}", last);
     }
 
+    /// <summary>Replaces the token; clients with the old one are refused from now on.</summary>
+    public void ChangeToken()
+    {
+        Token = CreateToken();
+        _authorization = Authorization(Token);
+    }
+
+    private static string CreateToken() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+
+    private static byte[] Authorization(string token) => Encoding.UTF8.GetBytes($"Bearer {token}");
+
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
@@ -91,8 +109,8 @@ public sealed class HttpAgentServer : IAsyncDisposable
             return;
         }
 
+        _listener.Close(); // first and at once, so that the next server can have the port
         await _stop.CancelAsync().ConfigureAwait(false);
-        _listener.Close();
         await _accepting.ConfigureAwait(false);
         foreach (var session in _sessions.Values)
         {
@@ -192,13 +210,9 @@ public sealed class HttpAgentServer : IAsyncDisposable
 
         Session? session;
         var isOwn = false;
-        if (request.Headers[SessionHeader] is { } id)
+        if (request.Headers[SessionHeader] is { } id && _sessions.TryGetValue(id, out session))
         {
-            if (!_sessions.TryGetValue(id, out session))
-            {
-                Finish(response, HttpStatusCode.NotFound); // tells the client to start a new one
-                return;
-            }
+            // Goes on.
         }
         else if (message is JsonRpcRequest { Method: RequestMethods.Initialize })
         {
@@ -207,7 +221,8 @@ public sealed class HttpAgentServer : IAsyncDisposable
         }
         else
         {
-            // Later versions of the protocol have no sessions: each request stands on its own.
+            // Later versions of the protocol have no sessions: each request stands on its own. So does one of a session from
+            // before Melange was restarted, since not every client starts a new one when it is told that its own is gone.
             session = new Session(_options, stateless: true, _stop.Token);
             isOwn = true;
         }

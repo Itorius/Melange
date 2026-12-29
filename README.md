@@ -85,7 +85,7 @@ values that reach the goals of the profile's Optimize tab, and changes the proje
 An agent such as Claude can work in Melange over the [Model Context Protocol](https://modelcontextprotocol.io).
 
 **In the open app**, where you see its changes at once and can undo them: switch it on under *Settings > AI agents* and
-copy the command for Claude Code, or the configuration for another client. The key in it is new each time Melange starts.
+copy the command for Claude Code, or the configuration for another client. That is needed once: on Windows the address and the key stay the same when Melange restarts.
 
 **Without the app**, `melange mcp --project <folder>` serves a project folder: the agent draws schematics, runs simulations,
 measures the results and looks at pictures of both. It can work only in that folder, and changes are written

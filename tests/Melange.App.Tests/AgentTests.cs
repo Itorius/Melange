@@ -7,6 +7,7 @@ using Melange.App.ViewModels;
 using Melange.App.Views;
 using Melange.Application;
 using Melange.Application.Settings;
+using Melange.Mcp;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
@@ -137,6 +138,48 @@ public sealed class AgentTests : IDisposable
     });
 
     [Fact]
+    public Task The_key_stays_until_the_user_makes_a_new_one() => Headless.RunAsync(async () =>
+    {
+        var file = Path.Combine(_folder, "settings.json");
+        var window = Window(new FakeBackend());
+        var host = new WindowAgentHost(window, new SimulatorRegistry([]));
+
+        // Stands in for the encryption of Windows.
+        AgentsViewModel Start(bool canEncrypt = true) => new(
+            key => HttpAgentServer.Start(host, 0, key),
+            new SettingsService(new SettingsStore(file)),
+            protect: key => canEncrypt ? new string([.. key.Reverse()]) : null,
+            unprotect: kept => kept is null ? null : new string([.. kept.Reverse()]));
+
+        string Key(AgentsViewModel agents) => agents.Command!.Split("Bearer ")[1].TrimEnd('"');
+
+        string first, second;
+        await using (var agents = Start())
+        {
+            agents.IsOn = true;
+            first = Key(agents);
+            Assert.DoesNotContain(first, await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+            Assert.Contains("stay the same", agents.Hint, StringComparison.Ordinal);
+        }
+
+        await using (var agents = Start())
+        {
+            Assert.Equal(first, Key(agents));
+            agents.NewKeyCommand.Execute(null);
+            second = Key(agents);
+            Assert.NotEqual(first, second);
+        }
+
+        await using (var agents = Start(canEncrypt: false))
+        {
+            Assert.Equal(second, Key(agents));
+            agents.NewKeyCommand.Execute(null);
+            Assert.Contains("new each time", agents.Hint, StringComparison.Ordinal);
+            Assert.Null(new SettingsStore(file).Load().Settings.AgentKey);
+        }
+    });
+
+    [Fact]
     public Task Agents_are_off_until_the_user_lets_them_in_and_the_choice_is_kept() => Headless.RunAsync(async () =>
     {
         var file = Path.Combine(_folder, "settings.json");
@@ -162,7 +205,7 @@ public sealed class AgentTests : IDisposable
         Assert.StartsWith($"claude mcp add --transport http melange {agents.Address} --header \"Authorization: Bearer ", copied, StringComparison.Ordinal);
         Screenshots.Save(window.CaptureRenderedFrame()!, "settings-agents");
 
-        await using var again = new AgentsViewModel(() => throw new IOException("No port."), new SettingsService(new SettingsStore(file)));
+        await using var again = new AgentsViewModel(_ => throw new IOException("No port."), new SettingsService(new SettingsStore(file)));
         Assert.True(again.IsOn);
         Assert.False(again.IsServing);
         Assert.Equal("No port.", again.Error);

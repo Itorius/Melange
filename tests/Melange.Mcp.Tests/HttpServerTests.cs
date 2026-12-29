@@ -84,7 +84,6 @@ public sealed class HttpServerTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, await Send(r => r.Headers.Add("Origin", "https://example.com")));
         Assert.NotEqual(HttpStatusCode.OK, await Send(r => r.Headers.Host = $"example.com:{_server.Port}"));
         Assert.Equal(HttpStatusCode.NotFound, await Send(r => r.RequestUri = new Uri(_server.Address, "/other")));
-        Assert.Equal(HttpStatusCode.NotFound, await Send(r => r.Headers.Add("Mcp-Session-Id", "gone")));
         Assert.Equal(HttpStatusCode.MethodNotAllowed, await Send(method: HttpMethod.Get));
         Assert.Equal(HttpStatusCode.MethodNotAllowed, await Send(method: HttpMethod.Options));
         Assert.Equal(HttpStatusCode.BadRequest, await Send(body: "nonsense"));
@@ -97,9 +96,32 @@ public sealed class HttpServerTests : IAsyncLifetime
         await using var second = HttpAgentServer.Start(_host, _server.Port);
 
         Assert.NotEqual(_server.Port, second.Port);
+        Assert.False(second.IsUsualPort);
         Assert.NotEqual(_server.Token, second.Token);
         await using var client = await ConnectAsync(second);
         Assert.NotEmpty(await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    /// <param name="protocol">With sessions, or the client's own choice, which has none.</param>
+    [Theory]
+    [InlineData("2025-06-18")]
+    [InlineData(null)]
+    public async Task A_client_goes_on_after_a_restart_with_the_same_token(string? protocol)
+    {
+        var arguments = new Dictionary<string, object?> { ["path"] = "rc", ["create"] = true };
+        var (port, token) = (_server.Port, _server.Token);
+        await using var client = await ConnectAsync(_server, protocol: protocol);
+        await client.CallToolAsync("open_project", arguments, cancellationToken: TestContext.Current.CancellationToken);
+
+        var stopping = _server.DisposeAsync();
+        _server = HttpAgentServer.Start(_host, port, token);
+        await stopping;
+        Assert.True(_server.IsUsualPort);
+        var sheet = await client.CallToolAsync("get_sheet", cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Contains("Main", Agent.Text(sheet), StringComparison.Ordinal);
+
+        _server.ChangeToken();
+        await Assert.ThrowsAnyAsync<Exception>(() => client.CallToolAsync("get_sheet", cancellationToken: TestContext.Current.CancellationToken).AsTask());
     }
 
     [Fact]

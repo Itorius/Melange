@@ -19,7 +19,7 @@ public sealed partial class MainWindow
     public AgentsViewModel UseAgents(SimulatorRegistry simulators, SettingsService? settings = null, int port = HttpAgentServer.DefaultPort)
     {
         var host = new WindowAgentHost(this, simulators);
-        Agents = new AgentsViewModel(() => HttpAgentServer.Start(host, port), settings)
+        Agents = new AgentsViewModel(key => HttpAgentServer.Start(host, port, key), settings)
         {
             Copy = text => Clipboard?.SetTextAsync(text) ?? Task.CompletedTask,
         };

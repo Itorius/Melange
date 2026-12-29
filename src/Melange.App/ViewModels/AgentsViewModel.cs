@@ -18,20 +18,31 @@ public sealed partial class AgentsViewModel : ObservableObject, IAsyncDisposable
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
-    private readonly Func<HttpAgentServer> _start;
+    private readonly Func<string?, HttpAgentServer> _start;
+    private readonly Func<string, string?> _protect;
+    private string? _key;
     private readonly SettingsService? _settings;
     private readonly TimeProvider _time;
     private readonly DispatcherTimer _clock;
     private HttpAgentServer? _server;
 
-    /// <param name="start">Starts the server.</param>
+    /// <param name="start">Starts the server with a key, or with a new one when null.</param>
     /// <param name="settings">Where the choice is kept; none in tests that do not need it.</param>
     /// <param name="time">The clock.</param>
-    public AgentsViewModel(Func<HttpAgentServer> start, SettingsService? settings = null, TimeProvider? time = null)
+    /// <param name="protect">Encrypts the key for the settings; null from it when it cannot be kept.</param>
+    /// <param name="unprotect">Decrypts it.</param>
+    public AgentsViewModel(
+        Func<string?, HttpAgentServer> start,
+        SettingsService? settings = null,
+        TimeProvider? time = null,
+        Func<string, string?>? protect = null,
+        Func<string?, string?>? unprotect = null)
     {
         _start = start ?? throw new ArgumentNullException(nameof(start));
         _settings = settings;
         _time = time ?? TimeProvider.System;
+        _protect = protect ?? SecretProtection.Protect;
+        _key = (unprotect ?? SecretProtection.Unprotect)(settings?.Current.AgentKey);
         _clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
         _clock.Tick += (_, _) => UpdateStatus();
         IsOn = settings?.Current.ServesAgents ?? false;
@@ -51,6 +62,10 @@ public sealed partial class AgentsViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Where agents connect; null while they cannot.</summary>
     public string? Address => _server?.Address.ToString();
 
+    /// <summary>How long a client stays connected, or why this window has another address than usual.</summary>
+    [ObservableProperty]
+    public partial string? Hint { get; private set; }
+
     public bool IsServing => _server is not null;
 
     /// <summary>For the status bar, such as "Claude Code is working here"; empty while agents cannot connect.</summary>
@@ -61,7 +76,7 @@ public sealed partial class AgentsViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty]
     public partial bool IsAgentActive { get; private set; }
 
-    /// <summary>Adds Melange to Claude Code for this run of Melange.</summary>
+    /// <summary>Adds Melange to Claude Code.</summary>
     public string? Command => _server is null ? null : $"claude mcp add --transport http melange {Address} --header \"Authorization: Bearer {_server.Token}\"";
 
     /// <summary>The same for clients with a configuration file.</summary>
@@ -96,9 +111,10 @@ public sealed partial class AgentsViewModel : ObservableObject, IAsyncDisposable
         {
             try
             {
-                _server = _start();
+                _server = _start(_key);
                 _server.AgentSeen += OnAgentSeen;
                 _clock.Start();
+                KeepKey();
             }
             catch (IOException e)
             {
@@ -110,6 +126,7 @@ public sealed partial class AgentsViewModel : ObservableObject, IAsyncDisposable
         OnPropertyChanged(nameof(Address));
         CopyCommandCommand.NotifyCanExecuteChanged();
         CopyConfigurationCommand.NotifyCanExecuteChanged();
+        NewKeyCommand.NotifyCanExecuteChanged();
         UpdateStatus();
     }
 
@@ -127,6 +144,27 @@ public sealed partial class AgentsViewModel : ObservableObject, IAsyncDisposable
 
     [RelayCommand(CanExecute = nameof(IsServing))]
     private Task CopyConfigurationAsync() => CopyAsync(Configuration);
+
+    /// <summary>Locks out every agent that has the key.</summary>
+    [RelayCommand(CanExecute = nameof(IsServing))]
+    private void NewKey()
+    {
+        _server!.ChangeToken();
+        KeepKey();
+    }
+
+    private void KeepKey()
+    {
+        if (_server!.Token != _key)
+        {
+            _key = _server.Token;
+            _settings?.Update(s => s.AgentKey = _protect(_key));
+        }
+
+        Hint = !_server.IsUsualPort ? "The usual address is taken, probably by another Melange window. Agents set up before reach that one; this address is only for now."
+            : _settings?.Current.AgentKey is not null ? "Set an agent up once: the address and the key stay the same when Melange restarts. Both buttons copy the key, so give it only to an agent you want in your projects."
+            : "The key cannot be stored safely on this system, so it is new each time Melange starts. Both buttons copy it.";
+    }
 
     private Task CopyAsync(string? text) => text is not null && Copy is { } copy ? copy(text) : Task.CompletedTask;
 }
