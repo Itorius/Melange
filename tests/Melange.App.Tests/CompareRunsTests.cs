@@ -337,6 +337,98 @@ public sealed class CompareRunsTests : IDisposable
     });
 
     [Fact]
+    public Task Several_runs_are_selected_compared_and_deleted() => Headless.RunAsync(async () =>
+    {
+        _results = n => Rc(1e-3 / (n + 1));
+        var window = Window();
+        var asked = new List<int>();
+        window.History.ConfirmDelete = runs =>
+        {
+            asked.Add(runs.Count);
+            return Task.FromResult(true);
+        };
+        var (session, _) = RcProject.Create(_folder);
+        Assert.Null(await window.OpenProjectAsync(session.Path!));
+        for (var i = 0; i < 4; i++)
+        {
+            await RunAsync(window);
+        }
+
+        window.Commands.Execute(Commands.AppCommands.ShowProject);
+        window.Settle();
+        var rows = Assert.Single(Group(window, ProjectNodeKind.Simulations).Children).Children;
+        var tree = window.Named<Avalonia.Controls.TreeView>("Tree");
+        void Click(int row, Avalonia.Input.RawInputModifiers keys = default, Avalonia.Input.MouseButton button = Avalonia.Input.MouseButton.Left)
+        {
+            var item = tree.GetVisualDescendants().OfType<Avalonia.Controls.TreeViewItem>().Single(i => ReferenceEquals(i.DataContext, rows[row]));
+            var at = item.TranslatePoint(new Avalonia.Point(80, 12), window)!.Value;
+            window.MouseDown(at, button, keys);
+            window.MouseUp(at, button, keys);
+            window.Settle();
+        }
+
+        // The newest run is shown; the three before it are selected, so the newest of those is opened.
+        Click(1);
+        Assert.False(window.Named<Avalonia.Controls.Control>("PickedBar").IsVisible);
+        Click(3, Avalonia.Input.RawInputModifiers.Shift);
+        Assert.Equal(3, window.Project.PickedRuns.Count);
+        Assert.True(window.Named<Avalonia.Controls.Control>("PickedBar").IsVisible);
+        Click(2, button: Avalonia.Input.MouseButton.Right);
+        Assert.Equal(3, window.Project.PickedRuns.Count);
+        Assert.Equal(["Compare 3 runs", "Delete 3 runs…"], window.Project.ActionsFor(rows[2]).Select(a => a.Label));
+        window.KeyPressQwerty(Avalonia.Input.PhysicalKey.Escape, Avalonia.Input.RawInputModifiers.None);
+        window.Settle();
+
+        await window.Project.ComparePickedCommand.ExecuteAsync(null);
+        await SettleAsync(window);
+        var results = window.Results;
+        Assert.Equal(_runs[2], results.ShownRunFolder);
+        Assert.Equal([_runs[1], _runs[0]], results.ComparedRuns.Select(r => r.Folder));
+        Assert.Equal("2 other runs", results.Comparison!.Label);
+        var plot = results.SelectedPlot!;
+        Assert.Equal(["V(out)", "V(out)"], Dashed(plot));
+        Assert.Equal(3, plot.Traces.Select(t => (t.Color.R, t.Color.G, t.Color.B)).Distinct().Count());
+        Assert.Equal(2, plot.ComparedKeys.Count);
+        Assert.Equal(1 - Math.Exp(-2), plot.Traces[1].Source.Y(100), 9);
+        Assert.Equal(["1.1m", "2m"], Assert.Single(results.Measurements).Others);
+        using (var frame = (WriteableBitmap)window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(frame, "compare-several-runs");
+        }
+
+        plot.IsSpectrum = true;
+        await SettleAsync(window);
+        Assert.Equal(2, Dashed(results.SelectedPlot!).Length);
+        results.SelectedPlot!.IsSpectrum = false;
+        await SettleAsync(window);
+
+        // Ctrl and a click takes one out and puts it back; the shown run stays when it is among the selected ones.
+        Click(3, Avalonia.Input.RawInputModifiers.Control);
+        Assert.Equal(2, window.Project.PickedRuns.Count);
+        await window.Project.ComparePickedCommand.ExecuteAsync(null);
+        await SettleAsync(window);
+        Assert.Equal((_runs[2], _runs[1]), (results.ShownRunFolder, results.ComparedRun!.Folder));
+        Click(3, Avalonia.Input.RawInputModifiers.Control);
+        await window.Project.ComparePickedCommand.ExecuteAsync(null);
+        await SettleAsync(window);
+
+        // Deleting a run that is compared leaves the others; Delete asks once for all.
+        await window.History.DeleteRunsAsync([window.History.Runs.Single(r => r.Record.Folder == _runs[0])]);
+        await SettleAsync(window);
+        Assert.Equal(_runs[1], results.ComparedRun!.Folder);
+        Assert.Equal(2, window.Project.PickedRuns.Count);
+        tree.GetVisualDescendants().OfType<Avalonia.Controls.TreeViewItem>().Single(i => ReferenceEquals(i.DataContext, rows[1])).Focus();
+        window.KeyPressQwerty(Avalonia.Input.PhysicalKey.Delete, Avalonia.Input.RawInputModifiers.None);
+        await SettleAsync(window);
+        Assert.Equal([1, 2], asked);
+        Assert.Equal([_runs[3]], window.History.Runs.Select(r => r.Record.Folder));
+        Assert.All(_runs.Take(3), r => Assert.False(Directory.Exists(r)));
+        Assert.False(results.IsComparing);
+        Assert.False(window.Project.HasSeveralRuns);
+        window.Close();
+    });
+
+    [Fact]
     public Task A_result_file_can_be_kept_in_the_project() => Headless.RunAsync(async () =>
     {
         var window = Window();

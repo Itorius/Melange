@@ -307,15 +307,16 @@ public sealed partial class PlotViewModel : ObservableObject
             }
 
             var compared = Compared;
-            var (overlay, note) = compared is null || traces.Count == 0 ? ([], null) : await CompareAsync(compared, shown, bySteps, axes).ConfigureAwait(true);
+            var (overlay, note, keys) = compared.Count == 0 || traces.Count == 0 ? ([], null, []) : await CompareAsync(compared, shown, bySteps, axes).ConfigureAwait(true);
 
             // A later change may have finished first; only the newest list counts.
-            if (shown.SequenceEqual(Legend.Where(v => !v.IsHidden)) && ReferenceEquals(compared, Compared) && spread == (ShowsEveryRun, PickedRun) && (steps is null || steps.SequenceEqual(Steps.Where(s => s.IsSelected))))
+            if (shown.SequenceEqual(Legend.Where(v => !v.IsHidden)) && compared.SequenceEqual(Compared) && spread == (ShowsEveryRun, PickedRun) && (steps is null || steps.SequenceEqual(Steps.Where(s => s.IsSelected))))
             {
                 _comparedTraces.Clear();
                 _comparedTraces.UnionWith(overlay);
                 Traces = [.. traces, .. overlay];
                 ComparisonNote = note;
+                ComparedKeys = keys;
                 ColoursBySteps = bySteps;
                 (YUnit, Y2Unit, Y3Unit) = (axes.Left, axes.Right, axes.Below);
                 foreach (var item in Legend)

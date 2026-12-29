@@ -184,6 +184,8 @@ Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backen
   a net without a label may have another number in an older run; what the other run does not have is named. A line
   says which parts changed in between, and measurements are listed side by side with their change. The other run is
   read from its own raw file, which is closed when the comparison ends or the run is deleted.
+  Several runs selected in the Project pane are drawn together: each has a colour of its own, since the shown run's colours
+  would not tell them apart, and the measurements get a column per run.
 - **Tolerance runs** (built in M10): for Monte Carlo and worst case the plot draws the nominal run as a line and, behind it,
   a band from the lowest to the highest value of all runs, or every run as a thin line (a toggle in the toolbar). The
   band is worked out per pixel column from the decimated runs (`Envelope`), and again only when the x axis or the

@@ -1,6 +1,7 @@
 using System.Collections.Specialized;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Melange.App.Commands;
 using Melange.Schematic;
 using Melange.Schematic.Hierarchy;
@@ -72,6 +73,43 @@ public sealed partial class ProjectPaneViewModel : ObservableObject
 
     /// <summary>Raised to let the user type a new name for a row; the view shows a box there and calls <see cref="Rename"/>.</summary>
     public event EventHandler<ProjectNode>? RenameRequested;
+
+    private IReadOnlyList<ProjectNode> _picked = [];
+
+    /// <summary>The runs that are selected, newest first; other selected rows are left out.</summary>
+    public IReadOnlyList<RunItemViewModel> PickedRuns =>
+        [.. _picked.Select(n => n.Run).OfType<RunItemViewModel>().OrderByDescending(r => r.Record.Info.Started)];
+
+    public bool HasSeveralRuns => PickedRuns.Count > 1;
+
+    /// <summary>How many runs are selected, for the bar with what can be done with them.</summary>
+    public string PickedText => $"{PickedRuns.Count} runs selected";
+
+    /// <summary>Tells which rows are selected (Ctrl or Shift and a click selects several).</summary>
+    public void Pick(IEnumerable<ProjectNode> nodes)
+    {
+        ArgumentNullException.ThrowIfNull(nodes);
+        _picked = [.. nodes.Where(n => n.IsRun)];
+        NotifyPicked();
+    }
+
+    private void NotifyPicked()
+    {
+        OnPropertyChanged(nameof(PickedRuns));
+        OnPropertyChanged(nameof(HasSeveralRuns));
+        OnPropertyChanged(nameof(PickedText));
+        ComparePickedCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Draws the selected runs in one plot.</summary>
+    [RelayCommand(CanExecute = nameof(CanComparePicked))]
+    private Task ComparePickedAsync() => _history.CompareTogether?.Invoke([.. PickedRuns.Select(r => r.Record)]) ?? Task.CompletedTask;
+
+    private bool CanComparePicked() => PickedRuns.Count(r => r.HasResults) > 1;
+
+    /// <summary>Deletes the selected runs, after asking once.</summary>
+    [RelayCommand]
+    private Task DeletePickedAsync() => _history.DeleteRunsAsync(PickedRuns);
 
     partial void OnSelectedChanged(ProjectNode? value)
     {
@@ -189,6 +227,16 @@ public sealed partial class ProjectPaneViewModel : ObservableObject
 
     private IReadOnlyList<ProjectAction> RunActions(ProjectNode node)
     {
+        if (HasSeveralRuns && _picked.Contains(node))
+        {
+            var count = PickedRuns.Count;
+            return
+            [
+                new($"Compare {count} runs", CanComparePicked() ? () => ComparePickedCommand.Execute(null) : null),
+                new($"Delete {count} runs…", () => DeletePickedCommand.Execute(null), StartsGroup: true),
+            ];
+        }
+
         ProjectAction Of(string label, System.Windows.Input.ICommand command, bool startsGroup = false) =>
             new(label, node.Run is not null && Selects(node) && command.CanExecute(null) ? () => command.Execute(null) : null, startsGroup);
 
@@ -335,6 +383,9 @@ public sealed partial class ProjectPaneViewModel : ObservableObject
             });
         });
         Total = _history.Runs.Count == 0 ? "" : _history.Total;
+        // The rows stay while their runs are listed again; those of deleted runs are gone.
+        _picked = [.. _picked.Where(n => Contains(_simulations, n))];
+        NotifyPicked();
         if (Selected is { IsRun: true } picked)
         {
             _history.Selected = Contains(_simulations, picked) ? picked.Run : null;

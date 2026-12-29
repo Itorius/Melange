@@ -5,11 +5,11 @@ using Melange.Results;
 
 namespace Melange.App.ViewModels;
 
-/// <summary>Comparing the shown results with another run kept in the project (M10).</summary>
+/// <summary>Comparing the shown results with other runs kept in the project (M10).</summary>
 public sealed partial class ResultsViewModel
 {
     private IReadOnlyList<RunRecord> _runs = [];
-    private ProfileResults? _comparedResults;
+    private List<ProfileResults> _comparedResults = [];
     private bool _listing;
     private int _comparing;
 
@@ -25,12 +25,22 @@ public sealed partial class ResultsViewModel
     [ObservableProperty]
     public partial ComparisonChoice? Comparison { get; set; } = ComparisonChoice.None;
 
-    /// <summary>The run drawn over the shown results; null for none.</summary>
+    /// <summary>The runs drawn over the shown results.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Measurements), nameof(IsComparing), nameof(ShownRunLabel), nameof(ComparedRunLabel))]
-    public partial RunRecord? ComparedRun { get; private set; }
+    [NotifyPropertyChangedFor(nameof(ComparedRun), nameof(Measurements), nameof(IsComparing), nameof(IsComparingOne), nameof(IsComparingSeveral), nameof(ShownRunLabel), nameof(ComparedRunLabel), nameof(ComparedRunLabels))]
+    public partial IReadOnlyList<RunRecord> ComparedRuns { get; private set; } = [];
 
-    public bool IsComparing => ComparedRun is not null;
+    /// <summary>The run drawn over the shown results when it is just one; null for none or several.</summary>
+    public RunRecord? ComparedRun => ComparedRuns is [var run] ? run : null;
+
+    public bool IsComparing => ComparedRuns.Count > 0;
+
+    public bool IsComparingOne => ComparedRuns.Count == 1;
+
+    public bool IsComparingSeveral => ComparedRuns.Count > 1;
+
+    /// <summary>What to call each of the compared runs, for the measurement table.</summary>
+    public IReadOnlyList<string> ComparedRunLabels => [.. ComparedRuns.Select(LabelOf)];
 
     /// <summary>What changed in the circuit from the compared run to the shown one, or why it cannot be compared.</summary>
     [ObservableProperty]
@@ -83,12 +93,57 @@ public sealed partial class ResultsViewModel
         }
     }
 
+    /// <summary>
+    /// Shows runs in one plot. When one of them is shown already the others are drawn over it, else the newest is opened first.
+    /// </summary>
+    /// <returns>Why they cannot be compared; null when it can be tried.</returns>
+    public async Task<string?> CompareTogetherAsync(IReadOnlyList<RunRecord> runs)
+    {
+        ArgumentNullException.ThrowIfNull(runs);
+        var usable = runs.Where(HasResultFiles).OrderByDescending(r => r.Info.Started).ToList();
+        if (usable.Count < 2)
+        {
+            return "Fewer than two of the selected runs have results.";
+        }
+
+        var shown = Current is { } results ? usable.FirstOrDefault(r => IsOf(r, results.Dataset)) : null;
+        if (shown is null)
+        {
+            shown = usable[0];
+            if (await OpenRunAsync(shown).ConfigureAwait(true) is { } why)
+            {
+                return why;
+            }
+
+            if (Current is not { } opened || !IsOf(shown, opened.Dataset))
+            {
+                return null; // Something else was opened meanwhile.
+            }
+        }
+
+        usable.Remove(shown);
+        if (usable is [var other])
+        {
+            return CompareWith(other);
+        }
+
+        var choice = ComparisonChoice.Of(usable, ShownProfile);
+        Comparisons.Add(choice);
+        Comparison = choice;
+        foreach (var old in Comparisons.Where(c => c.Several.Count > 0 && !ReferenceEquals(c, choice)).ToList())
+        {
+            Comparisons.Remove(old);
+        }
+
+        return null;
+    }
+
     /// <summary>Closes the files of a run that is about to be deleted.</summary>
     public void Release(RunRecord run)
     {
         ArgumentNullException.ThrowIfNull(run);
         ReleaseOpened(run);
-        if (ComparedRun?.Folder == run.Folder)
+        if (ComparedRuns.Any(r => r.Folder == run.Folder))
         {
             CloseComparison();
         }
@@ -122,7 +177,18 @@ public sealed partial class ResultsViewModel
                 Comparisons.Add(ComparisonChoice.Of(run, ShownProfile));
             }
 
-            Comparison = Comparisons.FirstOrDefault(c => c.IsRunBefore == picked.IsRunBefore && c.Folder == picked.Folder) ?? ComparisonChoice.None;
+            if (picked.Several.Count > 0)
+            {
+                // Those that are still there and not shown now.
+                var left = picked.Several.Select(p => others.FirstOrDefault(r => r.Folder == p.Folder)).OfType<RunRecord>().ToList();
+                picked = left.Count == 0 ? ComparisonChoice.None : ComparisonChoice.Of(left, ShownProfile);
+                if (left.Count > 0 && (left.Count > 1 || Comparisons.All(c => c.Folder != picked.Folder)))
+                {
+                    Comparisons.Add(picked);
+                }
+            }
+
+            Comparison = Comparisons.FirstOrDefault(c => ReferenceEquals(c, picked)) ?? Comparisons.FirstOrDefault(c => c.Several.Count == 0 && c.IsRunBefore == picked.IsRunBefore && c.Folder == picked.Folder) ?? ComparisonChoice.None;
         }
         finally
         {
@@ -139,59 +205,83 @@ public sealed partial class ResultsViewModel
         var request = ++_comparing;
         var results = Current;
         var shown = ShownRun;
-        var target = Comparison switch
+        var before = Comparison switch
         {
-            null or { IsNone: true } => null,
             { IsRunBefore: true } => shown is null
                 ? results?.State == ResultsState.Running ? _runs.FirstOrDefault(r => HasResultFiles(r) && string.Equals(r.Profile, results.Profile, StringComparison.OrdinalIgnoreCase)) : null
                 : RunHistory.Previous([.. _runs.Where(HasResultFiles)], shown),
-            var one => one.Run,
+            _ => null,
         };
-        if (results is null || target is null || OpenResults is not { } open)
+        IReadOnlyList<RunRecord> targets = before is null ? Comparison?.Runs ?? [] : [before];
+        if (results is null || targets.Count == 0 || OpenResults is not { } open)
         {
             CloseComparison();
             return;
         }
 
-        if (_comparedResults is null || ComparedRun?.Folder != target.Folder)
+        var problems = new List<string>();
+        if (!ComparedRuns.Select(r => r.Folder).SequenceEqual(targets.Select(r => r.Folder)))
         {
             CloseComparison();
-            Dataset dataset;
-            try
+            var opened = new List<(RunRecord Run, ProfileResults Results)>();
+            foreach (var target in targets)
             {
-                dataset = await open(target.Info.Raw[0]).ConfigureAwait(true);
-            }
-            catch (Exception e) when (e is IOException or RawFormatException or UnauthorizedAccessException)
-            {
-                if (request == _comparing)
+                try
                 {
-                    ComparisonText = $"The run of {LabelOf(target)} could not be opened: {e.Message}";
+                    opened.Add((target, new ProfileResults(target.Profile, await open(target.Info.Raw[0]).ConfigureAwait(true), target.Info.Started)));
+                }
+                catch (Exception e) when (e is IOException or RawFormatException or UnauthorizedAccessException)
+                {
+                    problems.Add($"The run of {LabelOf(target)} could not be opened: {e.Message}");
                 }
 
-                return;
+                if (request != _comparing)
+                {
+                    opened.ForEach(o => o.Results.Dispose());
+                    return;
+                }
             }
 
-            if (request != _comparing)
-            {
-                dataset.Dispose();
-                return;
-            }
-
-            _comparedResults = new ProfileResults(target.Profile, dataset, target.Info.Started);
-            ComparedRun = target;
+            _comparedResults = [.. opened.Select(o => o.Results)];
+            ComparedRuns = [.. opened.Select(o => o.Run)];
         }
 
-        var matched = false;
+        var matched = new HashSet<ProfileResults>();
         foreach (var plot in results.Plots)
         {
-            var other = _comparedResults.Plots.FirstOrDefault(p => p.Plot.Kind == plot.Plot.Kind && p.HasScale == plot.HasScale);
-            matched |= other is not null;
-            plot.CompareWith(plot.HasScale ? other : null, LabelOf(target));
+            var others = new List<ComparedPlot>();
+            foreach (var (run, other) in ComparedRuns.Zip(_comparedResults))
+            {
+                if (other.Plots.FirstOrDefault(p => p.Plot.Kind == plot.Plot.Kind && p.HasScale == plot.HasScale) is { } same)
+                {
+                    matched.Add(other);
+                    if (plot.HasScale)
+                    {
+                        others.Add(new ComparedPlot(same, LabelOf(run)));
+                    }
+                }
+            }
+
+            plot.CompareWith(others);
         }
 
-        ComparisonText = !matched ? $"The run of {LabelOf(target)} is another kind of analysis, so its traces cannot be drawn here."
-            : shown is not null && ChangesBetween(target, shown) is { } changes ? $"Since {LabelOf(target)}: {changes}"
-            : null;
+        var lines = new List<string>();
+        foreach (var (run, other) in ComparedRuns.Zip(_comparedResults))
+        {
+            if (!matched.Contains(other))
+            {
+                problems.Add($"The run of {LabelOf(run)} is another kind of analysis, so its traces cannot be drawn here.");
+            }
+            else if (shown is not null && ChangesBetween(run, shown) is { } changes)
+            {
+                lines.Add($"Since {LabelOf(run)}: {changes}");
+            }
+        }
+
+        // The plot needs the room more than a long list does.
+        const int most = 3;
+        var text = problems.Concat(lines.Count > most ? [.. lines.Take(most), $"and {lines.Count - most} more"] : lines).ToList();
+        ComparisonText = text.Count > 0 ? string.Join("\n", text) : null;
         OnPropertyChanged(nameof(Measurements));
     }
 
@@ -199,14 +289,14 @@ public sealed partial class ResultsViewModel
     {
         foreach (var plot in Plots)
         {
-            plot.CompareWith(null);
+            plot.CompareWith([]);
         }
 
         var closed = _comparedResults;
-        _comparedResults = null;
-        ComparedRun = null;
+        _comparedResults = [];
+        ComparedRuns = [];
         ComparisonText = null;
-        closed?.Dispose();
+        closed.ForEach(r => r.Dispose());
     }
 
     private string LabelOf(RunRecord run) => ComparisonChoice.Of(run, ShownProfile).Label;

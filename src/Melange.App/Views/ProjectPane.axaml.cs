@@ -7,7 +7,7 @@ using Melange.App.ViewModels;
 
 namespace Melange.App.Views;
 
-/// <summary>Shows a <see cref="ProjectPaneViewModel"/>: double click or Enter opens, F2 renames, Delete deletes, and a right click lists the rest.</summary>
+/// <summary>Shows a <see cref="ProjectPaneViewModel"/>: double click or Enter opens, F2 renames, Delete deletes, and a right click lists the rest. Several runs can be selected to compare or delete them.</summary>
 public sealed partial class ProjectPane : UserControl
 {
     private ProjectPaneViewModel? _viewModel;
@@ -29,6 +29,7 @@ public sealed partial class ProjectPane : UserControl
             }
         };
         Tree.AddHandler(KeyDownEvent, OnTreeKeyDown, RoutingStrategies.Tunnel);
+        Tree.SelectionChanged += (_, _) => _viewModel?.Pick(Tree.SelectedItems.OfType<ProjectNode>());
         Tree.ContextRequested += (_, e) =>
         {
             if (ItemOf(e.Source) is { DataContext: ProjectNode node } item)
@@ -43,7 +44,8 @@ public sealed partial class ProjectPane : UserControl
 
     private void OnDoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (ItemOf(e.Source)?.DataContext is ProjectNode { IsGroup: false } node)
+        // Two quick clicks with Ctrl or Shift are about the selection.
+        if (e.KeyModifiers == KeyModifiers.None && ItemOf(e.Source)?.DataContext is ProjectNode { IsGroup: false } node)
         {
             _viewModel?.Open(node);
             e.Handled = true;
@@ -52,6 +54,13 @@ public sealed partial class ProjectPane : UserControl
 
     private void OnTreeKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.KeyModifiers == KeyModifiers.None && e.Key == Key.Delete && _viewModel is { HasSeveralRuns: true } several)
+        {
+            several.DeletePickedCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
         if (e.KeyModifiers != KeyModifiers.None || e.Source is TextBox or Button || _viewModel is not { Selected: { } node } viewModel)
         {
             return;

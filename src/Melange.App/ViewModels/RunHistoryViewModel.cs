@@ -94,14 +94,17 @@ public sealed partial class RunHistoryViewModel : ObservableObject
     /// <summary>Draws a run over the results shown beside the schematic; set by the window.</summary>
     public Action<RunRecord>? CompareWith { get; set; }
 
+    /// <summary>Draws several runs in one plot; set by the window.</summary>
+    public Func<IReadOnlyList<RunRecord>, Task>? CompareTogether { get; set; }
+
     /// <summary>Raised when the runs were listed again.</summary>
     public event EventHandler? RunsListed;
 
     /// <summary>Raised before a run is deleted, so that whoever reads its files closes them.</summary>
     public event EventHandler<RunRecord>? Deleting;
 
-    /// <summary>Asks before a run is deleted; true to delete. Without it, runs are deleted without asking.</summary>
-    public Func<RunItemViewModel, Task<bool>>? ConfirmDelete { get; set; }
+    /// <summary>Asks before runs are deleted; true to delete. Without it, runs are deleted without asking.</summary>
+    public Func<IReadOnlyList<RunItemViewModel>, Task<bool>>? ConfirmDelete { get; set; }
 
     /// <summary>Reports a run that could not be deleted or opened; set by the window.</summary>
     public Action<string, string>? ReportError { get; set; }
@@ -243,24 +246,43 @@ public sealed partial class RunHistoryViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanUseSelection))]
     private async Task DeleteAsync()
     {
-        if (Selected is not { } run || _editor.Session.Folder is not { } folder)
+        if (Selected is { } run)
+        {
+            await DeleteRunsAsync([run]).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Deletes runs after asking once. One that cannot be deleted does not keep the others.</summary>
+    public async Task DeleteRunsAsync(IReadOnlyList<RunItemViewModel> runs)
+    {
+        ArgumentNullException.ThrowIfNull(runs);
+        if (runs.Count == 0 || _editor.Session.Folder is not { } folder)
         {
             return;
         }
 
-        if (ConfirmDelete is { } confirm && !await confirm(run).ConfigureAwait(true))
+        if (ConfirmDelete is { } confirm && !await confirm(runs).ConfigureAwait(true))
         {
             return;
         }
 
-        Deleting?.Invoke(this, run.Record);
-        try
+        var failures = new List<string>();
+        foreach (var run in runs)
         {
-            RunHistory.Delete(folder, run.Record);
+            Deleting?.Invoke(this, run.Record);
+            try
+            {
+                RunHistory.Delete(folder, run.Record);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                failures.Add(e.Message);
+            }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+
+        if (failures.Count > 0)
         {
-            ReportError?.Invoke("Run not deleted", e.Message);
+            ReportError?.Invoke(failures.Count == 1 ? "Run not deleted" : $"{failures.Count} runs not deleted", string.Join("\n", failures.Distinct()));
         }
 
         Selected = null;

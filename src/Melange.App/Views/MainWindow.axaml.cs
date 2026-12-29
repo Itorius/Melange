@@ -59,7 +59,9 @@ public sealed partial class MainWindow : Window, ICommandHost
         {
             OpenFile = OpenWithSystemAsync,
             RevealFolder = OpenWithSystemAsync,
-            ConfirmDelete = async run => await ChoiceDialog.AskAsync(this, "Melange", $"Delete the run of {run.Profile} from {run.Started}?", $"Its netlist, log and results ({run.Size}) are removed from the project folder.", "Delete", "Cancel").ConfigureAwait(true) == 0,
+            ConfirmDelete = async runs => await (runs is [var run]
+                ? ChoiceDialog.AskAsync(this, "Melange", $"Delete the run of {run.Profile} from {run.Started}?", $"Its netlist, log and results ({run.Size}) are removed from the project folder.", "Delete", "Cancel")
+                : ChoiceDialog.AskAsync(this, "Melange", $"Delete {runs.Count} runs?", $"Their netlists, logs and results ({RunHistoryViewModel.FormatSize(runs.Sum(r => r.Record.SizeInBytes))}) are removed from the project folder.", "Delete", "Cancel")).ConfigureAwait(true) == 0,
             ReportError = (title, message) => ViewModel?.Notifications.Error(title, message),
         };
         Log = new LogPaneViewModel(History, Run);
@@ -167,6 +169,17 @@ public sealed partial class MainWindow : Window, ICommandHost
         History.CompareWith = run =>
         {
             if (Results.CompareWith(run) is { } why)
+            {
+                ViewModel?.Notifications.Post(NotificationSeverity.Info, "Nothing to compare", why);
+            }
+            else
+            {
+                Workbench.Show(WorkbenchIds.Results);
+            }
+        };
+        History.CompareTogether = async runs =>
+        {
+            if (await Results.CompareTogetherAsync(runs).ConfigureAwait(true) is { } why)
             {
                 ViewModel?.Notifications.Post(NotificationSeverity.Info, "Nothing to compare", why);
             }

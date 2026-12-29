@@ -95,9 +95,9 @@ public sealed class LogPaneTests : IDisposable
         Assert.True(history.OpenResultsCommand.CanExecute(null));
 
         RunItemViewModel? asked = null;
-        history.ConfirmDelete = run =>
+        history.ConfirmDelete = runs =>
         {
-            asked = run;
+            asked = Assert.Single(runs);
             return Task.FromResult(true);
         };
         var folder = history.Runs[0].Record.Folder;

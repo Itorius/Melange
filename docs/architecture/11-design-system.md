@@ -157,7 +157,8 @@ another one lists already.
 
 - **Project pane:** a tree of Schematics (sheets and blocks), Simulations (each profile with its runs, newest first) and
   Other files (opened `.raw` files; "Keep in project" saves a link). A double click opens; the menu renames, deletes,
-  compares, and shows the netlist or the folder.
+  compares, and shows the netlist or the folder. Ctrl or Shift and a click selects several runs, which a bar below the
+  tree (and the menu) compares in one plot or deletes together.
 - **Parts strip** (`SchematicEditorView`): the tools, the basic parts, the ICs of the installed library, and More, which
   opens the Library.
 - **Pointers for probing** (`ProbeTarget`): a voltage probe over a wire, a clamp over a part, a dimmed probe where there

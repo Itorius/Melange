@@ -136,7 +136,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
 
     /// <summary>The run's measurements (<c>.meas</c>), a row per measurement and step.</summary>
     public IReadOnlyList<MeasurementRow> Measurements => Current is { } results
-        ? MeasurementRow.From(results.Dataset.Measurements, results.Plots.FirstOrDefault(p => p.HasScale)?.Plot, _comparedResults?.Dataset.Measurements)
+        ? MeasurementRow.From(results.Dataset.Measurements, results.Plots.FirstOrDefault(p => p.HasScale)?.Plot, [.. _comparedResults.Select(r => r.Dataset.Measurements)])
         : [];
 
     /// <summary>The measurements of a tolerance analysis over all its runs, a row each; empty for other results.</summary>
