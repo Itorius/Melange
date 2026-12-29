@@ -1,9 +1,7 @@
 # Design system
 
 Melange keeps Avalonia's Fluent theme as the control base and layers its own design tokens on
-top. The full plan (workbench shell, commands, docking) is the
-[UI modernization spec](https://claude.ai/artifact/WfmunBQ9soxsyVmBQruqkn); this page records
-what the code relies on.
+top. This page records what the code relies on.
 
 ## Where the theme lives
 
@@ -47,9 +45,6 @@ Each colour has a `Melange<Name>Color` key and a `Melange<Name>Brush` key.
 | OnAccent | `#151311` | `#FFFFFF` | Text on the accent |
 | Error / Warning / Success / Info | `#F87171` / `#FBBF24` / `#4ADE80` / `#60A5FA` | `#B91C1C` / `#A44A06` / `#157A3A` / `#1D4ED8` | Status only |
 | ErrorSubtle | 18 % error | 12 % error | Background of error messages |
-
-The light warning and success colours are darker than the first draft (`#B45309`, `#15803D`)
-because those fell just under 4.5:1 on Surface raised.
 
 The dark backgrounds are not near black, and Divider is close to them, because of VA monitors.
 These change slowly between very dark shades, so a thin line much lighter than its background
@@ -111,12 +106,13 @@ a `CommandRegistry` (`Melange.Application.Commands`, UI-free so the MCP server c
 The app's commands and defaults are in `Melange.App.Commands.AppCommands`; defaults follow
 KiCad and Altium where they have one.
 
+Some of them:
+
 | Command | Default |
 |---|---|
-| `file.open` Open results | Ctrl+O |
-| `file.exit` Exit | Ctrl+Q |
+| `file.open` Open… | Ctrl+O |
+| `simulation.run` Run simulation | F5 |
 | `view.zoomToFit` Zoom to fit | Home |
-| `view.frameTime` Show frame time | F12 |
 | `plot.toggleCursors` Measurement cursors | C |
 | `plot.toggleLogX` Logarithmic x axis | L |
 | `view.commandPalette` Command palette | Ctrl+Shift+P, Ctrl+K |
@@ -141,7 +137,7 @@ registered command, and every command has a handler.
 
 ## Workbench
 
-The main window is a workbench built on Dock.Avalonia (12.2), laid out as decided in the UI overhaul (December 2026):
+The main window is a workbench built on Dock.Avalonia (12.2):
 
 | Where | What |
 |---|---|
@@ -244,22 +240,15 @@ shortcut is recorded, Esc only cancels that. Every change applies at once and is
   shortcut and press the new keys (Esc cancels); the page takes the keys before the window can
   run them. A shortcut used by two commands is marked on both, naming the other. Each row can be
   cleared or reset, and Reset all shortcuts drops every override.
+- **AI agents:** turns the server for agents on and off and has what connects one ([10](10-automation-mcp.md)).
 - **Updates:** the version, and looking for a newer one ([12](12-releases.md)).
 
 ## User settings
 
 `Melange.Application.Settings` holds `UserSettings` (theme, UI scale, window placement, recent
-files, key binding overrides, dock layout) and `SettingsStore`, which keeps them as JSON in
+files, key binding overrides, dock layout, LTspice location, model libraries and so on) and `SettingsStore`, which keeps them as JSON in
 `%APPDATA%\Melange\settings.json`, `~/Library/Application Support/Melange/settings.json` or
 `$XDG_CONFIG_HOME/melange/settings.json`. Writes are atomic; a missing file means the defaults;
 a damaged one means the defaults plus a warning, with the old file kept as `settings.json.bad`.
 Values read from disk are brought into range. The app's `SettingsService` loads them once and
 saves after every `Update`.
-
-## Decisions
-
-- Fluent plus Melange tokens, not a third-party theme (owner, 2026-12-17).
-- Follow the OS light or dark mode by default (owner, 2026-12-17).
-- Dock.Avalonia docking from the start (owner, 2026-12-17).
-- Drawn title bar on Windows and macOS, native on Linux (owner, 2026-12-17).
-- Results below the schematic, one results view, and the project listing its schematics and results (owner, 2026-12-28).
