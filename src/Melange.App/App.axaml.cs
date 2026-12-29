@@ -138,9 +138,7 @@ public sealed class App : Avalonia.Application
         services.AddSingleton(_ => new SettingsService(new SettingsStore(SettingsStore.DefaultPath())));
         services.AddSingleton(_ => AppCommands.CreateRegistry());
         services.AddSingleton(_ => ExampleProjects.Installed());
-        services.AddSingleton<IAppUpdater>(sp => new VelopackUpdater(
-            VelopackUpdater.DefaultUrl,
-            SecretProtection.Unprotect(sp.GetRequiredService<SettingsService>().Current.UpdateToken)));
+        services.AddSingleton<IAppUpdater>(_ => new VelopackUpdater(VelopackUpdater.DefaultUrl));
         return services.BuildServiceProvider();
     }
 }

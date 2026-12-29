@@ -153,18 +153,9 @@
                 <TextBlock x:Name="AppVersion" Text="{Binding VersionText}" />
                 <TextBlock x:Name="UpdateStatus" Classes="muted" TextWrapping="Wrap" Text="{Binding StatusText}" />
                 <ProgressBar x:Name="UpdateProgress" Width="320" HorizontalAlignment="Left" Maximum="100" Value="{Binding Progress}" IsVisible="{Binding IsDownloading}" />
-                <StackPanel Spacing="8" IsVisible="{Binding AsksForToken}">
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBox x:Name="UpdateToken" Width="320" PasswordChar="•" PlaceholderText="GitHub token" Text="{Binding TypedToken}" />
-                    <Button x:Name="SaveUpdateToken" Content="Save" Command="{Binding SaveTokenCommand}" />
-                  </StackPanel>
-                  <TextBlock Classes="caption" TextWrapping="Wrap"
-                             Text="On GitHub, under Settings > Developer settings > Fine-grained tokens, make one for the Melange repository only, with read-only access to Contents. It is kept encrypted for your Windows account." />
-                </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding CanUpdate}">
                   <Button x:Name="CheckForUpdates" Content="Check for updates" Command="{Binding CheckCommand}" IsVisible="{Binding !IsReady}" />
                   <Button x:Name="RestartToUpdate" Classes="accent" Content="Restart to update" Command="{Binding RestartCommand}" IsVisible="{Binding IsReady}" />
-                  <Button x:Name="RemoveUpdateToken" Content="Remove token" Command="{Binding RemoveTokenCommand}" IsVisible="{Binding HasToken}" />
                 </StackPanel>
                 <CheckBox x:Name="CheckForUpdatesBox" IsChecked="{Binding ChecksAtStart}" IsVisible="{Binding CanUpdate}"
                           Content="Look for updates when Melange starts, and download them" />

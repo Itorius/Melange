@@ -29,12 +29,6 @@ public sealed class UpdatesTests
 
         public bool CanUpdate { get; init; } = true;
 
-        public bool IsPrivate { get; init; }
-
-        public bool NeedsToken => IsPrivate && Token is null;
-
-        public string? Token { get; set; }
-
         public string? ReadyVersion { get; init; }
 
         public Task<string?> CheckAsync()
@@ -112,67 +106,6 @@ public sealed class UpdatesTests
         Assert.False(reloaded.ChecksAtStart);
         Assert.Equal(0, updater.Checks);
     }
-
-    [Fact]
-    public async Task A_private_repository_is_not_asked_without_a_token_and_a_saved_one_is_tried_at_once()
-    {
-        var updater = new FakeUpdater { IsPrivate = true };
-        var settings = new SettingsService(new SettingsStore(Path.Combine(Path.GetTempPath(), $"melange-{Guid.NewGuid():N}", "settings.json")));
-        var updates = new UpdatesViewModel(updater, settings);
-
-        await updates.CheckAtStartAsync();
-        Assert.Equal(0, updater.Checks);
-        Assert.True(updates.AsksForToken);
-        Assert.False(updates.SaveTokenCommand.CanExecute(null));
-
-        updates.TypedToken = " secret ";
-        await updates.SaveTokenCommand.ExecuteAsync(null);
-
-        Assert.Equal("secret", updater.Token);
-        Assert.Equal("", updates.TypedToken);
-        Assert.False(updates.AsksForToken);
-        Assert.Equal(UpdateStage.UpToDate, updates.Stage);
-        // Encrypted on Windows; elsewhere not kept at all.
-        Assert.NotEqual("secret", settings.Current.UpdateToken);
-        Assert.Equal(OperatingSystem.IsWindows() ? "secret" : null, SecretProtection.Unprotect(settings.Current.UpdateToken));
-
-        updates.RemoveTokenCommand.Execute(null);
-        Assert.Null(updater.Token);
-        Assert.Null(settings.Current.UpdateToken);
-        Assert.True(updates.AsksForToken);
-    }
-
-    [Theory]
-    [InlineData(System.Net.HttpStatusCode.Unauthorized, 1)]
-    [InlineData(System.Net.HttpStatusCode.NotFound, 1)]
-    [InlineData(System.Net.HttpStatusCode.BadGateway, 0)]
-    public Task A_refused_token_is_reported_at_start(System.Net.HttpStatusCode status, int reports) => Headless.RunAsync(() =>
-    {
-        var window = Window(new FakeUpdater { IsPrivate = true, Token = "old", Error = new HttpRequestException("No.", null, status) });
-        window.Show();
-        window.Settle();
-
-        Assert.Equal(reports, Notifications(window).Toasts.Count(n => n.Title == "Melange cannot look for updates"));
-        Assert.Equal(UpdateStage.Failed, window.Updates!.Stage);
-        window.Close();
-    });
-
-    [Fact]
-    public Task The_settings_ask_for_a_token() => Headless.RunAsync(() =>
-    {
-        var window = Window(new FakeUpdater { IsPrivate = true });
-        window.Width = 1200;
-        window.Height = 760;
-        window.Show();
-        Assert.True(window.Commands.Execute(AppCommands.CheckForUpdates));
-        window.Settle();
-
-        Assert.True(window.Named<TextBox>("UpdateToken").IsEffectivelyVisible);
-        Assert.False(window.Named<Button>("RemoveUpdateToken").IsEffectivelyVisible);
-        using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
-        Screenshots.Save(frame, "settings-update-token");
-        window.Close();
-    });
 
     [Fact]
     public Task An_update_found_at_start_offers_a_restart_that_installs_it() => Headless.RunAsync(() =>

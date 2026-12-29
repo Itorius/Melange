@@ -7,38 +7,17 @@ namespace Melange.App.Services;
 /// <summary>Updates from the releases that <c>build/pack.ps1</c> makes (docs/architecture/12-releases.md).</summary>
 public sealed class VelopackUpdater : IAppUpdater
 {
-    private readonly string _url;
-    private UpdateManager _manager;
+    private readonly UpdateManager _manager;
     private UpdateInfo? _found;
 
     /// <param name="url">A GitHub repository whose releases hold the versions, or any other folder or address with the packed files.</param>
-    /// <param name="token">The GitHub token to read a private repository with; null for none.</param>
-    public VelopackUpdater(string url, string? token = null)
+    public VelopackUpdater(string url)
     {
         ArgumentException.ThrowIfNullOrEmpty(url);
-        _url = url;
-        _manager = CreateManager();
-        Token = token;
+        _manager = Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Host == "github.com"
+            ? new UpdateManager(new GithubSource(url, accessToken: null, prerelease: false))
+            : new UpdateManager(url);
     }
-
-    private bool IsGitHub => Uri.TryCreate(_url, UriKind.Absolute, out var uri) && uri.Host == "github.com";
-
-    public bool NeedsToken => IsGitHub && Token is null;
-
-    public string? Token
-    {
-        get;
-        set
-        {
-            field = value;
-            _found = null;
-            _manager = CreateManager();
-        }
-    }
-
-    private UpdateManager CreateManager() => IsGitHub
-        ? new UpdateManager(new GithubSource(_url, Token, prerelease: false))
-        : new UpdateManager(_url);
 
     /// <summary>The address built into this copy (<c>UpdateUrl</c> in the project file).</summary>
     public static string DefaultUrl { get; } =
