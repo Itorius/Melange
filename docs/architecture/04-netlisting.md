@@ -4,52 +4,45 @@
 
 ```mermaid
 flowchart LR
-    S[Snapshot] --> E[ERC]
-    S --> C[Connectivity]
-    C --> EL[Elaboration]
-    L[Library + model index] --> EL
+    S[Snapshot] --> C[Connectivity]
+    C --> EL[Elaboration and checks]
+    L[Library] --> EL
     P[Simulation profile] --> EL
     EL --> IR[Netlist IR]
     IR --> V[Dialect validation]
     V --> W[Dialect writer]
     W --> T[Netlist text]
     W --> SM[Source map]
-    E & V --> D[Diagnostics]
+    EL & V --> D[Diagnostics]
 ```
 
 1. **Connectivity** gives nets per sheet ([03](03-schematic-model.md)).
-2. **Elaboration** resolves each instance to its definition, evaluates templates,
-   collects required `.include`/`.lib` lines, turns child sheets into subcircuits,
-   and adds the analysis, sweep, save and measurement statements from the selected
-   simulation profile.
+2. **Elaboration** (`Elaborator`) resolves each instance to its definition, gives elements and nodes legal unique names, turns sheets used
+   as blocks into subcircuits and checks what would make the netlist useless, such as a missing ground.
 3. The result is a **simulator-neutral IR**.
-4. **Dialect validation** checks the IR against the backend's capabilities (for
-   example "noise analysis not supported" or "this B-source syntax is LTspice-only").
-5. A **dialect writer** prints the IR as text for one simulator and records the
+4. **Dialect validation** reports what the simulator cannot do, such as an analysis it does not have or a sweep of a source that
+   does not exist.
+5. A **dialect writer** prints the IR as text for one simulator, with the models the parts bring along, and records the lines in the
    **source map**.
 
-All steps are pure functions of their inputs, run on a background thread, and are
-covered by golden-file tests.
+All steps are pure functions of their inputs and are covered by golden-file tests.
 
 ## Netlist IR
 
 ```text
 NetlistDocument
   Title
-  Includes        [ Include(path, kind: include | lib, section?) ]
-  Parameters      [ Param(name, expr) ]
-  Models          [ ModelCard(name, type, params) ]          inline .model
-  Subcircuits     [ Subckt(name, ports, params, body: [Element]) ]
-  Elements        [ Element(kind/prefix, name, nodes, value?, model?, params, origin) ]
-  Analyses        [ Op | Dc | Ac | Tran | Noise | ... ]     from Melange.Analysis
-  Sweeps          [ Step(param, list | lin | dec | oct) ]   parameter sweeps
-  Saves           [ Save(vector) ]
-  Measures        [ Measure(name, analysis, expression) ]
-  Options         [ Option(name, value) ]
-  RawDirectives   [ Raw(text, dialect?, origin) ]           escape hatch
+  Profile         the simulation profile: analysis, sweeps, saves, measurements, options
+  Elements        [ NetlistElement(name, designator, definition, nodes, properties, origin) ]
+  Subcircuits     [ NetlistSubcircuit(name, sheet, ports, parameters, elements, directives) ]
+  GlobalNodes     nets that are the same inside every block
+  RawDirectives   [ RawDirective(text, origin) ]     copied as written
+  Tolerance       part values per tolerance run
+  SourceMap
 ```
 
-`origin` on every node is the `ObjectId` (and sheet path) that produced it.
+`origin` is the `ObjectId` of the object, and of its sheet, that a statement comes from. An element keeps its definition
+and values instead of text, so each dialect prints it with its own template.
 
 ### Sheets used as blocks
 
@@ -78,10 +71,9 @@ Analyses are typed records with units, not strings:
 be a list. A DC sweep has one source: the outer sources of a nested one are sweeps of the profile, which is the same
 circuit run in the same order (LTspice gives identical results). The UI binds forms
 to these records; the writers print them per dialect. Users who need something
-exotic use a raw directive, which is shown with a warning badge when the selected
-simulator differs from the one it was written for.
+exotic use a raw directive on the sheet.
 
-### Tolerance runs (built in M10)
+### Tolerance runs
 
 A profile with `ToleranceSettings` repeats its analysis with the values of resistors, capacitors and inductors moved
 within their tolerances: Monte Carlo (random values) or worst case (every combination of limits, for up to 10 parts).
@@ -103,44 +95,34 @@ A part inside a block gets its deviation through a parameter of the `.subckt`, s
 
 ## Dialects
 
-Each simulator package provides an `INetlistDialect`:
+Each simulator package provides an `INetlistDialect`; `LTspiceDialect` is the only one so far:
 
 ```csharp
 public interface INetlistDialect
 {
-    string Id { get; }                                   // "ngspice", "ltspice", "qspice"
-    DialectCapabilities Capabilities { get; }
-    IEnumerable<Diagnostic> Validate(NetlistDocument doc);
-    NetlistArtifact Write(NetlistDocument doc, NetlistWriteOptions options);
+    string Id { get; }                                   // "ltspice"
+    bool IsNodeName(string name);                        // may this net name stay as it is?
+    IEnumerable<Diagnostic> Validate(NetlistDocument document);
+    NetlistArtifact Write(NetlistDocument document, NetlistWriteOptions? options = null);
+    IReadOnlyList<string> ProfileLines(NetlistDocument document);   // the profile as directives, for exports
 }
 
 public sealed record NetlistArtifact(
     string Text, string FileExtension, SourceMap SourceMap, IReadOnlyList<Diagnostic> Diagnostics);
 ```
 
-Known differences the writers must handle (non-exhaustive, to be verified against
-each simulator's documentation and with golden files):
+What a dialect cannot express is an error or a warning. It is never dropped silently.
 
-| Topic | ngspice | LTspice | QSPICE |
-|---|---|---|---|
-| Parameter sweeps | No `.step`; Melange orchestrates multiple runs or emits a `.control` loop | Native `.step` | Native `.step` |
-| Measurements | `.meas` (and `meas` in `.control`) | `.meas`, results in `.log` | `.meas`, post-processed |
-| Name case | Lower-cases vectors | Preserves | Preserves |
-| Instance extras | Standard SPICE3 | `Rser`, `Cpar`, `Rpar` on L/C/V | Own extensions |
-| Behavioural sources | `B` with ngspice functions | `B` with LTspice functions | `B` and own devices (C++/Verilog blocks) |
-| Waveform compression | n/a | On by default, `.options plotwinsize=0` turns it off | n/a |
-| Output file | `-r file.raw` | `<netlist>.raw` | `<netlist>.qraw` |
+The LTspice dialect writes `.step` for sweeps, `.meas` for measurements and, unless the profile allows compressed waveforms,
+`.options plotwinsize=0`, because LTspice compresses them lossily by default.
 
-The neutral IR models the common subset; per-dialect templates and raw directives
-cover the rest. When a profile needs something a dialect cannot express (for
-example `.step` on ngspice), the dialect either rewrites it (orchestrated sweep) or
-reports a clear diagnostic. It never silently drops it.
+Other simulators differ in more than syntax, which is why sweeps and measurements are data in the profile and not text. ngspice, for
+example, has no `.step`: Melange would have to run the circuit once per value.
 
 ## Name sanitization
 
-Designators and net names are mapped to legal SPICE identifiers per dialect
-(reserved names, case, characters like `/` and spaces, hierarchical separators).
-A net name the simulator takes as it is stays unchanged (LTspice takes `+V` and `$G_VDD`), so
+Designators and net names become legal SPICE identifiers: other characters than ASCII letters, digits and `_` are replaced by `_`, and
+names that would clash get a number. A net name the simulator takes as it is stays unchanged (LTspice takes `+V` and `$G_VDD`), so
 expressions and directives that use it keep working.
 The mapping is recorded in the source map so the UI always shows the user's names.
 
@@ -162,11 +144,3 @@ Used to (a) turn simulator errors like `line 14: unknown model 2N3904X` into a
 diagnostic on the right component, and (b) translate result vectors `V(n003)`,
 `I(R1)`, `V(x1:out)` back to schematic nets and parts for cross-probing and for
 user-facing trace names.
-
-## Decisions
-
-- *Proposed:* neutral IR + per-simulator dialect writers; capabilities checked before writing.
-- *Proposed:* parameter sweeps are part of the profile; dialects either use native
-  `.step` or Melange orchestrates multiple runs.
-- *Proposed:* raw directives are allowed but tagged with their dialect and flagged
-  when the chosen simulator differs.
