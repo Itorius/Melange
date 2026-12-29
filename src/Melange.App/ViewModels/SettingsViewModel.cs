@@ -11,8 +11,8 @@ using Melange.Simulators.LTspice;
 namespace Melange.App.ViewModels;
 
 /// <summary>
-/// The settings, shown over the window in sections: theme and interface scale, where LTspice is, and keyboard
-/// shortcuts. Every change applies at once and is saved; there is no OK button.
+/// The settings, shown over the window in sections: theme and interface scale, where LTspice is, keyboard
+/// shortcuts, and updates. Every change applies at once and is saved; there is no OK button.
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
@@ -80,11 +80,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial bool IsOpen { get; private set; }
 
     /// <summary>The sections, as listed on the left.</summary>
-    public static IReadOnlyList<string> Sections { get; } = ["Appearance", "Simulators", "Keyboard shortcuts"];
+    public static IReadOnlyList<string> Sections { get; } = ["Appearance", "Simulators", "Keyboard shortcuts", "Updates"];
 
     /// <summary>The section shown, one of <see cref="Sections"/>.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsAppearance), nameof(ShowsSimulators), nameof(ShowsShortcuts))]
+    [NotifyPropertyChangedFor(nameof(ShowsAppearance), nameof(ShowsSimulators), nameof(ShowsShortcuts), nameof(ShowsUpdates))]
     public partial string Section { get; set; } = Sections[0];
 
     public bool ShowsAppearance => Section == Sections[0];
@@ -92,6 +92,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool ShowsSimulators => Section == Sections[1];
 
     public bool ShowsShortcuts => Section == Sections[2];
+
+    public bool ShowsUpdates => Section == Sections[3];
+
+    /// <summary>The Updates section, given by the window; null (nothing to show) in tests that do not need it.</summary>
+    [ObservableProperty]
+    public partial UpdatesViewModel? Updates { get; set; }
 
     /// <summary>Installing LTspice, offered while it is not found.</summary>
     public LTspiceSetupViewModel? LTspiceSetup { get; }

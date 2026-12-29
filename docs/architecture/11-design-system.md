@@ -243,6 +243,7 @@ shortcut is recorded, Esc only cancels that. Every change applies at once and is
   shortcut and press the new keys (Esc cancels); the page takes the keys before the window can
   run them. A shortcut used by two commands is marked on both, naming the other. Each row can be
   cleared or reset, and Reset all shortcuts drops every override.
+- **Updates:** the version, and looking for a newer one ([12](12-releases.md)).
 
 ## User settings
 

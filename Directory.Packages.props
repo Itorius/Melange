@@ -13,6 +13,9 @@
     <PackageVersion Include="Dock.Model.Mvvm" Version="12.2.0" />
     <PackageVersion Include="Dock.Serializer.SystemTextJson" Version="12.2.0" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
+    <!-- Installer and updates; keep the same version as vpk in .config/dotnet-tools.json. -->
+    <PackageVersion Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
   <ItemGroup Label="Benchmarks">

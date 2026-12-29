@@ -23,6 +23,15 @@ Tests run on Microsoft.Testing.Platform (opted in via `global.json`). Tests that
 simulator are marked `[Trait("Requires", "ltspice")]`, skip themselves when it is not installed,
 and are excluded in CI (`--filter-not-trait "Requires=ltspice"`).
 
+## Installer
+
+```sh
+pwsh build/pack.ps1 -Version 0.2.0
+```
+
+makes the Windows installer in `artifacts/releases`. Installed copies update themselves: see
+[installer and updates](docs/architecture/12-releases.md).
+
 ## Desktop app
 
 ```sh
