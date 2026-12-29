@@ -5,49 +5,53 @@
 ```mermaid
 classDiagram
     class Project {
-        ProjectId Id
-        ImmutableList~SheetRef~ Sheets
-        ImmutableList~LibraryRef~ Libraries
+        string Name
+        SchematicDocument Schematic
         ImmutableList~SimulationProfile~ Profiles
-        SimulatorPreferences Simulators
+        PlotLayouts, Expressions, ResultFiles
+        string PreferredSimulator
+        SheetPaths
+    }
+    class SchematicDocument {
+        ImmutableList~Sheet~ Sheets
     }
     class Sheet {
-        SheetId Id
+        ObjectId Id
         string Name
-        ImmutableDictionary~ObjectId,ComponentInstance~ Components
-        ImmutableDictionary~ObjectId,Wire~ Wires
-        ImmutableDictionary~ObjectId,NetLabel~ Labels
-        ImmutableDictionary~ObjectId,Port~ Ports
-        ImmutableDictionary~ObjectId,TextItem~ Texts
-        ImmutableDictionary~ObjectId,Directive~ Directives
+        ImmutableSortedDictionary~ObjectId,SheetObject~ Objects
+    }
+    class SheetObject {
+        <<abstract>>
+        ObjectId Id
     }
     class ComponentInstance {
-        ObjectId Id
         ComponentRef Definition
         string Designator
         GridPoint Position
         Orientation Orientation
         PropertyBag Properties
-        DialectOverrides Overrides
     }
     class Wire {
-        ObjectId Id
         GridPoint A
         GridPoint B
     }
     class NetLabel {
-        ObjectId Id
         GridPoint Anchor
         string Name
         LabelScope Scope
         LabelOrigin Origin
         bool Vertical
     }
-    Project "1" --> "*" Sheet
-    Sheet "1" --> "*" ComponentInstance
-    Sheet "1" --> "*" Wire
-    Sheet "1" --> "*" NetLabel
+    Project "1" --> "1" SchematicDocument
+    SchematicDocument "1" --> "*" Sheet
+    Sheet "1" --> "*" SheetObject
+    SheetObject <|-- ComponentInstance
+    SheetObject <|-- Wire
+    SheetObject <|-- NetLabel
 ```
+
+`Port`, `TextItem` and `Directive` are sheet objects too. `Project` is in `Melange.IO`, since it is what the files hold; the rest is
+in `Melange.Schematic`.
 
 ## Key choices
 
@@ -56,35 +60,32 @@ classDiagram
 The document is a tree of C# `record`s over `System.Collections.Immutable`
 collections. An edit is a function `Snapshot -> Snapshot`.
 
-- **Undo/redo** is a stack of snapshots (structural sharing keeps it cheap); each
-  entry stores the snapshot and a human-readable label ("Move 3 items").
-- **Background work** (netlisting, ERC, autosave) gets a snapshot and cannot race.
-- **Change notification**: the editor service diffs old and new snapshots by
-  `ObjectId` to update the spatial index and the view models incrementally.
-- Edits are expressed as small operations (`AddComponent`, `MoveObjects`,
-  `SetProperty`, `ConnectWire`, ...) so they can be logged, merged
-  (consecutive drags become one undo step) and tested in isolation.
+- **Undo/redo** (`EditHistory`) is a stack of up to 1000 snapshots; sharing what did not change keeps it cheap. Each entry has
+  the edit with a label for the user ("Move 3 items").
+- **Background work** (runs, autosave) gets a snapshot and cannot race.
+- **Change notification**: `SchematicDiff` compares the old and the new snapshot by `ObjectId`, and the spatial index
+  updates only what changed.
+- Edits are small records (`AddObjects`, `MoveObjects`, `SetProperty`, `PlaceWires`, `CompositeEdit`, ...) with an `Apply`
+  function. Consecutive ones can be merged, so a drag is one undo step, and each is tested in isolation.
 
 Trade-off: more allocation than a mutable model, irrelevant at schematic sizes
 (thousands, not millions, of objects).
 
 ### Integer grid coordinates
 
-`GridPoint` is a pair of `int`s in fine "base units" (proposed: 1 unit = 1/16 of
-the default snap grid). Integer coordinates make connectivity exact: two pins connect
+`GridPoint` is a pair of `int`s; the snap grid is 16 units. Integer coordinates make connectivity exact: two pins connect
 when their coordinates are equal, not "within epsilon". Orientation is one of eight
 values (4 rotations x mirror), applied as an integer transform.
 
 ### Stable ids
 
-Every object has an `ObjectId` (ULID string, sortable, generated once). Ids make
+Every object has an `ObjectId` (a ULID: sortable, generated once). Ids make
 diffs, source maps, cross-probing, and copy/paste between sheets reliable.
-Designators (`R1`) are user-visible names, kept unique by an annotator, but are
-not identities.
+Designators (`R1`) are user-visible names, not identities. New and pasted parts get a free one, and a check reports duplicates.
 
 ## Connectivity (net extraction)
 
-Computed on demand from a snapshot, cached per snapshot:
+`NetExtractor` computes the nets on demand and caches them per snapshot:
 
 1. Collect connection points: wire endpoints, pin positions (after the
    instance transform), label anchors, port anchors.
@@ -92,10 +93,10 @@ Computed on demand from a snapshot, cached per snapshot:
    the interior of another wire segment creates a T-junction and unites too
    (crossing wires without an endpoint do **not** connect, as in LTspice).
 3. Labels with the same name unite their groups (scope: sheet-local or global).
-4. Ground symbol and global nets (`0`, `GND`) map to SPICE node `0`.
-5. Assign net names by priority: explicit label > port > global > auto (`N001`...).
-   Auto names are stable across edits where possible (derived from the lowest
-   ObjectId in the net) so plots don't lose their traces after a small edit.
+4. Ground symbols, and labels or ports named `0` or `GND`, are SPICE node `0`.
+5. Assign net names by priority: label > port > global label > auto (`N001`...). Auto names are numbered in the order
+   of the nets' keys (`NetKey`, the net's oldest object), so they survive additions elsewhere. They can shift when an earlier net is
+   removed or named.
 
 A rename (`RenameNet`) takes the other labels and ports along that are joined by the name, unless the user says not to.
 `NameChange` in `Melange.Application`, which a part's new designator goes through too, compares the nets and parts before
@@ -105,8 +106,8 @@ values. Named expressions and plot layouts are not undo steps; the session chang
 another net or part still has the old name, what refers to it is left alone. The Inspector can also
 change just the name, for one rename at a time.
 
-Output: `Connectivity { Nets, PinToNet, NetToObjects }`, used by the netlister, ERC,
-highlighting and cross-probing. Junction dots are drawn from this data; they are
+The result, `ConnectivityResult`, has the nets, the net of each pin and the nets of each object. The netlister, the checks,
+highlighting and cross-probing use it. Junction dots are drawn from this data; they are
 not stored.
 
 ## Hierarchy
@@ -140,50 +141,53 @@ library (`Melange.Library`):
 
 ```text
 ComponentDefinition
-  Id              "melange.passive.resistor"
-  Symbol          SymbolRef (graphics + pins)
-  SpicePrefix     'R'
-  PinOrder        [ "1", "2" ]                 -> SPICE node order
-  Parameters      [ value: Resistance (required), tc1, tc2, m ... ] with types/units
-  Template        "{prefix}{ref} {nodes} {value} {?tc1:tc1={tc1}}"
-  DialectTemplates  { ltspice: "...", qspice: "..." }    optional overrides
-  ModelBinding    none | .model name | .subckt name (+ library file)
+  Reference         "melange-basic:capacitor"     source and name, what a schematic stores
+  SpicePrefix       "C"
+  Pins              in SPICE node order
+  Parameters        value (required), ic ...      each with a description and what it accepts
+  Template          "{name} {nodes} {value}{?ic: ic={ic}}"
+  DialectTemplates  { ltspice: "..." }            optional, for simulators with another syntax
+  Kind              Element | Ground | Jumper
+  ModelParameter    the parameter that names the part's .model
+  ModelText         the .subckt or .model the part brings along
+  ModelPath         a file the netlist has to load whole
 ```
 
-- **Symbols** are vector graphics (lines, arcs, rects, text) plus pins with
-  names, numbers and positions. Melange's own format is JSON ([07](07-file-formats.md));
-  LTspice `.asy` symbols are read directly (see below).
-- **Model index**: the library scans configured `.lib`/`.mod`/`.sub` files and
-  indexes `.model` and `.subckt` names with their pin lists, so the UI can offer a
-  model picker and the netlister knows which `.include`/`.lib` lines to emit.
+- In a template, `{name}`, `{nodes}` and parameters are filled in, `{?x: ...}` is written only when `x` has a value, and
+  `{pin_S}` is the node of pin S.
+- **Symbols** (`SymbolDefinition`) are vector graphics plus pins with names and positions. They are loaded apart from
+  the definition. Melange's own are JSON files ([07](07-file-formats.md)); LTspice `.asy` symbols are read directly (see below).
 - **Parameter values** are stored as entered (strings), parsed by `Melange.Core`'s
   engineering-notation parser (`4k7`, `1meg`, `10u`, `{Rload*2}`) for validation
   and display. Expressions in braces are passed through to the simulator.
-- **Per-dialect overrides** let one instance carry simulator-specific extras (e.g.
-  LTspice `Rser=` on a capacitor) without polluting the neutral model.
+- What only one simulator knows, such as LTspice's `Rser` of an inductor, is a parameter that only that dialect's template uses.
 
 ## Component library sources
 
-Owner decision: use the LTspice library, unless open libraries are available.
-The library is therefore an aggregation of **library sources** behind one interface:
+The library is made of **library sources** behind one interface:
 
 ```csharp
 public interface ILibrarySource
 {
-    string Id { get; }                         // "ltspice", "melange-basic", "project"
-    LibraryLicence Licence { get; }            // shown in the UI; drives what may be copied into projects
-    IAsyncEnumerable<ComponentDefinition> EnumerateAsync(CancellationToken ct);
-    IModelIndex Models { get; }                // .model / .subckt names and pins
+    string Id { get; }                               // "melange-basic", "ltspice", "models"
+    string DisplayName { get; }                      // the part's badge in the Library pane
+    IReadOnlyList<PartInfo>? ImmediateParts { get; } // known without any I/O
+    IAsyncEnumerable<IReadOnlyList<PartInfo>> ScanAsync(CancellationToken cancellationToken);
+    ComponentDefinition? LoadDefinition(string name);
+    SymbolDefinition? LoadSymbol(string name);
 }
 ```
 
+Listing gives only names, descriptions and categories, in batches from a background thread. A part's definition and symbol are
+loaded when it is used.
+
 | Source | Content | Shipped with Melange? |
 |---|---|---|
-| `melange-basic` | Small open library drawn by us: R, L, C, K, V/I sources (DC, pulse, sine, PWL, AC), E/F/G/H, B, diode, BJT, MOSFET, JFET, switch, ideal opamp subckt, ground, ports | Yes (same licence as Melange) |
+| `melange-basic` | A small library drawn by us: resistor, capacitor, inductor, voltage and current source, diode, NPN, PNP, N- and P-channel MOSFET, ground | Yes (same licence as Melange) |
 | `ltspice` | Read **in place** from the user's LTspice installation: symbols (`lib/sym/**/*.asy`), standard component databases (`lib/cmp/standard.*`), models and subcircuits (`lib/sub`, vendor `.lib` files) | No, never copied or redistributed |
 | `models` | Parts made of the SPICE model files (`.lib`, `.sub`, `.mod`, ...) and folders listed in the settings, read **in place** | No, manufacturers' files keep their own licences |
-| Open libraries (candidates) | KiCad's simulation symbols (CC-BY-SA 4.0 with a design exception), vendor-published SPICE models that allow redistribution | Not in v1 (owner decision); revisit after the LTspice milestones |
-| `project` | Project-local symbols, components and models in the project folder | n/a |
+
+A project has no library of its own yet.
 
 Notes:
 
@@ -204,19 +208,15 @@ Notes:
   the user's local app data, older ones under Documents; the user can also add search
   paths). The LTspice backend's detection reports it, and Settings can override it.
 - Parsing of LTspice files (`.asy`, `.asc`, `cmp` databases) lives in one place,
-  `Melange.Formats.LTspice`, shared by the library source and the `.asc` importer.
+  `Melange.Formats.LTspice`, shared by the library source, the `.asc` importer and the export.
 - `melange-basic` guarantees that Melange works (and its tests run) without LTspice.
   When both libraries offer a part, the UI shows both, with the source as a badge.
 - The Library pane lists every part under its category. Basic parts of all sources share
   the categories of `PartCategories` (by SPICE prefix) and start expanded; other parts go by
   the first two folders of their path (`OpAmps`, `Contrib/Wurth`) and start collapsed.
 - A schematic stores a reference (`ltspice:res`, `melange-basic:resistor`), never a copy
-  of vendor symbol graphics. Opening a project on a machine without LTspice shows
-  placeholder boxes with pins and a "library missing" diagnostic, but netlisting
-  still works for primitives because the instance keeps its prefix and parameters.
-- Models written in LTspice syntax may not work on other simulators. ngspice has an
-  LTspice compatibility mode (`ngbehavior=lt`) that its dialect turns on when an
-  LTspice model library is used; anything else is reported by dialect validation.
+  of vendor symbol graphics. On a machine without LTspice its parts are drawn as placeholder boxes with pins and are reported.
+  LTspice's basic parts (`LTspicePrimitives`) still connect and netlist there; other parts have to be found first.
 
 ### Imported model files
 
@@ -242,20 +242,8 @@ three seconds in the background. `Melange.Application.Models.ImportedModels` mak
 - Two parts of the same name from different files still clash when one circuit uses both, and LTspice says so.
 - The files belong to the user, not to the project: on another computer they have to be listed in its settings too.
 
-## ERC (electrical rules check)
+## Checks
 
-Run before netlisting and live in the editor: no ground, floating nets, unconnected
-pins, duplicate designators, missing required parameters, missing models, label
-names that collide with SPICE reserved names. Results are `Diagnostic`s pointing at
-`ObjectId`s, so the editor can highlight them.
-
-## Decisions
-
-- *Proposed:* immutable record-based model with snapshot undo.
-- *Proposed:* integer grid coordinates; connectivity by exact coordinates and union-find.
-- *Proposed:* hierarchy emitted as `.subckt`, not flattened.
-- *Proposed:* component definition = symbol + SPICE template + parameter schema,
-  with optional per-dialect templates.
-- *Decided (owner):* the LTspice library is used from the user's install. *Proposed:* a
-  small own open library (`melange-basic`) ships with Melange, and open libraries are
-  added as further sources.
+`DesignChecks` runs on every change and fills the Problems pane: no ground, unconnected pins, duplicate designators, missing required
+values, parts that are in no library or have no symbol, and problems with blocks. Each `Diagnostic` names the `ObjectId`s it is about, so the
+pane can select them. Netlisting repeats the checks that matter to it and refuses a circuit with errors.

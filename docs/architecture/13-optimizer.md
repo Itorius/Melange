@@ -59,9 +59,6 @@ simulations.
 `OptimizationResult` has every value and goal before and after, and a `SchematicEdit` that applies the values. Nothing changes until the user
 applies it, and it is one undo step. A `.param` is changed in place: the rest of the directive stays as it was written.
 
-## Decisions
+## Why it is Melange's own
 
-- The settings are stored per profile, since goals are read from its analysis.
-- Melange does the search itself instead of using a simulator's optimizer. LTspice has none, and other simulators will work the same way
-  through their netlist dialect.
-- Values are never applied on their own.
+LTspice has no optimizer. Searching in Melange also means that another simulator would work the same way through its dialect.

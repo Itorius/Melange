@@ -2,14 +2,12 @@
 
 ## Native files
 
-| File | Extension (proposed) | Content |
+| File | Extension | Content |
 |---|---|---|
-| Project | `.mproj` | Sheet list, library references, simulation profiles, simulator preferences, plot layouts, named expressions |
+| Project | `.mproj` | List of sheets, simulation profiles and the active one, preferred simulator, plot layouts, named expressions, links to other result files |
 | Schematic sheet | `.msch` | One sheet: components, wires, labels, ports, texts, directives |
-| Symbol | `.msym` | Graphics + pins for one symbol |
-| Component library | `.mlib` | Component definitions (symbol ref, SPICE template, parameter schema) |
-| Per-user state | `.melange/` folder | Run folders, caches, window layout. Not versioned (gitignored) |
-| Simulator catalog | `simulators.json` | Download sources for simulators ([05](05-simulators.md#provisioning-downloading-simulators-from-settings)). Lives in the Melange repo, not in projects |
+| Symbol | `.msym` | Graphics + pins for one symbol. Used for `melange-basic`; a project has no symbols of its own yet |
+| Run data | `.melange/` folder | Runs and their results. Not for version control |
 
 A project is a folder:
 
@@ -19,30 +17,27 @@ MyFilter/
   sheets/
     top.msch
     opamp_stage.msch
-  lib/                     project-local symbols, components, SPICE models
-    my_opamp.msym
-    my_parts.mlib
-    models/tl072.lib
-  .melange/                per-user, gitignored
+  .melange/                not for version control
     runs/...
-    cache/...
 ```
 
-Proposed rationale: one file per sheet keeps diffs and merges local, and a folder
-holds project-local models naturally. The alternative, a single-file project, is
-easier to email but worse in git; see [09](09-open-questions.md).
+One file per sheet keeps diffs and merges local.
+
+The window layout and other settings belong to the user, not to the project ([11](11-design-system.md#user-settings)). So do autosaves, which
+are in the user's own folder (`AppFolders.State`).
 
 ## Encoding rules
 
-- **JSON**, UTF-8, LF, pretty-printed, via `System.Text.Json` source generation.
+- **JSON**, UTF-8, LF, pretty-printed, written with `System.Text.Json`.
 - **Stable output**: collections sorted by `ObjectId`, properties in a fixed order,
   no floating-point coordinates (integers only), no timestamps in content files.
   Saving an unchanged document produces byte-identical output.
 - **Versioned**: every file has `"format": "melange.schematic"`, `"version": N`.
   Loading runs a chain of migrations `vN -> vN+1` on the JSON DOM before
-  deserializing. Older versions stay readable forever; a newer version than the
+  deserializing. Every format is at version 1, so there are no migrations yet. A newer version than the
   app knows is opened read-only with a warning.
-- Paths inside files are relative to the project folder.
+- Files are replaced only when all of them could be written.
+- Paths of sheets are relative to the project folder and cannot leave it. Result files elsewhere have full paths.
 - Unknown properties are preserved on round trip (extension data), so a file
   edited by a newer version is not silently stripped by an older one.
 
@@ -57,7 +52,7 @@ Example (abridged):
   "components": [
     {
       "id": "01JFX5V0A1B2C3D4E5F6G7H8J9",
-      "definition": "melange.passive.resistor",
+      "definition": "melange-basic:resistor",
       "designator": "R1",
       "position": [320, 160],
       "orientation": "R90",
@@ -79,24 +74,23 @@ A label can also have an `origin`, the point of its name that sits on the anchor
 
 ## Netlists and results
 
-Netlists (`.cir`/`.net`) and raw files (`.raw`/`.qraw`) are artifacts of a run
+Netlists (`.net`) and raw files (`.raw`) are artifacts of a run
 and live in run folders ([05](05-simulators.md)). They are never the source of truth.
 
 ## Import and export
 
-| Direction | Format | Priority | Notes |
-|---|---|---|---|
-| Import | LTspice `.asc` | High | Large body of existing circuits and examples. Text format, well understood by the community. Symbols resolve to the `ltspice` library source, read from the user's install (`.asy` files are read in place, not converted, see [03](03-schematic-model.md#component-library-sources)). Some features (e.g. some attribute visibility, unusual symbols) map imperfectly; import reports what it skipped |
-| Import | SPICE models (`.lib`, `.sub`, `.mod`, ...) | Built | Become parts in the library, see [03](03-schematic-model.md#imported-model-files) |
-| Import | SPICE netlist (`.cir`) | Medium | Imports as a "netlist-only" design (simulate/plot without a schematic) rather than auto-generated schematics |
-| Import | QSPICE `.qsch` | Low | Format to be investigated |
-| Import | KiCad symbols | Low | Possible source for a symbol library (licence permitting) |
-| Export | Netlist per dialect | High | Already produced by the netlister |
-| Export | LTspice `.asc` | Built | Lets users hand a design to LTspice users |
-| Export | Schematics | Built | PDF, SVG, PNG |
-| Export | Plots | Built | CSV, PNG, SVG, PDF |
+| Direction | Format | Notes |
+|---|---|---|
+| Import | LTspice `.asc` | Becomes a project. Symbols are read from the user's LTspice, see [03](03-schematic-model.md#component-library-sources) |
+| Import | SPICE models (`.lib`, `.sub`, `.mod`, ...) | Become parts in the library, see [03](03-schematic-model.md#imported-model-files) |
+| Export | Netlist | `melange netlist`, or *Open netlist* on a run in the Project pane |
+| Export | LTspice `.asc` | Hands a design to LTspice users |
+| Export | Schematics | PDF, SVG, PNG |
+| Export | Plots | CSV, PNG, SVG, PDF |
 
-### LTspice `.asc` import (built in M7)
+Not built: simulating a SPICE netlist without a schematic, and importing QSPICE schematics or KiCad symbols.
+
+### LTspice `.asc` import
 
 *File > Import LTspice schematic*, dropping an `.asc` on the window, or `melange import` make a new
 project; the `.asc` is only read. `Melange.IO.Import.AscImporter` does the mapping:
@@ -156,9 +150,3 @@ The tests turn the exported files into a netlist by LTspice's rules and compare 
 - *File > Export > Plot as image or PDF*: the plot as it is on screen (view, panes, cursors with their readout), with its
   legend above it.
 - Both are always in the colours of the light theme. They use the drawing code of the screen (`Melange.Controls.Export`).
-
-## Decisions
-
-- *Proposed:* folder-based project with one JSON file per sheet.
-- *Proposed:* deterministic serialization with explicit format versions and migrations.
-- *Proposed:* LTspice `.asc` import is the first interop feature.

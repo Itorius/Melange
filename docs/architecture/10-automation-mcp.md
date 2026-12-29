@@ -1,15 +1,7 @@
 # 10 Automation and MCP
 
-Owner requirement (2026-12-17): Melange should support **MCP** (Model Context
-Protocol) in the future.
-
-Reading of the requirement: Melange exposes an **MCP server**, so that AI agents
-(Claude and other MCP clients) can inspect and edit schematics, configure analyses,
-run simulations and query results. Owner decision: **server first**. Melange acting as an MCP
-*client* (an assistant built into the app) will be decided after the server ships.
-
-Both servers are built (M9): the headless one and the one in the running app. The shared application layer
-below was there from M1, so adding it did not change the architecture.
+Melange has an **MCP server** (Model Context Protocol), so that AI agents such as Claude can inspect and edit schematics, configure
+analyses, run simulations and query results. It runs headless or in the open app. There is no assistant built into Melange itself.
 
 ## One application layer
 
@@ -27,11 +19,11 @@ flowchart TB
     APP --> CORE[Schematic, Library, Netlist,<br/>Simulation, Results, IO]
 ```
 
-- A new UI-free project, **`Melange.Application`**, holds the use cases that the
+- **`Melange.Application`**, which knows no UI, holds the use cases that the
   UI, the CLI and the MCP server share: open/save project, apply edit operations,
   query connectivity, manage simulation profiles, start/cancel runs, open results,
-  sample/measure vectors, render a sheet or plot to an image.
-- **Rule from M1 on:** view models contain no domain logic. Every user action
+  sample and measure vectors.
+- View models contain no domain logic. Every user action
   becomes a call into `Melange.Application`, and every document change is an
   edit operation ([03](03-schematic-model.md)). Anything a user can do, an agent can
   do, because both use the same API.
@@ -39,8 +31,7 @@ flowchart TB
   operations one at a time, whoever sends them (UI, MCP). The immutable snapshot
   model makes this simple: each operation goes from snapshot to snapshot, and
   readers always see a consistent state.
-- Rendering of sheets and plots to PNG/SVG lives below the UI (shared drawing code,
-  rendered headlessly with Skia). This gives agents a way to see what they built, and it
+- `Melange.Controls` draws sheets and plots to PNG and SVG without a window, with the drawing code of the screen. This gives agents a way to see what they built, and it
   also covers export.
 
 ## MCP server
@@ -50,10 +41,10 @@ are not needed for stdio).
 
 ### Two hosting modes
 
-| Mode | Transport | Use case | State |
-|---|---|---|---|
-| **Headless** | stdio: `melange mcp --project <path>` | Agent works on a project without a GUI (CI, scripted design exploration). Same services as the CLI | built |
-| **Attached to the running app** | Streamable HTTP on `localhost` | Agent and user work in the same open project. Agent edits appear live in the editor and on the undo stack | built |
+| Mode | Transport | Use case |
+|---|---|---|
+| **Headless** | stdio: `melange mcp --project <path>` | Agent works on a project without a GUI (CI, scripted design exploration). Same services as the CLI |
+| **Attached to the running app** | Streamable HTTP on `localhost` | Agent and user work in the same open project. Agent edits appear live in the editor and on the undo stack |
 
 `Melange.Mcp` knows the project only through `IAgentHost`: the open session, the library, the simulators and
 the run controller, and `InvokeAsync`, which runs edits and drawing on the thread that owns them. Headless,
@@ -99,7 +90,7 @@ Design notes:
 
 - The attached-mode server is **off by default**. The user enables it in Settings,
   it binds to localhost only and requires a token. The token stays the same between starts, so an agent
-  is set up once (the owner asked for this in December 2026). It is kept encrypted for the Windows user
+  is set up once. It is kept encrypted for the Windows user
   like the update token, and *New key* replaces it. Where it cannot be encrypted, it is new at each start. Requests from web pages (with an `Origin`) are refused.
 - Each agent tool call that edits is **one named undo step** ("Agent: place R3"), so
   the user can review and revert. The status bar shows that agents can connect, and which one is working.
@@ -112,11 +103,3 @@ Design notes:
   Installing software stays a user action in Settings.
 - Simulations started by agents use the same run folders and limits (timeouts,
   parallel runs) as user runs.
-
-## Decisions
-
-- *Proposed:* `Melange.Application` as the single use-case layer for UI, CLI and
-  MCP, introduced in M1. View models stay thin.
-- *Proposed:* MCP server with headless (stdio) and attached (localhost HTTP) modes,
-  built on the official C# SDK, in M9.
-- *Proposed:* provisioning is never exposed over MCP; agent edits are undoable steps.
