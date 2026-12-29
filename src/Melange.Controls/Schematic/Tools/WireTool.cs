@@ -6,7 +6,8 @@ namespace Melange.Controls.Schematic.Tools;
 
 /// <summary>
 /// Draws wires (W). Click to start, click to add corners; a click on a pin, a wire or a label, a second click on the
-/// same point, or Enter finishes. Between clicks the wire runs horizontal then vertical; <c>/</c> swaps that.
+/// same point, or Enter finishes. Between clicks the wire goes the way the pointer left the last corner, then turns:
+/// down and then right makes an L. <c>/</c> turns the corner the other way.
 /// Backspace takes back the last corner and Esc drops the wire. A finished wire is one undo step, and a wire that
 /// ends inside another splits it at a junction.
 /// </summary>
@@ -18,6 +19,12 @@ public sealed class WireTool : SchematicTool
     private readonly List<GridPoint> _points = [];
     private GridPoint _pointer;
 
+    /// <summary>Where the pointer was when the way was last decided.</summary>
+    private GridPoint _wasAt;
+
+    /// <summary>Whether <c>/</c> decided the way of this stretch, so moving the pointer no longer does.</summary>
+    private bool _isTurned;
+
     public WireTool()
     {
         Hint = IdleHint;
@@ -25,7 +32,10 @@ public sealed class WireTool : SchematicTool
 
     public override string Name => "Wire";
 
-    /// <summary>True while the corner runs horizontal first, then vertical.</summary>
+    /// <summary>How near the last corner the way is still open, so that a hand that is not steady does not decide it.</summary>
+    private const int Near = 2 * SchematicCanvas.SnapStep;
+
+    /// <summary>True while the wire runs horizontal first, then vertical.</summary>
     public bool HorizontalFirst { get; private set; } = true;
 
     public bool IsDrawing => _points.Count > 0;
@@ -33,6 +43,7 @@ public sealed class WireTool : SchematicTool
     public override void PointerMoved(ToolPointer pointer)
     {
         _pointer = pointer.Snapped;
+        FollowDirection();
         var kind = Connections.At(Host, _pointer);
         Host.Target = kind == ConnectionKind.None ? null : _pointer;
         UpdatePreview();
@@ -46,9 +57,11 @@ public sealed class WireTool : SchematicTool
         }
 
         _pointer = pointer.Snapped;
+        FollowDirection();
         if (!IsDrawing)
         {
             _points.Add(_pointer);
+            _wasAt = _pointer;
             Hint = DrawingHint;
             UpdatePreview();
             return;
@@ -61,6 +74,7 @@ public sealed class WireTool : SchematicTool
         }
 
         _points.AddRange(Route(_points[^1], _pointer));
+        _isTurned = false;
         if (Connections.At(Host, _pointer) != ConnectionKind.None)
         {
             Finish();
@@ -77,11 +91,18 @@ public sealed class WireTool : SchematicTool
         {
             case Key.OemQuestion or Key.Divide:
                 HorizontalFirst = !HorizontalFirst;
+                _isTurned = true;
                 UpdatePreview();
                 return true;
             case Key.Back when IsDrawing:
                 _points.RemoveAt(_points.Count - 1);
-                if (!IsDrawing)
+                _isTurned = false;
+                if (IsDrawing)
+                {
+                    _wasAt = _points[^1];
+                    FollowDirection();
+                }
+                else
                 {
                     Hint = IdleHint;
                 }
@@ -110,6 +131,26 @@ public sealed class WireTool : SchematicTool
     }
 
     protected override void OnDeactivated() => Host.Target = null;
+
+    /// <summary>
+    /// Takes the way of the wire from how the pointer leaves the last corner: the larger part of the move while it is
+    /// near, and after that only when the pointer is straight across or straight above or below the corner again.
+    /// </summary>
+    private void FollowDirection()
+    {
+        if (!IsDrawing || _isTurned)
+        {
+            return;
+        }
+
+        var (x, y) = (Math.Abs(_pointer.X - _points[^1].X), Math.Abs(_pointer.Y - _points[^1].Y));
+        var isFirst = _wasAt == _points[^1];
+        _wasAt = _pointer;
+        if (x != y && (isFirst || x == 0 || y == 0 || Math.Max(x, y) <= Near))
+        {
+            HorizontalFirst = x > y;
+        }
+    }
 
     /// <summary>The points after <paramref name="from"/> on the way to <paramref name="to"/>: a corner when they are not in line.</summary>
     private IEnumerable<GridPoint> Route(GridPoint from, GridPoint to)
@@ -187,6 +228,7 @@ public sealed class WireTool : SchematicTool
     private void Reset()
     {
         _points.Clear();
+        _isTurned = false;
         Host.Preview = null;
         Hint = IdleHint;
     }
