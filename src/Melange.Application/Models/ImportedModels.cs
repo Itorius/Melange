@@ -8,26 +8,23 @@ using Melange.Library.Symbols;
 
 namespace Melange.Application.Models;
 
-/// <summary>What importing a model file would do, or why it cannot be done.</summary>
-/// <param name="File">The file that was chosen.</param>
-/// <param name="Parts">The parts it adds, those to look at first in front.</param>
-/// <param name="Copies">The files that are copied: the chosen one and those it includes.</param>
-/// <param name="Conflicts">The names of files that would be replaced and have other contents.</param>
+/// <summary>What a model file has to offer.</summary>
+/// <param name="Parts">Its parts, those to look at first in front.</param>
 /// <param name="Problems">What was left out or will not work, in sentences.</param>
-public sealed record ModelImport(
-    string File,
-    IReadOnlyList<PartInfo> Parts,
-    IReadOnlyList<string> Copies,
-    IReadOnlyList<string> Conflicts,
-    IReadOnlyList<string> Problems)
-{
-    public bool CanImport => Parts.Count > 0;
-}
+public sealed record ModelFileCheck(IReadOnlyList<PartInfo> Parts, IReadOnlyList<string> Problems);
+
+/// <summary>What a scan found in one of the user's files or folders.</summary>
+/// <param name="Path">The file or folder, as the user gave it.</param>
+/// <param name="Files">The files that have parts.</param>
+/// <param name="Parts">The parts in them.</param>
+/// <param name="Exists">False when it is not there, or cannot be read.</param>
+public sealed record ModelLibraryReport(string Path, int Files, int Parts, bool Exists);
 
 /// <summary>
-/// The <c>models</c> library: parts made of the SPICE model files the user imported, which are copied to one folder per
-/// user (docs/architecture/03-schematic-model.md, "Component library sources"). Every subcircuit and every diode or
-/// transistor model is a part, called <c>file/name</c> (<c>LM358.lib/LM358</c>). Thread-safe.
+/// The <c>models</c> library: parts made of SPICE model files, which are read where the user keeps them
+/// (docs/architecture/03-schematic-model.md, "Imported model files"). Every subcircuit and every diode or transistor model
+/// is a part, called <c>file/name</c> (<c>LM358.lib/LM358</c>), with the folders in front for a file in a listed folder. As
+/// folders differ between computers, a part is also found by its file's name alone. Thread-safe.
 /// </summary>
 public sealed class ImportedModels : ILibrarySource
 {
@@ -40,16 +37,26 @@ public sealed class ImportedModels : ILibrarySource
     public static IReadOnlyList<string> Extensions { get; } =
         [".lib", ".mod", ".sub", ".subckt", ".cir", ".ckt", ".mdl", ".model", ".spi", ".spice", ".sp", ".fam", ".inc", ".bjt", ".dio", ".jft", ".mos", ".txt"];
 
-    private readonly ConcurrentDictionary<string, (long Length, DateTime Modified, Content Content)> _files = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly EnumerationOptions Everywhere = new() { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Hidden | FileAttributes.System };
 
-    /// <param name="folder">Where the files are kept; it need not exist yet.</param>
-    public ImportedModels(string folder)
+    // Weak, as a folder can have a hundred megabytes of models: only those in use stay in memory.
+    private readonly ConcurrentDictionary<string, WeakReference<Content>> _files = new(StringComparer.Ordinal);
+    private readonly Lazy<Index> _index;
+    private volatile bool _stopped;
+
+    /// <param name="paths">The user's model files and folders. Where two have a part of the same name, the first counts.</param>
+    public ImportedModels(IEnumerable<string> paths)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
-        Folder = Path.GetFullPath(folder);
+        ArgumentNullException.ThrowIfNull(paths);
+        Paths = [.. paths];
+        _index = new(() => new Index(Paths));
     }
 
-    public string Folder { get; }
+    /// <summary>The files and folders it reads.</summary>
+    public IReadOnlyList<string> Paths { get; }
+
+    /// <summary>What the last scan found, for each of <see cref="Paths"/>; empty until one is done.</summary>
+    public IReadOnlyList<ModelLibraryReport> Reports { get; private set; } = [];
 
     public string Id => SourceId;
 
@@ -61,48 +68,46 @@ public sealed class ImportedModels : ILibrarySource
     public static bool IsModelFile(string path) =>
         Path.GetExtension(path) is var extension && !extension.Equals(".txt", StringComparison.OrdinalIgnoreCase) && Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The name of the file a part comes from.</summary>
-    public static string FileOf(PartInfo part)
-    {
-        ArgumentNullException.ThrowIfNull(part);
-        return part.Name.Split('/')[0];
-    }
+    /// <summary>Ends a scan that goes on, when other files are used from now on.</summary>
+    public void Stop() => _stopped = true;
 
     public async IAsyncEnumerable<IReadOnlyList<PartInfo>> ScanAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
         await Task.CompletedTask.ConfigureAwait(false);
-        if (!Directory.Exists(Folder))
+        var found = _index.Value.Files.AsParallel().AsOrdered().WithCancellation(cancellationToken)
+            .Select(f => (f.Root, Parts: _stopped ? [] : Read(f)?.Parts ?? []))
+            .Where(f => f.Parts.Count > 0)
+            .ToList();
+        if (_stopped)
         {
             yield break;
         }
 
-        foreach (var file in Directory.EnumerateFiles(Folder).Order(StringComparer.OrdinalIgnoreCase))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (Load(Path.GetFileName(file)) is { Parts.Count: > 0 } content)
-            {
-                yield return content.Parts;
-            }
-        }
+        var byRoot = found.ToLookup(f => f.Root);
+        Reports = [.. Paths.Select((p, i) => new ModelLibraryReport(p, byRoot[i].Count(), byRoot[i].Sum(f => f.Parts.Count), File.Exists(p) || Directory.Exists(p)))];
+
+        // All at once: every batch makes the lists that show the parts sort them again.
+        yield return [.. found.SelectMany(f => f.Parts)];
     }
 
     public ComponentDefinition? LoadDefinition(string name) => Find(name)?.Definition;
 
     public SymbolDefinition? LoadSymbol(string name) => Find(name)?.Symbol;
 
-    /// <summary>
-    /// Reads a file and says what importing it would do; nothing is written. Throws <see cref="IOException"/> or
-    /// <see cref="UnauthorizedAccessException"/> when it cannot be read.
-    /// </summary>
-    public ModelImport Prepare(string path)
+    /// <summary>The parts of one of the files, also one in a folder, those to look at first in front; empty for other files.</summary>
+    public IReadOnlyList<PartInfo> PartsOf(string path) =>
+        _index.Value.ByPath(System.IO.Path.GetFullPath(path)) is { } file && Read(file) is { } content ? InOrder(content) : [];
+
+    /// <summary>Says what a file has to offer. Throws <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> when it cannot be read.</summary>
+    public static ModelFileCheck Check(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         path = Path.GetFullPath(path);
-        var main = Content.Read(path);
+        var main = Content.Read(new ModelFile(0, path, Path.GetFileName(path), PartCategories.Imported));
         var problems = new List<string>();
         if (main.Library.IsEncrypted && main.Parts.Count == 0)
         {
-            return new ModelImport(path, [], [], [], ["It is encrypted, and its header does not say which parts and pins it has. LTspice can still use it with a symbol of its own."]);
+            return new ModelFileCheck([], ["It is encrypted, and its header does not say which parts and pins it has. LTspice can still use it with a symbol of its own."]);
         }
 
         foreach (var reason in main.Library.Subcircuits.Where(s => s.Unsupported is not null).GroupBy(s => s.Unsupported!))
@@ -110,16 +115,13 @@ public sealed class ImportedModels : ILibrarySource
             problems.Add($"{Some([.. reason.Select(s => s.Name)])} left out: {reason.Key}.");
         }
 
-        // Included files come along, as long as they are next to this one.
-        var (included, absent) = IncludedBy(path);
+        var absent = main.Missing;
         if (absent.Count > 0)
         {
-            problems.Add($"It includes {Names(absent)}, which {(absent.Count == 1 ? "is" : "are")} not next to it. Put {(absent.Count == 1 ? "that file" : "those files")} there and import again.");
+            problems.Add($"It includes {Names(absent)}, which {(absent.Count == 1 ? "is" : "are")} not next to it. Put {(absent.Count == 1 ? "that file" : "those files")} there.");
         }
 
-        var copies = new List<string> { path };
-        copies.AddRange(included);
-        var defined = copies.SelectMany(c => ReadLibrary(c).Defined).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var defined = main.Defined;
 
         // With an include missing, what else is missing follows from that.
         if (main.Parts.Count > 0 && absent.Count == 0)
@@ -136,10 +138,7 @@ public sealed class ImportedModels : ILibrarySource
             problems.Add("It has no subcircuits, and no diode or transistor models.");
         }
 
-        var conflicts = copies.Select(c => (From: c, To: Path.Combine(Folder, Path.GetFileName(c))))
-            .Where(c => !SamePath(c.From, c.To) && File.Exists(c.To) && !File.ReadAllBytes(c.From).AsSpan().SequenceEqual(File.ReadAllBytes(c.To)))
-            .Select(c => Path.GetFileName(c.To));
-        return new ModelImport(path, [.. main.Parts.OrderBy(p => p.Category == BuildingBlocks ? 1 : 0)], copies, [.. conflicts], problems);
+        return new ModelFileCheck(InOrder(main), problems);
 
         string Some(IReadOnlyList<string> names) => names.Count == 1 ? $"{names[0]} was" : names.Count <= 3 ? $"{Names(names)} were" : $"{names.Count} parts were";
         static string Names(IReadOnlyList<string> names) => names.Count switch
@@ -150,117 +149,128 @@ public sealed class ImportedModels : ILibrarySource
         };
     }
 
-    /// <summary>Copies the files of a prepared import, replacing those with the same names. Scan the library again afterwards.</summary>
-    public void Import(ModelImport import)
-    {
-        ArgumentNullException.ThrowIfNull(import);
-        if (!import.CanImport)
-        {
-            throw new ArgumentException($"{import.File} has no parts to import.", nameof(import));
-        }
-
-        Directory.CreateDirectory(Folder);
-
-        // The chosen file comes last: when one fails, there are no parts that lack their other files.
-        foreach (var from in import.Copies.Reverse())
-        {
-            var to = Path.Combine(Folder, Path.GetFileName(from));
-            if (!SamePath(from, to))
-            {
-                Export.OutputFile.Write(to, stream => stream.Write(File.ReadAllBytes(from)));
-            }
-        }
-
-        // Also files that did not change themselves may include one that did.
-        _files.Clear();
-    }
-
-    /// <summary>Deletes Melange's copy of an imported file; its parts are gone after the next scan.</summary>
-    public void Remove(string fileName)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
-        if (PathOf(fileName) is { } path)
-        {
-            File.Delete(path);
-            _files.Clear();
-        }
-    }
+    private static IReadOnlyList<PartInfo> InOrder(Content content) => [.. content.Parts.OrderBy(p => p.Category == BuildingBlocks ? 1 : 0)];
 
     private static ModelLibrary ReadLibrary(string path) => ModelLibraryReader.Read(LTspiceText.Decode(File.ReadAllBytes(path)), path);
 
-    /// <summary>
-    /// The files that a model file includes, also through others, as far as they are next to it; and the names of those
-    /// that are not there.
-    /// </summary>
-    private static (IReadOnlyList<string> Files, IReadOnlyList<string> Missing) IncludedBy(string path)
+    /// <summary>The files that a model file includes, also through others, as far as they are there; and the names of those that are not.</summary>
+    private static (IReadOnlyList<ModelLibrary> Included, IReadOnlyList<string> Missing) IncludedBy(string path, ModelLibrary library)
     {
-        var files = new List<string> { path };
+        var files = new List<(string Path, ModelLibrary Library)> { (path, library) };
         var missing = new List<string>();
         for (var i = 0; i < files.Count; i++)
         {
-            foreach (var include in ReadLibrary(files[i]).Includes)
+            foreach (var include in files[i].Library.Includes)
             {
-                // Only a plain name: where a path leads depends on the computer it was written on.
-                var file = include == Path.GetFileName(include) && !include.Contains('\\', StringComparison.Ordinal) ? Path.Combine(Path.GetDirectoryName(path)!, include) : null;
+                // Paths are relative to the file they are in, as in LTspice. Absolute ones are of the maker's computer, and one to
+                // a server would make Windows sign in there.
+                var relative = include.Replace('\\', '/');
+                var file = relative.StartsWith('/') || Path.IsPathRooted(relative) ? null : Path.GetFullPath(relative, Path.GetDirectoryName(files[i].Path)!);
                 if (file is null || !File.Exists(file))
                 {
                     missing.Add(include);
                 }
-                else if (!files.Contains(file, StringComparer.OrdinalIgnoreCase))
+                else if (!files.Exists(f => f.Path.Equals(file, StringComparison.OrdinalIgnoreCase)))
                 {
-                    files.Add(file);
+                    files.Add((file, ReadLibrary(file)));
                 }
             }
         }
 
-        return (files[1..], [.. missing.Distinct(StringComparer.OrdinalIgnoreCase)]);
+        return ([.. files.Skip(1).Select(f => f.Library)], [.. missing.Distinct(StringComparer.OrdinalIgnoreCase)]);
     }
 
     private ModelPart? Find(string name)
     {
-        var slash = name.IndexOf('/', StringComparison.Ordinal);
-        return slash <= 0 ? null : Load(name[..slash])?.Find(name);
+        var slash = name.LastIndexOf('/');
+        if (slash <= 0)
+        {
+            return null;
+        }
+
+        var (file, part) = (name[..slash], name[(slash + 1)..]);
+        return (_index.Value.ByName(file) is { } listed ? Read(listed)?.Find(part) : null)
+            ?? _index.Value.ByFileName(file[(file.LastIndexOf('/') + 1)..]).Select(f => Read(f)?.Find(part)).FirstOrDefault(p => p is not null);
     }
 
-    private Content? Load(string fileName)
+    private Content? Read(ModelFile file)
     {
-        if (PathOf(fileName) is not { } path || !Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+        if (_files.TryGetValue(file.Path, out var known) && known.TryGetTarget(out var content))
         {
-            return null;
-        }
-
-        var info = new FileInfo(path);
-        if (!info.Exists)
-        {
-            return null;
-        }
-
-        if (_files.TryGetValue(fileName, out var known) && known.Length == info.Length && known.Modified == info.LastWriteTimeUtc)
-        {
-            return known.Content;
+            return content;
         }
 
         try
         {
-            var content = Content.Read(path);
-            _files[fileName] = (info.Length, info.LastWriteTimeUtc, content);
+            content = Content.Read(file);
+            _files[file.Path] = new WeakReference<Content>(content);
             return content;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             // One file that cannot be read does not take the others along.
             return null;
         }
     }
 
-    /// <summary>The path of a file in the folder; null for a name that would leave it.</summary>
-    private string? PathOf(string fileName) =>
-        fileName is "" or "." or ".." || fileName != Path.GetFileName(fileName) || fileName.Contains('\\', StringComparison.Ordinal) || fileName.Contains(':', StringComparison.Ordinal)
-            ? null
-            : Path.Combine(Folder, fileName);
+    /// <summary>A file to read.</summary>
+    /// <param name="Root">Which of <see cref="Paths"/> it is or is in.</param>
+    /// <param name="Path">Its full path.</param>
+    /// <param name="Name">What its parts' names start with.</param>
+    /// <param name="Heading">The heading of its parts in the library.</param>
+    private sealed record ModelFile(int Root, string Path, string Name, string Heading);
 
-    private static bool SamePath(string a, string b) =>
-        string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+    /// <summary>All model files, listed once.</summary>
+    private sealed class Index
+    {
+        private readonly Dictionary<string, ModelFile> _byName = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, ModelFile> _byPath = new(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+        private readonly ILookup<string, ModelFile> _byFileName;
+
+        public Index(IReadOnlyList<string> paths)
+        {
+            for (var i = 0; i < paths.Count; i++)
+            {
+                foreach (var file in List(i, paths[i]))
+                {
+                    if (!_byPath.ContainsKey(file.Path) && _byName.TryAdd(file.Name, file))
+                    {
+                        _byPath.Add(file.Path, file);
+                    }
+                }
+            }
+
+            Files = [.. _byName.Values];
+            _byFileName = Files.ToLookup(f => System.IO.Path.GetFileName(f.Path), StringComparer.OrdinalIgnoreCase);
+        }
+
+        public IReadOnlyList<ModelFile> Files { get; }
+
+        public ModelFile? ByName(string name) => _byName.GetValueOrDefault(name);
+
+        public ModelFile? ByPath(string path) => _byPath.GetValueOrDefault(path);
+
+        public IEnumerable<ModelFile> ByFileName(string name) => _byFileName[name];
+
+        private static IEnumerable<ModelFile> List(int root, string path)
+        {
+            if (File.Exists(path))
+            {
+                return [new ModelFile(root, System.IO.Path.GetFullPath(path), System.IO.Path.GetFileName(path), PartCategories.Imported)];
+            }
+
+            if (!Directory.Exists(path))
+            {
+                return [];
+            }
+
+            var folder = System.IO.Path.GetFullPath(path);
+            return Directory.EnumerateFiles(folder, "*", Everywhere)
+                .Where(f => Extensions.Contains(System.IO.Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
+                .Order(StringComparer.OrdinalIgnoreCase)
+                .Select(f => new ModelFile(root, f, System.IO.Path.GetRelativePath(folder, f).Replace('\\', '/'), $"{PartCategories.Imported}/{System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(f))}"));
+        }
+    }
 
     /// <summary>The parts of one file.</summary>
     private sealed class Content
@@ -270,18 +280,20 @@ public sealed class ImportedModels : ILibrarySource
 
         private readonly Dictionary<string, ModelPart> _parts = new(StringComparer.OrdinalIgnoreCase);
 
-        private Content(ModelLibrary library, string path, IReadOnlyList<ModelLibrary> included)
+        private Content(ModelLibrary library, ModelFile source, IReadOnlyList<ModelLibrary> included, IReadOnlyList<string> missing)
         {
             Library = library;
+            Missing = missing;
+            Defined = included.Prepend(library).SelectMany(l => l.Defined).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var extract = new ModelExtract([library, .. included]);
-            var file = Path.GetFileName(path);
+            var file = Path.GetFileName(source.Path);
             var used = library.Subcircuits.SelectMany(s => s.Uses.Where(u => !u.Equals(s.Name, StringComparison.OrdinalIgnoreCase))).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var parts = new List<(string Name, ModelPart Part, string? Maker, bool IsBlock)>();
             foreach (var subcircuit in library.Subcircuits.Where(s => s.Unsupported is null))
             {
                 var name = NameFor(subcircuit.Name);
-                var part = library.IsEncrypted ? ModelPart.Of(subcircuit, name, null, path) : ModelPart.Of(subcircuit, name, () => extract.Subcircuit(subcircuit));
-                _parts[name] = part;
+                var part = library.IsEncrypted ? ModelPart.Of(subcircuit, name, null, source.Path) : ModelPart.Of(subcircuit, name, () => extract.Subcircuit(subcircuit));
+                _parts[name[(source.Name.Length + 1)..]] = part;
                 parts.Add((name, part, null, used.Contains(subcircuit.Name)));
             }
 
@@ -291,25 +303,25 @@ public sealed class ImportedModels : ILibrarySource
                 var name = NameFor(model.Name);
                 if (ModelPart.Of(model, name, () => extract.Model(model.Name)) is { } part)
                 {
-                    _parts[name] = part;
+                    _parts[name[(source.Name.Length + 1)..]] = part;
                     parts.Add((name, part, model.Manufacturer, library.Subcircuits.Count > 0));
                 }
             }
 
-            var heading = parts.Count(p => !p.IsBlock) > FewParts ? $"{PartCategories.Imported}/{file}" : PartCategories.Imported;
+            var heading = source.Heading == PartCategories.Imported && parts.Count(p => !p.IsBlock) > FewParts ? $"{PartCategories.Imported}/{file}" : source.Heading;
             Parts = [.. parts.Select(p => new PartInfo(SourceId, p.Name, string.Join(" · ", new[] { p.Part.Kind, p.Maker, file }.Where(t => !string.IsNullOrEmpty(t))), p.IsBlock ? BuildingBlocks : heading))];
 
             // The part after the last slash is the title, and names such as LM358/NS have one.
             string NameFor(string name)
             {
-                var wanted = $"{file}/{name.Replace('/', '-')}";
+                var wanted = name.Replace('/', '-');
                 var free = wanted;
                 for (var n = 2; _parts.ContainsKey(free); n++)
                 {
                     free = $"{wanted} ({n})";
                 }
 
-                return free;
+                return $"{source.Name}/{free}";
             }
         }
 
@@ -317,7 +329,18 @@ public sealed class ImportedModels : ILibrarySource
 
         public IReadOnlyList<PartInfo> Parts { get; }
 
-        public static Content Read(string path) => new(ReadLibrary(path), path, [.. IncludedBy(path).Files.Select(ReadLibrary)]);
+        /// <summary>The names of the subcircuits in the file and those it includes.</summary>
+        public IReadOnlySet<string> Defined { get; }
+
+        /// <summary>The files it includes that are not there.</summary>
+        public IReadOnlyList<string> Missing { get; }
+
+        public static Content Read(ModelFile file)
+        {
+            var library = ReadLibrary(file.Path);
+            var (included, missing) = IncludedBy(file.Path, library);
+            return new Content(library, file, included, missing);
+        }
 
         public ModelPart? Find(string name) => _parts.GetValueOrDefault(name);
     }

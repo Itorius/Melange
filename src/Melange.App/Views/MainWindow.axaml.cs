@@ -40,8 +40,6 @@ public sealed partial class MainWindow : Window, ICommandHost
         ConfirmUnsaved = AskUnsavedAsync;
         ConfirmRecover = AskRecoverAsync;
         ConfirmReplace = AskReplaceAsync;
-        ConfirmReplaceModels = AskReplaceModelsAsync;
-        ConfirmRemoveModels = AskRemoveModelsAsync;
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
 
@@ -108,7 +106,6 @@ public sealed partial class MainWindow : Window, ICommandHost
         Commands.Handle(AppCommands.Open, new RelayCommand(() => ViewModel?.OpenCommand.Execute(null)));
         Commands.Handle(AppCommands.ImportLTspice, new RelayCommand(() => ViewModel?.ImportCommand.Execute(null)));
         Commands.Handle(AppCommands.ImportModels, new RelayCommand(() => _ = PickModelsAsync()));
-        LibraryPane.RemoveImported = RemoveModelsAsync;
         Commands.Handle(AppCommands.ExportSchematic, new RelayCommand(() => _ = ExportSchematicAsync()));
         Commands.Handle(AppCommands.ExportLTspice, new RelayCommand(() => _ = ExportLTspiceAsync()));
         Commands.Handle(AppCommands.ExportPlot, new RelayCommand(() => _ = ExportPlotAsync()));
@@ -252,6 +249,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         Commands.Handle(AppCommands.Notifications, new RelayCommand(ShowNotificationList));
         Commands.Handle(AppCommands.Settings, new RelayCommand(() => SettingsPage.Open()));
         Commands.Handle(AppCommands.SimulatorSettings, new RelayCommand(() => SettingsPage.OpenSimulators()));
+        Commands.Handle(AppCommands.ModelSettings, new RelayCommand(() => SettingsPage.OpenModels()));
 
         // Info and success toasts leave by themselves.
         var expiry = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -463,6 +461,9 @@ public sealed partial class MainWindow : Window, ICommandHost
         Run.FollowsRuns = () => settings.Current.PlotDuringRuns;
         SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings, FindInstallationAsync, ltspiceSetup));
         SettingsPage.Updates = Updates;
+        SettingsPage.Models.AddFiles = PickModelsAsync;
+        SettingsPage.Models.AddFolder = PickModelFolderAsync;
+        SettingsPage.Models.RemoveLibrary = RemoveModelsAsync;
         if (ltspiceSetup is not null)
         {
             ltspiceSetup.OpenPage = page => Launcher.LaunchUriAsync(page);
@@ -721,7 +722,7 @@ public sealed partial class MainWindow : Window, ICommandHost
     {
         if (DataContext is MainWindowViewModel viewModel && DroppedFile(e) is { } path)
         {
-            if (ImportedModels.IsModelFile(path))
+            if (ImportedModels.IsModelFile(path) || Directory.Exists(path))
             {
                 await ImportModelsAsync([path]).ConfigureAwait(true);
                 return;

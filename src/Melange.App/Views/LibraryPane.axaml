@@ -51,11 +51,8 @@
                  IsVisible="{Binding IsEmpty}" />
       <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="Transparent" />
       <DockPanel Grid.Row="2">
-        <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,8,0,0">
-          <Button x:Name="RemoveButton" Content="Remove file…" HorizontalAlignment="Left" Click="OnRemove" IsVisible="{Binding IsImportedSelected}" />
-          <Button x:Name="PlaceButton" Grid.Column="1" Content="Place"
-                  Click="OnPlace" IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}" />
-        </Grid>
+        <Button x:Name="PlaceButton" DockPanel.Dock="Bottom" Content="Place" HorizontalAlignment="Right" Margin="0,8,0,0"
+                Click="OnPlace" IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}" />
         <Border CornerRadius="{DynamicResource MelangeControlCornerRadius}" ClipToBounds="True" BorderThickness="1" BorderBrush="{DynamicResource MelangeBorderBrush}">
           <sch:SchematicCanvas x:Name="PreviewCanvas" Sheet="{Binding Preview}" Library="{Binding Catalog}" IsPreview="True" IsHitTestVisible="False" Focusable="False" />
         </Border>

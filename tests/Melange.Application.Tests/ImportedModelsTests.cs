@@ -32,9 +32,8 @@ public sealed class ImportedModelsTests : IDisposable
         """;
 
     private readonly string _root = Directory.CreateTempSubdirectory("melange-models-").FullName;
-    private readonly ImportedModels _models;
-
-    public ImportedModelsTests() => _models = new ImportedModels(Path.Combine(_root, "store", "models"));
+    private readonly List<string> _paths = [];
+    private ImportedModels _models = new([]);
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
@@ -45,11 +44,18 @@ public sealed class ImportedModelsTests : IDisposable
         return path;
     }
 
-    private ModelImport Import(string name, string text)
+    private ModelFileCheck Import(string name, string text)
     {
-        var import = _models.Prepare(Vendor(name, text));
-        _models.Import(import);
-        return import;
+        var path = Vendor(name, text);
+        Use([.. _paths, path]);
+        return ImportedModels.Check(path);
+    }
+
+    private void Use(params string[] paths)
+    {
+        _paths.Clear();
+        _paths.AddRange(paths);
+        _models = new ImportedModels(paths);
     }
 
     private async Task<List<PartInfo>> Scan()
@@ -75,7 +81,8 @@ public sealed class ImportedModelsTests : IDisposable
         Assert.Equal(
             [("amp.lib/AMP", PartCategories.Imported), ("amp.lib/STAGE", ImportedModels.BuildingBlocks), ("amp.lib/DX", ImportedModels.BuildingBlocks)],
             (await Scan()).Select(p => (p.Name, p.Category)));
-        Assert.True(File.Exists(Path.Combine(_models.Folder, "amp.lib")));
+        Assert.Equal(["amp.lib/AMP", "amp.lib/STAGE", "amp.lib/DX"], _models.PartsOf(_paths[0]).Select(p => p.Name));
+        Assert.Equal([new ModelLibraryReport(_paths[0], 1, 3, true)], _models.Reports);
 
         // The nodes keep the file's order, wherever the symbol has their pins.
         var amp = _models.LoadDefinition("amp.lib/AMP")!;
@@ -108,30 +115,28 @@ public sealed class ImportedModelsTests : IDisposable
     }
 
     [Fact]
-    public void Included_files_come_along()
+    public void Included_files_are_read_too()
     {
-        Vendor("blocks.inc", ".SUBCKT CORE a b\nR1 a b 7k\n.ENDS");
-        var import = Import("main.lib", ".include blocks.inc\n.SUBCKT PART a b\nX1 a b CORE\n.ENDS");
+        Vendor("blocks.inc", ".SUBCKT CORE a b\nR1 a b 7k\n.ENDS", Path.Combine("vendor", "inc"));
+        var import = Import("main.lib", ".include inc\\blocks.inc\n.SUBCKT PART a b\nX1 a b CORE\n.ENDS");
 
         Assert.Empty(import.Problems);
-        Assert.Equal(["main.lib", "blocks.inc"], import.Copies.Select(c => Path.GetFileName(c)));
         Assert.Contains("R1 a b 7k", _models.LoadDefinition("main.lib/PART")!.ModelText!(), StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData(".include blocks.inc\n.SUBCKT PART a b\nX1 a b CORE\n.ENDS", true, "It includes blocks.inc, which is not next to it. Put that file there and import again.")]
-    [InlineData(".include ../blocks.inc\n.SUBCKT PART a b\nR1 a b 1\n.ENDS", true, "It includes ../blocks.inc, which is not next to it. Put that file there and import again.")]
+    [InlineData(".include blocks.inc\n.SUBCKT PART a b\nX1 a b CORE\n.ENDS", true, "It includes blocks.inc, which is not next to it. Put that file there.")]
+    [InlineData(".include //server/blocks.inc\n.SUBCKT PART a b\nR1 a b 1\n.ENDS", true, "It includes //server/blocks.inc, which is not next to it. Put that file there.")]
     [InlineData(".SUBCKT PART a b\nX1 a b CORE\n.ENDS", true, "Parts of it need CORE, which it does not have. They will not simulate without it.")]
     [InlineData(".SUBCKT PART a b\nR1 a b 1\n.ENDS\n.SUBCKT CUT a b\nR1 a b 1", true, "CUT was left out: its .ends is missing.")]
     [InlineData("* LTspice Encrypted File\n* Begin:\n 50 3C", false, "It is encrypted, and its header does not say which parts and pins it has. LTspice can still use it with a symbol of its own.")]
     [InlineData("nothing of interest", false, "It has no subcircuits, and no diode or transistor models.")]
-    public void Problems_are_said_before_anything_is_copied(string text, bool canImport, string problem)
+    public void Problems_are_said(string text, bool hasParts, string problem)
     {
-        var import = _models.Prepare(Vendor("part.lib", text));
+        var check = ImportedModels.Check(Vendor("part.lib", text));
 
-        Assert.Equal(canImport, import.CanImport);
-        Assert.Equal([problem], import.Problems);
-        Assert.False(Directory.Exists(_models.Folder));
+        Assert.Equal(hasParts, check.Parts.Count > 0);
+        Assert.Equal([problem], check.Problems);
     }
 
     [Fact]
@@ -153,7 +158,7 @@ public sealed class ImportedModelsTests : IDisposable
         Assert.Equal(["D", "G", "S"], _models.LoadDefinition("fet_enc.lib/FET1")!.Pins.Select(p => p.Name));
         var parts = new[] { Part("models:fet_enc.lib/FET1", "U1", 0), Part("models:fet_enc.lib/FET1", "U2", 400) };
         var netlist = Netlist(parts);
-        Assert.Single(netlist.Split('\n'), l => l.TrimEnd() == $".lib \"{Path.Combine(_models.Folder, "fet_enc.lib")}\"");
+        Assert.Single(netlist.Split('\n'), l => l.TrimEnd() == $".lib \"{_paths[0]}\"");
         Assert.Matches(@"(?m)^XU1 \S+ \S+ \S+ FET1\s*$", netlist);
 
         // An exported schematic brings the file along.
@@ -163,36 +168,59 @@ public sealed class ImportedModelsTests : IDisposable
     }
 
     [Fact]
-    public async Task Another_file_with_the_same_name_is_a_conflict_until_it_is_replaced_or_removed()
+    public async Task A_folder_is_read_with_the_folders_in_it()
+    {
+        Vendor("top.lib", ".MODEL TOP D", "library");
+        Vendor("a.lib", ".MODEL ONE D", "library/diodes");
+        Vendor("a.lib", ".MODEL TWO D\n.MODEL THREE D", "library/fast");
+        Vendor("readme.md", ".MODEL NOT D", "library");
+        Vendor("notes.txt", "nothing", "library");
+        var gone = Path.Combine(_root, "gone");
+        Use(Path.Combine(_root, "library"), gone);
+
+        Assert.Equal(
+            [("diodes/a.lib/ONE", "Imported models/diodes"), ("fast/a.lib/TWO", "Imported models/fast"), ("fast/a.lib/THREE", "Imported models/fast"), ("top.lib/TOP", "Imported models/library")],
+            (await Scan()).Select(p => (p.Name, p.Category)));
+        Assert.Equal([new(Path.Combine(_root, "library"), 3, 4, true), new(gone, 0, 0, false)], _models.Reports);
+        Assert.Equal("diodes/a.lib/ONE", _models.LoadDefinition("diodes/a.lib/ONE")!.Name);
+
+        // A schematic from a computer that has the files in other folders, or only the file.
+        Assert.Equal("fast/a.lib/TWO", _models.LoadDefinition("a.lib/TWO")!.Name);
+        Assert.Equal("diodes/a.lib/ONE", _models.LoadDefinition("Models/old/a.lib/ONE")!.Name);
+        Assert.Null(_models.LoadDefinition("a.lib/FOUR"));
+    }
+
+    [Fact]
+    public async Task Of_two_files_with_the_same_name_the_first_counts()
+    {
+        var (first, second) = (Vendor("a.lib", ".MODEL ONE D"), Vendor("a.lib", ".MODEL TWO D", "other"));
+        Use(first, second);
+
+        Assert.Equal(["a.lib/ONE"], (await Scan()).Select(p => p.Name));
+        Assert.Empty(_models.PartsOf(second));
+    }
+
+    [Fact]
+    public async Task A_stopped_scan_lists_nothing()
     {
         Import("a.lib", ".MODEL ONE D");
-        Assert.Empty(_models.Prepare(Vendor("a.lib", ".MODEL ONE D", "same")).Conflicts);
+        _models.Stop();
 
-        var other = _models.Prepare(Vendor("a.lib", ".MODEL TWO D", "other"));
-        Assert.Equal(["a.lib"], other.Conflicts);
-        _models.Import(other);
-        Assert.Equal(["a.lib/TWO"], (await Scan()).Select(p => p.Name));
-        Assert.Null(_models.LoadDefinition("a.lib/ONE"));
-
-        _models.Remove("a.lib");
         Assert.Empty(await Scan());
-        Assert.Null(_models.LoadDefinition("a.lib/TWO"));
-        Assert.True(File.Exists(other.File));
+        Assert.Empty(_models.Reports);
     }
 
     [Theory]
     [InlineData("../secret.lib")]
     [InlineData("..\\secret.lib")]
     [InlineData("..")]
-    public void Names_cannot_leave_the_folder(string name)
+    public void Names_do_not_lead_out_of_the_listed_folders(string name)
     {
-        Import("a.lib", ".MODEL ONE D");
-        var secret = Path.Combine(_root, "store", "secret.lib");
-        File.WriteAllText(secret, ".MODEL ONE D");
+        Vendor("a.lib", ".MODEL ONE D");
+        Vendor("secret.lib", ".MODEL ONE D", ".");
+        Use(Path.Combine(_root, "vendor"));
 
         Assert.Null(_models.LoadDefinition(name + "/ONE"));
-        _models.Remove(name);
-        Assert.True(File.Exists(secret));
     }
 
     [Fact]

@@ -1,43 +1,27 @@
+using Melange.App.ViewModels;
 using Melange.App.Workbench;
 using Melange.Application.Models;
 using Melange.Library.Sources;
 
 namespace Melange.App.Views;
 
-/// <summary>SPICE model files of manufacturers: importing them as parts, and removing them.</summary>
+/// <summary>SPICE model files of manufacturers: the files and folders listed in the settings, whose parts are in the library.</summary>
 public sealed partial class MainWindow
 {
     private ImportedModels? _models;
 
-    /// <summary>Asks whether imported files may be replaced by others with their names. Tests replace it.</summary>
-    public Func<IReadOnlyList<string>, Task<bool>> ConfirmReplaceModels { get; set; }
-
-    /// <summary>Asks whether to remove an imported file. Tests replace it.</summary>
-    public Func<string, Task<bool>> ConfirmRemoveModels { get; set; }
-
-    private async Task<bool> AskReplaceModelsAsync(IReadOnlyList<string> files) =>
-        await ChoiceDialog.AskAsync(
-            this,
-            "Melange",
-            files.Count == 1 ? $"Replace {files[0]}?" : $"Replace {files.Count} model files?",
-            $"You imported other files with these names before: {string.Join(", ", files)}. Schematics that use their parts will use the new ones.",
-            "Replace",
-            "Cancel").ConfigureAwait(true) == 0;
-
-    private async Task<bool> AskRemoveModelsAsync(string file) =>
-        await ChoiceDialog.AskAsync(
-            this,
-            "Melange",
-            $"Remove {file}?",
-            "All parts from this file leave the library, and schematics that use them cannot be simulated until you import it again. The file you imported it from stays.",
-            "Remove",
-            "Cancel").ConfigureAwait(true) == 0;
-
-    /// <summary>Adds the parts of imported model files to the library, and lets the user import more.</summary>
-    public Task UseModelsAsync(ImportedModels models)
+    /// <summary>Reads the model files and folders of the settings, and has their parts in the library. Of calls that overlap, the last one counts.</summary>
+    public async Task UseModelsAsync()
     {
-        _models = models ?? throw new ArgumentNullException(nameof(models));
-        return AddLibraryAsync(models);
+        IReadOnlyList<string> paths = [.. _settings?.Current.ModelLibraries ?? []];
+        _models?.Stop();
+        var models = _models = new ImportedModels(paths);
+        SettingsPage.Models.Show(paths, null);
+        await AddLibraryAsync(models).ConfigureAwait(true);
+        if (models == _models)
+        {
+            SettingsPage.Models.Show(paths, models.Reports);
+        }
     }
 
     private async Task PickModelsAsync()
@@ -48,79 +32,120 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>Imports model files and shows the first new part in the Library pane, ready to place; says what was left out.</summary>
-    public async Task ImportModelsAsync(IReadOnlyList<string> files)
+    private async Task PickModelFolderAsync()
     {
-        ArgumentNullException.ThrowIfNull(files);
-        if (_models is not { } models)
+        if (ViewModel?.Dialogs is { } dialogs && await dialogs.PickModelFolderAsync().ConfigureAwait(true) is { } folder)
+        {
+            await ImportModelsAsync([folder]).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>
+    /// Adds model files and folders to the settings, and shows the first part of a file in the Library pane, ready to place.
+    /// Says what was left out; what has no parts is not added.
+    /// </summary>
+    public async Task ImportModelsAsync(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        if (_settings is not { } settings)
         {
             return;
         }
 
-        PartInfo? first = null;
-        foreach (var file in files)
+        var added = new List<(string Path, ModelFileCheck? Check, bool IsNew)>();
+        foreach (var path in paths.Select(p => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p))))
         {
-            var name = Path.GetFileName(file);
-            try
+            ModelFileCheck? check = null;
+            if (!Directory.Exists(path))
             {
-                var import = await Task.Run(() => models.Prepare(file)).ConfigureAwait(true);
-                var problems = string.Join(" ", import.Problems);
-                if (!import.CanImport)
+                try
                 {
-                    ViewModel?.Notifications.Error($"No parts in {name}", problems);
+                    check = await Task.Run(() => ImportedModels.Check(path)).ConfigureAwait(true);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    ViewModel?.Notifications.Error($"Could not import {Path.GetFileName(path)}", e.Message);
                     continue;
                 }
 
-                if (import.Conflicts.Count > 0 && !await ConfirmReplaceModels(import.Conflicts).ConfigureAwait(true))
+                if (check.Parts.Count == 0)
                 {
+                    ViewModel?.Notifications.Error($"No parts in {Path.GetFileName(path)}", string.Join(" ", check.Problems));
                     continue;
                 }
+            }
 
-                await Task.Run(() => models.Import(import)).ConfigureAwait(true);
-                first ??= import.Parts[0];
-                var title = $"Imported {name}: {(import.Parts.Count == 1 ? "1 part" : $"{import.Parts.Count} parts")}";
-                if (problems.Length > 0)
+            var isNew = false;
+            settings.Update(s => isNew = s.AddModelLibrary(path));
+            added.Add((path, check, isNew));
+        }
+
+        if (added.Count == 0)
+        {
+            return;
+        }
+
+        await UseModelsAsync().ConfigureAwait(true);
+        var models = _models!;
+        PartInfo? first = null;
+        foreach (var (path, check, isNew) in added)
+        {
+            var name = Path.GetFileName(path);
+            if (check is null)
+            {
+                var report = models.Reports.FirstOrDefault(r => r.Path == path);
+                if (report is { Parts: 0 } && isNew)
                 {
-                    ViewModel?.Notifications.Warning(title, problems);
+                    ViewModel?.Notifications.Error($"No parts in {name}", "The folder has no model files that LTspice can use.");
+                    await RemoveModelsAsync(path).ConfigureAwait(true);
+                }
+                else if (report is not null)
+                {
+                    ViewModel?.Notifications.Success($"Added {name}: {ModelLibraryRow.Count(report)}", "Find them in the Library pane under Imported models.");
                 }
                 else
                 {
-                    ViewModel?.Notifications.Success(title, "Find them in the Library pane under Imported models.");
+                    ViewModel?.Notifications.Info($"{name} is in the list already", "It is in a folder of your model libraries.");
                 }
+
+                continue;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+
+            var parts = models.PartsOf(path);
+            if (parts.Count == 0)
             {
-                ViewModel?.Notifications.Error($"Could not import {name}", e.Message);
+                ViewModel?.Notifications.Warning($"{name} is not used", $"Another file called {name} is in your model libraries, and its parts have the same names. Rename one of the two files.");
+                if (isNew)
+                {
+                    await RemoveModelsAsync(path).ConfigureAwait(true);
+                }
+
+                continue;
+            }
+
+            first ??= parts[0];
+            var title = $"Imported {name}: {(parts.Count == 1 ? "1 part" : $"{parts.Count} parts")}";
+            if (check.Problems.Count > 0)
+            {
+                ViewModel?.Notifications.Warning(title, string.Join(" ", check.Problems));
+            }
+            else
+            {
+                ViewModel?.Notifications.Success(title, "Find them in the Library pane under Imported models.");
             }
         }
 
         if (first is not null)
         {
-            await AddLibraryAsync(models).ConfigureAwait(true);
             Workbench.Show(WorkbenchIds.Library);
             LibraryPane.Show(first);
         }
     }
 
-    /// <summary>Removes the imported file a part comes from, after asking.</summary>
-    private async Task RemoveModelsAsync(PartInfo part)
+    /// <summary>Takes a file or folder off the list; it stays on the disk.</summary>
+    private Task RemoveModelsAsync(string path)
     {
-        var file = ImportedModels.FileOf(part);
-        if (_models is not { } models || !await ConfirmRemoveModels(file).ConfigureAwait(true))
-        {
-            return;
-        }
-
-        try
-        {
-            models.Remove(file);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            ViewModel?.Notifications.Error($"Could not remove {file}", e.Message);
-            return;
-        }
-
-        await AddLibraryAsync(models).ConfigureAwait(true);
+        _settings?.Update(s => s.RemoveModelLibrary(path));
+        return UseModelsAsync();
     }
 }

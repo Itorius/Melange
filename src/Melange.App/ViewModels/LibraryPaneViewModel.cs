@@ -60,12 +60,6 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
         Refresh();
     }
 
-    /// <summary>Removes the imported file that a part comes from, after asking; given by the window.</summary>
-    public Func<PartInfo, Task>? RemoveImported { get; set; }
-
-    /// <summary>Whether the selected part comes from a file the user imported.</summary>
-    public bool IsImportedSelected => Selected?.Part.Source == ImportedModels.SourceId;
-
     public bool OnlyIcs { get; }
 
     public LibraryCatalog Catalog => _editor.Library;
@@ -76,7 +70,6 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
     /// <summary>The selected row: a <see cref="LibraryPartItem"/> or a <see cref="LibraryCategoryItem"/>.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Selected))]
-    [NotifyPropertyChangedFor(nameof(IsImportedSelected))]
     public partial object? SelectedRow { get; set; }
 
     /// <summary>The selected part; null when nothing or a category is selected.</summary>

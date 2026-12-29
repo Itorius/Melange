@@ -49,6 +49,12 @@ public sealed class StorageFileDialogs(TopLevel owner) : IFileDialogs
         return [.. files.Select(f => f.TryGetLocalPath()).OfType<string>()];
     }
 
+    public async Task<string?> PickModelFolderAsync()
+    {
+        var folders = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Add a folder of SPICE models" }).ConfigureAwait(true);
+        return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+    }
+
     private async Task<string?> PickAsync(string title, IReadOnlyList<FilePickerFileType> types)
     {
         var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions

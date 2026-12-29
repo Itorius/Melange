@@ -1,14 +1,13 @@
 using Avalonia.Controls;
 using Avalonia.Headless;
-using Avalonia.Interactivity;
 using Avalonia.Styling;
-using Avalonia.VisualTree;
 using Melange.App.Commands;
 using Melange.App.Services;
 using Melange.App.ViewModels;
 using Melange.App.Views;
 using Melange.Application;
 using Melange.Application.Models;
+using Melange.Application.Settings;
 using Melange.Library;
 
 namespace Melange.App.Tests;
@@ -40,6 +39,10 @@ public sealed class ImportModelsTests : IDisposable
     {
         public IReadOnlyList<string> Models { get; set; } = [];
 
+        public string? Folder { get; set; }
+
+        public Task<string?> PickModelFolderAsync() => Task.FromResult(Folder);
+
         public Task<string?> PickResultFileAsync() => Task.FromResult<string?>(null);
 
         public Task<IReadOnlyList<string>> PickModelFilesAsync() => Task.FromResult(Models);
@@ -57,7 +60,9 @@ public sealed class ImportModelsTests : IDisposable
         var window = new MainWindow { Width = 1200, Height = 760, RequestedThemeVariant = theme };
         window.DataContext = new MainWindowViewModel(new SimulatorRegistry([]), dialogs);
         window.Show();
-        await window.UseModelsAsync(new ImportedModels(Path.Combine(_folder, "models")));
+        window.UseSettings(new SettingsService(new SettingsStore(Path.Combine(_folder, "settings.json"))));
+        window.SettingsPage.Theme = theme == ThemeVariant.Dark ? ThemePreference.Dark : ThemePreference.Light;
+        await window.UseModelsAsync();
         window.Settle();
         return window;
     }
@@ -78,13 +83,12 @@ public sealed class ImportModelsTests : IDisposable
         var window = await Window(new FakeDialogs { Models = [Vendor("amp.lib", OpAmp)] }, theme == "dark" ? ThemeVariant.Dark : ThemeVariant.Light);
 
         window.Commands.Execute(AppCommands.ImportModels);
-        await Until(() => window.LibraryPane.IsImportedSelected);
+        await Until(() => window.LibraryPane.Selected?.Part.Source == ImportedModels.SourceId);
         window.Settle();
 
         Assert.Equal("amp.lib/AMP", window.LibraryPane.Selected!.Name);
         Assert.Equal("Imported amp.lib: 3 parts", Last(window).Title);
         Assert.Contains(PartCategories.Imported, window.LibraryPane.Rows.OfType<LibraryCategoryItem>().Select(c => c.Category));
-        Assert.True(Button(window, "RemoveButton").IsVisible);
         using var frame = window.CaptureRenderedFrame()!;
         Screenshots.Save(frame, "import-models-" + theme);
 
@@ -101,55 +105,72 @@ public sealed class ImportModelsTests : IDisposable
 
         Assert.Equal("Could not import gone.lib", Last(window).Title);
         Assert.Contains(((MainWindowViewModel)window.DataContext!).Notifications.History, n => n.Title == "No parts in secret.lib");
-        Assert.False(window.LibraryPane.IsImportedSelected);
+        Assert.Empty(Paths(window));
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public Task Settings_list_the_files_and_folders(string theme) => Headless.RunAsync(async () =>
+    {
+        Vendor("a.lib", ".MODEL ONE D", "library/diodes");
+        Vendor("a.lib", ".MODEL TWO D\n.MODEL THREE D", "library/fast");
+        var library = Path.Combine(_folder, "library");
+        var amp = Vendor("amp.lib", OpAmp);
+        var window = await Window(new FakeDialogs { Models = [amp], Folder = library }, theme == "dark" ? ThemeVariant.Dark : ThemeVariant.Light);
+        window.Commands.Execute(AppCommands.ModelSettings);
+        var page = window.SettingsPage.Models;
+        Assert.Empty(page.Rows);
+
+        await page.PickFolderCommand.ExecuteAsync(null);
+        await page.PickFilesCommand.ExecuteAsync(null);
+
+        Assert.Equal([(library, "3 parts in 2 files"), (amp, "3 parts")], page.Rows.Select(r => (r.Path, r.Status)));
+        Assert.Equal(6, Imported(window).Count);
+
+        // A file of the folder is in the list already.
+        await window.ImportModelsAsync([Path.Combine(library, "fast", "a.lib")]);
+        Assert.Equal([library, amp], Paths(window));
+        Assert.Equal("fast/a.lib/TWO", window.LibraryPane.Selected!.Name);
+
+        // Files that went away are said, and come off the list only by hand.
+        File.Delete(amp);
+        await window.UseModelsAsync();
+        window.Settle();
+        Assert.Equal((true, "Not found. Its parts are missing until it is back."), (page.Rows[1].IsProblem, page.Rows[1].Status));
+        using var frame = window.CaptureRenderedFrame()!;
+        Screenshots.Save(frame, "settings-models-" + theme);
+
+        await page.Rows[0].RemoveCommand.ExecuteAsync(null);
+        Assert.Equal([amp], Paths(window));
+        Assert.Empty(Imported(window));
+        Assert.True(File.Exists(Path.Combine(library, "fast", "a.lib")));
+        await Until(() => window.LibraryPane.Selected?.Part.Source != ImportedModels.SourceId);
         window.Close();
     });
 
     [Fact]
-    public Task Replacing_and_removing_a_file_ask_first() => Headless.RunAsync(async () =>
+    public Task What_adds_nothing_is_not_kept_in_the_list() => Headless.RunAsync(async () =>
     {
         var window = await Window(new FakeDialogs());
-        await window.ImportModelsAsync([Vendor("a.lib", ".MODEL ONE D")]);
-        var other = Vendor("a.lib", ".MODEL TWO D", "other");
-        var asked = new List<string>();
-        var answer = false;
-        window.ConfirmReplaceModels = files => Answer(string.Join(",", files));
-        window.ConfirmRemoveModels = Answer;
+        var first = Vendor("a.lib", ".MODEL ONE D");
 
-        await window.ImportModelsAsync([other]);
+        await window.ImportModelsAsync([first, Vendor("a.lib", ".MODEL TWO D", "other")]);
+        Assert.Equal("a.lib is not used", Last(window).Title);
+
+        await window.ImportModelsAsync([Directory.CreateDirectory(Path.Combine(_folder, "empty")).FullName]);
+        Assert.Equal("No parts in empty", Last(window).Title);
+
+        Assert.Equal([first], Paths(window));
         Assert.Equal(["a.lib/ONE"], Imported(window));
-
-        answer = true;
-        await window.ImportModelsAsync([other]);
-        Assert.Equal(["a.lib/TWO"], Imported(window));
-
-        answer = false;
-        Button(window, "RemoveButton").RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
-        await Until(() => asked.Count == 3);
-        Assert.Equal(["a.lib/TWO"], Imported(window));
-
-        answer = true;
-        Button(window, "RemoveButton").RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
-        await Until(() => !window.LibraryPane.IsImportedSelected);
-        Assert.Equal(["a.lib", "a.lib", "a.lib", "a.lib"], asked);
-        Assert.Empty(Imported(window));
         window.Close();
-
-        Task<bool> Answer(string file)
-        {
-            asked.Add(file);
-            return Task.FromResult(answer);
-        }
     });
+
+    private static List<string> Paths(MainWindow window) => [.. window.SettingsPage.Models.Rows.Select(r => r.Path)];
 
     private static List<string> Imported(MainWindow window) =>
         [.. window.Editor.Library.Parts.Where(p => p.Source == ImportedModels.SourceId).Select(p => p.Name)];
-
-    private static Button Button(MainWindow window, string name)
-    {
-        window.Settle();
-        return window.GetVisualDescendants().OfType<LibraryPane>().First().GetVisualDescendants().OfType<Button>().First(b => b.Name == name);
-    }
 
     private static async Task Until(Func<bool> condition)
     {

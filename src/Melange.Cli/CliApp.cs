@@ -133,12 +133,12 @@ public static class CliApp
 
     private static NetlistService Netlists() => new(Catalog());
 
-    /// <summary>The built-in parts, LTspice's (from its installation, or its basic parts when it is not installed) and those of imported model files.</summary>
+    /// <summary>The built-in parts, LTspice's (from its installation, or its basic parts when it is not installed) and those of the model libraries in the app's settings.</summary>
     private static LibraryCatalog Catalog()
     {
         var catalog = LibraryCatalog.CreateBasic();
         catalog.Add((ILibrarySource?)LTspiceLibrarySource.For(LTspiceLocator.Find(HostEnvironment.Current).FirstOrDefault(), null, null) ?? new LTspicePrimitives());
-        catalog.Add(new ImportedModels(AppFolders.Models()));
+        catalog.Add(new ImportedModels(new SettingsStore(SettingsStore.DefaultPath()).Load().Settings.ModelLibraries));
         return catalog;
     }
 

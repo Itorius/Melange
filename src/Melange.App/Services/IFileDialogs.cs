@@ -15,6 +15,9 @@ public interface IFileDialogs
     /// <summary>Asks for SPICE model files to import; empty when the user cancels.</summary>
     Task<IReadOnlyList<string>> PickModelFilesAsync() => Task.FromResult<IReadOnlyList<string>>([]);
 
+    /// <summary>Asks for a folder of SPICE model files; null when the user cancels.</summary>
+    Task<string?> PickModelFolderAsync() => Task.FromResult<string?>(null);
+
     /// <summary>Asks where to save a project, suggesting <paramref name="suggestedName"/>; null when the user cancels.</summary>
     Task<string?> PickProjectSaveFileAsync(string suggestedName) => Task.FromResult<string?>(null);
 
