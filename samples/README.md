@@ -1,6 +1,7 @@
 # Examples
 
-Projects to open in Melange (*File > Open*, the `.mproj` file) and run. Each has a note on its sheet, several
+Projects to open in Melange (*File > Open example*, or from the start page) and run. Melange opens a copy, in `Melange Examples` in your
+documents; to work on the files here, use *File > Open* on the `.mproj` file. Each has a note on its sheet, several
 simulation profiles, and the plots already chosen, so a run shows something at once. Pick a profile next to the run
 button and press F5.
 
@@ -18,7 +19,7 @@ parts and can be opened and edited without LTspice.
 | [buck-converter](buck-converter) | 12 V to 5 V at 500 kHz | Live plot of a long run, saved signals, simulator options, compression, start from initial conditions, power as an expression |
 | [ring-oscillator](ring-oscillator) | Five CMOS inverters | One block used five times, an `.ic` directive, a period measured from the 5th to the 15th edge, a swept supply |
 | [current-sink](current-sink) | Op-amp and transistor | Parts and models from your LTspice library: LT1001, 2N3904, 1N4148 |
-| [ltspice-import](ltspice-import) | Two RC stages | An LTspice schematic with a block: use *File > Import LTspice schematic* on `two-stage-filter.asc` |
+| [ltspice-import](ltspice-import) | Two RC stages | An LTspice schematic with a block: opened from *File > Open example*, or with *File > Import LTspice schematic* on `two-stage-filter.asc` |
 
 ## Where to look for a feature
 
@@ -58,7 +59,7 @@ Some features need you to do something:
 
 ## Changing an example
 
-The files are saved by Melange itself. After changing one, run the tests of `SampleProjectTests`
+The files are saved by Melange itself. A new example also goes in `ExampleProjects.All`, which fills the menu. After changing one, run the tests of `SampleProjectTests`
 (`tests/Melange.Simulation.IntegrationTests`). They check that every profile makes a netlist without a complaint, that the
 examples together still use every analysis, sweep, measurement and basic part, and, where LTspice is installed, that
 every profile runs.

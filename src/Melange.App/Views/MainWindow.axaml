@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Melange.App.ViewModels"
+        xmlns:app="using:Melange.Application"
         xmlns:mc="using:Melange.Controls"
         xmlns:cmd="using:Melange.App.Commands"
         xmlns:views="using:Melange.App.Views"
@@ -129,6 +130,20 @@
               <MenuItem.ItemTemplate>
                 <DataTemplate x:DataType="x:String">
                   <TextBlock Text="{Binding}" />
+                </DataTemplate>
+              </MenuItem.ItemTemplate>
+            </MenuItem>
+            <MenuItem Header="Open exa_mple" x:Name="ExamplesMenu" ItemsSource="{Binding Examples}" IsEnabled="{Binding HasExamples}">
+              <MenuItem.Styles>
+                <Style Selector="MenuItem#ExamplesMenu > MenuItem" x:DataType="app:Example">
+                  <Setter Property="Command" Value="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenExampleCommand, FallbackValue={x:Null}}" />
+                  <Setter Property="CommandParameter" Value="{Binding}" />
+                  <Setter Property="ToolTip.Tip" Value="{Binding Description}" />
+                </Style>
+              </MenuItem.Styles>
+              <MenuItem.ItemTemplate>
+                <DataTemplate x:DataType="app:Example">
+                  <TextBlock Text="{Binding Title}" />
                 </DataTemplate>
               </MenuItem.ItemTemplate>
             </MenuItem>

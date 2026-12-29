@@ -136,7 +136,9 @@ public sealed partial class MainWindow : Window, ICommandHost
         PaletteViewModel = new CommandPaletteViewModel(
             Commands,
             () => ViewModel?.RecentFiles ?? (IReadOnlyList<string>)[],
-            path => ViewModel?.OpenRecentCommand.Execute(path));
+            path => ViewModel?.OpenRecentCommand.Execute(path),
+            () => ViewModel?.Examples ?? [],
+            example => ViewModel?.OpenExampleCommand.Execute(example));
         Palette.DataContext = PaletteViewModel;
         Commands.Handle(AppCommands.CommandPalette, new RelayCommand(PaletteViewModel.Open));
         SheetViewModel = new ShortcutSheetViewModel(Commands);
@@ -670,12 +672,13 @@ public sealed partial class MainWindow : Window, ICommandHost
         if (layout.HasNativeMenu)
         {
             MainMenu.IsVisible = false;
-            NativeMenu.SetMenu(this, NativeMenus.FromMenu(MainMenu, RecentItems));
+            NativeMenu.SetMenu(this, NativeMenus.FromMenu(MainMenu, FileItems));
         }
     }
 
-    private IEnumerable<NativeMenuItemBase>? RecentItems(MenuItem item) =>
-        item != RecentMenu ? null
+    private IEnumerable<NativeMenuItemBase>? FileItems(MenuItem item) =>
+        item == ExamplesMenu ? ViewModel is { } model ? model.Examples.Select(e => new NativeMenuItem(e.Title) { Command = model.OpenExampleCommand, CommandParameter = e }).ToList() : []
+        : item != RecentMenu ? null
         : ViewModel is { } viewModel ? viewModel.RecentFiles.Select(path => new NativeMenuItem(path) { Command = viewModel.OpenRecentCommand, CommandParameter = path }).ToList()
         : [];
 

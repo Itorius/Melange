@@ -17,17 +17,21 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly SimulatorRegistry _simulators;
     private readonly IFileDialogs _dialogs;
     private readonly SettingsService? _settings;
+    private readonly ExampleProjects? _examples;
     private Notification? _openError;
 
     /// <param name="simulators">The simulator backends that read results.</param>
     /// <param name="dialogs">File pickers.</param>
     /// <param name="settings">Where recent files are kept; none in tests that do not need them.</param>
     /// <param name="notifications">Where errors and warnings go; a new one when not given.</param>
-    public MainWindowViewModel(SimulatorRegistry simulators, IFileDialogs dialogs, SettingsService? settings = null, NotificationCenter? notifications = null)
+    /// <param name="examples">The examples that come with Melange; none in tests that do not need them.</param>
+    public MainWindowViewModel(SimulatorRegistry simulators, IFileDialogs dialogs, SettingsService? settings = null, NotificationCenter? notifications = null, ExampleProjects? examples = null)
     {
         _simulators = simulators;
         _dialogs = dialogs;
         _settings = settings;
+        _examples = examples;
+        Examples = examples?.Available ?? [];
         Notifications = notifications ?? new NotificationCenter();
         Notifications.UnreadCountChanged += (_, _) => OnPropertyChanged(nameof(UnreadNotifications));
         RecentFiles = [.. settings?.Current.RecentFiles ?? []];
@@ -92,6 +96,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public ObservableCollection<string> RecentFiles { get; }
 
     public bool HasRecentFiles => RecentFiles.Count > 0;
+
+    /// <summary>The examples that come with Melange.</summary>
+    public IReadOnlyList<Example> Examples { get; }
+
+    public bool HasExamples => Examples.Count > 0;
 
     /// <summary>What went wrong with the last open; null when nothing did.</summary>
     [ObservableProperty]
@@ -185,6 +194,34 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (error is not "")
         {
             ShowError(error);
+        }
+    }
+
+    /// <summary>Opens the user's copy of an example project, made the first time, or imports an LTspice one.</summary>
+    [RelayCommand]
+    private async Task OpenExampleAsync(Example example)
+    {
+        if (_examples is not { } examples)
+        {
+            return;
+        }
+
+        string file;
+        bool copied;
+        try
+        {
+            (file, copied) = await Task.Run(() => examples.Prepare(example)).ConfigureAwait(true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ShowError($"Could not open the example {example.Title}: {e.Message}");
+            return;
+        }
+
+        await OpenAsync(file).ConfigureAwait(true);
+        if (copied)
+        {
+            Notifications.Info($"{example.Title} is now in your documents", $"Your changes and runs stay in {Path.GetDirectoryName(file)}. Delete that folder to start over with the original.");
         }
     }
 
