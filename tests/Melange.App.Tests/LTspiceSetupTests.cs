@@ -1,0 +1,179 @@
+using System.Runtime.InteropServices;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Media.Imaging;
+using Avalonia.VisualTree;
+using Melange.App.Commands;
+using Melange.App.Services;
+using Melange.App.ViewModels;
+using Melange.App.Views;
+using Melange.Application.Settings;
+using Melange.Simulation;
+using Melange.Simulation.Provisioning;
+using Melange.Simulators.LTspice;
+
+namespace Melange.App.Tests;
+
+public sealed class LTspiceSetupTests : IDisposable
+{
+    private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("melange-setup-");
+
+    public void Dispose() => _folder.Delete(recursive: true);
+
+    /// <summary>An installer that waits in each stage until the test ends it.</summary>
+    private sealed class FakeInstall
+    {
+        public bool IsInstalled { get; set; }
+
+        public IProgress<InstallProgress>? Progress { get; private set; }
+
+        public CancellationToken Token { get; private set; }
+
+        public TaskCompletionSource<InstallResult> End { get; private set; } = new();
+
+        public LTspiceSetupViewModel Page(HostOs os = HostOs.Windows) => new(
+            LTspiceDownloads.For(os, Architecture.X64),
+            (_, progress, token) =>
+            {
+                (Progress, Token, End) = (progress, token, new());
+                token.Register(() => End.TrySetResult(new InstallResult(InstallStatus.Cancelled)));
+                return End.Task;
+            });
+
+        /// <summary>The window's settings page, looking for LTspice where this says.</summary>
+        public SettingsViewModel Settings(LTspiceSetupViewModel setup) => new(AppCommands.CreateRegistry(), null, _ => Task.FromResult(Installation), setup);
+
+        public SimulatorInstallation? Installation => IsInstalled ? new("ltspice", "LTspice.exe", "26.2.1", LTspiceLocator.KnownLocationSource) : null;
+    }
+
+    private SettingsService Settings() => new(new SettingsStore(Path.Combine(_folder.FullName, "settings.json")));
+
+    [Fact]
+    public Task The_settings_install_LTspice_when_it_is_missing() => Headless.RunAsync(async () =>
+    {
+        var fake = new FakeInstall();
+        var setup = fake.Page();
+        var installed = 0;
+        setup.Installed += (_, _) => installed++;
+        var window = new MainWindow { Width = 1200, Height = 760 };
+        window.LocateSimulator = _ => Task.FromResult(new SimulatorChoice(new LTspiceBackend(), fake.Installation));
+        window.UseSettings(Settings(), setup);
+        window.Show();
+        Assert.True(window.Commands.Execute(AppCommands.SimulatorSettings));
+        window.Settle();
+        Assert.True(window.SettingsPage.ShowsSimulators);
+        var view = window.GetVisualDescendants().OfType<LTspiceSetupView>().Single();
+        Assert.True(view.Named<Button>("InstallLTspice").IsEffectivelyVisible);
+        Assert.False(view.Named<Button>("CancelInstall").IsEffectivelyVisible);
+        Save(window, "settings-ltspice-missing");
+
+        var install = setup.InstallCommand.ExecuteAsync(null);
+        fake.Progress!.Report(new InstallProgress(InstallStage.Downloading, 30_000_000, 60_000_000));
+        await Task.Yield();
+        window.Settle();
+        Assert.Equal("Downloading LTspice · 30 of 60 MB", setup.Status);
+        Assert.Equal(50, setup.Percent);
+        Assert.False(view.Named<Button>("InstallLTspice").IsEffectivelyVisible);
+        Assert.True(view.Named<Button>("CancelInstall").IsEffectivelyVisible);
+        Save(window, "settings-ltspice-downloading");
+
+        fake.Progress.Report(new InstallProgress(InstallStage.Installing));
+        await Task.Yield();
+        window.Settle();
+        Assert.False(view.Named<Button>("CancelInstall").IsEffectivelyVisible);
+
+        fake.IsInstalled = true;
+        fake.End.SetResult(new InstallResult(InstallStatus.Finished));
+        await install;
+        window.Settle();
+        Assert.Equal(1, installed);
+        Assert.False(setup.IsOffered);
+        Assert.Null(setup.Outcome);
+        Assert.False(view.Named<Button>("InstallLTspice").IsEffectivelyVisible);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Cancelling_offers_it_again_and_a_failure_says_why() => Headless.RunAsync(async () =>
+    {
+        var fake = new FakeInstall();
+        var setup = fake.Page();
+        await fake.Settings(setup).RefreshLTspiceAsync();
+
+        var install = setup.InstallCommand.ExecuteAsync(null);
+        Assert.False(setup.InstallCommand.CanExecute(null));
+        setup.CancelCommand.Execute(null);
+        await install;
+        Assert.True(fake.Token.IsCancellationRequested);
+        Assert.True(setup.IsOffered);
+        Assert.Null(setup.Outcome);
+        Assert.True(setup.InstallCommand.CanExecute(null));
+
+        install = setup.InstallCommand.ExecuteAsync(null);
+        fake.End.SetResult(new InstallResult(InstallStatus.Failed, "No network."));
+        await install;
+        Assert.Equal("No network.", setup.Outcome);
+
+        install = setup.InstallCommand.ExecuteAsync(null);
+        fake.End.SetResult(new InstallResult(InstallStatus.Finished));
+        await install;
+        Assert.Contains("still does not find LTspice", setup.Outcome, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public Task Nothing_is_offered_when_LTspice_is_there_or_there_is_no_installer() => Headless.RunAsync(async () =>
+    {
+        var installed = new FakeInstall { IsInstalled = true };
+        var there = installed.Page();
+        await installed.Settings(there).RefreshLTspiceAsync();
+        Assert.False(there.IsOffered);
+
+        var missing = new FakeInstall();
+        var linux = missing.Page(HostOs.Linux);
+        await missing.Settings(linux).RefreshLTspiceAsync();
+        Assert.True(linux.IsOffered);
+        Assert.False(linux.HasDownload);
+        Assert.False(linux.InstallCommand.CanExecute(null));
+    });
+
+    [Fact]
+    public Task Parts_appear_once_LTspice_has_unpacked_its_library() => Headless.RunAsync(async () =>
+    {
+        var library = Path.Combine(_folder.FullName, "LTspice", "lib");
+        var exe = Path.Combine(_folder.FullName, "Programs", "ADI", "LTspice", "LTspice.exe");
+        var host = new HostEnvironment(HostOs.Windows, File.Exists, Directory.Exists, _folder.FullName, null, null, null, null, _ => null);
+        var window = new MainWindow { Width = 1200, Height = 760 };
+        window.Show();
+        var libraries = new InstalledLibraries(window, host, Settings(), Path.Combine(_folder.FullName, "state"));
+
+        await libraries.AddAsync();
+        Assert.False(libraries.HasLTspice);
+        Assert.NotNull(window.Editor.Library.Find("ltspice:res"));
+        Assert.Null(window.Editor.Library.FindSymbol("ltspice:res"));
+
+        // Installed, not started yet.
+        Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+        await File.WriteAllTextAsync(exe, "", TestContext.Current.CancellationToken);
+        await libraries.AddAsync();
+        Assert.False(libraries.HasLTspice);
+
+        Directory.CreateDirectory(Path.Combine(library, "sym"));
+        await File.WriteAllTextAsync(
+            Path.Combine(library, "sym", "res.asy"),
+            "Version 4\nSymbolType CELL\nLINE Normal 16 88 16 96\nSYMATTR Prefix R\nPIN 16 16 NONE 0\nPINATTR PinName A\nPINATTR SpiceOrder 1\nPIN 16 96 NONE 0\nPINATTR PinName B\nPINATTR SpiceOrder 2\n",
+            TestContext.Current.CancellationToken);
+        await libraries.AddAsync();
+        await libraries.AddAsync();
+
+        Assert.True(libraries.HasLTspice);
+        Assert.NotNull(window.Editor.Library.FindSymbol("ltspice:res"));
+        Assert.Contains(window.Editor.Library.Parts, p => p.Reference == "ltspice:res");
+        window.Close();
+    });
+
+    private static void Save(MainWindow window, string name)
+    {
+        using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
+        Screenshots.Save(frame, name);
+    }
+}

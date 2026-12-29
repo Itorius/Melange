@@ -174,8 +174,8 @@ public sealed partial class RunViewModel : ObservableObject
                 Notifications?.Post(
                     NotificationSeverity.Error,
                     $"{choice.Backend.DisplayName} was not found",
-                    $"Install {choice.Backend.DisplayName}, or set where it is in Settings.",
-                    new NotificationAction("Open settings", AppCommands.Settings));
+                    $"Install {choice.Backend.DisplayName} from Settings, or set where it is.",
+                    new NotificationAction($"Set up {choice.Backend.DisplayName}", AppCommands.SimulatorSettings));
                 return;
             }
 

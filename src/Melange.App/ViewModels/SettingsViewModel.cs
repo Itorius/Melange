@@ -25,14 +25,22 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <param name="registry">The commands whose shortcuts are edited.</param>
     /// <param name="settings">Where the choices are saved; none in tests that do not need it.</param>
     /// <param name="locate">Finds the LTspice that Run uses, with the settings as saved; null when there is none.</param>
+    /// <param name="ltspiceSetup">Installs LTspice; none in tests that do not need it.</param>
     public SettingsViewModel(
         CommandRegistry registry,
         SettingsService? settings = null,
-        Func<CancellationToken, Task<SimulatorInstallation?>>? locate = null)
+        Func<CancellationToken, Task<SimulatorInstallation?>>? locate = null,
+        LTspiceSetupViewModel? ltspiceSetup = null)
     {
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         _settings = settings;
         _locate = locate;
+        LTspiceSetup = ltspiceSetup;
+        if (ltspiceSetup is not null)
+        {
+            ltspiceSetup.Refresh = RefreshLTspiceAsync;
+        }
+
         Theme = settings?.Current.Theme ?? ThemePreference.System;
         UiScale = settings?.Current.UiScale ?? 1.0;
         LTspiceExecutable = settings?.Current.LTspiceExecutable ?? string.Empty;
@@ -85,10 +93,20 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public bool ShowsShortcuts => Section == Sections[2];
 
+    /// <summary>Installing LTspice, offered while it is not found.</summary>
+    public LTspiceSetupViewModel? LTspiceSetup { get; }
+
     public void Open()
     {
         IsOpen = true;
         _ = RefreshLTspiceAsync();
+    }
+
+    /// <summary>Opens the settings at the simulators.</summary>
+    public void OpenSimulators()
+    {
+        Section = Sections[1];
+        Open();
     }
 
     [RelayCommand]
@@ -158,6 +176,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         var isElsewhere = isConfigured && found is not null && found.Source != LTspiceLocator.ConfiguredSource;
         var name = found?.Version is { } version ? $"LTspice {version}" : "LTspice";
         LTspiceLocation = found?.Executable;
+        if (LTspiceSetup is not null)
+        {
+            LTspiceSetup.IsMissing = found is null;
+        }
+
         HasLTspiceProblem = found is null || isElsewhere;
         LTspiceStatus = found switch
         {
