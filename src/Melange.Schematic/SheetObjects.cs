@@ -51,9 +51,54 @@ public enum LabelScope
     Global,
 }
 
+/// <summary>
+/// Which point of a label's name sits on its anchor, seen with the name upright. The order is that of a 3 by 3 grid
+/// from the bottom left; the files name them, so the numbers can change.
+/// </summary>
+public enum LabelOrigin
+{
+    BottomLeft,
+    BottomCenter,
+    BottomRight,
+    MiddleLeft,
+    Center,
+    MiddleRight,
+    TopLeft,
+    TopCenter,
+    TopRight,
+}
+
 /// <summary>A net name attached at a point; labels with the same name are connected.</summary>
 public sealed record NetLabel(ObjectId Id, GridPoint Anchor, string Name, LabelScope Scope = LabelScope.Local) : SheetObject(Id)
 {
+    /// <summary>The point of the name that sits on the anchor.</summary>
+    public LabelOrigin Origin { get; init; }
+
+    /// <summary>Whether the name reads from bottom to top instead of from left to right.</summary>
+    public bool Vertical { get; init; }
+
+    /// <summary>
+    /// Which way the name lies from its anchor along its own axes: X is 1 when it runs on after the anchor, 0 when it is
+    /// centred on it and -1 when it ends there; Y is -1 above the anchor, 0 across it and 1 below.
+    /// </summary>
+    public GridPoint Side => new(1 - ((int)Origin % 3), ((int)Origin / 3) - 1);
+
+    /// <summary>
+    /// The label turned about its anchor. The name goes to the side it is turned to but always reads left to right or
+    /// bottom to top, so four quarter turns take it around the anchor and back.
+    /// </summary>
+    public NetLabel Turn(Orientation change)
+    {
+        var side = change.Apply(Vertical ? Orientation.R270.Apply(Side) : Side);
+        var vertical = Vertical != (change.QuarterTurns % 2 == 1);
+        if (vertical)
+        {
+            side = Orientation.R90.Apply(side);
+        }
+
+        return this with { Vertical = vertical, Origin = (LabelOrigin)((3 * (side.Y + 1)) + 1 - side.X) };
+    }
+
     public override SheetObject Translate(GridPoint delta) => this with { Anchor = Anchor + delta };
 
     public override string Describe() => $"label {Name}";

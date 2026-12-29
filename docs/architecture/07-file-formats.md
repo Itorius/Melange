@@ -73,6 +73,10 @@ Example (abridged):
 }
 ```
 
+A label can also have an `origin`, the point of its name that sits on the anchor (`left`, `bottom`, `top-right`,
+`center` and so on), and `"vertical": true` when it reads from bottom to top. Both are left out for the usual
+`bottom-left` and horizontal.
+
 ## Netlists and results
 
 Netlists (`.cir`/`.net`) and raw files (`.raw`/`.qraw`) are artifacts of a run

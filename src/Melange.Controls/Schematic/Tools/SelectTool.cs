@@ -392,8 +392,10 @@ public sealed class SelectTool : SchematicTool
 
         if (_turn != Orientation.R0)
         {
-            // Turned while moving: about the pointer, after the move, as one step.
-            var turn = new TransformObjects(sheet.Id, [.. ids], _turn, snapped);
+            // Turned while moving: about the pointer, after the move, as one step. A label turns about its anchor, because
+            // it is held by its name and would leave its wire otherwise.
+            var pivot = ids.Count == 1 && sheet.Objects[ids[0]] is NetLabel label ? label.Anchor + delta : snapped;
+            var turn = new TransformObjects(sheet.Id, [.. ids], _turn, pivot);
             edit = new CompositeEdit(edit.Label, [edit, turn]);
             preview = turn.ApplyTo(preview);
         }

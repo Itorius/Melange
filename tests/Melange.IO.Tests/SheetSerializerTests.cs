@@ -19,6 +19,18 @@ public class SheetSerializerTests
     }
 
     [Fact]
+    public void A_plain_label_is_written_as_before()
+    {
+        var labels = JsonNode.Parse(SheetSerializer.Write(Samples.Sheet()))!["labels"]!.AsArray();
+
+        var plain = labels.Single(l => (string)l!["name"]! == "out")!.AsObject();
+        Assert.Equal(["id", "anchor", "name", "scope"], plain.Select(p => p.Key));
+        var turned = labels.Single(l => (string)l!["name"]! == "VCC")!;
+        Assert.Equal("top-right", (string)turned["origin"]!);
+        Assert.True((bool)turned["vertical"]!);
+    }
+
+    [Fact]
     public void Saving_an_unchanged_sheet_gives_the_same_bytes()
     {
         var text = SheetSerializer.Write(Samples.Sheet());

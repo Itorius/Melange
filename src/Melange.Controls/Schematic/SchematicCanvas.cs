@@ -393,7 +393,8 @@ public sealed class SchematicCanvas : Control
                     AddComponent(component, selected, lit, theme, symbols, placeholders, texts, coveredPins);
                     break;
                 case NetLabel label:
-                    texts.Add(new FrameText(label.Anchor + SheetWords.LabelOffset, label.Name, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : lit ? theme.Highlight : theme.Label));
+                    var (at, side) = SheetWords.PlaceOf(label);
+                    texts.Add(new FrameText(at, label.Name, side, label.Vertical, SymbolText.DefaultSize, selected ? theme.Selection : lit ? theme.Highlight : theme.Label));
                     break;
                 case Port port:
                     var portColour = selected ? theme.Selection : lit ? theme.Highlight : theme.Label;

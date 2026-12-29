@@ -321,6 +321,47 @@ public class SelectToolTests
         window.Close();
     });
 
+    /// <summary>Every origin, both ways up: the words are where they are drawn, on the right side of the anchor.</summary>
+    [Fact]
+    public Task A_net_label_is_clicked_where_its_name_is_drawn() => Headless.RunAsync(() =>
+    {
+        using var painter = new SchematicPainter();
+        foreach (var origin in Enum.GetValues<LabelOrigin>())
+        {
+            foreach (var vertical in new[] { false, true })
+            {
+                var label = new NetLabel(ObjectId.NewId(), new GridPoint(64, 64), "OUTPUT") { Origin = origin, Vertical = vertical };
+                var (window, canvas) = SchematicCanvasTests.Show(new Sheet(ObjectId.NewId(), "s").With([label]), ThemeVariant.Light);
+                var drawn = painter.BoundsOf(canvas.BuildFrame(new Size(800, 600)));
+                var middle = new GridPoint((int)drawn.MidX, (int)drawn.MidY);
+
+                Assert.Equal([label.Id], canvas.Index!.HitTest(middle, 0));
+                var words = canvas.Index.ShapeOf(label.Id)!.Value.Words!.Value;
+                Assert.InRange(words.Min.X, drawn.Left - 2, drawn.Left + 6);
+                Assert.InRange(words.Max.X, drawn.Right - 6, drawn.Right + 2);
+                Assert.InRange(words.Min.Y, drawn.Top - 2, drawn.Top + 6);
+                Assert.InRange(words.Max.Y, drawn.Bottom - 6, drawn.Bottom + 2);
+                window.Close();
+            }
+        }
+    });
+
+    [Fact]
+    public Task R_turns_a_label_while_it_is_dragged_about_its_anchor() => Headless.RunAsync(() =>
+    {
+        var label = new NetLabel(ObjectId.NewId(), new GridPoint(64, 0), "OUTPUT");
+        var (window, canvas) = ShowOnWire(label);
+        var (start, end) = (canvas.View.ToScreen(new GridPoint(112, -8)), canvas.View.ToScreen(new GridPoint(160, -8)));
+
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(end);
+        canvas.PressToolKey(Key.R, KeyModifiers.None);
+        window.MouseUp(end, MouseButton.Left);
+
+        Assert.Equal(label with { Anchor = new GridPoint(112, 0), Vertical = true }, canvas.Sheet!.Get<NetLabel>(label.Id));
+        window.Close();
+    });
+
     [Fact]
     public Task Turning_a_net_label_leaves_it_on_its_wire() => Headless.RunAsync(() =>
     {

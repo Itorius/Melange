@@ -6,7 +6,7 @@ namespace Melange.Schematic.Editing;
 
 /// <summary>
 /// Rotates or mirrors objects about a pivot: positions, wire ends and anchors turn around it, and components turn
-/// their own orientation too. <see cref="Change"/> R270 turns a quarter counter-clockwise on screen.
+/// their own orientation too, and so do labels. <see cref="Change"/> R270 turns a quarter counter-clockwise on screen.
 /// </summary>
 public sealed record TransformObjects(ObjectId SheetId, ImmutableArray<ObjectId> Ids, Orientation Change, GridPoint Pivot) : SchematicEdit
 {
@@ -35,7 +35,7 @@ public sealed record TransformObjects(ObjectId SheetId, ImmutableArray<ObjectId>
         {
             ComponentInstance c => c with { Position = Turn(c.Position), Orientation = c.Orientation.Then(change) },
             Wire w => w with { A = Turn(w.A), B = Turn(w.B) },
-            NetLabel l => l with { Anchor = Turn(l.Anchor) },
+            NetLabel l => l.Turn(change) with { Anchor = Turn(l.Anchor) },
             Port p => p with { Anchor = Turn(p.Anchor) },
             TextItem t => t with { Anchor = Turn(t.Anchor) },
             Directive d => d with { Anchor = Turn(d.Anchor) },

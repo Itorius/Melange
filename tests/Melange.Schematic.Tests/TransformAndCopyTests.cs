@@ -28,6 +28,50 @@ public class TransformAndCopyTests
     }
 
     [Fact]
+    public void A_label_turns_around_its_anchor_and_stays_readable()
+    {
+        var label = new NetLabel(ObjectId.NewId(), new GridPoint(32, 0), "A");
+        var states = new List<(bool, LabelOrigin)>();
+        for (var i = 0; i < 4; i++)
+        {
+            label = label.Turn(Orientation.R270);
+            states.Add((label.Vertical, label.Origin));
+        }
+
+        // Counter-clockwise from above right: above left, below left, below right, and back.
+        Assert.Equal([(true, LabelOrigin.BottomLeft), (false, LabelOrigin.TopRight), (true, LabelOrigin.TopRight), (false, LabelOrigin.BottomLeft)], states);
+        Assert.Equal(LabelOrigin.BottomRight, label.Turn(Orientation.M0).Origin);
+        Assert.Equal(LabelOrigin.TopLeft, label.Turn(Orientation.M180).Origin);
+    }
+
+    [Fact]
+    public void Turning_a_label_back_gives_the_same_label()
+    {
+        foreach (var origin in Enum.GetValues<LabelOrigin>())
+        {
+            foreach (var vertical in new[] { false, true })
+            {
+                var label = new NetLabel(ObjectId.NewId(), GridPoint.Origin, "A") { Origin = origin, Vertical = vertical };
+                Assert.All(Orientation.All, o => Assert.Equal(label, label.Turn(o).Turn(o.Inverse())));
+            }
+        }
+    }
+
+    [Fact]
+    public void A_label_is_renamed_and_a_bad_name_is_refused()
+    {
+        var label = new NetLabel(ObjectId.NewId(), GridPoint.Origin, "A");
+        var sheet = new Sheet(ObjectId.NewId(), "s").With([label]);
+        var document = SchematicDocument.Empty.AddSheet(sheet);
+
+        var after = new SetLabel(sheet.Id, label.Id, "B", LabelOrigin.TopCenter, true).Apply(document);
+
+        Assert.Equal(label with { Name = "B", Origin = LabelOrigin.TopCenter, Vertical = true }, after.GetSheet(sheet.Id).Get<NetLabel>(label.Id));
+        Assert.Throws<EditException>(() => new SetLabel(sheet.Id, label.Id, "a b", default, false).Apply(document));
+        Assert.Throws<EditException>(() => new SetLabel(sheet.Id, label.Id, "", default, false).Apply(document));
+    }
+
+    [Fact]
     public void Mirroring_twice_gives_back_the_sheet()
     {
         var r1 = R("R1", 48, 16) with { Orientation = Orientation.R90 };
