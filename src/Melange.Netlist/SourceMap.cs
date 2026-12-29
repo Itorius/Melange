@@ -80,6 +80,25 @@ public sealed class SourceMap
 
     public SourceMap WithLines(IEnumerable<Origin?> lines) => new(Elements, Nodes, _byNet, _byComponent, [.. lines]);
 
+    /// <summary>
+    /// The map with other names for the user to see, by the ones they saw: the nets were renamed after the run. A name
+    /// another node has already is left alone, because these results still have both.
+    /// </summary>
+    public SourceMap WithNetNames(IReadOnlyDictionary<string, string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        var taken = Nodes.Values.Select(n => n.DisplayName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var renamed = Nodes.Values
+            .Where(n => names.TryGetValue(n.DisplayName, out var name) && !taken.Contains(name))
+            .ToDictionary(n => n, n => n with { DisplayName = names[n.DisplayName] });
+        return renamed.Count == 0 ? this : new SourceMap(
+            Elements,
+            Nodes.SetItems(Nodes.Where(n => renamed.ContainsKey(n.Value)).Select(n => KeyValuePair.Create(n.Key, renamed[n.Value]))),
+            _byNet.SetItems(_byNet.Where(n => renamed.ContainsKey(n.Value)).Select(n => KeyValuePair.Create(n.Key, renamed[n.Value]))),
+            _byComponent,
+            Lines);
+    }
+
     /// <summary>Collects the elements and nodes of a netlist.</summary>
     internal sealed class Builder
     {

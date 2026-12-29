@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Melange.Application;
 using Melange.Core;
 using Melange.IO;
 using Melange.Netlist;
@@ -64,7 +65,7 @@ public sealed class ProfileResults : IDisposable
     public DateTimeOffset Finished { get; }
 
     /// <summary>How the run's netlist maps back to the schematic: its nodes to nets, its elements to parts.</summary>
-    public SourceMap SourceMap { get; }
+    public SourceMap SourceMap { get; internal set; }
 
     public IReadOnlyList<PlotViewModel> Plots { get; }
 
@@ -85,6 +86,9 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
     private PlotViewModel? _watched;
     private bool _restoring;
 
+    /// <summary>The nets renamed since the run began: its results have the old names.</summary>
+    private readonly List<IReadOnlyDictionary<string, string>> _renamedDuringRun = [];
+
     public ResultsViewModel(SchematicEditorViewModel editor, RunViewModel run)
     {
         _editor = editor ?? throw new ArgumentNullException(nameof(editor));
@@ -103,7 +107,11 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
             }
         };
         run.RunLive += (_, e) => OnLive(e);
-        run.RunEnded += (_, _) => EndLive();
+        run.RunEnded += (_, _) =>
+        {
+            EndLive();
+            _renamedDuringRun.Clear();
+        };
         editor.ProbeRequested += (_, id) =>
         {
             if (Probe(id) is { } why)
@@ -115,6 +123,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
                 editor.ClearError();
             }
         };
+        editor.NetsRenamed += (_, e) => FollowNets(e.RenamedNets);
         editor.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(SchematicEditorViewModel.Session))
@@ -203,6 +212,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(dataset);
+        sourceMap = _renamedDuringRun.Aggregate(sourceMap, (map, names) => map?.WithNetNames(names));
         var results = new ProfileResults(profile, dataset, DateTimeOffset.Now, sourceMap, tolerance) { State = state };
         if (state == ResultsState.Running)
         {
@@ -255,6 +265,41 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// Nets have other names now: shows the results there are under those too, so that measurements, expressions and what is
+    /// plotted go on without another run. A result file is of some other circuit and keeps its names.
+    /// </summary>
+    private void FollowNets(IReadOnlyDictionary<string, string> names)
+    {
+        if (_run.IsRunning)
+        {
+            _renamedDuringRun.Add(names);
+        }
+
+        _restoring = true; // the session has changed the saved names itself
+        try
+        {
+            string Rewrite(string formula) => NetNames.Replace(formula, names);
+            foreach (var results in _results.Values.Append(_opened).Append(_earlier).OfType<ProfileResults>().Where(r => r.Source != ResultsSource.File).Distinct())
+            {
+                results.SourceMap = results.SourceMap.WithNetNames(names);
+                foreach (var plot in results.Plots)
+                {
+                    plot.RenameNets(name => DisplayNameOf(results.SourceMap, name, plot.Plot.Kind == AnalysisKind.Noise), Rewrite);
+                }
+            }
+
+            if (Current?.Source != ResultsSource.File && SelectedPlot is { } shown && !ReferenceEquals(shown, shown.Waveform))
+            {
+                shown.RenameNets(name => shown.Waveform.Find(name)?.DisplayName, Rewrite);
+            }
+        }
+        finally
+        {
+            _restoring = false;
+        }
+    }
+
     private static PlotViewModel? SelectedPlotOf(ProfileResults results) => results.Plots.FirstOrDefault(p => p.Legend.Count > 0) ?? results.Plots.FirstOrDefault();
 
     private void Restore(ProfileResults results, PlotLayout? layout)
@@ -291,7 +336,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
             plot.RestoreExpressions(layout.Expressions);
             foreach (var name in layout.Vectors)
             {
-                if (plot.Find(name) is { } vector)
+                if (plot.FindSaved(name) is { } vector)
                 {
                     vector.IsPlotted = true;
                 }
@@ -326,8 +371,12 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>What a layout calls a trace: voltages go by the user's net names, which stay right when a net is renamed.</summary>
+    private static string SavedName(VectorItemViewModel item) =>
+        !item.IsExpression && item.Name.StartsWith("V(", StringComparison.OrdinalIgnoreCase) ? item.DisplayName : item.Name;
+
     private static PlotLayout? LayoutOf(PlotViewModel? plot) =>
-        plot is null ? null : new PlotLayout(plot.Waveform.Name, [.. plot.Legend.Select(v => v.Name)], plot.XLogarithmic)
+        plot is null ? null : new PlotLayout(plot.Waveform.Name, [.. plot.Legend.Select(SavedName)], plot.XLogarithmic)
         {
             Expressions = [.. plot.Expressions.Where(e => ExpressionNames.Split(e).Name is null)],
             StackedAxes = plot.StackedAxes,

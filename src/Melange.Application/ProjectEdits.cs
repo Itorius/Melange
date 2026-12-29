@@ -13,8 +13,15 @@ namespace Melange.Application;
 /// </summary>
 public sealed record ProjectState(SchematicDocument Schematic, ImmutableList<SimulationProfile> Profiles)
 {
+    /// <summary>
+    /// The net renames made so far. They tell the session which names to change in what lives outside the undo steps, such
+    /// as plots, when a step is made or undone.
+    /// </summary>
+    internal ImmutableList<NetNames> Renames { get; init; } = [];
+
     public bool Equals(ProjectState? other) =>
         other is not null &&
+        Renames.SequenceEqual(other.Renames) &&
         (ReferenceEquals(Schematic, other.Schematic) || Schematic.Equals(other.Schematic)) &&
         (ReferenceEquals(Profiles, other.Profiles) || Profiles.SequenceEqual(other.Profiles));
 
@@ -225,7 +232,7 @@ public sealed record DirectiveToProfile(ObjectId DirectiveId, string ProfileName
                 Sweeps = [.. sweeps, .. state.Profiles[index].Sweeps.Where(s => !sweeps.Any(n => n.Kind == s.Kind && n.Target.Equals(s.Target, StringComparison.OrdinalIgnoreCase)))],
             })
             : state.Profiles.Add(new SimulationProfile(ProfileName, analysis) { Sweeps = sweeps });
-        return new ProjectState(schematic, profiles);
+        return state with { Schematic = schematic, Profiles = profiles };
     }
 
     /// <summary>Whether the directive holds exactly one analysis that a profile can hold.</summary>

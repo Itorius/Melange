@@ -10,6 +10,7 @@ using Melange.Netlist;
 using Melange.Schematic;
 using Melange.Schematic.Editing;
 using Melange.Schematic.Hierarchy;
+using Melange.Simulators.LTspice;
 
 namespace Melange.App.ViewModels;
 
@@ -79,13 +80,26 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     {
         if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
         {
-            Refresh();
+            Follow();
         }
         else
         {
-            Avalonia.Threading.Dispatcher.UIThread.Post(Refresh);
+            Avalonia.Threading.Dispatcher.UIThread.Post(Follow);
+        }
+
+        void Follow()
+        {
+            if (!e.RenamedNets.IsEmpty)
+            {
+                NetsRenamed?.Invoke(this, e);
+            }
+
+            Refresh();
         }
     }
+
+    /// <summary>Raised when nets got other names, before anything else learns of the change.</summary>
+    public event EventHandler<ProjectChangedEventArgs>? NetsRenamed;
 
     public LibraryCatalog Library { get; }
 
@@ -306,9 +320,24 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     public void Apply(SchematicEdit edit)
     {
         ArgumentNullException.ThrowIfNull(edit);
+        Apply(() => new SchematicChange(edit));
+    }
+
+    /// <summary>
+    /// Applies an edit that may give nets other names, and changes the names in measurements, plots and wherever else
+    /// they are used, as one undo step.
+    /// </summary>
+    public void ApplyRename(SchematicEdit edit)
+    {
+        ArgumentNullException.ThrowIfNull(edit);
+        Apply(() => NetRename.For(edit, Session.Schematic, Library, new LTspiceDialect()));
+    }
+
+    private void Apply(Func<ProjectEdit> edit)
+    {
         try
         {
-            Session.Execute(edit);
+            Session.Execute(edit());
             Error = null;
         }
         catch (EditException e)

@@ -97,6 +97,12 @@ Computed on demand from a snapshot, cached per snapshot:
    Auto names are stable across edits where possible (derived from the lowest
    ObjectId in the net) so plots don't lose their traces after a small edit.
 
+A rename (`RenameNet`) takes the other labels and ports along that are joined by the name, unless the user says not to.
+`NetRename` in `Melange.Application` compares the nets before and after by their keys, and changes what refers to them by
+name in the same undo step: measurements, a noise analysis's output, saved signals, directives, and expressions in part
+values. Named expressions and plot layouts are not undo steps; the session changes them along with it, and back. When
+another net still has the old name, what refers to it is left alone.
+
 Output: `Connectivity { Nets, PinToNet, NetToObjects }`, used by the netlister, ERC,
 highlighting and cross-probing. Junction dots are drawn from this data; they are
 not stored.

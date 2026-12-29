@@ -177,6 +177,57 @@ public sealed record SetLabel(ObjectId SheetId, ObjectId LabelId, string Name, L
     }
 }
 
+/// <summary>
+/// Gives the net of a label or port another name. With <paramref name="Everywhere"/> the other labels and ports that
+/// are joined to it by that name get the new one too, so nothing comes apart; without, they keep the old one.
+/// </summary>
+public sealed record RenameNet(ObjectId SheetId, ObjectId Id, string Name, bool Everywhere = true) : SchematicEdit
+{
+    public override string Label => $"Rename net to {Name}";
+
+    public override SchematicDocument Apply(SchematicDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var others = Everywhere ? Namesakes(document, SheetId, Id) : [];
+        return others.Prepend((SheetId, Id)).Aggregate(document, Rename);
+    }
+
+    /// <summary>The other labels and ports with the same name that are one net with this one because of it.</summary>
+    public static ImmutableArray<(ObjectId SheetId, ObjectId Id)> Namesakes(SchematicDocument document, ObjectId sheetId, ObjectId id)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (document.FindSheet(sheetId)?.Find(id) is not { } item || NameOf(item) is not { } name)
+        {
+            return [];
+        }
+
+        // Global labels reach every sheet; local ones and ports only their own.
+        var isGlobal = IsGlobal(item);
+        return
+        [
+            .. document.Sheets.Where(s => isGlobal || s.Id == sheetId)
+                .SelectMany(s => s.Objects.Values.Where(o => o.Id != id && IsGlobal(o) == isGlobal && string.Equals(NameOf(o), name, StringComparison.OrdinalIgnoreCase)).Select(o => (s.Id, o.Id)))
+                .OrderBy(o => o.Item2),
+        ];
+
+        static bool IsGlobal(SheetObject item) => item is NetLabel { Scope: LabelScope.Global };
+    }
+
+    private static string? NameOf(SheetObject item) => item switch
+    {
+        NetLabel label => label.Name,
+        Port port => port.Name,
+        _ => null,
+    };
+
+    private SchematicDocument Rename(SchematicDocument document, (ObjectId SheetId, ObjectId Id) at) => document.GetSheet(at.SheetId).Get<SheetObject>(at.Id) switch
+    {
+        NetLabel label => new SetLabel(at.SheetId, at.Id, Name, label.Origin, label.Vertical).Apply(document),
+        Port port => new SetPort(at.SheetId, at.Id, Name, port.Direction).Apply(document),
+        _ => throw new EditException("Only a net label or a port can name a net."),
+    };
+}
+
 /// <summary>Adds components, wires, labels or other objects to a sheet.</summary>
 public sealed record AddObjects(ObjectId SheetId, ImmutableArray<SheetObject> Objects) : SchematicEdit
 {

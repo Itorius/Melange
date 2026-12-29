@@ -13,6 +13,7 @@
       <StackPanel Spacing="2">
         <TextBlock Text="Name" Classes="muted" />
         <TextBox x:Name="PortNameBox" Text="{Binding PortName}" />
+        <CheckBox x:Name="PortOthersBox" Content="{Binding OthersText}" IsChecked="{Binding RenamesOthers}" IsVisible="{Binding HasOthers}" />
       </StackPanel>
       <StackPanel Spacing="2">
         <TextBlock Text="Direction" Classes="muted" />
@@ -26,6 +27,7 @@
       <StackPanel Spacing="2">
         <TextBlock Text="Name" Classes="muted" />
         <TextBox x:Name="LabelNameBox" Text="{Binding LabelName}" />
+        <CheckBox x:Name="LabelOthersBox" Content="{Binding OthersText}" IsChecked="{Binding RenamesOthers}" IsVisible="{Binding HasOthers}" />
       </StackPanel>
       <StackPanel Spacing="2">
         <TextBlock Text="Rotation" Classes="muted" />

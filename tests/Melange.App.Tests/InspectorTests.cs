@@ -33,6 +33,53 @@ public sealed class InspectorTests
     }
 
     [Fact]
+    public Task Other_labels_of_a_net_are_renamed_too_unless_told_not_to() => Headless.RunAsync(() =>
+    {
+        var editor = new SchematicEditorViewModel(LibraryCatalog.CreateBasic());
+        var label = new NetLabel(ObjectId.NewId(), GridPoint.Origin, "out");
+        var other = new NetLabel(ObjectId.NewId(), new GridPoint(64, 0), "OUT");
+        var port = new Port(ObjectId.NewId(), new GridPoint(128, 0), "out", PortDirection.Output);
+        var alone = new NetLabel(ObjectId.NewId(), new GridPoint(256, 0), "in");
+        editor.Apply(new AddObjects(editor.Sheet!.Id, [label, other, port, alone]));
+        var inspector = new InspectorViewModel(editor);
+        var pane = new InspectorPane { DataContext = inspector };
+        var window = new Window { Content = pane, Width = 300, Height = 500 };
+        window.Show();
+        string[] Names() => [editor.Sheet!.Get<NetLabel>(label.Id).Name, editor.Sheet.Get<NetLabel>(other.Id).Name, editor.Sheet.Get<Port>(port.Id).Name, editor.Sheet.Get<NetLabel>(alone.Id).Name];
+
+        editor.Selection = new HashSet<ObjectId> { alone.Id };
+        window.UpdateLayout();
+        var box = pane.FindControl<CheckBox>("LabelOthersBox")!;
+        Assert.False(box.IsVisible);
+
+        editor.Selection = new HashSet<ObjectId> { label.Id };
+        window.UpdateLayout();
+        Assert.True(box.IsVisible);
+        Assert.Equal("Also rename the 2 others called out", box.Content);
+        Screenshots.Save((WriteableBitmap)window.CaptureRenderedFrame()!, "inspector-label-others");
+        inspector.LabelName = "vout";
+        inspector.CommitLabelName();
+        Assert.Equal(["vout", "vout", "vout", "in"], Names());
+        Assert.Equal("Rename net to vout", editor.Session.UndoLabel);
+
+        box.IsChecked = false;
+        inspector.LabelName = "only";
+        inspector.CommitLabelName();
+        Assert.Equal(["only", "vout", "vout", "in"], Names());
+        Assert.False(inspector.HasOthers);
+
+        // The box is on again for the next one; a port has it too.
+        editor.Selection = new HashSet<ObjectId> { port.Id };
+        window.UpdateLayout();
+        Assert.True(pane.FindControl<CheckBox>("PortOthersBox")!.IsChecked);
+        Assert.Equal("Also rename the other vout", inspector.OthersText);
+        inspector.PortName = "y";
+        inspector.CommitPortName();
+        Assert.Equal(["only", "y", "y", "in"], Names());
+        window.Close();
+    });
+
+    [Fact]
     public Task A_net_label_is_renamed_turned_and_moved_on_its_anchor() => Headless.RunAsync(() =>
     {
         var editor = new SchematicEditorViewModel(LibraryCatalog.CreateBasic());

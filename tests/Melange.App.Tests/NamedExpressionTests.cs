@@ -1,9 +1,12 @@
 using Avalonia.Headless;
+using Avalonia.Media.Imaging;
 using Melange.App.Services;
 using Melange.App.ViewModels;
 using Melange.App.Views;
 using Melange.Application;
+using Melange.Core;
 using Melange.IO;
+using Melange.Results;
 
 namespace Melange.App.Tests;
 
@@ -49,6 +52,73 @@ public sealed class NamedExpressionTests : IDisposable
     {
         var vector = plot.Find(name)!.Vector;
         return vector[vector.Length - 1];
+    }
+
+    [Fact]
+    public Task Renaming_a_net_carries_the_results_and_the_next_run_along() => Headless.RunAsync(async () =>
+    {
+        var backend = new FakeBackend { WithCurrent = true, MoreVectors = ["V(in)"] };
+        var window = new MainWindow { Width = 1440, Height = 900 };
+        window.DataContext = new MainWindowViewModel(new SimulatorRegistry([]), new StorageFileDialogs(window));
+        window.LocateSimulator = _ => Task.FromResult(new SimulatorChoice(backend, FakeBackend.Installation));
+        window.Show();
+        Assert.Null(await window.OpenProjectAsync(RcProject.Create(_folder).Session.Path!));
+        await RunAsync(window);
+        var plot = window.Results.SelectedPlot!;
+        await AddAsync(plot, "gain = V(out)/2");
+        await AddAsync(plot, "3*V(out)");
+        var colors = plot.Legend.Select(v => v.Color).ToList();
+        var end = Last(plot, "gain");
+        var editor = window.Editor;
+        var label = editor.Sheet!.Labels.Single();
+
+        editor.Selection = new HashSet<ObjectId> { label.Id };
+        window.Inspector.LabelName = "vout";
+        window.Inspector.CommitLabelName();
+        await plot.Loaded;
+        window.Settle();
+        Assert.Null(editor.Error);
+        Assert.Equal(["V(vout)", "gain", "3*V(vout)"], plot.Legend.Select(v => v.DisplayName));
+        Assert.Equal(colors, plot.Legend.Select(v => v.Color));
+        Assert.Equal(["V(vout)", "gain", "3*V(vout)"], plot.Traces.Select(t => t.Label));
+        Assert.All(plot.Legend, v => Assert.Null(v.Problem));
+        Assert.Equal(end, Last(plot, "gain"), 9);
+        Assert.Equal("V(vout)/2", editor.Session.Project.Expressions.Single().Formula);
+        Assert.Equal(["V(vout)", "gain", "3*V(vout)"], editor.Session.PlotLayoutOf("Transient")!.Vectors);
+        Screenshots.Save((WriteableBitmap)window.CaptureRenderedFrame()!, "net-renamed");
+
+        // Plotting more saves the new names, not those of the run.
+        plot.Find("I(R1)")!.IsPlotted = true;
+        await plot.Loaded;
+        Assert.Equal(["V(vout)", "gain", "3*V(vout)", "I(R1)"], editor.Session.PlotLayoutOf("Transient")!.Vectors);
+
+        editor.Undo();
+        await plot.Loaded;
+        Assert.Equal(["V(out)", "gain", "3*V(out)", "I(R1)"], plot.Legend.Select(v => v.DisplayName));
+        Assert.Equal("V(out)/2", editor.Session.Project.Expressions.Single().Formula);
+        editor.Redo();
+        await plot.Loaded;
+
+        // The simulator uses the new name from now on.
+        backend.Results = _ => new Plot("Transient Analysis", AnalysisKind.Transient, new ResultVector("time", VectorKind.Time, new Values([0, 1])),
+            [new ResultVector("V(vout)", VectorKind.Voltage, new Values([0, 8]))], [new StepRange(0, 0, 2, new Dictionary<string, double>())], false);
+        await RunAsync(window);
+        var next = window.Results.SelectedPlot!;
+        Assert.NotSame(plot, next);
+        Assert.Equal(["V(vout)", "gain", "3*V(vout)"], next.Legend.Select(v => v.DisplayName));
+        Assert.Equal(4, Last(next, "gain"), 9);
+        window.Close();
+    });
+
+    private sealed class Values(double[] values) : IVectorStorage
+    {
+        public int Length => values.Length;
+
+        public bool IsComplex => false;
+
+        public double GetReal(int index) => values[index];
+
+        public System.Numerics.Complex GetComplex(int index) => values[index];
     }
 
     [Fact]

@@ -177,7 +177,9 @@ Owner decision (2026-12-17): use the **built-in GPU path**, no custom GPU backen
   current (`I(R1)`, or a subcircuit's first pin current `Ix(X1:...)`). Pointing at a
   trace, its legend entry or its vector lights its net (or part) on the schematic. The
   run's source map links the two, and vectors are shown in the user's names (`I(load)`
-  for the netlist's `I(Rload)`), while the saved layout keeps the simulator's names.
+  for the netlist's `I(Rload)`), while the saved layout keeps the simulator's names
+  for currents. Voltages are saved by the net's name. When a net is renamed, the results that are open are shown under the
+  new name, and so are the expressions, so nothing has to run again. Runs from before keep the names they ran with.
 - **Comparing runs** (built in M10): a list above the plot draws another run of the profile over the shown one, dashed in
   the same colours; "The run before" stays with the run before after every new run. The Project pane compares with
   any run kept in the project that did the same kind of analysis. Traces and expressions are matched by the simulator's names, so

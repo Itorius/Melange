@@ -32,6 +32,13 @@ public sealed class Elaborator(IComponentCatalog catalog)
         ".plot", ".print", ".width", ".text",
     };
 
+    /// <summary>Whether a directive is about the whole simulation, and so has the names of the top level on every sheet.</summary>
+    public static bool IsWholeCircuit(string directive)
+    {
+        ArgumentNullException.ThrowIfNull(directive);
+        return WholeCircuitCards.Contains(directive.TrimStart().Split([' ', '\t', '\r', '\n'], 2)[0]);
+    }
+
     /// <param name="schematic">The schematic.</param>
     /// <param name="profile">The simulation profile.</param>
     /// <param name="title">The netlist's title.</param>
@@ -261,7 +268,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
                 {
                     local.Add(new RawDirective(directive.Text, origin));
                 }
-                else if (WholeCircuitCards.Contains(directive.Text.TrimStart().Split([' ', '\t', '\r', '\n'], 2)[0]))
+                else if (IsWholeCircuit(directive.Text))
                 {
                     _wholeCircuit.Add(new RawDirective(directive.Text, origin));
                 }

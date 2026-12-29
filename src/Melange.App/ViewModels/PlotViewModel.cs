@@ -202,6 +202,9 @@ public sealed partial class PlotViewModel : ObservableObject
         }
     }
 
+    /// <summary>A vector by the name the user sees or the simulator's, or an expression by its text; what a layout names.</summary>
+    public VectorItemViewModel? FindSaved(string name) => FindForUserItem(name) ?? Find(name);
+
     /// <summary>Plots the output node when the result has one: <c>V(out)</c>, or the noise there.</summary>
     public void PlotDefault()
     {
