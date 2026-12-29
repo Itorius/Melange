@@ -1,5 +1,6 @@
 using Melange.Analysis;
 using Melange.Application;
+using Melange.Application.Optimization;
 using Melange.Core;
 using Melange.Core.Geometry;
 using Melange.Core.Units;
@@ -92,6 +93,38 @@ public sealed class LTspiceProfileTests : IDisposable
     {
         Assert.True(plot.IsStepped);
         Assert.Equal(Resistances, plot.Steps.Select(s => s.Parameters.Single(p => p.Key.Equals("Rv", StringComparison.OrdinalIgnoreCase)).Value));
+    }
+
+    [Fact]
+    public async Task The_optimizer_finds_values_for_a_cutoff()
+    {
+        var session = Project(new SimulationProfile("AC", new Ac(AcSweepType.Decade, 50, new Frequency(1), new Frequency(1e7)))
+        {
+            Optimization = new OptimizationSettings
+            {
+                Variables = [new OptimizationVariable("Rv"), new OptimizationVariable("C1", 1e-9, 1e-6, PreferredValues.E12)],
+                Goals =
+                [
+                    new OptimizationGoal(GoalQuantity.UpperCutoff, "V(out)", GoalComparison.Equal, 10e3),
+                    new OptimizationGoal(GoalQuantity.GainAt, "V(out)", GoalComparison.AtMost, -19) { At = 100e3 },
+                ],
+            },
+        });
+        var installation = (await _backend.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
+        Assert.SkipWhen(installation is null, "LTspice is not installed.");
+        var runs = new RunController(new SimulationService(new NetlistService(ComponentCatalog.Basic)));
+
+        var result = await runs.OptimizeAsync(session, "AC", _backend, installation!, new SimulationRunOptions(TimeSpan.FromMinutes(2)), cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(OptimizationStatus.Reached, result.Status);
+        Assert.Equal(10e3, 1 / (2 * Math.PI * result.Values[0].After * result.Values[1].After), 200.0);
+
+        // Applied, an ordinary run gives the same.
+        session.Execute(result.Edit!);
+        var again = await runs.OptimizeAsync(session, "AC", _backend, installation!, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal((OptimizationStatus.Reached, 1), (again.Status, again.Simulations));
+        Assert.Equal(result.Goals[0].After.Value!.Value, again.Goals[0].After.Value!.Value, 1.0);
     }
 
     [Fact]

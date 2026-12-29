@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Melange.Analysis;
+using Melange.Application.Optimization;
 using Melange.Controls.Schematic;
 using Melange.Controls.Schematic.Tools;
 using Melange.Core;
@@ -23,6 +24,12 @@ public enum SignalUse
 
     /// <summary>A parameter defined with <c>.param</c>.</summary>
     Parameter,
+
+    /// <summary>A part with a number for its value, or a parameter: what the optimizer can change.</summary>
+    Adjustable,
+
+    /// <summary>A measurement of the picked profile.</summary>
+    Measurement,
 }
 
 /// <summary>
@@ -34,6 +41,7 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
     private (SchematicDocument Schematic, BlockCatalog Catalog)? _for;
     private SourceMap _map = SourceMap.Empty;
     private Dictionary<ObjectId, ComponentDefinition> _definitions = [];
+    private IReadOnlyList<string>? _adjustable;
 
     private bool IsNoise => editor.Session.ActiveProfile?.Analysis is Noise;
 
@@ -47,6 +55,8 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
             SignalUse.Voltage => [.. Voltages(map)],
             SignalUse.Source => [.. elements.Where(e => e.Path.IsRoot && IsSource(e)).Select(e => e.DisplayName), DcSweep.Temperature],
             SignalUse.Parameter => Parameters(),
+            SignalUse.Adjustable => Adjustable(),
+            SignalUse.Measurement => [.. editor.Session.ActiveProfile?.Measurements.Select(m => m.Name) ?? []],
             _ when IsNoise => ["V(onoise)", "V(inoise)", .. elements.Where(AddsNoise).Select(e => $"V({e.DisplayName})")],
             _ => [.. Voltages(map), .. elements.Select(CurrentOf).OfType<string>()],
         };
@@ -64,6 +74,7 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
                 return use switch
                 {
                     SignalUse.Source => element.Path.IsRoot && IsSource(element) ? element.DisplayName : null,
+                    SignalUse.Adjustable => Adjustable().Contains(element.DisplayName, StringComparer.OrdinalIgnoreCase) ? element.DisplayName : null,
                     SignalUse.Signal when IsNoise => AddsNoise(element) ? $"V({element.DisplayName})" : null,
                     SignalUse.Signal => CurrentOf(element),
                     _ => null,
@@ -74,7 +85,7 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
     }
 
     /// <summary>Whether something on the schematic can be clicked for a field of this kind.</summary>
-    public static bool CanPick(SignalUse use) => use != SignalUse.Parameter;
+    public static bool CanPick(SignalUse use) => use is not (SignalUse.Parameter or SignalUse.Measurement);
 
     /// <summary>Lets the user click a wire or a part on the schematic and hands over its name.</summary>
     /// <param name="use">What the name is for.</param>
@@ -86,6 +97,7 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
         var help = use switch
         {
             SignalUse.Source => "Click a voltage or current source to use it. Esc to cancel.",
+            SignalUse.Adjustable => "Click a part whose value may change. Esc to cancel.",
             SignalUse.Voltage => "Click a wire or label to use its voltage. Esc to cancel.",
             _ when IsNoise => "Click a part to use the noise it adds. Esc to cancel.",
             _ => "Click a wire or label to use its voltage, a part to use its current. Esc to cancel.",
@@ -107,12 +119,19 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
         }
     }
 
+    private IReadOnlyList<string> Adjustable()
+    {
+        Update();
+        return _adjustable ??= OptimizationTargets.Names(editor.Session.Schematic, editor.Library);
+    }
+
     private SourceMap Update()
     {
         var now = (editor.Session.Schematic, editor.Catalog);
         if (_for != now)
         {
             _for = now;
+            _adjustable = null;
             var document = new Elaborator(editor.Library).Elaborate(now.Schematic, new SimulationProfile("Names", new OperatingPoint()), "Names").Document;
             _map = document.SourceMap;
             _definitions = document.Elements.Concat(document.Subcircuits.SelectMany(s => s.Elements)).DistinctBy(e => e.Origin.Object).ToDictionary(e => e.Origin.Object, e => e.Definition);

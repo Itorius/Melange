@@ -3,6 +3,7 @@ using System.Reflection;
 using Melange.Application;
 using Melange.Application.Export;
 using Melange.Application.Models;
+using Melange.Application.Optimization;
 using Melange.Application.Settings;
 using Melange.Core;
 using Melange.Core.Diagnostics;
@@ -31,6 +32,8 @@ public static class CliApp
               Print the netlist for a simulation profile.
           melange run <project.mproj> [--profile <name>] [--simulator ltspice] [--simulator-path <exe>] [--timeout <seconds>]
               Run a profile and print a summary of the results.
+          melange optimize <project.mproj> [--profile <name>] [--save] [--simulator ltspice] [--simulator-path <exe>] [--timeout <seconds>]
+              Find the values that reach the goals of a profile's optimizer. --save puts them into the project.
           melange import <schematic.asc> [--output <folder>]
               Make a project from an LTspice schematic, in a new folder (default: next to it, with its name),
               and list what was not carried over. The schematic is not changed.
@@ -79,6 +82,7 @@ public static class CliApp
             {
                 "netlist" => Netlist(arguments, output, error),
                 "run" => await RunProfileAsync(arguments, output, error, cancellationToken).ConfigureAwait(false),
+                "optimize" => await OptimizeAsync(arguments, output, error, cancellationToken).ConfigureAwait(false),
                 "import" => Import(arguments, output, error),
                 "export" => Export(arguments, output, error),
                 "vectors" => Vectors(arguments, output, error),
@@ -105,6 +109,7 @@ public static class CliApp
     {
         ["netlist"] = new(StringComparer.OrdinalIgnoreCase) { "profile", "dialect" },
         ["run"] = new(StringComparer.OrdinalIgnoreCase) { "profile", "simulator", "simulator-path", "timeout" },
+        ["optimize"] = new(StringComparer.OrdinalIgnoreCase) { "profile", "save", "simulator", "simulator-path", "timeout" },
         ["import"] = new(StringComparer.OrdinalIgnoreCase) { "output" },
         ["export"] = new(StringComparer.OrdinalIgnoreCase) { "output", "profile", "overwrite" },
         ["vectors"] = new(StringComparer.OrdinalIgnoreCase) { "names", "max-points" },
@@ -231,15 +236,7 @@ public static class CliApp
 
     private static async Task<int> RunProfileAsync(Arguments arguments, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
-        // Check the arguments before touching any file.
-        TimeSpan? timeout = null;
-        if (arguments.Option("timeout") is { } seconds)
-        {
-            timeout = double.TryParse(seconds, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && double.IsFinite(s) && s > 0 && s <= TimeSpan.MaxValue.TotalSeconds
-                ? TimeSpan.FromSeconds(s)
-                : throw new UsageException($"'{seconds}' is not a number of seconds.");
-        }
-
+        var timeout = Timeout(arguments); // before touching any file
         var session = OpenProject(arguments, error);
         if (session is null)
         {
@@ -247,12 +244,8 @@ public static class CliApp
         }
 
         var profile = PickProfile(session, arguments.Option("profile"));
-        var backend = Backend(Simulators(arguments.Option("simulator-path")), arguments.Option("simulator"), session.Project.PreferredSimulator, "simulator");
-
-        var installation = (await backend.DetectAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault();
-        if (installation is null)
+        if (await LocateAsync(arguments, session, error, cancellationToken).ConfigureAwait(false) is not var (backend, installation))
         {
-            error.WriteLine($"{backend.DisplayName} was not found. Install it, or give its location with --simulator-path.");
             return Failure;
         }
 
@@ -284,6 +277,74 @@ public static class CliApp
         }
 
         return result.Outcome.Succeeded && result.Dataset is not null ? Success : Failure;
+    }
+
+    private static async Task<int> OptimizeAsync(Arguments arguments, TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    {
+        var timeout = Timeout(arguments); // before touching any file
+        var session = OpenProject(arguments, error);
+        if (session is null)
+        {
+            return Failure;
+        }
+
+        var profile = PickProfile(session, arguments.Option("profile"));
+        if (profile.Optimization is not { IsEmpty: false })
+        {
+            throw new FailureException($"{profile.Name} has nothing to optimize. Choose values to change and goals on the Optimize tab of the profile.");
+        }
+
+        if (await LocateAsync(arguments, session, error, cancellationToken).ConfigureAwait(false) is not var (backend, installation))
+        {
+            return Failure;
+        }
+
+        error.WriteLine($"Optimizing {profile.Name} on {backend.DisplayName} {installation.Version} ({installation.Executable})");
+        var runs = new RunController(new SimulationService(Netlists()));
+        var result = await runs.OptimizeAsync(session, profile.Name, backend, installation, new SimulationRunOptions(timeout), cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        WriteDiagnostics(result.Diagnostics, session.Schematic, error);
+        output.WriteLine($"Outcome: {result.Status.ToString().ToLowerInvariant()}");
+        output.WriteLine($"Simulations: {result.Simulations.ToString(CultureInfo.InvariantCulture)}");
+        foreach (var value in result.Values)
+        {
+            output.WriteLine($"  {value.Name}: {value.BeforeText} -> {value.AfterText}");
+        }
+
+        foreach (var goal in result.Goals)
+        {
+            output.WriteLine($"  {goal.Goal.Subject}: {goal.BeforeText} -> {goal.AfterText} (target {goal.TargetText}, {(goal.IsMet ? "reached" : "not reached")})");
+        }
+
+        if (arguments.Has("save") && result.Edit is { } edit)
+        {
+            session.Execute(edit);
+            session.Save();
+            output.WriteLine($"Saved: {session.Path}");
+        }
+
+        return result.Status == OptimizationStatus.Reached ? Success : Failure;
+    }
+
+    /// <summary>The time limit from the command line.</summary>
+    private static TimeSpan? Timeout(Arguments arguments) => arguments.Option("timeout") is not { } seconds
+        ? null
+        : double.TryParse(seconds, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && double.IsFinite(s) && s > 0 && s <= TimeSpan.MaxValue.TotalSeconds
+            ? TimeSpan.FromSeconds(s)
+            : throw new UsageException($"'{seconds}' is not a number of seconds.");
+
+    /// <summary>The simulator to run on; null, and says so, when it is not installed.</summary>
+    private static async Task<(ISimulatorBackend Backend, SimulatorInstallation Installation)?> LocateAsync(Arguments arguments, DocumentSession session, TextWriter error, CancellationToken cancellationToken)
+    {
+        var backend = Backend(Simulators(arguments.Option("simulator-path")), arguments.Option("simulator"), session.Project.PreferredSimulator, "simulator");
+        var installation = (await backend.DetectAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+        if (installation is null)
+        {
+            error.WriteLine($"{backend.DisplayName} was not found. Install it, or give its location with --simulator-path.");
+            return null;
+        }
+
+        return (backend, installation);
     }
 
     private static int Vectors(Arguments arguments, TextWriter output, TextWriter error)
@@ -446,7 +507,7 @@ public static class CliApp
     /// <summary>One positional argument, <c>--name value</c> options and flags.</summary>
     private sealed class Arguments
     {
-        private static readonly HashSet<string> Flags = new(StringComparer.OrdinalIgnoreCase) { "overwrite" };
+        private static readonly HashSet<string> Flags = new(StringComparer.OrdinalIgnoreCase) { "overwrite", "save" };
 
         private readonly Dictionary<string, string> _options = new(StringComparer.OrdinalIgnoreCase);
 

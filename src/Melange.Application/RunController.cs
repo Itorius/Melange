@@ -1,4 +1,5 @@
 using Melange.Analysis;
+using Melange.Application.Optimization;
 using Melange.Schematic;
 using Melange.Simulation;
 
@@ -11,7 +12,11 @@ namespace Melange.Application;
 /// <param name="Fraction">How far along it is from 0 to 1, when the simulator says.</param>
 /// <param name="Stage">What it is doing, when the simulator says.</param>
 /// <param name="IsCancelling">Cancel was asked for and the run has not stopped yet.</param>
-public sealed record RunProgress(string Profile, string Simulator, DateTimeOffset Started, double? Fraction, string? Stage, bool IsCancelling);
+public sealed record RunProgress(string Profile, string Simulator, DateTimeOffset Started, double? Fraction, string? Stage, bool IsCancelling)
+{
+    /// <summary>For the optimizer, how many sets of values it has simulated; null for an ordinary run.</summary>
+    public int? Simulations { get; init; }
+}
 
 /// <summary>
 /// Runs one simulation at a time for a project (M4): starts and cancels it, keeps its progress for the UI, and
@@ -56,21 +61,7 @@ public sealed class RunController(SimulationService simulation, TimeProvider? ti
         var (project, _) = session.Snapshot();
         var profile = project.FindProfile(profileName) ?? throw new ArgumentException($"The project has no profile named '{profileName}'.", nameof(profileName));
 
-        CancellationTokenSource cancel;
-        lock (_lock)
-        {
-            if (Current is not null)
-            {
-                throw new InvalidOperationException($"{Current.Profile} is still running.");
-            }
-
-            cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            _cancel = cancel;
-            _running = (project.Schematic, profile);
-            Current = new RunProgress(profile.Name, backend.DisplayName, _time.GetUtcNow(), null, null, false);
-        }
-
-        StateChanged?.Invoke(this, EventArgs.Empty);
+        var cancel = Begin(new RunProgress(profile.Name, backend.DisplayName, _time.GetUtcNow(), null, null, false), (project.Schematic, profile), cancellationToken);
         try
         {
             var result = await simulation.RunAsync(session, profile.Name, backend, installation, options, OnEvent, cancel.Token).ConfigureAwait(false);
@@ -86,16 +77,85 @@ public sealed class RunController(SimulationService simulation, TimeProvider? ti
         }
         finally
         {
-            lock (_lock)
+            End(cancel);
+        }
+    }
+
+    /// <summary>
+    /// Finds values that reach the goals of a profile (<see cref="SimulationProfile.Optimization"/>). It takes the place of a run, so
+    /// it throws <see cref="InvalidOperationException"/> when one is going on, and <see cref="Cancel"/> ends it with the
+    /// best values so far. The schematic is not changed: see <see cref="OptimizationResult.Edit"/>.
+    /// </summary>
+    public async Task<OptimizationResult> OptimizeAsync(
+        DocumentSession session,
+        string profileName,
+        ISimulatorBackend backend,
+        SimulatorInstallation installation,
+        SimulationRunOptions? options = null,
+        Action<OptimizationProgress>? onProgress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(profileName);
+        ArgumentNullException.ThrowIfNull(backend);
+        ArgumentNullException.ThrowIfNull(installation);
+
+        var (project, folder) = session.Snapshot();
+        var profile = project.FindProfile(profileName) ?? throw new ArgumentException($"The project has no profile named '{profileName}'.", nameof(profileName));
+        var cancel = Begin(new RunProgress(profile.Name, backend.DisplayName, _time.GetUtcNow(), null, null, false) { Simulations = 0 }, null, cancellationToken);
+        try
+        {
+            return await new Optimizer(simulation).RunAsync(project.Schematic, profile, folder, backend, installation, options, progress =>
             {
-                Current = null;
-                _cancel = null;
-                _running = null;
+                lock (_lock)
+                {
+                    if (Current is not null)
+                    {
+                        Current = Current with { Simulations = progress.Simulations };
+                    }
+                }
+
+                StateChanged?.Invoke(this, EventArgs.Empty);
+                onProgress?.Invoke(progress);
+            }, cancel.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            End(cancel);
+        }
+    }
+
+    private CancellationTokenSource Begin(RunProgress progress, (SchematicDocument, SimulationProfile)? running, CancellationToken cancellationToken)
+    {
+        CancellationTokenSource cancel;
+        lock (_lock)
+        {
+            if (Current is not null)
+            {
+                throw new InvalidOperationException($"{Current.Profile} is still running.");
             }
 
-            cancel.Dispose();
-            StateChanged?.Invoke(this, EventArgs.Empty);
+            cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            _cancel = cancel;
+            _running = running;
+            Current = progress;
         }
+
+        StateChanged?.Invoke(this, EventArgs.Empty);
+        return cancel;
+    }
+
+    private void End(CancellationTokenSource cancel)
+    {
+        lock (_lock)
+        {
+            Current = null;
+            _cancel = null;
+            _running = null;
+        }
+
+        cancel.Dispose();
+        StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Asks the running simulation to stop; false when nothing is running.</summary>

@@ -39,6 +39,9 @@ public class CliTests
     [InlineData("netlist|x.mproj|--simulator|ngspice")]
     [InlineData("run|x.mproj|--timeout|1e20")]
     [InlineData("run|x.mproj|--timeout|Infinity")]
+    [InlineData("optimize")]
+    [InlineData("optimize|x.mproj|--timeout|0")]
+    [InlineData("run|x.mproj|--save")]
     public async Task Usage_errors_exit_with_2(string args)
     {
         Assert.Equal(CliApp.Usage, (await Run(args.Split('|', StringSplitOptions.RemoveEmptyEntries))).Exit);
@@ -52,6 +55,14 @@ public class CliTests
         Assert.Contains("Transient, Bode", err, StringComparison.Ordinal);
 
         Assert.Equal(CliApp.Usage, (await Run("netlist", Repo.Path("samples", "rc-lowpass"), "--profile", "Nope")).Exit);
+    }
+
+    [Fact]
+    public async Task A_profile_without_goals_cannot_be_optimized()
+    {
+        var (exit, text, err) = await Run("optimize", Repo.Path("samples", "rc-lowpass"), "--profile", "Transient");
+        Assert.Equal((CliApp.Failure, ""), (exit, text));
+        Assert.StartsWith("Transient has nothing to optimize.", err, StringComparison.Ordinal);
     }
 
     [Fact]

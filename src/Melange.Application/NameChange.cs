@@ -329,6 +329,11 @@ public sealed partial class ChangedNames
             // In the results of a noise analysis V(R1) is of a part, not a net; only its output is a net.
             Measurements = [.. profile.Measurements.Select(m => In(m, profile.Analysis is Noise ? New.InNoise : New.In))],
             Saves = [.. profile.Saves.Select(Signal)],
+            Optimization = profile.Optimization is not { } optimization ? null : optimization with
+            {
+                Variables = [.. optimization.Variables.Select(v => v with { Name = Source(v.Name) })],
+                Goals = [.. optimization.Goals.Select(g => g.Quantity == GoalQuantity.Measurement ? g : g with { Of = Signal(g.Of) })],
+            },
         };
         return changed.Equals(profile) ? profile : changed;
     }

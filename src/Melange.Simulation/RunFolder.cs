@@ -24,13 +24,18 @@ public sealed class RunFolder
     /// Creates <c>&lt;projectFolder&gt;/.melange/runs/&lt;time&gt;_&lt;profile&gt;_&lt;simulator&gt;</c>,
     /// adding a suffix if that folder already exists.
     /// </summary>
-    public static RunFolder Create(string projectFolder, string profileName, string simulatorId, DateTimeOffset now)
+    /// <param name="projectFolder">The project's folder.</param>
+    /// <param name="profileName">The profile that runs.</param>
+    /// <param name="simulatorId">The simulator.</param>
+    /// <param name="now">When the run starts.</param>
+    /// <param name="kind">The folder in <c>.melange</c>; runs that are not for the user go elsewhere, as deep, so that relative paths in the netlist work the same.</param>
+    public static RunFolder Create(string projectFolder, string profileName, string simulatorId, DateTimeOffset now, string kind = "runs")
     {
         ArgumentNullException.ThrowIfNull(projectFolder);
         ArgumentNullException.ThrowIfNull(profileName);
         ArgumentNullException.ThrowIfNull(simulatorId);
 
-        var runs = System.IO.Path.Combine(projectFolder, ".melange", "runs");
+        var runs = System.IO.Path.Combine(projectFolder, ".melange", kind);
         var name = $"{now.UtcDateTime.ToString("yyyy-MM-dd'T'HH-mm-ss", CultureInfo.InvariantCulture)}_{Slug(profileName)}_{Slug(simulatorId)}";
         for (var n = 1; ; n++)
         {

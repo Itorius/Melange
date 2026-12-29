@@ -36,7 +36,7 @@ public static class ProjectSerializer
     public const int Version = 1;
 
     private static readonly HashSet<string> RootKeys = ["format", "version", "name", "sheets", "profiles", "activeProfile", "plotLayouts", "expressions", "resultFiles", "simulator"];
-    private static readonly HashSet<string> ProfileKeys = ["name", "analysis", "options", "saves", "sweeps", "tolerance", "measurements", "compressWaveforms"];
+    private static readonly HashSet<string> ProfileKeys = ["name", "analysis", "options", "saves", "sweeps", "tolerance", "measurements", "optimization", "compressWaveforms"];
 
     private static readonly Dictionary<string, AcSweepType> Sweeps = new()
     {
@@ -375,6 +375,11 @@ public static class ProjectSerializer
             WriteTolerance(writer, tolerance);
         }
 
+        if (profile.Optimization is { } optimization)
+        {
+            WriteOptimization(writer, optimization);
+        }
+
         writer.WriteBoolean("compressWaveforms", profile.CompressWaveforms);
         JsonFile.WritePreserved(writer, preserved);
         writer.WriteEndObject();
@@ -471,6 +476,7 @@ public static class ProjectSerializer
             Sweeps = sweeps.ToImmutable(),
             Measurements = [.. JsonFile.Objects(json, "measurements", path).Select(m => ReadMeasurement(m.Item, m.Path))],
             Tolerance = json["tolerance"] is JsonObject tolerance ? ReadTolerance(tolerance, $"{path}.tolerance") : null,
+            Optimization = json["optimization"] is JsonObject optimization ? ReadOptimization(optimization, $"{path}.optimization") : null,
             CompressWaveforms = JsonFile.OptionalBool(json, "compressWaveforms", path),
         };
     }
@@ -516,6 +522,86 @@ public static class ProjectSerializer
             Capacitors = json["capacitors"] is null ? null : Number(json, "capacitors", path),
             Inductors = json["inductors"] is null ? null : Number(json, "inductors", path),
         };
+
+    private static readonly Dictionary<string, PreferredValues> Preferred = new(StringComparer.Ordinal)
+    {
+        ["any"] = PreferredValues.Any,
+        ["E6"] = PreferredValues.E6,
+        ["E12"] = PreferredValues.E12,
+        ["E24"] = PreferredValues.E24,
+        ["E96"] = PreferredValues.E96,
+    };
+
+    private static readonly Dictionary<string, GoalQuantity> GoalQuantities = new(StringComparer.Ordinal)
+    {
+        ["measurement"] = GoalQuantity.Measurement,
+        ["upperCutoff"] = GoalQuantity.UpperCutoff,
+        ["lowerCutoff"] = GoalQuantity.LowerCutoff,
+        ["gainAt"] = GoalQuantity.GainAt,
+        ["peakGain"] = GoalQuantity.PeakGain,
+        ["unityGain"] = GoalQuantity.UnityGain,
+        ["phaseMargin"] = GoalQuantity.PhaseMargin,
+        ["gainMargin"] = GoalQuantity.GainMargin,
+    };
+
+    private static readonly Dictionary<string, GoalComparison> GoalComparisons = new(StringComparer.Ordinal)
+    {
+        ["equal"] = GoalComparison.Equal,
+        ["atMost"] = GoalComparison.AtMost,
+        ["atLeast"] = GoalComparison.AtLeast,
+    };
+
+    private static void WriteOptimization(Utf8JsonWriter writer, OptimizationSettings optimization)
+    {
+        writer.WriteStartObject("optimization");
+        writer.WriteStartArray("variables");
+        foreach (var variable in optimization.Variables)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("name", variable.Name);
+            WriteOptional(writer, "min", variable.Min);
+            WriteOptional(writer, "max", variable.Max);
+            writer.WriteString("values", Preferred.Single(p => p.Value == variable.Values).Key);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+        writer.WriteStartArray("goals");
+        foreach (var goal in optimization.Goals)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("quantity", GoalQuantities.Single(q => q.Value == goal.Quantity).Key);
+            writer.WriteString("of", goal.Of);
+            WriteOptional(writer, "at", goal.At);
+            writer.WriteString("comparison", GoalComparisons.Single(c => c.Value == goal.Comparison).Key);
+            writer.WriteString("target", Spice(goal.Target));
+            writer.WriteString("within", Spice(goal.Within));
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+        writer.WriteNumber("maxSimulations", optimization.MaxSimulations);
+        writer.WriteEndObject();
+    }
+
+    private static OptimizationSettings ReadOptimization(JsonObject json, string path) => new()
+    {
+        Variables = [.. JsonFile.Objects(json, "variables", path).Select(v => new OptimizationVariable(
+            JsonFile.RequireString(v.Item, "name", v.Path),
+            v.Item["min"] is null ? null : Number(v.Item, "min", v.Path),
+            v.Item["max"] is null ? null : Number(v.Item, "max", v.Path),
+            JsonFile.ParseEnum(JsonFile.RequireString(v.Item, "values", v.Path), Preferred, $"{v.Path}.values")))],
+        Goals = [.. JsonFile.Objects(json, "goals", path).Select(g => new OptimizationGoal(
+            JsonFile.ParseEnum(JsonFile.RequireString(g.Item, "quantity", g.Path), GoalQuantities, $"{g.Path}.quantity"),
+            JsonFile.RequireString(g.Item, "of", g.Path),
+            JsonFile.ParseEnum(JsonFile.RequireString(g.Item, "comparison", g.Path), GoalComparisons, $"{g.Path}.comparison"),
+            Number(g.Item, "target", g.Path))
+        {
+            At = g.Item["at"] is null ? null : Number(g.Item, "at", g.Path),
+            Within = Number(g.Item, "within", g.Path),
+        })],
+        MaxSimulations = JsonFile.RequireInt(json, "maxSimulations", path),
+    };
 
     private static readonly Dictionary<string, SweepTargetKind> SweepTargets = new(StringComparer.Ordinal)
     {

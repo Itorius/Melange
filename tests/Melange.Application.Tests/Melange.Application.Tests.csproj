@@ -9,6 +9,7 @@
     <Compile Include="..\Shared\FakeBackend.cs" Link="Shared\FakeBackend.cs" />
     <Compile Include="..\Shared\LTspiceNetlister.cs" Link="Shared\LTspiceNetlister.cs" />
     <Compile Include="..\Shared\RcProject.cs" Link="Shared\RcProject.cs" />
+    <Compile Include="..\Shared\RcSolver.cs" Link="Shared\RcSolver.cs" />
     <Using Include="Melange.Testing" />
   </ItemGroup>
 

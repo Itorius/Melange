@@ -13,6 +13,7 @@ public static class AnalysisCodes
     public const string AcStop = "analysis.ac.stop";
     public const string AcList = "analysis.ac.list";
     public const string Tolerance = "analysis.tolerance";
+    public const string Optimization = "analysis.optimization";
     public const string NoiseOutput = "analysis.noise.output";
     public const string NoiseSource = "analysis.noise.source";
     public const string DcSource = "analysis.dc.source";

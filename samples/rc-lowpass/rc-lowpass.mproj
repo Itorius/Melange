@@ -28,6 +28,28 @@
       },
       "options": {},
       "saves": [],
+      "optimization": {
+        "variables": [
+          {
+            "name": "R1",
+            "values": "E24"
+          },
+          {
+            "name": "C1",
+            "values": "E12"
+          }
+        ],
+        "goals": [
+          {
+            "quantity": "upperCutoff",
+            "of": "V(out)",
+            "comparison": "equal",
+            "target": "10k",
+            "within": "1"
+          }
+        ],
+        "maxSimulations": 300
+      },
       "compressWaveforms": false
     }
   ],

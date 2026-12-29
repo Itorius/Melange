@@ -71,12 +71,14 @@ the BenchmarkDotNet suite, and `write` makes a synthetic LTspice raw file to ope
 ```sh
 dotnet run --project src/Melange.Cli -- netlist samples/rc-lowpass --profile Transient
 dotnet run --project src/Melange.Cli -- run samples/rc-lowpass --profile Transient
+dotnet run --project src/Melange.Cli -- optimize samples/rc-lowpass --profile Bode
 dotnet run --project src/Melange.Cli -- export samples/rc-lowpass --output rc.asc
 dotnet run --project src/Melange.Cli -- vectors <run folder>/netlist.raw --names "V(in),V(out)" --max-points 20
 ```
 
-`run` needs LTspice (found in its default install locations, or pass `--simulator-path`). Runs
-are kept in the project's `.melange/runs/` folder. `export` makes an LTspice schematic with the symbols it needs next to it.
+`run` and `optimize` need LTspice (found in its default install locations, or pass `--simulator-path`). Runs
+are kept in the project's `.melange/runs/` folder. `optimize` prints the
+values that reach the goals of the profile's Optimize tab, and changes the project only with `--save`. `export` makes an LTspice schematic with the symbols it needs next to it.
 
 ## License
 
