@@ -102,9 +102,19 @@ public sealed partial class ResultsViewModel
 
     /// <summary>Shows a run kept in the project.</summary>
     /// <returns>Why it could not be shown; null when it is, or when something else was opened meanwhile.</returns>
-    public async Task<string?> OpenRunAsync(RunRecord run)
+    public Task<string?> OpenRunAsync(RunRecord run)
     {
         ArgumentNullException.ThrowIfNull(run);
+        var opened = ReadRunAsync(run);
+        RunOpened = opened;
+        return opened;
+    }
+
+    /// <summary>Completes when the run opened last is shown or could not be (for tests).</summary>
+    public Task RunOpened { get; private set; } = Task.CompletedTask;
+
+    private async Task<string?> ReadRunAsync(RunRecord run)
+    {
         var opening = ++_opening;
         if (_results.Values.FirstOrDefault(r => IsOf(run, r.Dataset)) is { } last)
         {
