@@ -21,7 +21,7 @@ public sealed record PartInfo(string Source, string Name, string Description = "
 
 /// <summary>
 /// A place parts come from: the built-in <c>melange-basic</c> library, the user's LTspice
-/// installation, a project folder (docs/architecture/03-schematic-model.md, "Component library
+/// installation, imported model files (docs/architecture/03-schematic-model.md, "Component library
 /// sources"). Listing can be slow, so it is asynchronous and arrives in batches; a part's
 /// definition and symbol are loaded when it is used.
 /// </summary>

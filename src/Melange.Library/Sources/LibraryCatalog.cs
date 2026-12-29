@@ -32,7 +32,7 @@ public sealed class LibraryCatalog : ISymbolCatalog
 
     public const string ScanFailedCode = "library.scan-failed";
 
-    /// <summary>Raised, on a background thread, when parts were added.</summary>
+    /// <summary>Raised when parts were added, on a background thread; or, without parts, when <see cref="Replace"/> took some away.</summary>
     public event EventHandler<PartsAddedEventArgs>? PartsAdded;
 
     /// <summary>A catalog of the built-in <c>melange-basic</c> parts only.</summary>
@@ -105,6 +105,7 @@ public sealed class LibraryCatalog : ISymbolCatalog
     public void Replace(ILibrarySource source)
     {
         ArgumentNullException.ThrowIfNull(source);
+        List<PartInfo> removed;
         lock (_lock)
         {
             foreach (var old in _sources.Where(s => string.Equals(s.Id, source.Id, StringComparison.OrdinalIgnoreCase)).ToList())
@@ -113,7 +114,8 @@ public sealed class LibraryCatalog : ISymbolCatalog
                 _scanned.Remove(old);
             }
 
-            foreach (var part in _parts.Where(p => string.Equals(p.Source, source.Id, StringComparison.OrdinalIgnoreCase)).ToList())
+            removed = [.. _parts.Where(p => string.Equals(p.Source, source.Id, StringComparison.OrdinalIgnoreCase))];
+            foreach (var part in removed)
             {
                 _parts.Remove(part);
                 _references.Remove(part.Reference);
@@ -121,6 +123,10 @@ public sealed class LibraryCatalog : ISymbolCatalog
         }
 
         Add(source);
+        if (removed.Count > 0)
+        {
+            PartsAdded?.Invoke(this, new PartsAddedEventArgs(source, []));
+        }
     }
 
     /// <summary>

@@ -239,6 +239,7 @@ shortcut is recorded, Esc only cancels that. Every change applies at once and is
   that Run uses, with its version. It looks again when the settings open and when the location changes, and says so
   when LTspice is missing or not at the location entered. While it is missing, the page offers to install it, with the
   download's progress, or links to its download page where Melange cannot install it.
+- **Model libraries:** the SPICE model files and folders whose parts are in the library, each with what was found in it.
 - **Keyboard shortcuts:** every registered command with its shortcuts, filterable. Click a
   shortcut and press the new keys (Esc cancels); the page takes the keys before the window can
   run them. A shortcut used by two commands is marked on both, naming the other. Each row can be

@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Reflection;
 using Melange.Application;
 using Melange.Application.Export;
+using Melange.Application.Models;
 using Melange.Application.Optimization;
+using Melange.Application.Settings;
 using Melange.Core;
 using Melange.Core.Diagnostics;
 using Melange.Library.Sources;
@@ -136,11 +138,12 @@ public static class CliApp
 
     private static NetlistService Netlists() => new(Catalog());
 
-    /// <summary>The built-in parts and LTspice's: from its installation, or its basic parts when it is not installed.</summary>
+    /// <summary>The built-in parts, LTspice's (from its installation, or its basic parts when it is not installed) and those of the model libraries in the app's settings.</summary>
     private static LibraryCatalog Catalog()
     {
         var catalog = LibraryCatalog.CreateBasic();
         catalog.Add((ILibrarySource?)LTspiceLibrarySource.For(LTspiceLocator.Find(HostEnvironment.Current).FirstOrDefault(), null, null) ?? new LTspicePrimitives());
+        catalog.Add(new ImportedModels(new SettingsStore(SettingsStore.DefaultPath()).Load().Settings.ModelLibraries));
         return catalog;
     }
 

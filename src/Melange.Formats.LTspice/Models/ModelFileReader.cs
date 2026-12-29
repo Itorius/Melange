@@ -41,23 +41,32 @@ public static partial class ModelFileReader
         var models = new List<ModelEntry>();
         foreach (var statement in Statements(text))
         {
-            var match = ModelPattern().Match(statement);
-            if (!match.Success)
+            if (Parse(statement, file) is { } model)
             {
-                continue;
+                models.Add(model);
             }
-
-            var parameters = match.Groups["params"].Value.Trim();
-            if (parameters.StartsWith('(') && parameters.EndsWith(')'))
-            {
-                parameters = parameters[1..^1].Trim();
-            }
-
-            var mfg = MfgPattern().Match(parameters);
-            models.Add(new ModelEntry(match.Groups["name"].Value, match.Groups["type"].Value, parameters, mfg.Success ? mfg.Groups["mfg"].Value : null, file));
         }
 
         return models;
+    }
+
+    /// <summary>A <c>.model</c> statement on one line; null when it is something else.</summary>
+    internal static ModelEntry? Parse(string statement, string file)
+    {
+        var match = ModelPattern().Match(statement);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var parameters = match.Groups["params"].Value.Trim();
+        if (parameters.StartsWith('(') && parameters.EndsWith(')'))
+        {
+            parameters = parameters[1..^1].Trim();
+        }
+
+        var mfg = MfgPattern().Match(parameters);
+        return new ModelEntry(match.Groups["name"].Value, match.Groups["type"].Value, parameters, mfg.Success ? mfg.Groups["mfg"].Value : null, file);
     }
 
     private static IEnumerable<string> Statements(string text)
@@ -100,7 +109,7 @@ public static partial class ModelFileReader
     }
 
     // ".model NAME TYPE(params)" or ".model NAME TYPE params"; LTspice also allows "ako:OTHER" before the type.
-    [GeneratedRegex(@"^\.model\s+(?<name>[^\s(]+)\s+(ako:\S+\s+)?(?<type>[A-Za-z]+)(?<params>.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+    [GeneratedRegex(@"^\.model\s+(?<name>[^\s(]+)\s+(ako:\S+\s+)?(?<type>[A-Za-z]\w*)(?<params>.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
     private static partial Regex ModelPattern();
 
     [GeneratedRegex(@"\bmfg\s*=\s*(?:""(?<mfg>[^""]*)""|(?<mfg>[^\s)]+))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

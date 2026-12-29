@@ -77,6 +77,7 @@ public sealed class App : Avalonia.Application
 
             var libraries = new InstalledLibraries(window, host, settings);
             _ = libraries.AddAsync();
+            _ = window.UseModelsAsync();
             setup.Installed += async (_, _) =>
             {
                 await libraries.AddAsync().ConfigureAwait(true);

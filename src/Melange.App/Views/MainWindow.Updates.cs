@@ -21,7 +21,7 @@ public sealed partial class MainWindow
     {
         Commands.Handle(AppCommands.CheckForUpdates, new RelayCommand(() =>
         {
-            SettingsPage.Section = SettingsViewModel.Sections[3];
+            SettingsPage.Section = SettingsViewModel.UpdatesSection;
             SettingsPage.Open();
             Updates?.CheckCommand.Execute(null);
         }));

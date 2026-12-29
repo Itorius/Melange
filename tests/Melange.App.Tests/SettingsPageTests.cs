@@ -222,7 +222,7 @@ public sealed class SettingsPageTests
         Assert.True(window.Commands.Execute(AppCommands.Settings));
         window.Settle();
         Assert.True(window.SettingsPage.IsOpen);
-        window.SettingsPage.Section = SettingsViewModel.Sections[2];
+        window.SettingsPage.Section = SettingsViewModel.Sections[3];
         window.Settle();
         var view = window.GetVisualDescendants().OfType<SettingsView>().Single();
         Assert.Same(window.SettingsPage, view.DataContext);
@@ -302,7 +302,7 @@ public sealed class SettingsPageTests
             Screenshots.Save(wrong, $"settings-simulators-wrong-{variantName.ToLowerInvariant()}");
         }
 
-        page.Section = SettingsViewModel.Sections[2];
+        page.Section = SettingsViewModel.Sections[3];
         window.Settle();
         using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
         Screenshots.Save(frame, $"settings-{variantName.ToLowerInvariant()}");

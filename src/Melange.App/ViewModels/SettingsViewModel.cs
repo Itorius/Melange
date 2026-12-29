@@ -11,8 +11,8 @@ using Melange.Simulators.LTspice;
 namespace Melange.App.ViewModels;
 
 /// <summary>
-/// The settings, shown over the window in sections: theme and interface scale, where LTspice is, keyboard
-/// shortcuts, and updates. Every change applies at once and is saved; there is no OK button.
+/// The settings, shown over the window in sections: theme and interface scale, where LTspice is, the
+/// user's model libraries, keyboard shortcuts, and updates. Every change applies at once and is saved; there is no OK button.
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
@@ -80,20 +80,28 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial bool IsOpen { get; private set; }
 
     /// <summary>The sections, as listed on the left.</summary>
-    public static IReadOnlyList<string> Sections { get; } = ["Appearance", "Simulators", "Keyboard shortcuts", "Updates"];
+    public static IReadOnlyList<string> Sections { get; } = ["Appearance", "Simulators", ModelsSection, "Keyboard shortcuts", UpdatesSection];
+
+    public const string ModelsSection = "Model libraries";
+    public const string UpdatesSection = "Updates";
 
     /// <summary>The section shown, one of <see cref="Sections"/>.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsAppearance), nameof(ShowsSimulators), nameof(ShowsShortcuts), nameof(ShowsUpdates))]
+    [NotifyPropertyChangedFor(nameof(ShowsAppearance), nameof(ShowsSimulators), nameof(ShowsModels), nameof(ShowsShortcuts), nameof(ShowsUpdates))]
     public partial string Section { get; set; } = Sections[0];
 
     public bool ShowsAppearance => Section == Sections[0];
 
     public bool ShowsSimulators => Section == Sections[1];
 
-    public bool ShowsShortcuts => Section == Sections[2];
+    public bool ShowsModels => Section == ModelsSection;
 
-    public bool ShowsUpdates => Section == Sections[3];
+    public bool ShowsShortcuts => Section == Sections[3];
+
+    public bool ShowsUpdates => Section == UpdatesSection;
+
+    /// <summary>The Model libraries section.</summary>
+    public ModelLibrariesViewModel Models { get; } = new();
 
     /// <summary>The Updates section, given by the window; null (nothing to show) in tests that do not need it.</summary>
     [ObservableProperty]
@@ -112,6 +120,13 @@ public sealed partial class SettingsViewModel : ObservableObject
     public void OpenSimulators()
     {
         Section = Sections[1];
+        Open();
+    }
+
+    /// <summary>Opens the settings at the model libraries.</summary>
+    public void OpenModels()
+    {
+        Section = ModelsSection;
         Open();
     }
 

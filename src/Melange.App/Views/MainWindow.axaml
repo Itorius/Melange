@@ -134,6 +134,7 @@
             </MenuItem>
             <Separator />
             <MenuItem Header="_Import LTspice schematic..." cmd:Cmd.Id="file.importLTspice" />
+            <MenuItem Header="Import SPICE _model file..." cmd:Cmd.Id="file.importModels" />
             <MenuItem Header="_Save project" cmd:Cmd.Id="file.save" />
             <MenuItem Header="Save project _as..." cmd:Cmd.Id="file.saveAs" />
             <MenuItem Header="_Export">

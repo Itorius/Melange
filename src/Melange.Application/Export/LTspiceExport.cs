@@ -129,6 +129,22 @@ public static partial class LTspiceExport
                 AddProfiles(top, active, document);
             }
 
+            if (ModelTexts(document) is { Count: > 0 } models)
+            {
+                var file = name + "-models.lib";
+                _files.Add(new LTspiceExportFile(file, string.Join("\n\n", models) + "\n"));
+                top.AddBelow(Load(file), isDirective: true);
+            }
+
+            foreach (var path in document.Elements.Concat(document.Subcircuits.SelectMany(s => s.Elements)).Select(e => e.Definition.ModelPath).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var file = Path.GetFileName(path);
+                _files.Add(new LTspiceExportFile(file, LTspiceText.Decode(File.ReadAllBytes(path))));
+                top.AddBelow(Load(file), isDirective: true);
+            }
+
+            static string Load(string file) => ".lib " + (file.Contains(' ', StringComparison.Ordinal) ? $"\"{file}\"" : file);
+
             NameUsedNets(top, document, topIds);
 
             foreach (var subcircuit in document.Subcircuits)
@@ -159,6 +175,14 @@ public static partial class LTspiceExport
 
         private NetlistDocument Elaborate(SimulationProfile? profile) =>
             new Elaborator(catalog).Elaborate(project.Schematic, (profile ?? new SimulationProfile("None", new OperatingPoint())) with { Tolerance = null }, name, dialect).Document;
+
+        /// <summary>The models that imported parts bring, which go in a file of their own.</summary>
+        private static List<string> ModelTexts(NetlistDocument document) =>
+            [.. document.Elements.Concat(document.Subcircuits.SelectMany(s => s.Elements))
+                .Select(e => e.Definition)
+                .Where(d => d.ModelText is not null)
+                .DistinctBy(d => d.Reference, StringComparer.OrdinalIgnoreCase)
+                .Select(d => d.ModelText!())];
 
         private void AddProfiles(SheetWriter top, SimulationProfile active, NetlistDocument document)
         {

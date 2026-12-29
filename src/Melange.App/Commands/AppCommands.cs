@@ -11,6 +11,7 @@ public static class AppCommands
     public const string New = "file.new";
     public const string Open = "file.open";
     public const string ImportLTspice = "file.importLTspice";
+    public const string ImportModels = "file.importModels";
     public const string Save = "file.save";
     public const string SaveAs = "file.saveAs";
     public const string ExportSchematic = "file.exportSchematic";
@@ -67,6 +68,7 @@ public static class AppCommands
     public const string Notifications = "view.notifications";
     public const string Settings = "app.settings";
     public const string SimulatorSettings = "app.settings.simulators";
+    public const string ModelSettings = "app.settings.models";
     public const string Run = "simulation.run";
     public const string CancelRun = "simulation.cancel";
 
@@ -90,6 +92,7 @@ public static class AppCommands
         new(New, "New project", "File", "Ctrl+N", "FilePlus"),
         new(Open, "Open…", "File", "Ctrl+O", "FolderOpen"),
         new(ImportLTspice, "Import LTspice schematic…", "File"),
+        new(ImportModels, "Import SPICE model file…", "File"),
         new(Save, "Save project", "File", "Ctrl+S", "Save"),
         new(SaveAs, "Save project as…", "File", "Ctrl+Shift+S"),
         new(ExportSchematic, "Export schematic as PDF or image…", "File"),
@@ -98,6 +101,7 @@ public static class AppCommands
         new(ExportCsv, "Export plotted data as CSV…", "Plot"),
         new(Settings, "Settings", "File", "Ctrl+OemComma", "Settings"),
         new(SimulatorSettings, "Set up LTspice", "File"),
+        new(ModelSettings, "Model libraries", "File"),
         new(Exit, "Exit", "File", "Ctrl+Q"),
         new(ZoomToFit, "Zoom to fit", "View", "Home", "Scan"),
         new(FrameTime, "Show frame time", "View", "F12"),
