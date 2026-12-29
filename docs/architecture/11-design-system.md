@@ -221,7 +221,7 @@ bar's height.
   leaves by itself still counts until the list is opened. When what an error reported no longer holds (a later open
   succeeds), it is withdrawn. Notifications replace the old error banner.
 - The **start page** fills the centre while nothing is open: New, Open and Import, the
-  recent projects and files, and how to drop a file or search commands.
+  recent projects and files, the examples, and how to drop a file or search commands.
 
 ## Settings
 

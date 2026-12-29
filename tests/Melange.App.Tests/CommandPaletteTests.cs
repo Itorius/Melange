@@ -86,7 +86,7 @@ public sealed class CommandPaletteTests
     {
         var router = new CommandRouter(AppCommands.CreateRegistry());
         string? opened = null;
-        var palette = new CommandPaletteViewModel(router, () => ["/data/run1/tran.raw", "/data/ac.raw"], p => opened = p);
+        var palette = new CommandPaletteViewModel(router, () => ["/data/run1/tran.raw", "/data/ac.raw"], p => opened = p, () => [], _ => { });
 
         palette.Open();
         palette.Query = "tran.raw";
