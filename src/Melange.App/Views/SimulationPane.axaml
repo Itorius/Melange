@@ -1,11 +1,12 @@
 <!--
-  The Simulation setup: the project's profiles, and the picked one as three tabs of forms: its analysis, what is repeated, and what is measured.
+  The Simulation setup: the project's profiles, and the picked one as four tabs of forms: its analysis, what is repeated, what is measured, and what the optimizer looks for.
   Typed fields apply on Enter or when the keyboard leaves them (Esc puts them back); choices apply at once.
 -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
              xmlns:views="using:Melange.App.Views"
+             xmlns:opt="using:Melange.Application.Optimization"
              xmlns:mc="using:Melange.Controls"
              x:Class="Melange.App.Views.SimulationPane"
              x:DataType="vm:SimulationPaneViewModel">
@@ -30,9 +31,10 @@
     <Style Selector="Button.row-action:disabled">
       <Setter Property="Opacity" Value="0.3" />
     </Style>
-    <!-- Close together, so the three stay on one line in a narrow pane. -->
+    <!-- Close together, so the four stay on one line in a narrow pane. -->
     <Style Selector="TabItem">
-      <Setter Property="Padding" Value="7,0" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="FontSize" Value="12" />
     </Style>
     <Style Selector="Border.card">
       <Setter Property="BorderBrush" Value="{DynamicResource MelangeBorderBrush}" />
@@ -216,6 +218,159 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </StackPanel>
+
+          </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem x:Name="OptimizeTab" Header="Optimize">
+          <ScrollViewer>
+          <StackPanel Spacing="16" Margin="0,0,14,0">
+          <TextBlock Text="Finds part values that reach a target, such as a cutoff of 10 kHz. Add the values that may change and the goals."
+                     Classes="caption" TextWrapping="Wrap" IsVisible="{Binding Optimizer.HasResult, Converter={x:Static BoolConverters.Not}, FallbackValue=True}" />
+
+          <!-- Starting it, and how far it is. -->
+          <StackPanel Spacing="6" DataContext="{Binding Optimizer}" x:DataType="vm:OptimizerViewModel">
+            <Button x:Name="OptimizeButton" Classes="accent" Content="Optimize" Command="{Binding OptimizeCommand}" IsVisible="{Binding !IsWorking}" />
+            <Button x:Name="StopOptimizing" Content="Stop" Command="{Binding StopCommand}" IsVisible="{Binding IsWorking}" />
+            <TextBlock Text="{Binding Progress}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsWorking}" />
+          </StackPanel>
+
+          <ItemsControl ItemsSource="{Binding OptimizationProblems}" IsVisible="{Binding !!OptimizationProblems.Count}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Text="{Binding}" Classes="error" TextWrapping="Wrap" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- What it found: nothing changes until the values are applied. -->
+          <Border x:Name="OptimizerResult" Classes="card" DataContext="{Binding Optimizer}" x:DataType="vm:OptimizerViewModel" IsVisible="{Binding HasResult, FallbackValue=False}">
+            <StackPanel Spacing="8">
+              <TextBlock Text="{Binding Title}" Classes="section" TextWrapping="Wrap" />
+              <ItemsControl ItemsSource="{Binding Errors}" IsVisible="{Binding !!Errors.Count}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <TextBlock Text="{Binding}" Classes="error" TextWrapping="Wrap" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <ItemsControl ItemsSource="{Binding Values}" IsVisible="{Binding HasValues}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="opt:OptimizedValue">
+                    <Grid ColumnDefinitions="*,*,*" Margin="0,2">
+                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="1" Text="{Binding BeforeText}" Classes="muted" HorizontalAlignment="Right" ToolTip.Tip="Before" />
+                      <TextBlock Grid.Column="2" Text="{Binding AfterText}" FontWeight="SemiBold" HorizontalAlignment="Right" ToolTip.Tip="Found" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <ItemsControl ItemsSource="{Binding Goals}" IsVisible="{Binding HasValues}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="opt:OptimizedGoal">
+                    <StackPanel Margin="0,4">
+                      <DockPanel>
+                        <Panel DockPanel.Dock="Right" Width="14" Height="14" Margin="6,0,0,0">
+                          <mc:Icon Data="{StaticResource Icon.CircleCheck}" Width="14" Height="14" Foreground="{DynamicResource MelangeSuccessBrush}" IsVisible="{Binding IsMet}" ToolTip.Tip="Reached" />
+                          <mc:Icon Data="{StaticResource Icon.X}" Width="14" Height="14" Foreground="{DynamicResource MelangeErrorBrush}" IsVisible="{Binding !IsMet}" ToolTip.Tip="Not reached" />
+                        </Panel>
+                        <TextBlock Text="{Binding Goal.Subject}" TextWrapping="Wrap" />
+                      </DockPanel>
+                      <TextBlock Classes="muted" TextWrapping="Wrap">
+                        <Run Text="{Binding BeforeText, Mode=OneWay}" /><Run Text=" → " /><Run Text="{Binding AfterText, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=", target " /><Run Text="{Binding TargetText, Mode=OneWay}" />
+                      </TextBlock>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <DockPanel IsVisible="{Binding HasValues}">
+                <Button x:Name="ApplyOptimized" Classes="accent" Content="{Binding ApplyText}" Command="{Binding ApplyCommand}" IsVisible="{Binding HasEdit}" Margin="0,0,8,0" />
+                <TextBlock Text="{Binding Effort}" Classes="muted" VerticalAlignment="Center" />
+              </DockPanel>
+            </StackPanel>
+          </Border>
+
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Values to change" Classes="section" />
+              <Button x:Name="AddVariable" Grid.Column="1" Classes="row-action" ToolTip.Tip="Add a part or parameter to change" Command="{Binding AddVariableCommand}">
+                <mc:Icon Data="{StaticResource Icon.Plus}" Width="14" Height="14" />
+              </Button>
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Variables}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Spacing="8" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:OptimizationVariableFormViewModel">
+                  <Border Classes="card">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Spacing="8">
+                        <ItemsControl ItemsSource="{Binding Wide}" ItemTemplate="{StaticResource FieldTemplate}">
+                          <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                              <StackPanel Spacing="8" />
+                            </ItemsPanelTemplate>
+                          </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                          <ContentControl Content="{Binding Smallest}" ContentTemplate="{StaticResource FieldTemplate}" />
+                          <ContentControl Grid.Column="1" Content="{Binding Largest}" ContentTemplate="{StaticResource FieldTemplate}" />
+                        </Grid>
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="row-action" VerticalAlignment="Top" Margin="4,0,0,0" ToolTip.Tip="Do not change this value"
+                              Command="{Binding $parent[UserControl].((vm:SimulationPaneViewModel)DataContext).RemoveVariableCommand}"
+                              CommandParameter="{Binding}">
+                        <mc:Icon Data="{StaticResource Icon.X}" Width="14" Height="14" />
+                      </Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Goals" Classes="section" />
+              <Button x:Name="AddGoal" Grid.Column="1" Classes="row-action" ToolTip.Tip="Add a goal" Command="{Binding AddGoalCommand}">
+                <mc:Icon Data="{StaticResource Icon.Plus}" Width="14" Height="14" />
+              </Button>
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Goals}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Spacing="8" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:OptimizationGoalFormViewModel">
+                  <Border Classes="card">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <ItemsControl ItemsSource="{Binding Fields}" ItemTemplate="{StaticResource FieldTemplate}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <StackPanel Spacing="8" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                      </ItemsControl>
+                      <Button Grid.Column="1" Classes="row-action" VerticalAlignment="Top" Margin="4,0,0,0" ToolTip.Tip="Remove the goal"
+                              Command="{Binding $parent[UserControl].((vm:SimulationPaneViewModel)DataContext).RemoveGoalCommand}"
+                              CommandParameter="{Binding}">
+                        <mc:Icon Data="{StaticResource Icon.X}" Width="14" Height="14" />
+                      </Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <ContentControl Content="{Binding MaxSimulations}" ContentTemplate="{StaticResource FieldTemplate}" />
+          <TextBlock Text="The sweeps and tolerances of the Repeat tab are left out while optimizing." Classes="caption" TextWrapping="Wrap"
+                     IsVisible="{Binding LeavesOutRepeats}" />
 
           </StackPanel>
           </ScrollViewer>

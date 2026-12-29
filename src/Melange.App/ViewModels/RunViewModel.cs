@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using Melange.App.Commands;
 using Melange.Application;
 using Melange.Application.Notifications;
+using Melange.Application.Optimization;
 using Melange.Core.Diagnostics;
 using Melange.Simulation;
 
@@ -123,7 +124,12 @@ public sealed partial class RunViewModel : ObservableObject
         var elapsed = (now - run.Started).TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture);
         var text = run.IsCancelling
             ? $"Cancelling {run.Profile}… · {elapsed} s"
-            : $"Running {run.Profile} on {run.Simulator} · {elapsed} s";
+            : $"{(run.Simulations is null ? "Running" : "Optimizing")} {run.Profile} on {run.Simulator} · {elapsed} s";
+        if (!run.IsCancelling && run.Simulations is { } simulations and > 0)
+        {
+            text += $" · {simulations} {(simulations == 1 ? "simulation" : "simulations")}";
+        }
+
         if (!run.IsCancelling && run.Fraction is { } fraction)
         {
             text += $" · {Math.Round(Math.Clamp(fraction, 0, 1) * 100):0} %";
@@ -163,26 +169,15 @@ public sealed partial class RunViewModel : ObservableObject
         SetStarting(true);
         try
         {
-            if (session.Path is null && !(SaveProject is { } save && await save().ConfigureAwait(true)))
+            if (await PrepareAsync(session).ConfigureAwait(true) is not var (backend, installation))
             {
-                return;
-            }
-
-            var choice = await _locate(CancellationToken.None).ConfigureAwait(true);
-            if (choice.Installation is null)
-            {
-                Notifications?.Post(
-                    NotificationSeverity.Error,
-                    $"{choice.Backend.DisplayName} was not found",
-                    $"Install {choice.Backend.DisplayName} from Settings, or set where it is.",
-                    new NotificationAction($"Set up {choice.Backend.DisplayName}", AppCommands.SimulatorSettings));
                 return;
             }
 
             // The session may have been replaced by Save As; the run takes its snapshot now, before the first await.
-            RunStarted?.Invoke(this, $"{profile.Name} on {choice.Backend.DisplayName}");
+            RunStarted?.Invoke(this, $"{profile.Name} on {backend.DisplayName}");
             _liveProfile = profile.Name;
-            var run = Runs.RunAsync(_editor.Session, profile.Name, choice.Backend, choice.Installation, new SimulationRunOptions { LiveResults = FollowsRuns?.Invoke() ?? true });
+            var run = Runs.RunAsync(_editor.Session, profile.Name, backend, installation, new SimulationRunOptions { LiveResults = FollowsRuns?.Invoke() ?? true });
             SetStarting(false);
             RunResult result;
             try
@@ -219,6 +214,80 @@ public sealed partial class RunViewModel : ObservableObject
             Update();
             RunEnded?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    /// <summary>
+    /// Finds values that reach the goals of the picked profile, in the place of a run. Null when it did not start; a notification
+    /// says why.
+    /// </summary>
+    /// <param name="progress">Told on the UI thread how far it is.</param>
+    public async Task<(string Profile, OptimizationResult Result)?> OptimizeAsync(Action<OptimizationProgress> progress)
+    {
+        ArgumentNullException.ThrowIfNull(progress);
+        if (IsRunning || _editor.Session.ActiveProfile is not { } profile)
+        {
+            return null;
+        }
+
+        SetStarting(true);
+        try
+        {
+            if (await PrepareAsync(_editor.Session).ConfigureAwait(true) is not var (backend, installation))
+            {
+                return null;
+            }
+
+            var run = Runs.OptimizeAsync(_editor.Session, profile.Name, backend, installation, onProgress: p => Dispatcher.UIThread.Post(() => progress(p)));
+            SetStarting(false);
+            var result = await run.ConfigureAwait(true);
+            LastRunText = result.Status switch
+            {
+                OptimizationStatus.Reached => $"{profile.Name}: goals reached after {Count(result.Simulations)}",
+                OptimizationStatus.Closest => $"{profile.Name}: closest values after {Count(result.Simulations)}",
+                OptimizationStatus.Cancelled => $"Optimizing {profile.Name} stopped",
+                _ => $"Optimizing {profile.Name} failed",
+            };
+            if (result.Status == OptimizationStatus.Failed)
+            {
+                Notifications?.Error($"{profile.Name} could not be optimized", result.Diagnostics.FirstOrDefault()?.Message);
+            }
+
+            return (profile.Name, result);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Notifications?.Error($"{profile.Name} could not be optimized", e.Message);
+            return null;
+        }
+        finally
+        {
+            SetStarting(false);
+            Update();
+        }
+
+        static string Count(int simulations) => $"{simulations} {(simulations == 1 ? "simulation" : "simulations")}";
+    }
+
+    /// <summary>Saves an untitled project and finds the simulator; null, and says why, when a run cannot begin.</summary>
+    private async Task<(ISimulatorBackend Backend, SimulatorInstallation Installation)?> PrepareAsync(DocumentSession session)
+    {
+        if (session.Path is null && !(SaveProject is { } save && await save().ConfigureAwait(true)))
+        {
+            return null;
+        }
+
+        var choice = await _locate(CancellationToken.None).ConfigureAwait(true);
+        if (choice.Installation is null)
+        {
+            Notifications?.Post(
+                NotificationSeverity.Error,
+                $"{choice.Backend.DisplayName} was not found",
+                $"Install {choice.Backend.DisplayName} from Settings, or set where it is.",
+                new NotificationAction($"Set up {choice.Backend.DisplayName}", AppCommands.SimulatorSettings));
+            return null;
+        }
+
+        return (choice.Backend, choice.Installation);
     }
 
     [RelayCommand(CanExecute = nameof(IsRunning))]

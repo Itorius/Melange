@@ -54,6 +54,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         {
             SaveProject = SaveProjectAsync,
         };
+        Simulation.Optimizer = new OptimizerViewModel(Editor, Run);
         RunStatus.DataContext = StatusLog.DataContext = Run;
         History = new RunHistoryViewModel(Editor, Run)
         {

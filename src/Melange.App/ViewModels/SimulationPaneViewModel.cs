@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Melange.Analysis;
@@ -9,8 +10,8 @@ using Melange.Schematic;
 namespace Melange.App.ViewModels;
 
 /// <summary>
-/// The Simulation pane (M4): the project's profiles, and a form for the picked one with its analysis, sweeps and
-/// measurements. The picked profile is the one Run runs, also chosen in the toolbar. Every change goes through the
+/// The Simulation pane (M4): the project's profiles, and a form for the picked one with its analysis, sweeps,
+/// measurements and optimizer. The picked profile is the one Run runs, also chosen in the toolbar. Every change goes through the
 /// document session as an undo step; typing into one profile merges into one step.
 /// </summary>
 public sealed partial class SimulationPaneViewModel : ObservableObject
@@ -86,6 +87,25 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
 
     /// <summary>The tolerance runs (Monte Carlo, worst case).</summary>
     public ToleranceFormViewModel? Tolerance { get; private set; }
+
+    /// <summary>The values the optimizer may change.</summary>
+    public ObservableCollection<OptimizationVariableFormViewModel> Variables { get; } = [];
+
+    /// <summary>What the optimizer has to reach.</summary>
+    public ObservableCollection<OptimizationGoalFormViewModel> Goals { get; } = [];
+
+    /// <summary>The most simulations the optimizer may use.</summary>
+    public FieldViewModel? MaxSimulations { get; private set; }
+
+    /// <summary>Runs the optimizer; set by the window, which has the simulator.</summary>
+    [ObservableProperty]
+    public partial OptimizerViewModel? Optimizer { get; set; }
+
+    /// <summary>Whether the profile has sweeps or tolerances, which the optimizer leaves out.</summary>
+    public bool LeavesOutRepeats => _shown is { Sweeps.IsEmpty: false } or { Tolerance: not null };
+
+    /// <summary>What keeps the optimizer from starting; ordinary runs do not mind.</summary>
+    public ObservableCollection<string> OptimizationProblems { get; } = [];
 
     public bool CanAddSweep => Sweeps.Count < SimulationProfile.MaxSweeps;
 
@@ -208,6 +228,53 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
+    private void AddVariable()
+    {
+        if (_shown is not null)
+        {
+            var settings = _shown.Optimization ?? new OptimizationSettings();
+            var name = _signals.Names(SignalUse.Adjustable).FirstOrDefault(n => IsPassive(n) && !settings.Variables.Any(v => string.Equals(v.Name, n, StringComparison.OrdinalIgnoreCase))) ?? "R1";
+            CommitOptimization(settings with { Variables = settings.Variables.Add(new OptimizationVariable(name)) });
+        }
+
+        // A source or a load is seldom what should change.
+        static bool IsPassive(string name) => name[(name.LastIndexOf(':') + 1)..].ToUpperInvariant()[0] is 'R' or 'C' or 'L';
+    }
+
+    [RelayCommand]
+    private void RemoveVariable(OptimizationVariableFormViewModel variable)
+    {
+        var index = Variables.IndexOf(variable);
+        if (_shown?.Optimization is { } settings && index >= 0)
+        {
+            CommitOptimization(settings with { Variables = settings.Variables.RemoveAt(index) });
+        }
+    }
+
+    [RelayCommand]
+    private void AddGoal()
+    {
+        if (_shown is not null)
+        {
+            var settings = _shown.Optimization ?? new OptimizationSettings();
+            CommitOptimization(settings with { Goals = settings.Goals.Add(OptimizationGoalFormViewModel.Default(_shown)) });
+        }
+    }
+
+    [RelayCommand]
+    private void RemoveGoal(OptimizationGoalFormViewModel goal)
+    {
+        var index = Goals.IndexOf(goal);
+        if (_shown?.Optimization is { } settings && index >= 0)
+        {
+            CommitOptimization(settings with { Goals = settings.Goals.RemoveAt(index) });
+        }
+    }
+
+    private void CommitOptimization(OptimizationSettings settings) =>
+        Commit(_shown! with { Optimization = settings.IsEmpty ? null : settings }, merge: false);
+
     /// <summary>Builds the profile from the forms and applies it, when every field reads.</summary>
     private void FormChanged()
     {
@@ -219,7 +286,10 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
         var analysis = Analysis.Build();
         var sweeps = Sweeps.Select(s => s.Build()).ToList();
         var measurements = Measurements.Select(m => m.Build()).ToList();
-        if (Name.HasError || analysis is null || sweeps.Any(s => s is null) || measurements.Any(m => m is null) || !Tolerance.IsValid)
+        var variables = Variables.Select(v => v.Build()).ToList();
+        var goals = Goals.Select(g => g.Build()).ToList();
+        if (Name.HasError || analysis is null || sweeps.Any(s => s is null) || measurements.Any(m => m is null) || !Tolerance.IsValid
+            || MaxSimulations is not { HasError: false } || variables.Any(v => v is null) || goals.Any(g => g is null))
         {
             return;
         }
@@ -232,6 +302,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
             Measurements = [.. measurements!],
             Tolerance = Tolerance.Build(),
             CompressWaveforms = Compress.IsChecked,
+            Optimization = variables.Count + goals.Count == 0 ? null : new OptimizationSettings { Variables = [.. variables!], Goals = [.. goals!], MaxSimulations = (int)MaxSimulations.Number!.Value },
         };
         Commit(profile, merge: string.Equals(profile.Name, _shown.Name, StringComparison.Ordinal));
     }
@@ -309,16 +380,19 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
     }
 
     private bool FormsMatch(SimulationProfile profile) =>
-        Sweeps.Count == profile.Sweeps.Length && Measurements.Count == profile.Measurements.Length;
+        Sweeps.Count == profile.Sweeps.Length && Measurements.Count == profile.Measurements.Length
+        && Variables.Count == (profile.Optimization?.Variables.Length ?? 0) && Goals.Count == (profile.Optimization?.Goals.Length ?? 0);
 
     private void Show(SimulationProfile? profile)
     {
         _shown = profile;
         Sweeps.Clear();
         Measurements.Clear();
+        Variables.Clear();
+        Goals.Clear();
         if (profile is null)
         {
-            Name = Compress = null;
+            Name = Compress = MaxSimulations = null;
             Analysis = null;
             Tolerance = null;
         }
@@ -345,6 +419,23 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
                 form.OnChanged(FormChanged);
                 Measurements.Add(form);
             }
+
+            var optimization = profile.Optimization ?? new OptimizationSettings();
+            MaxSimulations = new FieldViewModel("maxSimulations", "Simulations at most", FieldKind.Integer, optimization.MaxSimulations.ToString(CultureInfo.InvariantCulture), hint: "It stops sooner when every goal is reached");
+            MaxSimulations.OnChanged(FormChanged);
+            foreach (var variable in optimization.Variables)
+            {
+                var form = new OptimizationVariableFormViewModel(variable) { Signals = _signals };
+                form.OnChanged(FormChanged);
+                Variables.Add(form);
+            }
+
+            foreach (var goal in optimization.Goals)
+            {
+                var form = new OptimizationGoalFormViewModel(goal) { Signals = _signals };
+                form.OnChanged(FormChanged);
+                Goals.Add(form);
+            }
         }
 
         UpdateProblems();
@@ -352,6 +443,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
         OnPropertyChanged(nameof(Compress));
         OnPropertyChanged(nameof(Analysis));
         OnPropertyChanged(nameof(Tolerance));
+        OnPropertyChanged(nameof(MaxSimulations));
         OnPropertyChanged(nameof(HasProfile));
         OnPropertyChanged(nameof(HasNoProfile));
         OnPropertyChanged(nameof(CanAddSweep));
@@ -422,6 +514,16 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
             Problems.Add(diagnostic.Message);
         }
 
+        OptimizationProblems.Clear();
+        if (_shown?.Optimization is { IsEmpty: false } optimization)
+        {
+            foreach (var diagnostic in optimization.Validate(_shown))
+            {
+                OptimizationProblems.Add(diagnostic.Message);
+            }
+        }
+
         OnPropertyChanged(nameof(CanAddSweep));
+        OnPropertyChanged(nameof(LeavesOutRepeats));
     }
 }

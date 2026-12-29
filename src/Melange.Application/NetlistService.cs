@@ -17,6 +17,9 @@ public sealed class NetlistService(IComponentCatalog catalog)
 {
     private readonly Elaborator _elaborator = new(catalog);
 
+    /// <summary>The parts it knows.</summary>
+    public IComponentCatalog Catalog { get; } = catalog;
+
     public NetlistResult Netlist(SchematicDocument schematic, SimulationProfile profile, INetlistDialect dialect, string title)
     {
         ArgumentNullException.ThrowIfNull(dialect);

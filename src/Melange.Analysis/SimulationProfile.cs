@@ -54,6 +54,9 @@ public sealed record SimulationProfile(string Name, SimulationAnalysis Analysis)
     /// <summary>Repeats the analysis with part values moved within their tolerances; null runs the nominal values only.</summary>
     public ToleranceSettings? Tolerance { get; init; }
 
+    /// <summary>What the optimizer changes and has to reach; null when it was not set up. Ordinary runs do not use it.</summary>
+    public OptimizationSettings? Optimization { get; init; }
+
     /// <summary>
     /// Let the simulator compress waveforms lossily. Off by default, so results are exact
     /// (for LTspice this writes <c>.options plotwinsize=0</c>).
@@ -174,6 +177,7 @@ public sealed record SimulationProfile(string Name, SimulationAnalysis Analysis)
         Name == other.Name &&
         Equals(Analysis, other.Analysis) &&
         Equals(Tolerance, other.Tolerance) &&
+        Equals(Optimization, other.Optimization) &&
         CompressWaveforms == other.CompressWaveforms &&
         Saves.SequenceEqual(other.Saves) &&
         Sweeps.SequenceEqual(other.Sweeps) &&

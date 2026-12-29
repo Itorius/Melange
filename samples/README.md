@@ -9,7 +9,7 @@ parts and can be opened and edited without LTspice.
 
 | Example | The circuit | What it shows |
 |---|---|---|
-| [rc-lowpass](rc-lowpass) | RC low-pass | The smallest project: a transient and an AC profile |
+| [rc-lowpass](rc-lowpass) | RC low-pass | The smallest project: a transient and an AC profile, and the optimizer set up for a cutoff of 10 kHz |
 | [transistor-curves](transistor-curves) | A transistor and a diode | Operating point, DC sweep, temperature sweep, a source stepped through a list, trace expressions (`Ic(Q1)/Ib(Q1)`) |
 | [rlc-resonance](rlc-resonance) | Series RLC | Parameter sweeps: list, by decade, by octave, and two at once; peak and rise time measured for each value |
 | [audio-amplifier](audio-amplifier) | Common-emitter stage | Spectrum and THD, noise by part, random and worst-case tolerances, tolerances of single parts |
@@ -37,6 +37,7 @@ parts and can be opened and edited without LTspice.
 | Random tolerances | audio-amplifier, *Tolerances at random*; butterworth-filter, *Component spread* |
 | Worst case | audio-amplifier, *Worst-case bias* |
 | Measurements | buck-converter, *Steady state*; ring-oscillator, *Oscillation* |
+| Optimizer | rc-lowpass, *Bode* |
 | Expressions | transistor-curves, *Current gain*; rlc-resonance, *Impedance*; buck-converter, *Power* |
 | Sheets as blocks | butterworth-filter, ring-oscillator, opamp-stability |
 | LTspice library parts | current-sink |
@@ -47,6 +48,7 @@ Some features need you to do something:
 
 - **Compare runs:** run audio-amplifier, *Frequency response*. Change `RE1` from 100 to 220, run again, and draw the
   earlier run over the new one: right-click it in the Project pane.
+- **Optimize:** in rc-lowpass, *Bode*, open the Optimize tab of the Simulation setup and press Optimize. Apply the values and run.
 - **Probe:** after a run, press B on the schematic, then click a wire for its voltage or a part for its current. In butterworth-filter, double-click
   `X2` first and probe inside it.
 - **Stop a run:** start buck-converter, *Start-up*, and cancel it halfway. The curve up to there stays.

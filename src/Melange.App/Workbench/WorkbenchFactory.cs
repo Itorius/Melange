@@ -72,7 +72,7 @@ public sealed class WorkbenchFactory(Func<string, object?> contexts) : Factory
         var right = new ToolDock
         {
             Id = WorkbenchIds.RightDock,
-            Proportion = 0.22,
+            Proportion = 0.24,
             Alignment = Alignment.Right,
             ActiveDockable = inspector,
             VisibleDockables = CreateList<IDockable>(inspector, simulation),

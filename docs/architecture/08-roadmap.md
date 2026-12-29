@@ -21,6 +21,7 @@ Both are useful on their own and de-risk the formats before any editor UI exists
 | M9 | MCP server | `Melange.Mcp`: headless (stdio) and attached (localhost HTTP) modes, tools for schematic, profiles, runs and results, headless sheet/plot rendering ([10](10-automation-mcp.md)) | An agent builds an RC filter, runs it on LTspice and reports the -3 dB point; the user sees the edits live and can undo them |
 | M10 | Spectrum, noise, comparing runs, tolerance | Spectrum and THD of a transient run, noise analysis, an earlier run drawn over the current one, Monte Carlo and worst case with the spread on the plot | An amplifier's distortion, its noise by part and its spread over part tolerances can be read in Melange |
 | UI 2 | UI overhaul | One window layout without duplicates, a project tree with sheets, simulations and runs, one results view, a parts strip, simulation setup in tabs, picking and suggesting signals, an axis per unit, named expressions, a waveform editor ([11](11-design-system.md#workbench)) | An RC filter is drawn from the strip, run, probed on two axes and found again after reopening (`WalkThroughTests`) |
+| Optimizer | Parameter optimizer | Goals per profile (a cutoff, gain, margin or measurement), the parts and parameters that may change, standard values, results applied as one undo step ([13](13-optimizer.md)) | An RC filter gets a cutoff of 10 kHz with parts that can be bought |
 
 M10 is built before M6, M8 and M9 (owner decision, December 2026). The LTspice part of M8 follows it;
 the ngspice part waits for M6.

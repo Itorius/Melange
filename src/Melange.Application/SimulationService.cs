@@ -2,8 +2,10 @@ using System.Security.Cryptography;
 using System.Text;
 using Melange.Analysis;
 using Melange.Core.Diagnostics;
+using Melange.Library;
 using Melange.Netlist;
 using Melange.Results;
+using Melange.Schematic;
 using Melange.Simulation;
 
 namespace Melange.Application;
@@ -53,6 +55,9 @@ public sealed class SimulationService(NetlistService netlists, TimeProvider? tim
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
+    /// <summary>The parts it knows.</summary>
+    internal IComponentCatalog Catalog => netlists.Catalog;
+
     public async Task<RunResult> RunAsync(
         DocumentSession session,
         string profileName,
@@ -68,7 +73,33 @@ public sealed class SimulationService(NetlistService netlists, TimeProvider? tim
 
         var (project, projectFolderOrNull) = session.Snapshot();
         var profile = project.FindProfile(profileName) ?? throw new ArgumentException($"The project has no profile named '{profileName}'.", nameof(profileName));
-        var netlist = netlists.Netlist(project.Schematic, profile, backend.Dialect, $"{project.Name} - {profile.Name}");
+        return await RunAsync(project.Schematic, profile, $"{project.Name} - {profile.Name}", projectFolderOrNull, "runs", backend, installation, options, onEvent, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Runs a circuit that need not be the one that is open.</summary>
+    /// <param name="schematic">The circuit.</param>
+    /// <param name="profile">What to simulate.</param>
+    /// <param name="title">The netlist's title.</param>
+    /// <param name="projectFolderOrNull">The project folder; null for a project that was never saved, which cannot run.</param>
+    /// <param name="kind">Where in <c>.melange</c> the run folder goes (see <see cref="RunFolder.Create"/>).</param>
+    /// <param name="backend">The simulator.</param>
+    /// <param name="installation">Where it is installed.</param>
+    /// <param name="options">Limits of the run.</param>
+    /// <param name="onEvent">Told what happens during the run.</param>
+    /// <param name="cancellationToken">Stops the simulator.</param>
+    internal async Task<RunResult> RunAsync(
+        SchematicDocument schematic,
+        SimulationProfile profile,
+        string title,
+        string? projectFolderOrNull,
+        string kind,
+        ISimulatorBackend backend,
+        SimulatorInstallation installation,
+        SimulationRunOptions? options,
+        Func<SimulationEvent, ValueTask>? onEvent,
+        CancellationToken cancellationToken)
+    {
+        var netlist = netlists.Netlist(schematic, profile, backend.Dialect, title);
         var diagnostics = new List<Diagnostic>(netlist.Diagnostics);
 
         if (netlist.HasErrors)
@@ -82,7 +113,7 @@ public sealed class SimulationService(NetlistService netlists, TimeProvider? tim
             return new RunResult(new RunOutcome(RunStatus.Failed, null, TimeSpan.Zero, "The project has no folder."), netlist, null, null, null, diagnostics);
         }
 
-        var folder = RunFolder.Create(projectFolder, profile.Name, backend.Id, _time.GetUtcNow());
+        var folder = RunFolder.Create(projectFolder, profile.Name, backend.Id, _time.GetUtcNow(), kind);
         options ??= new SimulationRunOptions();
         options = options with { SnapshotHash = options.SnapshotHash ?? Hash(netlist.Artifact.Text), Extent = options.Extent ?? ExtentOf(profile, netlist.Artifact.Tolerance) };
         var request = new SimulationRequest(installation, netlist.Artifact, folder, profile.Name, options);
