@@ -8,6 +8,8 @@ using Melange.App.Views;
 using Melange.Application;
 using Melange.Application.Notifications;
 using Melange.Application.Settings;
+using Melange.Simulation.Provisioning;
+using Melange.Simulators.LTspice;
 
 namespace Melange.App.Tests;
 
@@ -222,6 +224,28 @@ public sealed class UpdatesTests
         Assert.Null(updater.InstalledWith);
         Assert.Equal("Close the other Melange windows first", Assert.Single(Notifications(window).Toasts).Title);
         window.Close();
+    });
+
+    [Fact]
+    public Task An_update_waits_for_the_LTspice_installer() => Headless.RunAsync(async () =>
+    {
+        var updater = new FakeUpdater { ReadyVersion = "0.2.0" };
+        var window = Window(updater);
+        var installer = new TaskCompletionSource<InstallResult>();
+        var download = LTspiceDownloads.For(Melange.Simulation.HostOs.Windows, System.Runtime.InteropServices.Architecture.X64);
+        var setup = new LTspiceSetupViewModel(download, (_, _, _) => installer.Task);
+        window.UseSettings(new SettingsService(new SettingsStore(Path.Combine(Path.GetTempPath(), $"melange-{Guid.NewGuid():N}", "settings.json"))), setup);
+        window.Show();
+        var installing = setup.InstallCommand.ExecuteAsync(null);
+
+        await window.RestartToUpdateAsync();
+        Assert.Null(updater.InstalledWith);
+        Assert.Equal("LTspice is still being installed", Assert.Single(Notifications(window).Toasts).Title);
+
+        installer.SetResult(new InstallResult(InstallStatus.Finished));
+        await installing;
+        await window.RestartToUpdateAsync();
+        Assert.NotNull(updater.InstalledWith);
     });
 
     [Fact]

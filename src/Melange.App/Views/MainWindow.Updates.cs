@@ -64,6 +64,13 @@ public sealed partial class MainWindow
             return;
         }
 
+        // Its end would go unnoticed.
+        if (SettingsPage.LTspiceSetup?.IsBusy == true)
+        {
+            ViewModel?.Notifications.Warning("LTspice is still being installed", "Finish or cancel that first, then restart to update Melange.");
+            return;
+        }
+
         // The updater ends every Melange, without asking about unsaved changes.
         if (OtherCopiesRun())
         {

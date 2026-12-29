@@ -24,7 +24,9 @@ Both are useful on their own and de-risk the formats before any editor UI exists
 
 M10 is built before M6, M8 and M9 (owner decision, December 2026). The LTspice part of M8 follows it;
 the ngspice part waits for M6.
-M5 is postponed and M7 is built before M6 (owner decision, December 2026): neither other simulators nor the MCP
+The owner asked for installing LTspice in December 2026; so far that is built for Windows, see
+[05](05-simulators.md#provisioning-downloading-simulators-from-settings).
+The rest of M5 is postponed and M7 is built before M6 (owner decision, December 2026): neither other simulators nor the MCP
 server are needed now. The QSPICE backend was part of M7 and waits for the other simulators.
 
 The UI overhaul (UI 2) comes before any more features (owner decision, December 2026).

@@ -137,10 +137,10 @@ public sealed class RunTests : IDisposable
         var error = notifications.History[0];
         Assert.Equal(NotificationSeverity.Error, error.Severity);
         Assert.Equal("Fake was not found", error.Title);
-        Assert.Equal(AppCommands.Settings, error.Action?.CommandId);
+        Assert.Equal(AppCommands.SimulatorSettings, error.Action?.CommandId);
 
         window.Settle();
-        var button = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Open settings");
+        var button = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Set up Fake");
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         window.Settle();
         Assert.True(window.SettingsPage.IsOpen);

@@ -6,32 +6,52 @@ using Melange.Simulators.LTspice.Library;
 
 namespace Melange.App.Services;
 
-/// <summary>Finds the libraries of installed simulators at start and adds them to the window.</summary>
-internal static class InstalledLibraries
+/// <summary>
+/// Finds the libraries of installed simulators and adds them to the window: at start, and later when LTspice was
+/// installed in the meantime. One per window, used on the UI thread.
+/// </summary>
+internal sealed class InstalledLibraries(MainWindow window, HostEnvironment host, SettingsService settings, string? stateFolder = null)
 {
+    private readonly string _stateFolder = stateFolder ?? AppFolders.State();
+    private bool _started;
+    private bool _looking;
+
+    /// <summary>Whether LTspice's own library was found and added.</summary>
+    public bool HasLTspice { get; private set; }
+
     /// <summary>
     /// Looks for LTspice (off the UI thread) and, when its library folder is found or set in
     /// <see cref="UserSettings.LTspiceLibraryFolder"/>, adds its symbols and standard models. Scan results are
-    /// cached in the per-user state folder.
+    /// cached in the per-user state folder. Does nothing once the library was added. LTspice unpacks its library when it
+    /// is first started, so right after an installation there may be none yet; call this again later.
     /// </summary>
-    public static async Task AddAsync(MainWindow window, HostEnvironment host, UserSettings settings)
+    public async Task AddAsync()
     {
-        var folder = settings.LTspiceLibraryFolder;
-        var state = AppFolders.State();
-        var source = await Task.Run(() =>
+        if (HasLTspice || _looking)
         {
-            var installation = LTspiceLocator.Find(host, settings.LTspiceExecutable).FirstOrDefault();
-            return LTspiceLibrarySource.For(installation, folder, state);
-        }).ConfigureAwait(true);
-
-        if (source is not null)
-        {
-            await window.AddLibraryAsync(source, type => [.. source.ModelsOf(type).Select(m => m.Name)]).ConfigureAwait(true);
+            return;
         }
-        else
+
+        _looking = true;
+        try
         {
-            // Without LTspice, projects that use its basic parts still connect and netlist; they draw as placeholders.
-            await window.AddLibraryAsync(new LTspicePrimitives()).ConfigureAwait(true);
+            var (folder, executable) = (settings.Current.LTspiceLibraryFolder, settings.Current.LTspiceExecutable);
+            var source = await Task.Run(() => LTspiceLibrarySource.For(LTspiceLocator.Find(host, executable).FirstOrDefault(), folder, _stateFolder)).ConfigureAwait(true);
+            if (source is not null)
+            {
+                HasLTspice = _started = true;
+                await window.AddLibraryAsync(source, type => [.. source.ModelsOf(type).Select(m => m.Name)]).ConfigureAwait(true);
+            }
+            else if (!_started)
+            {
+                // Without LTspice, projects that use its basic parts still connect and netlist; they draw as placeholders.
+                _started = true;
+                await window.AddLibraryAsync(new LTspicePrimitives()).ConfigureAwait(true);
+            }
+        }
+        finally
+        {
+            _looking = false;
         }
     }
 }

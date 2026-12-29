@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
@@ -11,6 +12,7 @@ using Melange.Application.Autosave;
 using Melange.Application.Commands;
 using Melange.Application.Settings;
 using Melange.Simulation;
+using Melange.Simulation.Provisioning;
 using Melange.Simulators.LTspice;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -42,7 +44,11 @@ public sealed class App : Avalonia.Application
             CommandSettings.Bind(registry, settings);
 
             var window = new MainWindow(registry);
-            window.UseSettings(settings);
+            var host = services.GetRequiredService<HostEnvironment>();
+            var setup = new LTspiceSetupViewModel(
+                LTspiceDownloads.For(host.Os, RuntimeInformation.OSArchitecture),
+                services.GetRequiredService<SimulatorInstaller>().InstallAsync);
+            window.UseSettings(settings, setup);
             WindowPlacements.Restore(window, settings.Current.Window);
             var viewModel = ActivatorUtilities.CreateInstance<MainWindowViewModel>(services, new StorageFileDialogs(window));
             window.DataContext = viewModel;
@@ -69,7 +75,24 @@ public sealed class App : Avalonia.Application
                 await window.OfferRecoveryAsync().ConfigureAwait(true);
             }
 
-            _ = InstalledLibraries.AddAsync(window, services.GetRequiredService<HostEnvironment>(), settings.Current);
+            var libraries = new InstalledLibraries(window, host, settings);
+            _ = libraries.AddAsync();
+            setup.Installed += async (_, _) =>
+            {
+                await libraries.AddAsync().ConfigureAwait(true);
+                viewModel.Notifications.Success("LTspice is installed", libraries.HasLTspice
+                    ? "Simulations run on it, and its parts are in the Library pane."
+                    : "Start LTspice once so that it unpacks its parts. Melange lists them when you come back.");
+            };
+            // LTspice may have been installed, or started for the first time, while another window was in front.
+            window.Activated += (_, _) =>
+            {
+                _ = libraries.AddAsync();
+                if (window.SettingsPage.IsOpen)
+                {
+                    _ = window.SettingsPage.RefreshLTspiceAsync();
+                }
+            };
             desktop.Exit += (_, _) =>
             {
                 window.Results.Dispose();
@@ -92,6 +115,7 @@ public sealed class App : Avalonia.Application
         var services = new ServiceCollection();
         services.AddSingleton(HostEnvironment.Current);
         services.AddSingleton<ISimulatorBackend>(sp => new LTspiceBackend(sp.GetRequiredService<HostEnvironment>()));
+        services.AddSingleton(_ => new SimulatorInstaller(SimulatorInstaller.CreateClient(), Path.Combine(AppFolders.State(), "downloads")));
         services.AddSingleton(sp => new SimulatorRegistry(sp.GetServices<ISimulatorBackend>()));
         services.AddSingleton(_ => new SettingsService(new SettingsStore(SettingsStore.DefaultPath())));
         services.AddSingleton(_ => AppCommands.CreateRegistry());

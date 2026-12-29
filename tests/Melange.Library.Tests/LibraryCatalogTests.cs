@@ -47,6 +47,21 @@ public sealed class LibraryCatalogTests : IDisposable
     }
 
     [Fact]
+    public async Task A_replaced_source_takes_its_parts_with_it()
+    {
+        var catalog = new LibraryCatalog();
+        catalog.Add(new FakeSource("fake", [["a", "b"]]));
+        catalog.Add(new FakeSource("other", [["a"]]));
+        await catalog.ScanAsync(TestContext.Current.CancellationToken);
+
+        catalog.Replace(new FakeSource("fake", [["b", "c"]]));
+        await catalog.ScanAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["other:a", "fake:b", "fake:c"], catalog.Parts.Select(p => p.Reference));
+        Assert.Equal(["other", "fake"], catalog.Sources.Select(s => s.Id));
+    }
+
+    [Fact]
     public async Task Scanning_twice_lists_parts_once()
     {
         var catalog = new LibraryCatalog();

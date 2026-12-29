@@ -139,7 +139,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         SheetViewModel = new ShortcutSheetViewModel(Commands);
         Sheet.DataContext = SheetViewModel;
         Commands.Handle(AppCommands.ShortcutSheet, new RelayCommand(SheetViewModel.Open));
-        SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(registry));
+        SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(registry, locate: FindInstallationAsync));
         Workbench = new WorkbenchController(PaneContext);
         DockHost.Layout = Workbench.Layout;
         Workbench.PropertyChanged += (_, e) =>
@@ -246,6 +246,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         Commands.Handle(AppCommands.ResetLayout, new RelayCommand(Workbench.ResetLayout));
         Commands.Handle(AppCommands.Notifications, new RelayCommand(ShowNotificationList));
         Commands.Handle(AppCommands.Settings, new RelayCommand(() => SettingsPage.Open()));
+        Commands.Handle(AppCommands.SimulatorSettings, new RelayCommand(() => SettingsPage.OpenSimulators()));
 
         // Info and success toasts leave by themselves.
         var expiry = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -389,12 +390,13 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     /// <summary>
     /// Adds an installed library (LTspice's) to the Library pane and its models to the Inspector's model picker,
-    /// then scans it in the background; its parts stream into the pane.
+    /// then scans it in the background; its parts stream into the pane. It takes the place of one with the same id, such
+    /// as the stand-in used while LTspice is not installed.
     /// </summary>
     public Task AddLibraryAsync(Melange.Library.Sources.ILibrarySource source, Func<string, IReadOnlyList<string>>? models = null)
     {
         ArgumentNullException.ThrowIfNull(source);
-        Editor.Library.Add(source);
+        Editor.Library.Replace(source);
         if (models is not null)
         {
             var previous = Inspector.LibraryModels;
@@ -445,18 +447,30 @@ public sealed partial class MainWindow : Window, ICommandHost
         WhenShown<LibraryPane>(pane => pane.FocusSearch());
     }
 
-    /// <summary>Saves the settings page's choices to <paramref name="settings"/> and applies its interface size.</summary>
-    public void UseSettings(SettingsService settings)
+    /// <summary>
+    /// Saves the settings page's choices to <paramref name="settings"/> and applies its interface size. The page offers
+    /// to install LTspice with <paramref name="ltspiceSetup"/>.
+    /// </summary>
+    public void UseSettings(SettingsService settings, LTspiceSetupViewModel? ltspiceSetup = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         _settings = settings;
         Run.FollowsRuns = () => settings.Current.PlotDuringRuns;
-        SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings));
+        SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings, FindInstallationAsync, ltspiceSetup));
         SettingsPage.Updates = Updates;
+        if (ltspiceSetup is not null)
+        {
+            ltspiceSetup.OpenPage = page => Launcher.LaunchUriAsync(page);
+        }
+
         ApplyScale();
     }
 
     private SettingsService? _settings;
+
+    /// <summary>The installation Run would use, for the settings page.</summary>
+    private async Task<Melange.Simulation.SimulatorInstallation?> FindInstallationAsync(CancellationToken cancellationToken) =>
+        (await LocateSimulator(cancellationToken).ConfigureAwait(false)).Installation;
 
     private Task<SimulatorChoice> FindLTspiceAsync(CancellationToken cancellationToken)
     {

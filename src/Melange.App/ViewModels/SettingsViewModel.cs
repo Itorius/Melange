@@ -5,6 +5,8 @@ using Melange.App.Commands;
 using Melange.App.Services;
 using Melange.Application.Commands;
 using Melange.Application.Settings;
+using Melange.Simulation;
+using Melange.Simulators.LTspice;
 
 namespace Melange.App.ViewModels;
 
@@ -16,14 +18,29 @@ public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly CommandRegistry _registry;
     private readonly SettingsService? _settings;
+    private readonly Func<CancellationToken, Task<SimulatorInstallation?>>? _locate;
     private readonly List<ShortcutRowViewModel> _all;
+    private int _search;
 
     /// <param name="registry">The commands whose shortcuts are edited.</param>
     /// <param name="settings">Where the choices are saved; none in tests that do not need it.</param>
-    public SettingsViewModel(CommandRegistry registry, SettingsService? settings = null)
+    /// <param name="locate">Finds the LTspice that Run uses, with the settings as saved; null when there is none.</param>
+    /// <param name="ltspiceSetup">Installs LTspice; none in tests that do not need it.</param>
+    public SettingsViewModel(
+        CommandRegistry registry,
+        SettingsService? settings = null,
+        Func<CancellationToken, Task<SimulatorInstallation?>>? locate = null,
+        LTspiceSetupViewModel? ltspiceSetup = null)
     {
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         _settings = settings;
+        _locate = locate;
+        LTspiceSetup = ltspiceSetup;
+        if (ltspiceSetup is not null)
+        {
+            ltspiceSetup.Refresh = RefreshLTspiceAsync;
+        }
+
         Theme = settings?.Current.Theme ?? ThemePreference.System;
         UiScale = settings?.Current.UiScale ?? 1.0;
         LTspiceExecutable = settings?.Current.LTspiceExecutable ?? string.Empty;
@@ -82,7 +99,21 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial UpdatesViewModel? Updates { get; set; }
 
-    public void Open() => IsOpen = true;
+    /// <summary>Installing LTspice, offered while it is not found.</summary>
+    public LTspiceSetupViewModel? LTspiceSetup { get; }
+
+    public void Open()
+    {
+        IsOpen = true;
+        _ = RefreshLTspiceAsync();
+    }
+
+    /// <summary>Opens the settings at the simulators.</summary>
+    public void OpenSimulators()
+    {
+        Section = Sections[1];
+        Open();
+    }
 
     [RelayCommand]
     private void Close()
@@ -111,8 +142,61 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial string LTspiceExecutable { get; set; } = string.Empty;
 
-    partial void OnLTspiceExecutableChanged(string value) =>
+    partial void OnLTspiceExecutableChanged(string value)
+    {
         _settings?.Update(s => s.LTspiceExecutable = string.IsNullOrWhiteSpace(value) ? null : value.Trim());
+        if (IsOpen)
+        {
+            _ = RefreshLTspiceAsync();
+        }
+    }
+
+    /// <summary>What looking for LTspice came to, in a sentence; null until it is known.</summary>
+    [ObservableProperty]
+    public partial string? LTspiceStatus { get; private set; }
+
+    /// <summary>The LTspice program Run uses; null when there is none.</summary>
+    [ObservableProperty]
+    public partial string? LTspiceLocation { get; private set; }
+
+    /// <summary>Whether LTspice is missing, or not where <see cref="LTspiceExecutable"/> says.</summary>
+    [ObservableProperty]
+    public partial bool HasLTspiceProblem { get; private set; }
+
+    /// <summary>Looks for LTspice again and shows where it is. Of searches that overlap, the last one started counts.</summary>
+    internal async Task RefreshLTspiceAsync()
+    {
+        if (_locate is null)
+        {
+            return;
+        }
+
+        var search = ++_search;
+        var found = await _locate(CancellationToken.None).ConfigureAwait(true);
+        if (search != _search)
+        {
+            return;
+        }
+
+        var isConfigured = !string.IsNullOrWhiteSpace(LTspiceExecutable);
+        var isElsewhere = isConfigured && found is not null && found.Source != LTspiceLocator.ConfiguredSource;
+        var name = found?.Version is { } version ? $"LTspice {version}" : "LTspice";
+        LTspiceLocation = found?.Executable;
+        if (LTspiceSetup is not null)
+        {
+            LTspiceSetup.IsMissing = found is null;
+        }
+
+        HasLTspiceProblem = found is null || isElsewhere;
+        LTspiceStatus = found switch
+        {
+            null when isConfigured => "LTspice is not at this location, and was not found elsewhere.",
+            null => "LTspice was not found. Enter where it is above.",
+            _ when isElsewhere => $"LTspice is not at this location. Using {name}, found at:",
+            _ when isConfigured => $"Using {name} at:",
+            _ => $"Found {name} at:",
+        };
+    }
 
     /// <summary>Plot a run's results while it goes on.</summary>
     [ObservableProperty]

@@ -59,6 +59,7 @@ python -m http.server 8123 --bind 127.0.0.1 --directory artifacts/try
   background. A notification then offers a restart; without one, the update is installed the next time Melange starts.
   Settings > Updates shows the version and what is going on, and turns looking at start off.
 - A restart asks about unsaved changes first and opens the project again.
+- A restart is refused while LTspice is being installed from the settings: Melange would not notice its end.
 - Installing closes every running Melange without asking. So a restart is refused while another copy is open, and an
   update is not installed at start then either (`RunningCopies`).
 - Only a copy from the installer or the portable zip updates itself. One run from source says in the settings that it does not.
