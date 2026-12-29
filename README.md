@@ -43,6 +43,7 @@ on the command line): pick vectors to plot, zoom with the wheel (Ctrl: x only, S
 pan by dragging, right-drag to zoom to a box, double-click or Home to fit, C for cursors.
 Stepped runs get a colour per step; AC results show magnitude and phase on a log axis.
 
+*File > Import SPICE model file* turns a manufacturer's `.lib` or `.sub` file into parts in the Library pane.
 *File > Export* writes schematics as PDF, SVG or PNG or for LTspice (`.asc`), plots as images, and their data as CSV.
 
 ## Examples

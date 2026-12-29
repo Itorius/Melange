@@ -14,6 +14,9 @@ public static class PartCategories
     public const string ControlledSwitches = "Controlled switches";
     public const string TransmissionLines = "Transmission lines";
 
+    /// <summary>Parts from model files that the user imported.</summary>
+    public const string Imported = "Imported models";
+
     /// <summary>Parts that fit no category.</summary>
     public const string Other = "Other";
 

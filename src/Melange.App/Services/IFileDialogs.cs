@@ -12,6 +12,9 @@ public interface IFileDialogs
     /// <summary>Asks for an LTspice schematic to import; null when the user cancels.</summary>
     Task<string?> PickImportFileAsync() => Task.FromResult<string?>(null);
 
+    /// <summary>Asks for SPICE model files to import; empty when the user cancels.</summary>
+    Task<IReadOnlyList<string>> PickModelFilesAsync() => Task.FromResult<IReadOnlyList<string>>([]);
+
     /// <summary>Asks where to save a project, suggesting <paramref name="suggestedName"/>; null when the user cancels.</summary>
     Task<string?> PickProjectSaveFileAsync(string suggestedName) => Task.FromResult<string?>(null);
 

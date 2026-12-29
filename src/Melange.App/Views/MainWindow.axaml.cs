@@ -13,6 +13,7 @@ using Melange.App.ViewModels;
 using Melange.App.Shell;
 using Melange.App.Workbench;
 using Melange.Application;
+using Melange.Application.Models;
 using Melange.Application.Notifications;
 using Melange.Netlist;
 using Melange.Simulators.LTspice;
@@ -39,6 +40,8 @@ public sealed partial class MainWindow : Window, ICommandHost
         ConfirmUnsaved = AskUnsavedAsync;
         ConfirmRecover = AskRecoverAsync;
         ConfirmReplace = AskReplaceAsync;
+        ConfirmReplaceModels = AskReplaceModelsAsync;
+        ConfirmRemoveModels = AskRemoveModelsAsync;
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
 
@@ -104,6 +107,8 @@ public sealed partial class MainWindow : Window, ICommandHost
         };
         Commands.Handle(AppCommands.Open, new RelayCommand(() => ViewModel?.OpenCommand.Execute(null)));
         Commands.Handle(AppCommands.ImportLTspice, new RelayCommand(() => ViewModel?.ImportCommand.Execute(null)));
+        Commands.Handle(AppCommands.ImportModels, new RelayCommand(() => _ = PickModelsAsync()));
+        LibraryPane.RemoveImported = RemoveModelsAsync;
         Commands.Handle(AppCommands.ExportSchematic, new RelayCommand(() => _ = ExportSchematicAsync()));
         Commands.Handle(AppCommands.ExportLTspice, new RelayCommand(() => _ = ExportLTspiceAsync()));
         Commands.Handle(AppCommands.ExportPlot, new RelayCommand(() => _ = ExportPlotAsync()));
@@ -716,6 +721,12 @@ public sealed partial class MainWindow : Window, ICommandHost
     {
         if (DataContext is MainWindowViewModel viewModel && DroppedFile(e) is { } path)
         {
+            if (ImportedModels.IsModelFile(path))
+            {
+                await ImportModelsAsync([path]).ConfigureAwait(true);
+                return;
+            }
+
             await viewModel.OpenAsync(path).ConfigureAwait(true);
         }
     }

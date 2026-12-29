@@ -10,6 +10,7 @@ using Melange.App.Views;
 using Melange.Application;
 using Melange.Application.Autosave;
 using Melange.Application.Commands;
+using Melange.Application.Models;
 using Melange.Application.Settings;
 using Melange.Simulation;
 using Melange.Simulation.Provisioning;
@@ -77,6 +78,7 @@ public sealed class App : Avalonia.Application
 
             var libraries = new InstalledLibraries(window, host, settings);
             _ = libraries.AddAsync();
+            _ = window.UseModelsAsync(new ImportedModels(AppFolders.Models()));
             setup.Installed += async (_, _) =>
             {
                 await libraries.AddAsync().ConfigureAwait(true);

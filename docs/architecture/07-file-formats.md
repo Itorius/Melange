@@ -87,6 +87,7 @@ and live in run folders ([05](05-simulators.md)). They are never the source of t
 | Direction | Format | Priority | Notes |
 |---|---|---|---|
 | Import | LTspice `.asc` | High | Large body of existing circuits and examples. Text format, well understood by the community. Symbols resolve to the `ltspice` library source, read from the user's install (`.asy` files are read in place, not converted, see [03](03-schematic-model.md#component-library-sources)). Some features (e.g. some attribute visibility, unusual symbols) map imperfectly; import reports what it skipped |
+| Import | SPICE models (`.lib`, `.sub`, `.mod`, ...) | Built | Become parts in the library, see [03](03-schematic-model.md#imported-model-files) |
 | Import | SPICE netlist (`.cir`) | Medium | Imports as a "netlist-only" design (simulate/plot without a schematic) rather than auto-generated schematics |
 | Import | QSPICE `.qsch` | Low | Format to be investigated |
 | Import | KiCad symbols | Low | Possible source for a symbol library (licence permitting) |
@@ -139,6 +140,7 @@ files it needs next to it. The project stays as it is. `Melange.Application.Expo
   so that importing the file gives the profiles back.
 - LTspice has one top sheet: several go below each other. Names of nets stay those of Melange's netlist, and a net
   without a label gets one when a directive mentions it.
+- The models of imported parts go into `<name>-models.lib`, which the schematic loads. Encrypted ones are copied as they are.
 - Not carried over, and reported: tolerances, and parts that are in no library.
 - The files are in the Windows code page, because LTspice 26 does not open UTF-16 schematics. Characters it lacks are spelled
   out (Ω as Ohm) or replaced, and reported.

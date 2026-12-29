@@ -113,6 +113,18 @@ public sealed partial class ComponentDefinition
     /// <summary>The parameter that names the part's <c>.model</c>; null for parts without one.</summary>
     public string? ModelParameter { get; init; }
 
+    /// <summary>
+    /// Gives the <c>.subckt</c> or <c>.model</c> that the part's line refers to, for parts that bring their own: the netlist has
+    /// it once, however many parts use it. Null for parts whose model is elsewhere.
+    /// </summary>
+    public Func<string>? ModelText { get; init; }
+
+    /// <summary>
+    /// The full path of a file that has to be loaded whole for the part's line, because only the simulator can read it (an
+    /// encrypted model). Null for other parts.
+    /// </summary>
+    public string? ModelPath { get; init; }
+
     /// <summary>The node of a pin with nothing on it, for parts that tell unused pins that way; null when it gets a node of its own.</summary>
     public string? UnconnectedNode { get; init; }
 

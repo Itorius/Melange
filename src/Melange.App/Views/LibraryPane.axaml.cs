@@ -73,5 +73,13 @@ public sealed partial class LibraryPane : UserControl
         return true;
     }
 
+    private void OnRemove(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is LibraryPaneViewModel { Selected: { } item, RemoveImported: { } remove })
+        {
+            _ = remove(item.Part);
+        }
+    }
+
     private void OnPlace(object? sender, RoutedEventArgs e) => (DataContext as LibraryPaneViewModel)?.PlaceSelected();
 }

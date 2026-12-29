@@ -11,6 +11,7 @@ public static class AppCommands
     public const string New = "file.new";
     public const string Open = "file.open";
     public const string ImportLTspice = "file.importLTspice";
+    public const string ImportModels = "file.importModels";
     public const string Save = "file.save";
     public const string SaveAs = "file.saveAs";
     public const string ExportSchematic = "file.exportSchematic";
@@ -90,6 +91,7 @@ public static class AppCommands
         new(New, "New project", "File", "Ctrl+N", "FilePlus"),
         new(Open, "Open…", "File", "Ctrl+O", "FolderOpen"),
         new(ImportLTspice, "Import LTspice schematic…", "File"),
+        new(ImportModels, "Import SPICE model file…", "File"),
         new(Save, "Save project", "File", "Ctrl+S", "Save"),
         new(SaveAs, "Save project as…", "File", "Ctrl+Shift+S"),
         new(ExportSchematic, "Export schematic as PDF or image…", "File"),
