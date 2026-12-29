@@ -1,5 +1,7 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
+using Melange.App.Views;
 
 [assembly: AssemblyFixture(typeof(Melange.App.Tests.HeadlessStarter))]
 
@@ -13,7 +15,11 @@ namespace Melange.App.Tests;
 internal static class Headless
 {
     /// <summary>Starts the session; <see cref="HeadlessStarter"/> calls it before any test runs.</summary>
-    public static void Start() => _ = Session.Value;
+    public static void Start()
+    {
+        _ = Session.Value;
+        Window.WindowOpenedEvent.AddClassHandler<MainWindow>((window, _) => MainWindows.Add(window));
+    }
 
     private static readonly Lazy<HeadlessUnitTestSession> Session = new(() => HeadlessUnitTestSession.StartNew(typeof(Headless)));
 
@@ -22,11 +28,49 @@ internal static class Headless
     // test's first await and never runs the rest.
     public static Task RunAsync(Func<Task> test) => Session.Value.Dispatch(async () =>
     {
-        await test();
+        try
+        {
+            await test();
+        }
+        finally
+        {
+            CloseMainWindows();
+        }
+
         return true;
     }, CancellationToken.None);
 
-    public static Task RunAsync(Action test) => Session.Value.Dispatch(test, CancellationToken.None);
+    public static Task RunAsync(Action test) => Session.Value.Dispatch(() =>
+    {
+        try
+        {
+            test();
+        }
+        finally
+        {
+            CloseMainWindows();
+        }
+    }, CancellationToken.None);
+
+    private static readonly List<MainWindow> MainWindows = [];
+
+    // Closing a window with unsaved changes asks about them, and most tests leave some: answer for them.
+    private static void CloseMainWindows()
+    {
+        foreach (var window in MainWindows.Where(w => w.IsVisible).ToList())
+        {
+            foreach (var question in window.OwnedWindows.ToList())
+            {
+                question.Close();
+            }
+
+            window.Settle();
+            window.ConfirmUnsaved = _ => Task.FromResult(UnsavedChoice.Discard);
+            window.Close();
+        }
+
+        MainWindows.Clear();
+    }
 
     // Found by HeadlessUnitTestSession through the type passed to StartNew.
     public static AppBuilder BuildAvaloniaApp() =>
