@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Melange.Analysis;
 using Melange.Core.Diagnostics;
 using Melange.IO;
@@ -21,6 +22,10 @@ public sealed class DocumentSession
     private readonly Lock _notify = new();
     private readonly EditHistory<ProjectState> _history;
     private Project _project;
+
+    // The renames that the project's expressions and layouts have followed, and the project before and after each.
+    private ImmutableList<ChangedNames> _renames = [];
+    private readonly Dictionary<ChangedNames, (Project Before, Project After)> _renamed = [];
 
     private DocumentSession(Project project, string? path)
     {
@@ -237,6 +242,7 @@ public sealed class DocumentSession
     {
         Project before, after;
         T result;
+        var renamed = NamePairs.Empty;
         _lock.Enter();
         try
         {
@@ -245,6 +251,7 @@ public sealed class DocumentSession
             var state = _history.Current;
             if (!ReferenceEquals(state.Schematic, _project.Schematic) || !ReferenceEquals(state.Profiles, _project.Profiles))
             {
+                (_project, renamed) = FollowRenames(_project, state.Renames);
                 _project = _project with
                 {
                     Schematic = state.Schematic,
@@ -263,15 +270,53 @@ public sealed class DocumentSession
             _lock.Exit();
         }
 
-        Notify(before, after, wasClean: false);
+        Notify(before, after, wasClean: false, renamed);
         return result;
+    }
+
+    /// <summary>
+    /// The project with the named expressions and plot layouts after renames that were made, or undone. Undone ones
+    /// put back exactly what was there, unless it was changed meanwhile; then only the names go back.
+    /// </summary>
+    private (Project Project, NamePairs Names) FollowRenames(Project project, ImmutableList<ChangedNames> renames)
+    {
+        var common = _renames.Zip(renames).TakeWhile(r => ReferenceEquals(r.First, r.Second)).Count();
+        var all = NamePairs.Empty;
+        foreach (var undone in _renames.Skip(common).Reverse())
+        {
+            var (before, after) = _renamed.TryGetValue(undone, out var kept) ? kept : (project, project);
+            project = project with
+            {
+                Expressions = project.Expressions.SequenceEqual(after.Expressions) ? before.Expressions : undone.Back(project.Expressions),
+                PlotLayouts = project.PlotLayouts.ToImmutableDictionary(
+                    l => l.Key,
+                    l => Equals(after.PlotLayouts.GetValueOrDefault(l.Key), l.Value) && before.PlotLayouts.TryGetValue(l.Key, out var old) ? old : undone.Back(l.Value),
+                    project.PlotLayouts.KeyComparer),
+            };
+            all = all.Then(undone.Old);
+        }
+
+        foreach (var made in renames.Skip(common))
+        {
+            var before = project;
+            project = project with
+            {
+                Expressions = made.Forward(project.Expressions),
+                PlotLayouts = project.PlotLayouts.ToImmutableDictionary(l => l.Key, l => made.Forward(l.Value), project.PlotLayouts.KeyComparer),
+            };
+            _renamed[made] = (before, project);
+            all = all.Then(made.New);
+        }
+
+        _renames = renames;
+        return (project, all);
     }
 
     /// <summary>
     /// The active profile's name after the profiles change: the same profile when it was renamed in place, and
     /// none (so the first is used) when it was removed.
     /// </summary>
-    private static string? FollowActive(Project project, System.Collections.Immutable.ImmutableList<SimulationProfile> profiles)
+    private static string? FollowActive(Project project, ImmutableList<SimulationProfile> profiles)
     {
         if (project.ActiveProfile is not { } active || profiles.Exists(p => string.Equals(p.Name, active, StringComparison.OrdinalIgnoreCase)))
         {
@@ -286,7 +331,7 @@ public sealed class DocumentSession
     /// The plot layouts after the profiles change: a renamed profile keeps its layout. A removed profile's layout stays
     /// (an undo brings the profile back with it) but is not saved.
     /// </summary>
-    private static System.Collections.Immutable.ImmutableDictionary<string, PlotLayout> FollowLayouts(Project project, System.Collections.Immutable.ImmutableList<SimulationProfile> profiles)
+    private static ImmutableDictionary<string, PlotLayout> FollowLayouts(Project project, ImmutableList<SimulationProfile> profiles)
     {
         var layouts = project.PlotLayouts;
         if (layouts.IsEmpty)
@@ -313,13 +358,13 @@ public sealed class DocumentSession
         return result;
     }
 
-    private void Notify(Project before, Project after, bool wasClean)
+    private void Notify(Project before, Project after, bool wasClean, NamePairs? renamed = null)
     {
         try
         {
             if (!ReferenceEquals(before, after) || wasClean)
             {
-                Changed?.Invoke(this, new ProjectChangedEventArgs(before, after));
+                Changed?.Invoke(this, new ProjectChangedEventArgs(before, after) { Renamed = renamed ?? NamePairs.Empty });
             }
         }
         finally
@@ -362,4 +407,7 @@ public sealed class ProjectChangedEventArgs(Project before, Project after) : Eve
     public Project Before { get; } = before;
 
     public Project After { get; } = after;
+
+    /// <summary>The nets and parts that have another name now.</summary>
+    public NamePairs Renamed { get; internal init; } = NamePairs.Empty;
 }

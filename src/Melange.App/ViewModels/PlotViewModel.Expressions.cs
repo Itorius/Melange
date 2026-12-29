@@ -211,17 +211,7 @@ public sealed partial class PlotViewModel
         {
             foreach (var user in _expressions.Where(e => !e.IsNamed && ExpressionNames.UsedBy(e.Expression!).Contains(name)).ToList())
             {
-                // An expression without a name is known by its text, so it becomes another one.
-                var at = _expressions.IndexOf(user);
-                var renewed = NewItem(null, ExpressionNames.Rename(user.Expression!, name, newName));
-                var place = Legend.IndexOf(user);
-                _expressions[at] = renewed;
-                if (place >= 0)
-                {
-                    renewed.Color = user.Color;
-                    Legend[place] = renewed;
-                    renewed.IsPlotted = true;
-                }
+                Rewrite(user, ExpressionNames.Rename(user.Expression!, name, newName));
             }
         }
 
@@ -242,6 +232,70 @@ public sealed partial class PlotViewModel
         if (trace is var (color, isHidden) && renamed is { } change && FindNamed(change.To) is { } now)
         {
             (now.IsPlotted, now.Color, now.IsHidden) = (true, color, isHidden);
+        }
+    }
+
+    /// <summary>Puts another expression without a name in the place of one: it is known by its text, so it becomes another one.</summary>
+    private VectorItemViewModel Rewrite(VectorItemViewModel item, string formula)
+    {
+        var renewed = NewItem(null, formula);
+        var place = Legend.IndexOf(item);
+        _expressions[_expressions.IndexOf(item)] = renewed;
+        if (ReferenceEquals(EditedExpression, item))
+        {
+            EditedExpression = renewed;
+        }
+
+        if (place >= 0)
+        {
+            renewed.Color = item.Color;
+            Legend[place] = renewed;
+            renewed.IsPlotted = true;
+            renewed.IsHidden = item.IsHidden;
+        }
+
+        return renewed;
+    }
+
+    /// <summary>
+    /// Shows vectors under other names because nets or parts were renamed, and changes the expressions along with them. The traces
+    /// stay as they are.
+    /// </summary>
+    /// <param name="displayName">As for <see cref="Rename"/>.</param>
+    /// <param name="rewrite">An expression with the new names.</param>
+    public void RenameInTexts(Func<string, string?> displayName, Func<string, string> rewrite)
+    {
+        ArgumentNullException.ThrowIfNull(rewrite);
+        Rename(displayName);
+        if (EditedExpression is not null)
+        {
+            ExpressionText = rewrite(ExpressionText);
+        }
+
+        var changed = new List<VectorItemViewModel>();
+        foreach (var item in _expressions.ToList())
+        {
+            if (rewrite(item.Expression!) is not { } formula || formula == item.Expression)
+            {
+                continue;
+            }
+
+            if (item.IsNamed)
+            {
+                item.Expression = formula;
+                changed.Add(item);
+            }
+            else
+            {
+                changed.Add(Rewrite(item, formula));
+            }
+        }
+
+        Evaluate(changed);
+        OnExpressionsChanged();
+        if (Legend.Count > 0)
+        {
+            Loaded = RefreshAsync();
         }
     }
 

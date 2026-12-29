@@ -144,7 +144,7 @@ public sealed class RunProbeTests : IDisposable
         window.Editor.Probe(r1.Id);
         await LoadedAsync(window);
         Assert.Equal(["V(out)", "I(load)"], Legend(window));
-        Assert.Equal(["V(out)", "I(Rload)"], window.Editor.Session.PlotLayoutOf("Transient")!.Vectors);
+        Assert.Equal(["V(out)", "I(load)"], window.Editor.Session.PlotLayoutOf("Transient")!.Vectors);
         var plot = window.GetVisualDescendants().OfType<ResultsView>().Single().GetVisualDescendants().OfType<WaveformPlot>().Single();
         Assert.Contains(plot.Traces!, t => t.Label == "I(load)");
 

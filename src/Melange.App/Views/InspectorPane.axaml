@@ -10,9 +10,12 @@
                TextWrapping="Wrap" IsVisible="{Binding HasNothing}" />
     <StackPanel Spacing="10" IsVisible="{Binding HasPort}">
       <TextBlock Text="Port" Classes="subheading" />
-      <StackPanel Spacing="2">
+      <StackPanel x:Name="PortGroup" Spacing="2">
         <TextBlock Text="Name" Classes="muted" />
         <TextBox x:Name="PortNameBox" Text="{Binding PortName}" />
+        <CheckBox x:Name="PortOthersBox" Content="{Binding OthersText}" IsChecked="{Binding RenamesOthers}" IsVisible="{Binding HasOthers}" />
+        <CheckBox x:Name="PortUsesBox" Content="Also update what uses it" IsChecked="{Binding UpdatesUses}"
+                  ToolTip.Tip="What refers to it by name: measurements, sweeps, plots, expressions, directives and part values. Without this, they keep the old name." />
       </StackPanel>
       <StackPanel Spacing="2">
         <TextBlock Text="Direction" Classes="muted" />
@@ -23,9 +26,12 @@
     </StackPanel>
     <StackPanel Spacing="10" IsVisible="{Binding HasLabel}">
       <TextBlock Text="Net label" Classes="subheading" />
-      <StackPanel Spacing="2">
+      <StackPanel x:Name="LabelGroup" Spacing="2">
         <TextBlock Text="Name" Classes="muted" />
         <TextBox x:Name="LabelNameBox" Text="{Binding LabelName}" />
+        <CheckBox x:Name="LabelOthersBox" Content="{Binding OthersText}" IsChecked="{Binding RenamesOthers}" IsVisible="{Binding HasOthers}" />
+        <CheckBox x:Name="LabelUsesBox" Content="Also update what uses it" IsChecked="{Binding UpdatesUses}"
+                  ToolTip.Tip="What refers to it by name: measurements, sweeps, plots, expressions, directives and part values. Without this, they keep the old name." />
       </StackPanel>
       <StackPanel Spacing="2">
         <TextBlock Text="Rotation" Classes="muted" />
@@ -43,9 +49,11 @@
       <StackPanel Spacing="10">
         <TextBlock Text="{Binding Title}" Classes="subheading" TextWrapping="Wrap" />
         <Button x:Name="OpenBlockButton" Content="Open sheet" Command="{Binding OpenBlockCommand}" IsVisible="{Binding IsBlock}" />
-        <StackPanel Spacing="2">
+        <StackPanel x:Name="DesignatorGroup" Spacing="2">
           <TextBlock Text="Designator" Classes="muted" />
           <TextBox x:Name="DesignatorBox" Text="{Binding Designator}" />
+          <CheckBox x:Name="DesignatorUsesBox" Content="Also update what uses it" IsChecked="{Binding UpdatesUses}"
+                    ToolTip.Tip="What refers to it by name: measurements, sweeps, plots, expressions, directives and part values. Without this, they keep the old name." />
         </StackPanel>
         <ItemsControl x:Name="ParameterList" ItemsSource="{Binding Parameters}">
           <ItemsControl.ItemsPanel>

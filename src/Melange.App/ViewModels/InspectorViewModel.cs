@@ -216,10 +216,60 @@ public sealed partial class InspectorViewModel : ObservableObject
     /// <summary>Renames the label when its name changed; one undo step.</summary>
     public void CommitLabelName()
     {
-        if (Label is { } label)
+        if (Label is { } label && LabelName.Trim() is var name && name != label.Name && _editor.Sheet is { } sheet)
         {
-            ApplyLabel(label with { Name = LabelName.Trim() });
+            Rename(new RenameNet(sheet.Id, label.Id, name, RenamesOthers));
         }
+
+        LabelName = Label?.Name ?? ""; // what it is now, also when the name was refused
+    }
+
+    /// <summary>Whether a new name goes to the <see cref="OthersText"/> too, so the net stays in one piece.</summary>
+    [ObservableProperty]
+    public partial bool RenamesOthers { get; set; } = true;
+
+    /// <summary>
+    /// Whether what refers to a net or part by its name gets the new one too: measurements, plots, expressions and so on.
+    /// It is on again for the next one that is selected.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool UpdatesUses { get; set; } = true;
+
+    private void Rename(SchematicEdit edit)
+    {
+        if (UpdatesUses)
+        {
+            _editor.ApplyRename(edit);
+        }
+        else
+        {
+            _editor.Apply(edit);
+        }
+    }
+
+    /// <summary>The other labels and ports that are one net with the selected one by their name; null for none.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOthers))]
+    public partial string? OthersText { get; private set; }
+
+    public bool HasOthers => OthersText is not null;
+
+    private void ShowOthers(SheetObject? named, bool isAnother)
+    {
+        if (isAnother)
+        {
+            RenamesOthers = true;
+            UpdatesUses = true;
+        }
+
+        var count = named is null ? 0 : RenameNet.Namesakes(_editor.Session.Schematic, _editor.Sheet!.Id, named.Id).Length;
+        var name = named is NetLabel label ? label.Name : (named as Port)?.Name;
+        OthersText = count switch
+        {
+            0 => null,
+            1 => $"Also rename the other {name}",
+            _ => $"Also rename the {count} others called {name}",
+        };
     }
 
     partial void OnLabelRotationIndexChanged(int value)
@@ -267,22 +317,30 @@ public sealed partial class InspectorViewModel : ObservableObject
         }
     }
 
-    /// <summary>Renames the port when its name changed; one undo step.</summary>
-    public void CommitPortName() => ApplyPort(PortName.Trim(), Port?.Direction ?? default);
+    /// <summary>Renames the port, and with it its net, when its name changed; one undo step.</summary>
+    public void CommitPortName()
+    {
+        if (Port is { } port && PortName.Trim() is var name && name != port.Name && _editor.Sheet is { } sheet)
+        {
+            Rename(new RenameNet(sheet.Id, port.Id, name, RenamesOthers));
+        }
+
+        ShowPort();
+    }
 
     partial void OnPortDirectionIndexChanged(int value)
     {
         if (value >= 0 && Port is { } port)
         {
-            ApplyPort(port.Name, (PortDirection)value);
+            ApplyPort((PortDirection)value);
         }
     }
 
-    private void ApplyPort(string name, PortDirection direction)
+    private void ApplyPort(PortDirection direction)
     {
-        if (Port is { } port && _editor.Sheet is { } sheet && (name != port.Name || direction != port.Direction))
+        if (Port is { } port && _editor.Sheet is { } sheet && direction != port.Direction)
         {
-            _editor.Apply(new SetPort(sheet.Id, port.Id, name, direction));
+            _editor.Apply(new SetPort(sheet.Id, port.Id, port.Name, direction));
         }
 
         ShowPort();
@@ -296,12 +354,12 @@ public sealed partial class InspectorViewModel : ObservableObject
 
     public ObservableCollection<ParameterRowViewModel> Parameters { get; } = [];
 
-    /// <summary>Renames the part when the designator changed; one undo step.</summary>
+    /// <summary>Renames the part, wherever it is used, when the designator changed; one undo step.</summary>
     public void CommitDesignator()
     {
         if (Component is { } component && _editor.Sheet is { } sheet && Designator.Trim() is { Length: > 0 } name && name != component.Designator)
         {
-            _editor.Apply(new SetDesignator(sheet.Id, component.Id, name));
+            Rename(new SetDesignator(sheet.Id, component.Id, name));
         }
 
         Designator = Component?.Designator ?? "";
@@ -345,6 +403,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         var selected = sheet is null ? [] : _editor.Selection.Where(sheet.Objects.ContainsKey).ToList();
         var component = selected.Count == 1 ? sheet!.Objects[selected[0]] as ComponentInstance : null;
         var port = selected.Count == 1 ? sheet!.Objects[selected[0]] as Port : null;
+        ShowOthers(selected.Count == 1 ? sheet!.Objects[selected[0]] : null, selected is not [var only] || only != (Label?.Id ?? Port?.Id ?? Component?.Id));
         if (!Equals(port, Port))
         {
             Port = null; // so that filling in the fields is not taken for an edit

@@ -58,6 +58,56 @@ public class DrawingToolTests
         Assert.Equal(S(128, -64, 128, 64), _host.Sheet!.Get<Wire>(_bus.Id).Segment);
     }
 
+    [Theory]
+    [InlineData(0, 16, false)] // Down, then right: an L.
+    [InlineData(16, 0, true)] // Right, then down: the opposite corner.
+    [InlineData(-16, 0, true)]
+    [InlineData(0, -16, false)]
+    [InlineData(16, 32, false)] // Not quite straight down.
+    public void A_wire_goes_the_way_it_is_dragged_first(int dx, int dy, bool isHorizontalFirst)
+    {
+        var tool = new WireTool();
+        tool.Activate(_host);
+        var (x, y, sx, sy) = (-512, 512, dx < 0 ? -1 : 1, dy < 0 ? -1 : 1);
+
+        Click(tool, x, y);
+        tool.PointerMoved(At(x + dx, y + dy));
+        tool.PointerMoved(At(x + (dx * 6), y + (dy * 6)));
+        tool.PointerMoved(At(x + (96 * sx), y + (128 * sy)));
+        tool.PointerMoved(At(x + (192 * sx), y + (128 * sy))); // Further across than down does not turn it.
+        Click(tool, x + (192 * sx), y + (128 * sy));
+        Click(tool, x + (192 * sx), y + (128 * sy));
+
+        var corner = isHorizontalFirst ? new GridPoint(x + (192 * sx), y) : new GridPoint(x, y + (128 * sy));
+        Assert.Contains(_host.Sheet!.Wires, w => w.Segment.A == corner || w.Segment.B == corner);
+        Assert.Equal(3, _host.Sheet.Wires.Count());
+    }
+
+    [Fact]
+    public void Each_corner_starts_a_new_way_and_going_back_in_line_changes_it()
+    {
+        var tool = new WireTool();
+        tool.Activate(_host);
+
+        Click(tool, -512, 512);
+        tool.PointerMoved(At(-512, 560));
+        Assert.False(tool.HorizontalFirst);
+        tool.PointerMoved(At(-400, 512)); // Straight across from the start.
+        Assert.True(tool.HorizontalFirst);
+        Click(tool, -400, 640);
+        Assert.True(tool.HorizontalFirst);
+        tool.PointerMoved(At(-400, 656));
+        Assert.False(tool.HorizontalFirst);
+
+        // What / says stays until the next corner.
+        tool.KeyDown(Key.OemQuestion, KeyModifiers.None);
+        tool.PointerMoved(At(-400, 720));
+        Assert.True(tool.HorizontalFirst);
+        Click(tool, -304, 720);
+        tool.PointerMoved(At(-304, 736));
+        Assert.False(tool.HorizontalFirst);
+    }
+
     [Fact]
     public void Slash_turns_the_corner_the_other_way()
     {
