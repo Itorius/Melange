@@ -50,6 +50,23 @@
     <ProjectReference Include="..\Melange.Simulators.LTspice\Melange.Simulators.LTspice.csproj" />
   </ItemGroup>
 
+  <!-- The licences of everything in a published copy (licenses/README.md): those kept here, and the files in the packages. -->
+  <Target Name="AddLicenses" BeforeTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="ResolvePackageAssets;ResolveFrameworkReferences">
+    <ItemGroup>
+      <_LicensedAsset Include="@(RuntimeCopyLocalItems);@(NativeCopyLocalItems);@(RuntimeTargetsCopyLocalItems)" />
+      <_LicensedPackage Include="%(_LicensedAsset.NuGetPackageId)" Version="%(_LicensedAsset.NuGetPackageVersion)" />
+      <_LicensedFolder Include="$(NuGetPackageRoot)$([System.String]::Copy('%(_LicensedPackage.Identity)').ToLowerInvariant())/%(_LicensedPackage.Version)" Package="%(_LicensedPackage.Identity)" />
+      <_LicensedFolder Include="%(ResolvedRuntimePack.PackageDirectory)" Package="dotnet" Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
+      <_LicenseFile Include="%(_LicensedFolder.Identity)/LICENSE*;%(_LicensedFolder.Identity)/*NOTICES*" Package="%(_LicensedFolder.Package)" />
+
+      <ResolvedFileToPublish Include="@(_LicenseFile)" RelativePath="licenses/%(_LicenseFile.Package)/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+      <_KeptLicense Include="$(MSBuildThisFileDirectory)../../licenses/*.txt" />
+      <ResolvedFileToPublish Include="@(_KeptLicense)" RelativePath="licenses/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+      <ResolvedFileToPublish Include="$(MSBuildThisFileDirectory)../Melange.Controls/Theme/LUCIDE-LICENSE" RelativePath="licenses/Lucide.txt" CopyToPublishDirectory="PreserveNewest" />
+      <ResolvedFileToPublish Include="$(MSBuildThisFileDirectory)../../LICENSE" RelativePath="licenses/Melange.txt" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Melange.App.Tests" />
   </ItemGroup>

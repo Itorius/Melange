@@ -24,7 +24,7 @@ A delta holds only what changed since the previous version (under 1 MB instead o
 previous version's files are in the output folder. Fetch them first when they are not, then pack, then publish:
 
 ```sh
-dotnet vpk download github --repoUrl https://github.com/Itorius/Melange --outputDir artifacts/releases --channel win --token <GitHub token>
+dotnet vpk download github --repoUrl https://github.com/Itorius/Melange --outputDir artifacts/releases --channel win
 dotnet vpk upload github --repoUrl https://github.com/Itorius/Melange --outputDir artifacts/releases --channel win --tag v0.2.0 --releaseName "Melange 0.2.0" --publish --token <GitHub token>
 ```
 
@@ -35,11 +35,8 @@ dotnet vpk upload github --repoUrl https://github.com/Itorius/Melange --outputDi
 `UpdateUrl` in `Melange.App.csproj` is built into the app. It is a GitHub repository whose releases hold the files
 above, or any other address or folder with them.
 
-It is Melange's own repository, which is private (owner decision, December 2026). So each installed copy needs a
-GitHub token, entered in Settings > Updates: a fine-grained one for this repository only, with read-only access to
-Contents. That lets its holder read the source too, so this suits the owner's computers, not a public release. The token is
-kept in the settings encrypted with the Windows account (`SecretProtection`). When GitHub refuses it, as after it
-expired, Melange says so at start. Uploading a release needs another token, with write access to Contents.
+It is Melange's own repository. Reading its releases needs no account, as long as the repository is public. Uploading one
+needs a GitHub token with write access to Contents. Copies of version 0.1.0 ask for a token too, so they have to be updated by hand.
 
 A copy keeps the address it was built with: moving the releases needs one more release at the old address.
 
@@ -74,6 +71,11 @@ user's documents (`ExampleProjects`). A copy that is there is opened as it is: a
 deleting its folder brings the original back. The LTspice schematic is not copied, as an import only reads it.
 
 A new example needs a line in `ExampleProjects.All`; a test fails without it.
+
+## Licences
+
+A published copy has the licences of what it contains in `licenses`, which the installer and the portable zip carry along
+([licenses/README.md](../../licenses/README.md)). A test fails when a package has none.
 
 ## Not done
 
