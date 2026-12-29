@@ -89,17 +89,17 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
 
         void Follow()
         {
-            if (!e.RenamedNets.IsEmpty)
+            if (!e.Renamed.IsEmpty)
             {
-                NetsRenamed?.Invoke(this, e);
+                NamesChanged?.Invoke(this, e);
             }
 
             Refresh();
         }
     }
 
-    /// <summary>Raised when nets got other names, before anything else learns of the change.</summary>
-    public event EventHandler<ProjectChangedEventArgs>? NetsRenamed;
+    /// <summary>Raised when nets or parts got other names, before anything else learns of the change.</summary>
+    public event EventHandler<ProjectChangedEventArgs>? NamesChanged;
 
     public LibraryCatalog Library { get; }
 
@@ -324,13 +324,13 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Applies an edit that may give nets other names, and changes the names in measurements, plots and wherever else
+    /// Applies an edit that may give nets or parts other names, and changes the names in measurements, plots and wherever else
     /// they are used, as one undo step.
     /// </summary>
     public void ApplyRename(SchematicEdit edit)
     {
         ArgumentNullException.ThrowIfNull(edit);
-        Apply(() => NetRename.For(edit, Session.Schematic, Library, new LTspiceDialect()));
+        Apply(() => NameChange.For(edit, Session.Schematic, Library, new LTspiceDialect()));
     }
 
     private void Apply(Func<ProjectEdit> edit)

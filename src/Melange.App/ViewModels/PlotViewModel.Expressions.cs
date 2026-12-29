@@ -258,12 +258,12 @@ public sealed partial class PlotViewModel
     }
 
     /// <summary>
-    /// Shows vectors under other names because nets were renamed, and changes the expressions along with them. The traces
+    /// Shows vectors under other names because nets or parts were renamed, and changes the expressions along with them. The traces
     /// stay as they are.
     /// </summary>
     /// <param name="displayName">As for <see cref="Rename"/>.</param>
     /// <param name="rewrite">An expression with the new names.</param>
-    public void RenameNets(Func<string, string?> displayName, Func<string, string> rewrite)
+    public void RenameInTexts(Func<string, string?> displayName, Func<string, string> rewrite)
     {
         ArgumentNullException.ThrowIfNull(rewrite);
         Rename(displayName);

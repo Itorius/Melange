@@ -81,21 +81,26 @@ public sealed class SourceMap
     public SourceMap WithLines(IEnumerable<Origin?> lines) => new(Elements, Nodes, _byNet, _byComponent, [.. lines]);
 
     /// <summary>
-    /// The map with other names for the user to see, by the ones they saw: the nets were renamed after the run. A name
-    /// another node has already is left alone, because these results still have both.
+    /// The map with other names for the user to see, by the ones they saw: the nets and parts were renamed after the run. A
+    /// name another one has already is left alone, because these results still have both.
     /// </summary>
-    public SourceMap WithNetNames(IReadOnlyDictionary<string, string> names)
+    public SourceMap WithNames(IReadOnlyDictionary<string, string> nets, IReadOnlyDictionary<string, string> parts)
     {
-        ArgumentNullException.ThrowIfNull(names);
+        ArgumentNullException.ThrowIfNull(nets);
+        ArgumentNullException.ThrowIfNull(parts);
         var taken = Nodes.Values.Select(n => n.DisplayName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var renamed = Nodes.Values
-            .Where(n => names.TryGetValue(n.DisplayName, out var name) && !taken.Contains(name))
-            .ToDictionary(n => n, n => n with { DisplayName = names[n.DisplayName] });
-        return renamed.Count == 0 ? this : new SourceMap(
-            Elements,
+            .Where(n => nets.TryGetValue(n.DisplayName, out var name) && !taken.Contains(name))
+            .ToDictionary(n => n, n => n with { DisplayName = nets[n.DisplayName] });
+        var takenParts = Elements.Values.Select(e => e.DisplayName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var renamedParts = Elements.Values
+            .Where(e => parts.TryGetValue(e.DisplayName, out var name) && !takenParts.Contains(name))
+            .ToDictionary(e => e, e => e with { DisplayName = parts[e.DisplayName] });
+        return renamed.Count + renamedParts.Count == 0 ? this : new SourceMap(
+            Elements.SetItems(Elements.Where(e => renamedParts.ContainsKey(e.Value)).Select(e => KeyValuePair.Create(e.Key, renamedParts[e.Value]))),
             Nodes.SetItems(Nodes.Where(n => renamed.ContainsKey(n.Value)).Select(n => KeyValuePair.Create(n.Key, renamed[n.Value]))),
             _byNet.SetItems(_byNet.Where(n => renamed.ContainsKey(n.Value)).Select(n => KeyValuePair.Create(n.Key, renamed[n.Value]))),
-            _byComponent,
+            _byComponent.SetItems(_byComponent.Where(e => renamedParts.ContainsKey(e.Value)).Select(e => KeyValuePair.Create(e.Key, renamedParts[e.Value]))),
             Lines);
     }
 

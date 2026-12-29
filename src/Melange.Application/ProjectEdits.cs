@@ -14,10 +14,10 @@ namespace Melange.Application;
 public sealed record ProjectState(SchematicDocument Schematic, ImmutableList<SimulationProfile> Profiles)
 {
     /// <summary>
-    /// The net renames made so far. They tell the session which names to change in what lives outside the undo steps, such
+    /// The renames of nets and parts made so far. They tell the session which names to change in what lives outside the undo steps, such
     /// as plots, when a step is made or undone.
     /// </summary>
-    internal ImmutableList<NetNames> Renames { get; init; } = [];
+    internal ImmutableList<ChangedNames> Renames { get; init; } = [];
 
     public bool Equals(ProjectState? other) =>
         other is not null &&

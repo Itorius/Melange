@@ -92,6 +92,15 @@ public sealed class NamedExpressionTests : IDisposable
         await plot.Loaded;
         Assert.Equal(["V(vout)", "gain", "3*V(vout)", "I(R1)"], editor.Session.PlotLayoutOf("Transient")!.Vectors);
 
+        // A part's current as well.
+        editor.Selection = new HashSet<ObjectId> { editor.Sheet!.Components.Single(c => c.Designator == "R1").Id };
+        window.Inspector.Designator = "Rs";
+        window.Inspector.CommitDesignator();
+        await plot.Loaded;
+        Assert.Equal(["V(vout)", "gain", "3*V(vout)", "I(Rs)"], plot.Legend.Select(v => v.DisplayName));
+        Assert.Equal(["V(vout)", "gain", "3*V(vout)", "I(Rs)"], editor.Session.PlotLayoutOf("Transient")!.Vectors);
+        editor.Undo();
+
         editor.Undo();
         await plot.Loaded;
         Assert.Equal(["V(out)", "gain", "3*V(out)", "I(R1)"], plot.Legend.Select(v => v.DisplayName));

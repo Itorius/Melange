@@ -23,9 +23,9 @@ public sealed class DocumentSession
     private readonly EditHistory<ProjectState> _history;
     private Project _project;
 
-    // The net renames that the project's expressions and layouts have followed, and the project before and after each.
-    private ImmutableList<NetNames> _renames = [];
-    private readonly Dictionary<NetNames, (Project Before, Project After)> _renamed = [];
+    // The renames that the project's expressions and layouts have followed, and the project before and after each.
+    private ImmutableList<ChangedNames> _renames = [];
+    private readonly Dictionary<ChangedNames, (Project Before, Project After)> _renamed = [];
 
     private DocumentSession(Project project, string? path)
     {
@@ -242,7 +242,7 @@ public sealed class DocumentSession
     {
         Project before, after;
         T result;
-        var renamed = ImmutableDictionary<string, string>.Empty;
+        var renamed = NamePairs.Empty;
         _lock.Enter();
         try
         {
@@ -275,13 +275,13 @@ public sealed class DocumentSession
     }
 
     /// <summary>
-    /// The project with the named expressions and plot layouts after net renames that were made, or undone. Undone ones
+    /// The project with the named expressions and plot layouts after renames that were made, or undone. Undone ones
     /// put back exactly what was there, unless it was changed meanwhile; then only the names go back.
     /// </summary>
-    private (Project Project, ImmutableDictionary<string, string> Names) FollowRenames(Project project, ImmutableList<NetNames> renames)
+    private (Project Project, NamePairs Names) FollowRenames(Project project, ImmutableList<ChangedNames> renames)
     {
         var common = _renames.Zip(renames).TakeWhile(r => ReferenceEquals(r.First, r.Second)).Count();
-        var all = ImmutableDictionary<string, string>.Empty;
+        var all = NamePairs.Empty;
         foreach (var undone in _renames.Skip(common).Reverse())
         {
             var (before, after) = _renamed.TryGetValue(undone, out var kept) ? kept : (project, project);
@@ -293,7 +293,7 @@ public sealed class DocumentSession
                     l => Equals(after.PlotLayouts.GetValueOrDefault(l.Key), l.Value) && before.PlotLayouts.TryGetValue(l.Key, out var old) ? old : undone.Back(l.Value),
                     project.PlotLayouts.KeyComparer),
             };
-            all = NetNames.Then(all, undone.Old);
+            all = all.Then(undone.Old);
         }
 
         foreach (var made in renames.Skip(common))
@@ -305,7 +305,7 @@ public sealed class DocumentSession
                 PlotLayouts = project.PlotLayouts.ToImmutableDictionary(l => l.Key, l => made.Forward(l.Value), project.PlotLayouts.KeyComparer),
             };
             _renamed[made] = (before, project);
-            all = NetNames.Then(all, made.New);
+            all = all.Then(made.New);
         }
 
         _renames = renames;
@@ -358,13 +358,13 @@ public sealed class DocumentSession
         return result;
     }
 
-    private void Notify(Project before, Project after, bool wasClean, ImmutableDictionary<string, string>? renamed = null)
+    private void Notify(Project before, Project after, bool wasClean, NamePairs? renamed = null)
     {
         try
         {
             if (!ReferenceEquals(before, after) || wasClean)
             {
-                Changed?.Invoke(this, new ProjectChangedEventArgs(before, after) { RenamedNets = renamed ?? ImmutableDictionary<string, string>.Empty });
+                Changed?.Invoke(this, new ProjectChangedEventArgs(before, after) { Renamed = renamed ?? NamePairs.Empty });
             }
         }
         finally
@@ -408,6 +408,6 @@ public sealed class ProjectChangedEventArgs(Project before, Project after) : Eve
 
     public Project After { get; } = after;
 
-    /// <summary>The nets that have another name now, by the name they had, as the user sees them (<c>X1:out</c> in a block).</summary>
-    public ImmutableDictionary<string, string> RenamedNets { get; internal init; } = ImmutableDictionary<string, string>.Empty;
+    /// <summary>The nets and parts that have another name now.</summary>
+    public NamePairs Renamed { get; internal init; } = NamePairs.Empty;
 }

@@ -86,8 +86,8 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
     private PlotViewModel? _watched;
     private bool _restoring;
 
-    /// <summary>The nets renamed since the run began: its results have the old names.</summary>
-    private readonly List<IReadOnlyDictionary<string, string>> _renamedDuringRun = [];
+    /// <summary>The nets and parts renamed since the run began: its results have the old names.</summary>
+    private readonly List<NamePairs> _renamedDuringRun = [];
 
     public ResultsViewModel(SchematicEditorViewModel editor, RunViewModel run)
     {
@@ -123,7 +123,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
                 editor.ClearError();
             }
         };
-        editor.NetsRenamed += (_, e) => FollowNets(e.RenamedNets);
+        editor.NamesChanged += (_, e) => FollowNames(e.Renamed);
         editor.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(SchematicEditorViewModel.Session))
@@ -212,7 +212,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(dataset);
-        sourceMap = _renamedDuringRun.Aggregate(sourceMap, (map, names) => map?.WithNetNames(names));
+        sourceMap = _renamedDuringRun.Aggregate(sourceMap, (map, names) => map?.WithNames(names.Nets, names.Parts));
         var results = new ProfileResults(profile, dataset, DateTimeOffset.Now, sourceMap, tolerance) { State = state };
         if (state == ResultsState.Running)
         {
@@ -266,10 +266,10 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Nets have other names now: shows the results there are under those too, so that measurements, expressions and what is
+    /// Nets or parts have other names now: shows the results there are under those too, so that measurements, expressions and what is
     /// plotted go on without another run. A result file is of some other circuit and keeps its names.
     /// </summary>
-    private void FollowNets(IReadOnlyDictionary<string, string> names)
+    private void FollowNames(NamePairs names)
     {
         if (_run.IsRunning)
         {
@@ -279,19 +279,18 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
         _restoring = true; // the session has changed the saved names itself
         try
         {
-            string Rewrite(string formula) => NetNames.Replace(formula, names);
             foreach (var results in _results.Values.Append(_opened).Append(_earlier).OfType<ProfileResults>().Where(r => r.Source != ResultsSource.File).Distinct())
             {
-                results.SourceMap = results.SourceMap.WithNetNames(names);
+                results.SourceMap = results.SourceMap.WithNames(names.Nets, names.Parts);
                 foreach (var plot in results.Plots)
                 {
-                    plot.RenameNets(name => DisplayNameOf(results.SourceMap, name, plot.Plot.Kind == AnalysisKind.Noise), Rewrite);
+                    plot.RenameInTexts(name => DisplayNameOf(results.SourceMap, name, plot.Plot.Kind == AnalysisKind.Noise), names.In);
                 }
             }
 
             if (Current?.Source != ResultsSource.File && SelectedPlot is { } shown && !ReferenceEquals(shown, shown.Waveform))
             {
-                shown.RenameNets(name => shown.Waveform.Find(name)?.DisplayName, Rewrite);
+                shown.RenameInTexts(name => shown.Waveform.Find(name)?.DisplayName, names.In);
             }
         }
         finally
@@ -371,9 +370,8 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>What a layout calls a trace: voltages go by the user's net names, which stay right when a net is renamed.</summary>
-    private static string SavedName(VectorItemViewModel item) =>
-        !item.IsExpression && item.Name.StartsWith("V(", StringComparison.OrdinalIgnoreCase) ? item.DisplayName : item.Name;
+    /// <summary>What a layout calls a trace: by the user's names of nets and parts, which stay right when one is renamed.</summary>
+    private static string SavedName(VectorItemViewModel item) => item.IsExpression ? item.Name : item.DisplayName;
 
     private static PlotLayout? LayoutOf(PlotViewModel? plot) =>
         plot is null ? null : new PlotLayout(plot.Waveform.Name, [.. plot.Legend.Select(SavedName)], plot.XLogarithmic)

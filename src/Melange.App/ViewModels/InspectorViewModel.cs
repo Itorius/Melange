@@ -334,12 +334,12 @@ public sealed partial class InspectorViewModel : ObservableObject
 
     public ObservableCollection<ParameterRowViewModel> Parameters { get; } = [];
 
-    /// <summary>Renames the part when the designator changed; one undo step.</summary>
+    /// <summary>Renames the part, wherever it is used, when the designator changed; one undo step.</summary>
     public void CommitDesignator()
     {
         if (Component is { } component && _editor.Sheet is { } sheet && Designator.Trim() is { Length: > 0 } name && name != component.Designator)
         {
-            _editor.Apply(new SetDesignator(sheet.Id, component.Id, name));
+            _editor.ApplyRename(new SetDesignator(sheet.Id, component.Id, name));
         }
 
         Designator = Component?.Designator ?? "";
