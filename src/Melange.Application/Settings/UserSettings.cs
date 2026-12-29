@@ -51,6 +51,9 @@ public sealed class UserSettings
     /// <summary>Plot a run's results while the simulator still works on it.</summary>
     public bool PlotDuringRuns { get; set; } = true;
 
+    /// <summary>Look for a new version of Melange at start, and download it.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+
     /// <summary>The saved dock layout, opaque to everything but the workbench; null for the default.</summary>
     public string? DockLayout { get; set; }
 

@@ -27,6 +27,8 @@ public static class AppCommands
     public const string ToggleEveryRun = "plot.toggleEveryRun";
     public const string CommandPalette = "view.commandPalette";
     public const string ShortcutSheet = "help.shortcuts";
+    public const string CheckForUpdates = "help.checkForUpdates";
+    public const string RestartToUpdate = "help.restartToUpdate";
     public const string ShowSchematic = "view.showSchematic";
     public const string ShowResults = "view.showResults";
     public const string ShowProject = "view.showProject";
@@ -104,6 +106,8 @@ public static class AppCommands
         new(ToggleEveryRun, "Every run of a tolerance analysis", "Plot", icon: "ChartArea"),
         new(CommandPalette, "Command palette", "View", ["Ctrl+Shift+P", "Ctrl+K"], "Search"),
         new(ShortcutSheet, "Keyboard shortcuts", "Help", ["Shift+OemQuestion", "Ctrl+F1"], "Keyboard"),
+        new(CheckForUpdates, "Check for updates…", "Help"),
+        new(RestartToUpdate, "Restart to update Melange", "Help"),
 
         // Panes, numbered like the tool windows of JetBrains IDEs.
         new(ShowResults, "Show Results", "View", "Alt+D1", "ChartLine"),

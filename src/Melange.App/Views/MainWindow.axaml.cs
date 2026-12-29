@@ -241,6 +241,7 @@ public sealed partial class MainWindow : Window, ICommandHost
 
         Commands.Handle(AppCommands.MaximizeSchematic, new RelayCommand(() => Workbench.ToggleMaximized(WorkbenchIds.SchematicDocument)));
         Commands.Handle(AppCommands.MaximizeResults, new RelayCommand(() => Workbench.ToggleMaximized(WorkbenchIds.Results)));
+        InitializeUpdateCommands();
         InitializeSchematicCommands();
         Commands.Handle(AppCommands.ResetLayout, new RelayCommand(Workbench.ResetLayout));
         Commands.Handle(AppCommands.Notifications, new RelayCommand(ShowNotificationList));
@@ -451,6 +452,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         _settings = settings;
         Run.FollowsRuns = () => settings.Current.PlotDuringRuns;
         SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings));
+        SettingsPage.Updates = Updates;
         ApplyScale();
     }
 

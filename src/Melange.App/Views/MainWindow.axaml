@@ -214,6 +214,7 @@
           </MenuItem>
           <MenuItem Header="_Help">
             <MenuItem Header="_Keyboard shortcuts" cmd:Cmd.Id="help.shortcuts" />
+            <MenuItem Header="Check for _updates..." cmd:Cmd.Id="help.checkForUpdates" />
           </MenuItem>
         </Menu>
         <TextBlock x:Name="TitleText" Grid.Column="3" Text="{Binding $parent[Window].Title}" Classes="muted" VerticalAlignment="Center" HorizontalAlignment="Center"

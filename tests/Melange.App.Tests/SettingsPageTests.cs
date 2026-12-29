@@ -158,7 +158,7 @@ public sealed class SettingsPageTests
         Assert.Equal([AppCommands.ToggleCursors], page.Shortcuts.Select(r => r.Id));
 
         page.Filter = "help";
-        Assert.Equal([AppCommands.ShortcutSheet], page.Shortcuts.Select(r => r.Id));
+        Assert.Equal([AppCommands.ShortcutSheet, AppCommands.CheckForUpdates, AppCommands.RestartToUpdate], page.Shortcuts.Select(r => r.Id));
 
         page.Filter = "";
         Assert.Equal(registry.All.Count, page.Shortcuts.Count);

@@ -87,6 +87,19 @@
               </Grid>
 
               </Panel>
+              <Panel IsVisible="{Binding ShowsUpdates}">
+              <StackPanel Spacing="12" DataContext="{Binding Updates}" x:DataType="vm:UpdatesViewModel">
+                <TextBlock x:Name="AppVersion" Text="{Binding VersionText}" />
+                <TextBlock x:Name="UpdateStatus" Classes="muted" TextWrapping="Wrap" Text="{Binding StatusText}" />
+                <ProgressBar x:Name="UpdateProgress" Width="320" HorizontalAlignment="Left" Maximum="100" Value="{Binding Progress}" IsVisible="{Binding IsDownloading}" />
+                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding CanUpdate}">
+                  <Button x:Name="CheckForUpdates" Content="Check for updates" Command="{Binding CheckCommand}" IsVisible="{Binding !IsReady}" />
+                  <Button x:Name="RestartToUpdate" Classes="accent" Content="Restart to update" Command="{Binding RestartCommand}" IsVisible="{Binding IsReady}" />
+                </StackPanel>
+                <CheckBox x:Name="CheckForUpdatesBox" IsChecked="{Binding ChecksAtStart}" IsVisible="{Binding CanUpdate}"
+                          Content="Look for updates when Melange starts, and download them" />
+              </StackPanel>
+              </Panel>
               <StackPanel Spacing="12" IsVisible="{Binding ShowsShortcuts}">
               <TextBlock Classes="muted" TextWrapping="Wrap"
                          Text="Click a shortcut, then press the keys you want. Esc cancels. A shortcut used by two commands is marked; the one listed first wins until you change one of them." />

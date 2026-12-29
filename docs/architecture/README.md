@@ -14,6 +14,7 @@
 | 09 | [Open questions](09-open-questions.md) | Decisions that need the project owner |
 | 10 | [Automation and MCP](10-automation-mcp.md) | Shared application layer; future MCP server for AI agents |
 | 11 | [Design system](11-design-system.md) | Theme tokens, light/dark, typography, density, and where colours may be named |
+| 12 | [Installer and updates](12-releases.md) | How a release is packed and how installed copies update |
 
 Each document ends with a **Decisions** list. Anything marked *proposed* is a
 recommendation that still needs sign-off; see [09](09-open-questions.md).
