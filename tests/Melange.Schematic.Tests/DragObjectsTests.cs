@@ -156,6 +156,35 @@ public class DragObjectsTests
         Assert.Equal(new GridPoint(32, 0), after.Get<NetLabel>(label.Id).Anchor);
     }
 
+    [Theory]
+    [InlineData(0, 0, 32, 48, 32, 48)] // On the pin: goes with it.
+    [InlineData(-64, 0, 32, 48, -64, 0)] // Along the wire, which still reaches it.
+    [InlineData(-32, 0, -64, 48, -64, 0)] // The wire got too short: to its new corner.
+    [InlineData(-128, 0, 32, 48, -128, 0)] // At the end that stays.
+    [InlineData(0, 64, 32, 48, 32, 112)] // On a pin without a wire.
+    public void A_label_stays_on_what_it_names_when_a_part_is_dragged(int x, int y, int dx, int dy, int afterX, int afterY)
+    {
+        var part = Part1(0, 0);
+        var label = new NetLabel(ObjectId.NewId(), new GridPoint(x, y), "OUT");
+
+        var after = Drag(SheetWith(part, W(-128, 0, 0, 0), label), new GridPoint(dx, dy), part);
+
+        Assert.Equal(new GridPoint(afterX, afterY), after.Get<NetLabel>(label.Id).Anchor);
+    }
+
+    [Fact]
+    public void A_label_goes_with_a_dragged_wire_but_stays_with_a_part_that_stays()
+    {
+        var wire = W(-128, 0, 0, 0);
+        var middle = new NetLabel(ObjectId.NewId(), new GridPoint(-64, 0), "MID");
+        var onPart = new NetLabel(ObjectId.NewId(), new GridPoint(0, 0), "PIN");
+
+        var after = Drag(SheetWith(Part1(0, 0), wire, middle, onPart), new GridPoint(0, 32), wire);
+
+        Assert.Equal(new GridPoint(-64, 32), after.Get<NetLabel>(middle.Id).Anchor);
+        Assert.Equal(onPart, after.Get<NetLabel>(onPart.Id));
+    }
+
     [Fact]
     public void Plan_is_stored_so_redo_gives_the_same_wires()
     {

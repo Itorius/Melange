@@ -9,7 +9,7 @@ namespace Melange.Schematic.Editing;
 /// Moves objects by an offset while the wires attached to them stay attached: a wire end that sits on a moved
 /// pin or wire end follows it, and a straight wire gets a bend so that it stays horizontal or vertical. A label
 /// takes the loose end of a wire along, but never pulls a wire off a part, a port or another wire: there only the
-/// label moves.
+/// label moves. Labels that are not dragged stay on the wire or pin they name when it moves.
 /// Plan one with <see cref="Plan"/>; the edit itself stores the result so that redo gives the same wires.
 /// </summary>
 /// <param name="SheetId">The sheet the objects are on.</param>
@@ -17,12 +17,14 @@ namespace Melange.Schematic.Editing;
 /// <param name="Delta">How far they move.</param>
 /// <param name="Stretched">The attached wires as they are after the drag (same ids as before).</param>
 /// <param name="Added">The bend wires the drag adds.</param>
+/// <param name="Followed">The labels that go along with their wire or pin, as they are after the drag.</param>
 public sealed record DragObjects(
     ObjectId SheetId,
     ImmutableArray<ObjectId> Ids,
     GridPoint Delta,
     ImmutableArray<Wire> Stretched,
-    ImmutableArray<Wire> Added) : SchematicEdit
+    ImmutableArray<Wire> Added,
+    ImmutableArray<NetLabel> Followed = default) : SchematicEdit
 {
     public override string Label => $"Move {Count(Ids, "item")}";
 
@@ -72,15 +74,18 @@ public sealed record DragObjects(
             }
         }
 
-        if (labels.Count > 0)
+        var held = new HashSet<GridPoint>();
+        if (sheet.Labels.Any())
         {
-            var held = sheet.Components.Where(c => !movedSet.Contains(c.Id)).SelectMany(c => PinsOf(c, pins))
+            held = sheet.Components.Where(c => !movedSet.Contains(c.Id)).SelectMany(c => PinsOf(c, pins))
                 .Concat(sheet.Ports.Where(p => !movedSet.Contains(p.Id)).Select(p => p.Anchor))
                 .ToHashSet();
             var fixedWires = sheet.Wires.Where(w => !movedSet.Contains(w.Id)).ToList();
             anchors.UnionWith(labels.Where(l => !held.Contains(l) && fixedWires.Count(w => w.Segment.Contains(l)) == 1).ToList());
         }
 
+        // Wires with one moving end, before and after the drag; the moving end is B afterwards.
+        var bent = new List<(GridSegment Before, GridSegment After)>();
         foreach (var wire in sheet.Wires)
         {
             if (movedSet.Contains(wire.Id))
@@ -99,6 +104,7 @@ public sealed record DragObjects(
                 var fixedEnd = aMoves ? wire.B : wire.A;
                 var movingEnd = aMoves ? wire.A : wire.B;
                 var (main, bend) = Follow(wire.Segment, fixedEnd, movingEnd, movingEnd + delta);
+                bent.Add((wire.Segment, main));
                 stretched.Add(aMoves ? wire with { A = main.B, B = main.A } : wire with { A = main.A, B = main.B });
                 if (bend is { } extra)
                 {
@@ -107,7 +113,29 @@ public sealed record DragObjects(
             }
         }
 
-        return new DragObjects(sheet.Id, moved, delta, stretched.ToImmutable(), added.ToImmutable());
+        var stretchedIds = stretched.Select(w => w.Id).ToHashSet();
+        var staying = sheet.Wires.Where(w => !movedSet.Contains(w.Id) && !stretchedIds.Contains(w.Id)).ToList();
+        var whole = sheet.Wires.Where(w => movedSet.Contains(w.Id) || (anchors.Contains(w.A) && anchors.Contains(w.B))).ToList();
+        var followed = ImmutableArray.CreateBuilder<NetLabel>();
+        foreach (var label in sheet.Labels.Where(l => !movedSet.Contains(l.Id)))
+        {
+            var at = label.Anchor;
+            if (held.Contains(at) || staying.Exists(w => w.Segment.Contains(at)))
+            {
+                continue; // What it names is still there.
+            }
+
+            if (anchors.Contains(at) || whole.Exists(w => w.Segment.Contains(at)))
+            {
+                followed.Add(label with { Anchor = at + delta });
+            }
+            else if (!bent.Exists(b => b.After.Contains(at)) && bent.Where(b => b.Before.Contains(at)).Select(b => (GridPoint?)b.After.B).FirstOrDefault() is { } end)
+            {
+                followed.Add(label with { Anchor = end }); // The wire became too short to reach it.
+            }
+        }
+
+        return new DragObjects(sheet.Id, moved, delta, stretched.ToImmutable(), added.ToImmutable(), followed.ToImmutable());
     }
 
     private static IEnumerable<GridPoint> PinsOf(ComponentInstance component, IPinResolver pins) =>
@@ -154,6 +182,15 @@ public sealed record DragObjects(
             }
         }
 
+        var followed = Followed.IsDefault ? [] : Followed;
+        foreach (var label in followed)
+        {
+            if (sheet.Find(label.Id) is not NetLabel)
+            {
+                throw new EditException($"Sheet '{sheet.Name}' has no label with id {label.Id}.");
+            }
+        }
+
         var added = Added.IsDefault ? [] : Added;
         foreach (var wire in added)
         {
@@ -166,6 +203,7 @@ public sealed record DragObjects(
         return sheet
             .With(Ids.Distinct().Select(id => sheet.Objects[id].Translate(Delta)))
             .With(stretched)
+            .With(followed)
             .With(added);
     }
 }

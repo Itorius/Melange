@@ -252,7 +252,14 @@ public sealed class ExportTests
         Assert.False(await window.ExportSchematicAsync());
         Assert.Null(ViewModel(window).ErrorMessage);
 
-        dialogs.Export = Path.Combine(_folder, "missing", "folder", "a.pdf");
+        // The LTspice export started below makes its folder, so an earlier run can have left this one.
+        var missing = Path.Combine(_folder, "missing");
+        if (Directory.Exists(missing))
+        {
+            Directory.Delete(missing, recursive: true);
+        }
+
+        dialogs.Export = Path.Combine(missing, "folder", "a.pdf");
         Assert.False(await window.ExportSchematicAsync());
         Assert.StartsWith("Could not export a.pdf", ViewModel(window).ErrorMessage, StringComparison.Ordinal);
         foreach (var id in new[] { AppCommands.ExportSchematic, AppCommands.ExportLTspice, AppCommands.ExportPlot, AppCommands.ExportCsv })
