@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Styling;
@@ -257,6 +258,79 @@ public class SelectToolTests
         Assert.Equal(new GridPoint(32, 0), canvas.Sheet!.Get<ComponentInstance>(r1.Id).Position);
         Assert.Equal(new GridPoint(32, 64), canvas.Sheet.Get<Wire>(wire.Id).A);
         Assert.Same(canvas.Sheet, canvas.DisplayedSheet);
+        window.Close();
+    });
+
+    /// <summary>A canvas at twice the size with a wire to the right from (0, 0) and <paramref name="item"/>.</summary>
+    private static (Window Window, SchematicCanvas Canvas) ShowOnWire(SheetObject item)
+    {
+        var (window, canvas) = SchematicCanvasTests.Show(
+            new Sheet(ObjectId.NewId(), "s").With([new Wire(ObjectId.NewId(), new GridPoint(0, 0), new GridPoint(256, 0)), item]), ThemeVariant.Light);
+        canvas.View = new SheetView(new Point(-80, -80), 2);
+        canvas.EditRequested += (_, e) => canvas.Sheet = e.Edit.Apply(SchematicDocument.Empty.AddSheet(canvas.Sheet!)).GetSheet(canvas.Sheet!.Id);
+        return (window, canvas);
+    }
+
+    private static void Drag(Window window, SchematicCanvas canvas, GridPoint from, GridPoint to)
+    {
+        var (start, end) = (canvas.View.ToScreen(from), canvas.View.ToScreen(to));
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(start + ((end - start) / 2));
+        window.MouseMove(end);
+        window.MouseUp(end, MouseButton.Left);
+    }
+
+    [Fact]
+    public Task A_net_label_is_selected_and_dragged_by_its_name() => Headless.RunAsync(() =>
+    {
+        var label = new NetLabel(ObjectId.NewId(), new GridPoint(64, 0), "OUTPUT");
+        var (window, canvas) = ShowOnWire(label);
+
+        // On the last letters, well away from the point that touches the wire.
+        Drag(window, canvas, new GridPoint(112, -8), new GridPoint(112, -8));
+        Assert.Equal([label.Id], canvas.Selection);
+
+        Drag(window, canvas, new GridPoint(112, -8), new GridPoint(160, -8));
+        Assert.Equal(new GridPoint(112, 0), canvas.Sheet!.Get<NetLabel>(label.Id).Anchor);
+        Assert.Equal(new GridSegment(new GridPoint(0, 0), new GridPoint(256, 0)), Assert.Single(canvas.Sheet.Wires).Segment);
+        window.Close();
+    });
+
+    [Fact]
+    public Task The_wire_under_a_net_label_can_still_be_clicked() => Headless.RunAsync(() =>
+    {
+        var (window, canvas) = ShowOnWire(new NetLabel(ObjectId.NewId(), new GridPoint(64, 0), "OUTPUT"));
+
+        Drag(window, canvas, new GridPoint(100, 0), new GridPoint(100, 0));
+
+        Assert.Equal([Assert.Single(canvas.Sheet!.Wires).Id], canvas.Selection);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Text_and_directives_are_selected_by_any_line() => Headless.RunAsync(() =>
+    {
+        var directive = new Directive(ObjectId.NewId(), new GridPoint(32, 64), ".param a=1\n.param b=2");
+        var (window, canvas) = ShowOnWire(directive);
+
+        Drag(window, canvas, new GridPoint(80, 88), new GridPoint(80, 88));
+        Assert.Equal([directive.Id], canvas.Selection);
+
+        Drag(window, canvas, new GridPoint(80, 88), new GridPoint(80, 120));
+        Assert.Equal(new GridPoint(32, 96), canvas.Sheet!.Get<Directive>(directive.Id).Anchor);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Turning_a_net_label_leaves_it_on_its_wire() => Headless.RunAsync(() =>
+    {
+        var label = new NetLabel(ObjectId.NewId(), new GridPoint(64, 0), "OUTPUT");
+        var (window, canvas) = ShowOnWire(label);
+        canvas.Selection = new HashSet<ObjectId> { label.Id };
+
+        canvas.PressToolKey(Key.R, KeyModifiers.None);
+
+        Assert.Equal(label.Anchor, canvas.Sheet!.Get<NetLabel>(label.Id).Anchor);
         window.Close();
     });
 

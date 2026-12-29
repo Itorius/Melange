@@ -14,14 +14,20 @@ public enum ObjectLayer
 
 /// <summary>
 /// Where an object is, for hit testing and culling: its bounds, its layer, and for a wire the
-/// segment itself, so a click beside a diagonal wire does not hit it.
+/// segment itself, so a click beside a diagonal wire does not hit it. For a label or text it is the anchor and
+/// where the words are: near the anchor or on the words hits it, but not the wire that runs just below them.
 /// </summary>
-public readonly record struct ObjectShape(GridRect Bounds, ObjectLayer Layer, GridSegment? Segment = null)
+public readonly record struct ObjectShape(GridRect Bounds, ObjectLayer Layer, GridSegment? Segment = null, GridPoint? Anchor = null, GridRect? Words = null)
 {
     /// <summary>True when <paramref name="point"/> is within <paramref name="tolerance"/> of the shape.</summary>
     public bool Hits(GridPoint point, int tolerance)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(tolerance);
+        if (Words is { } words && Anchor is { } anchor)
+        {
+            return words.Contains(point) || new GridRect(anchor, anchor).Inflate(tolerance).Contains(point);
+        }
+
         if (Segment is not { } segment)
         {
             return Bounds.Inflate(tolerance).Contains(point);
@@ -47,10 +53,10 @@ public interface IObjectGeometry
 /// <summary>
 /// Default shapes: wires are their segment; components use <paramref name="componentBounds"/>
 /// (typically the symbol's bounds at the instance's position and orientation) or, when that
-/// gives null, one snap step around their origin; labels, ports, text and directives are a
-/// point at their anchor, which hit testing widens by its tolerance.
+/// gives null, one snap step around their origin; labels, text and directives are their anchor, which hit
+/// testing widens by its tolerance, and the words <paramref name="wordBounds"/> gives for them.
 /// </summary>
-public sealed class SheetGeometry(Func<ComponentInstance, GridRect?>? componentBounds = null) : IObjectGeometry
+public sealed class SheetGeometry(Func<ComponentInstance, GridRect?>? componentBounds = null, Func<SheetObject, GridRect?>? wordBounds = null) : IObjectGeometry
 {
     /// <summary>One snap step in base units.</summary>
     public const int SnapStep = 16;
@@ -64,18 +70,24 @@ public sealed class SheetGeometry(Func<ComponentInstance, GridRect?>? componentB
             ComponentInstance component => new ObjectShape(
                 componentBounds?.Invoke(component) ?? new GridRect(component.Position, component.Position).Inflate(SnapStep),
                 ObjectLayer.Component),
-            NetLabel label => Point(label.Anchor),
+            NetLabel label => WordsAt(label, label.Anchor),
             // The outline next to the anchor counts, so a port can be picked by it.
             Port port => new ObjectShape(
                 new GridRect(port.Anchor + new GridPoint(0, -SnapStep / 2), port.Anchor + new GridPoint(port.Direction == PortDirection.Output ? 24 : -24, SnapStep / 2)),
                 ObjectLayer.Annotation),
-            TextItem text => Point(text.Anchor),
-            Directive directive => Point(directive.Anchor),
+            TextItem text => WordsAt(text, text.Anchor),
+            Directive directive => WordsAt(directive, directive.Anchor),
             _ => throw new NotSupportedException($"No shape for {item.GetType().Name}."),
         };
     }
 
-    private static ObjectShape Point(GridPoint anchor) => new(new GridRect(anchor, anchor), ObjectLayer.Annotation);
+    private ObjectShape WordsAt(SheetObject item, GridPoint anchor)
+    {
+        var point = new GridRect(anchor, anchor);
+        return wordBounds?.Invoke(item) is { } words
+            ? new ObjectShape(point.Union(words), ObjectLayer.Annotation, Anchor: anchor, Words: words)
+            : new ObjectShape(point, ObjectLayer.Annotation);
+    }
 }
 
 internal static class SpatialMath

@@ -264,7 +264,8 @@ public sealed class SelectTool : SchematicTool
         _ => null,
     };
 
-    /// <summary>A single part turns about its origin; anything else about the middle of what is selected, on the grid.</summary>
+    /// <summary>A single part turns about its origin and a single label or text about its anchor; anything else about the middle
+    /// of what is selected, on the grid. The words of a label do not turn, so only its anchor counts.</summary>
     private GridPoint PivotOf(Sheet sheet, IReadOnlyList<ObjectId> ids)
     {
         if (ids.Count == 1 && sheet.Objects[ids[0]] is ComponentInstance component)
@@ -277,7 +278,8 @@ public sealed class SelectTool : SchematicTool
         {
             if (Host.Index?.ShapeOf(id) is { } shape)
             {
-                bounds = bounds is { } b ? b.Union(shape.Bounds) : shape.Bounds;
+                var box = shape.Anchor is { } anchor ? new GridRect(anchor, anchor) : shape.Bounds;
+                bounds = bounds is { } b ? b.Union(box) : box;
             }
         }
 

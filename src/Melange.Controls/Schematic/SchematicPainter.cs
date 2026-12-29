@@ -689,13 +689,19 @@ internal sealed class SchematicPainter : IDisposable
         canvas.Restore();
     }
 
+    /// <summary>The font size for a text of height 1.</summary>
+    internal const float FontScale = 0.8f;
+
+    /// <summary>How tall capitals are; some fonts do not say.</summary>
+    internal static float CapHeightOf(SKFontMetrics metrics) => metrics.CapHeight > 0 ? metrics.CapHeight : -metrics.Ascent * 0.7f;
+
     /// <summary>Sets the font for a text, and gives where it starts relative to its anchor before it is turned.</summary>
     private (float X, float Y, float Width, float CapHeight) Place(FrameText text, float height)
     {
-        _font.Size = height * 0.8f;
+        _font.Size = height * FontScale;
         var width = _font.MeasureText(text.Text);
         var metrics = _font.Metrics;
-        float ascent = -metrics.Ascent, descent = metrics.Descent, capHeight = metrics.CapHeight > 0 ? metrics.CapHeight : ascent * 0.7f;
+        float ascent = -metrics.Ascent, descent = metrics.Descent, capHeight = CapHeightOf(metrics);
         var (x, y) = text.Alignment switch
         {
             TextAlignment.Left => (0f, capHeight / 2),

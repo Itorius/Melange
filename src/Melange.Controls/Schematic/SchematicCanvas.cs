@@ -393,7 +393,7 @@ public sealed class SchematicCanvas : Control
                     AddComponent(component, selected, lit, theme, symbols, placeholders, texts, coveredPins);
                     break;
                 case NetLabel label:
-                    texts.Add(new FrameText(label.Anchor + new GridPoint(4, -8), label.Name, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : lit ? theme.Highlight : theme.Label));
+                    texts.Add(new FrameText(label.Anchor + SheetWords.LabelOffset, label.Name, TextAlignment.Left, false, SymbolText.DefaultSize, selected ? theme.Selection : lit ? theme.Highlight : theme.Label));
                     break;
                 case Port port:
                     var portColour = selected ? theme.Selection : lit ? theme.Highlight : theme.Label;
@@ -443,7 +443,7 @@ public sealed class SchematicCanvas : Control
         // An imported comment can have several lines; the anchor is at the first.
         void AddLines(GridPoint anchor, string text, Color color)
         {
-            foreach (var line in text.ReplaceLineEndings("\n").Split('\n'))
+            foreach (var line in SheetWords.Lines(text))
             {
                 texts.Add(new FrameText(anchor, line, TextAlignment.Left, false, SymbolText.DefaultSize, color));
                 anchor += new GridPoint(0, SchematicFrame.LineHeight);
@@ -573,7 +573,7 @@ public sealed class SchematicCanvas : Control
 
         if (_index is null || rebuild)
         {
-            _index = new SpatialIndex(sheet, new SheetGeometry(ComponentBounds));
+            _index = new SpatialIndex(sheet, new SheetGeometry(ComponentBounds, SheetWords.BoundsOf));
         }
         else
         {

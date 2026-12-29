@@ -7,7 +7,9 @@ namespace Melange.Schematic.Editing;
 
 /// <summary>
 /// Moves objects by an offset while the wires attached to them stay attached: a wire end that sits on a moved
-/// pin, wire end or label follows it, and a straight wire gets a bend so that it stays horizontal or vertical.
+/// pin or wire end follows it, and a straight wire gets a bend so that it stays horizontal or vertical. A label
+/// takes the loose end of a wire along, but never pulls a wire off a part, a port or another wire: there only the
+/// label moves.
 /// Plan one with <see cref="Plan"/>; the edit itself stores the result so that redo gives the same wires.
 /// </summary>
 /// <param name="SheetId">The sheet the objects are on.</param>
@@ -49,31 +51,34 @@ public sealed record DragObjects(
         }
 
         var anchors = new HashSet<GridPoint>();
+        var labels = new List<GridPoint>();
         foreach (var id in moved)
         {
             switch (sheet.Find(id))
             {
                 case ComponentInstance component:
-                    if (pins.Resolve(component) is { } resolved)
-                    {
-                        foreach (var pin in resolved.Pins)
-                        {
-                            anchors.Add(component.Orientation.Apply(pin.Offset) + component.Position);
-                        }
-                    }
-
+                    anchors.UnionWith(PinsOf(component, pins));
                     break;
                 case Wire wire:
                     anchors.Add(wire.A);
                     anchors.Add(wire.B);
                     break;
                 case NetLabel label:
-                    anchors.Add(label.Anchor);
+                    labels.Add(label.Anchor);
                     break;
                 case Port port:
                     anchors.Add(port.Anchor);
                     break;
             }
+        }
+
+        if (labels.Count > 0)
+        {
+            var held = sheet.Components.Where(c => !movedSet.Contains(c.Id)).SelectMany(c => PinsOf(c, pins))
+                .Concat(sheet.Ports.Where(p => !movedSet.Contains(p.Id)).Select(p => p.Anchor))
+                .ToHashSet();
+            var fixedWires = sheet.Wires.Where(w => !movedSet.Contains(w.Id)).ToList();
+            anchors.UnionWith(labels.Where(l => !held.Contains(l) && fixedWires.Count(w => w.Segment.Contains(l)) == 1).ToList());
         }
 
         foreach (var wire in sheet.Wires)
@@ -104,6 +109,9 @@ public sealed record DragObjects(
 
         return new DragObjects(sheet.Id, moved, delta, stretched.ToImmutable(), added.ToImmutable());
     }
+
+    private static IEnumerable<GridPoint> PinsOf(ComponentInstance component, IPinResolver pins) =>
+        pins.Resolve(component)?.Pins.Select(pin => component.Orientation.Apply(pin.Offset) + component.Position) ?? [];
 
     /// <summary>
     /// The wire from <paramref name="fixedEnd"/> after its other end moves to <paramref name="target"/>, plus a bend
