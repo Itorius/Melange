@@ -3,6 +3,7 @@ using Melange.Application;
 using Melange.IO;
 using Melange.Library.Sources;
 using Melange.Schematic;
+using Melange.Simulation;
 
 namespace Melange.Mcp;
 
@@ -45,6 +46,27 @@ public sealed class HeadlessHost : IAgentHost, IDisposable
     public RunController Runs { get; }
 
     public Task<DocumentSession> OpenAsync(string path, bool create, CancellationToken cancellationToken) => InvokeAsync(() => Open(path, create));
+
+    public async Task<SimulatorInstallation?> LocateAsync(ISimulatorBackend backend, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(backend);
+        return (await backend.DetectAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+    }
+
+    public async Task<RunResult> RunAsync(string profile, ISimulatorBackend backend, SimulatorInstallation installation, SimulationRunOptions options)
+    {
+        var result = await Runs.RunAsync(Session!, profile, backend, installation, options).ConfigureAwait(false);
+
+        // The result tools open the files when they need them; kept open, they could not be deleted.
+        result.Dataset?.Dispose();
+        return result;
+    }
+
+    public Task SaveAsync() => InvokeAsync(() =>
+    {
+        Session!.Save();
+        return true;
+    });
 
     public Task<T> InvokeAsync<T>(Func<T> action)
     {

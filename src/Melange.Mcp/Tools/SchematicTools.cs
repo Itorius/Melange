@@ -11,6 +11,9 @@ internal sealed class SchematicTools(ToolContext context)
 {
     private const int MaxParts = 50;
 
+    /// <summary>Clients give up on a call that takes much longer.</summary>
+    private static readonly TimeSpan LongestScan = TimeSpan.FromSeconds(20);
+
     [McpServerTool(Name = "get_sheet", Title = "Get sheet", ReadOnly = true, OpenWorld = false)]
     [Description("What is on a sheet: parts with their values, positions and pins (each with the net it is on), net labels, ports, SPICE directives and texts. Positions are in grid units; one grid step is 16 and y goes down.")]
     public string GetSheet(
@@ -81,11 +84,22 @@ internal sealed class SchematicTools(ToolContext context)
         CancellationToken cancellationToken = default)
     {
         var library = context.Host.Library;
-        await library.ScanAsync(cancellationToken).ConfigureAwait(false);
+        _ = library.ScanAsync(CancellationToken.None);
+        var isComplete = true;
+        try
+        {
+            await library.WhenScannedAsync().WaitAsync(LongestScan, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            isComplete = false;
+        }
+
         var found = library.Search(query);
         return AgentJson.Write(new
         {
             Found = found.Count,
+            Note = isComplete ? null : "Melange is still reading the simulator's parts for the first time, so some may be missing. Search again in half a minute.",
             Parts = found.Take(Math.Clamp(limit, 1, MaxParts)).Select(p => library.Find(p.Reference) is { } part
                 ? (object)new
                 {

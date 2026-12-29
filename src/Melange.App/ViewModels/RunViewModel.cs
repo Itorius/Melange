@@ -174,46 +174,82 @@ public sealed partial class RunViewModel : ObservableObject
                 return;
             }
 
-            // The session may have been replaced by Save As; the run takes its snapshot now, before the first await.
-            RunStarted?.Invoke(this, $"{profile.Name} on {backend.DisplayName}");
-            _liveProfile = profile.Name;
-            var run = Runs.RunAsync(_editor.Session, profile.Name, backend, installation, new SimulationRunOptions { LiveResults = FollowsRuns?.Invoke() ?? true });
-            SetStarting(false);
-            RunResult result;
-            try
-            {
-                result = await run.ConfigureAwait(true);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
-            {
-                Notifications?.Error($"{profile.Name} could not run", e.Message);
-                return;
-            }
-            finally
-            {
-                _liveProfile = null;
-            }
-
-            Tell(profile.Name, result);
-            var finished = new RunFinishedEventArgs(profile.Name, result);
-            try
-            {
-                RunFinished?.Invoke(this, finished);
-            }
-            finally
-            {
-                if (!finished.KeepsDataset)
-                {
-                    result.Dataset?.Dispose();
-                }
-            }
+            await SimulateAsync(profile.Name, backend, installation, null).ConfigureAwait(true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Notifications?.Error($"{profile.Name} could not run", e.Message);
         }
         finally
         {
-            SetStarting(false);
-            Update();
-            RunEnded?.Invoke(this, EventArgs.Empty);
+            EndRun();
         }
+    }
+
+    /// <summary>
+    /// Runs a profile for an AI agent, as if the user had picked it and pressed Run: the results show in the window. Throws
+    /// <see cref="InvalidOperationException"/> when a run is going on.
+    /// </summary>
+    internal async Task<RunResult> RunForAgentAsync(string profile, ISimulatorBackend backend, SimulatorInstallation installation, TimeSpan? timeout)
+    {
+        if (IsRunning)
+        {
+            throw new InvalidOperationException("A simulation is running already. Wait for it with get_run_status, or stop it with cancel_run.");
+        }
+
+        SetStarting(true);
+        try
+        {
+            _editor.Session.SetActiveProfile(profile);
+            var run = SimulateAsync(profile, backend, installation, timeout);
+            LastRun = run;
+            return await run.ConfigureAwait(true);
+        }
+        finally
+        {
+            EndRun();
+        }
+    }
+
+    private void EndRun()
+    {
+        SetStarting(false);
+        Update();
+        RunEnded?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async Task<RunResult> SimulateAsync(string profile, ISimulatorBackend backend, SimulatorInstallation installation, TimeSpan? timeout)
+    {
+        // The session may have been replaced by Save As; the run takes its snapshot now, before the first await.
+        RunStarted?.Invoke(this, $"{profile} on {backend.DisplayName}");
+        _liveProfile = profile;
+        var run = Runs.RunAsync(_editor.Session, profile, backend, installation, new SimulationRunOptions(timeout) { LiveResults = FollowsRuns?.Invoke() ?? true });
+        SetStarting(false);
+        RunResult result;
+        try
+        {
+            result = await run.ConfigureAwait(true);
+        }
+        finally
+        {
+            _liveProfile = null;
+        }
+
+        Tell(profile, result);
+        var finished = new RunFinishedEventArgs(profile, result);
+        try
+        {
+            RunFinished?.Invoke(this, finished);
+        }
+        finally
+        {
+            if (!finished.KeepsDataset)
+            {
+                result.Dataset?.Dispose();
+            }
+        }
+
+        return result;
     }
 
     /// <summary>

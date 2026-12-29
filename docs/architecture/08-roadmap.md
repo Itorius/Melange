@@ -23,7 +23,7 @@ Both are useful on their own and de-risk the formats before any editor UI exists
 | UI 2 | UI overhaul | One window layout without duplicates, a project tree with sheets, simulations and runs, one results view, a parts strip, simulation setup in tabs, picking and suggesting signals, an axis per unit, named expressions, a waveform editor ([11](11-design-system.md#workbench)) | An RC filter is drawn from the strip, run, probed on two axes and found again after reopening (`WalkThroughTests`) |
 | Optimizer | Parameter optimizer | Goals per profile (a cutoff, gain, margin or measurement), the parts and parameters that may change, standard values, results applied as one undo step ([13](13-optimizer.md)) | An RC filter gets a cutoff of 10 kHz with parts that can be bought |
 
-The headless half of M9 is built; the server in the running app follows.
+M9 is built (December 2026).
 M10 is built before M6, M8 and M9 (owner decision, December 2026). The LTspice part of M8 follows it;
 the ngspice part waits for M6.
 The owner asked for installing LTspice in December 2026; so far that is built for Windows, see

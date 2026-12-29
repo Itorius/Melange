@@ -18,7 +18,7 @@ internal sealed class SimulationTools(ToolContext context)
         var list = new List<object>();
         foreach (var backend in context.Host.Simulators.All)
         {
-            var found = (await backend.DetectAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+            var found = await context.Host.LocateAsync(backend, cancellationToken).ConfigureAwait(false);
             list.Add(new { backend.Id, Name = backend.DisplayName, Installed = found is not null, found?.Version });
         }
 
@@ -37,7 +37,7 @@ internal sealed class SimulationTools(ToolContext context)
         _ = context.Folder;
         var picked = context.Profile(profile);
         var backend = context.Backend();
-        var installation = (await backend.DetectAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault()
+        var installation = await context.Host.LocateAsync(backend, cancellationToken).ConfigureAwait(false)
             ?? throw new ToolException($"{backend.DisplayName} is not installed on this computer. Only the user can install it, in Melange's settings.");
         var run = context.Runs.Start(context.Session, picked.Name, backend, installation, timeoutSeconds is { } limit ? Seconds(limit, "timeoutSeconds") : null);
 

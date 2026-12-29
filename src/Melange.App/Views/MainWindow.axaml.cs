@@ -251,6 +251,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         Commands.Handle(AppCommands.Settings, new RelayCommand(() => SettingsPage.Open()));
         Commands.Handle(AppCommands.SimulatorSettings, new RelayCommand(() => SettingsPage.OpenSimulators()));
         Commands.Handle(AppCommands.ModelSettings, new RelayCommand(() => SettingsPage.OpenModels()));
+        Commands.Handle(AppCommands.AgentSettings, new RelayCommand(() => SettingsPage.OpenAgents()));
 
         // Info and success toasts leave by themselves.
         var expiry = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -462,6 +463,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         Run.FollowsRuns = () => settings.Current.PlotDuringRuns;
         SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings, FindInstallationAsync, ltspiceSetup));
         SettingsPage.Updates = Updates;
+        SettingsPage.Agents = Agents;
         SettingsPage.Models.AddFiles = PickModelsAsync;
         SettingsPage.Models.AddFolder = PickModelFolderAsync;
         SettingsPage.Models.RemoveLibrary = RemoveModelsAsync;

@@ -69,6 +69,7 @@ public static class AppCommands
     public const string Settings = "app.settings";
     public const string SimulatorSettings = "app.settings.simulators";
     public const string ModelSettings = "app.settings.models";
+    public const string AgentSettings = "app.settings.agents";
     public const string Run = "simulation.run";
     public const string CancelRun = "simulation.cancel";
 
@@ -102,6 +103,7 @@ public static class AppCommands
         new(Settings, "Settings", "File", "Ctrl+OemComma", "Settings"),
         new(SimulatorSettings, "Set up LTspice", "File"),
         new(ModelSettings, "Model libraries", "File"),
+        new(AgentSettings, "AI agents", "File"),
         new(Exit, "Exit", "File", "Ctrl+Q"),
         new(ZoomToFit, "Zoom to fit", "View", "Home", "Scan"),
         new(FrameTime, "Show frame time", "View", "F12"),

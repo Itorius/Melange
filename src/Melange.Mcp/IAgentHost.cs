@@ -1,11 +1,12 @@
 using Melange.Application;
 using Melange.Library.Sources;
+using Melange.Simulation;
 
 namespace Melange.Mcp;
 
 /// <summary>
 /// What the tools work on: the open project and the services around it. The headless server has its own
-/// (<see cref="HeadlessHost"/>).
+/// (<see cref="HeadlessHost"/>); in the app it is the window.
 /// </summary>
 public interface IAgentHost
 {
@@ -16,8 +17,22 @@ public interface IAgentHost
 
     SimulatorRegistry Simulators { get; }
 
-    /// <summary>Runs simulations, one at a time.</summary>
+    /// <summary>The run going on, whoever started it; <see cref="RunAsync"/> starts one.</summary>
     RunController Runs { get; }
+
+    /// <summary>The projects the agent may open, relative to the folder it works in; null when only the user opens projects.</summary>
+    IReadOnlyList<string>? Projects();
+
+    /// <summary>Where a simulator is installed; null when it is not.</summary>
+    Task<SimulatorInstallation?> LocateAsync(ISimulatorBackend backend, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Runs a profile of the open project. The dataset of the result is not the caller's: it may be closed, or shown to the user.
+    /// </summary>
+    Task<RunResult> RunAsync(string profile, ISimulatorBackend backend, SimulatorInstallation installation, SimulationRunOptions options);
+
+    /// <summary>Saves the open project to its file.</summary>
+    Task SaveAsync();
 
     /// <summary>
     /// Opens a project, or makes a new one, in the folder the agent may work in. Throws <see cref="ToolException"/> when

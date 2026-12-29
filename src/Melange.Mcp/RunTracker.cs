@@ -9,7 +9,7 @@ namespace Melange.Mcp;
 /// <summary>A run an agent started. It goes on when the call that started it stops waiting.</summary>
 /// <param name="Profile">The profile it runs.</param>
 /// <param name="Schematic">What it simulates.</param>
-/// <param name="Result">Completes when it ends; its dataset is closed already.</param>
+/// <param name="Result">Completes when it ends; its dataset is not to be used, see <see cref="IAgentHost.RunAsync"/>.</param>
 internal sealed record AgentRun(string Profile, SchematicDocument Schematic, Task<RunResult> Result);
 
 /// <summary>Starts runs and finds the results of this and earlier ones in the project's run folder.</summary>
@@ -38,16 +38,7 @@ internal sealed class RunTracker(IAgentHost host)
                 throw new ToolException($"{current.Profile} is still running. Wait for it with get_run_status, or stop it with cancel_run.");
             }
 
-            return _last = new AgentRun(profile, session.Schematic, RunAsync());
-        }
-
-        async Task<RunResult> RunAsync()
-        {
-            var result = await host.Runs.RunAsync(session, profile, backend, installation, new SimulationRunOptions(timeout)).ConfigureAwait(false);
-
-            // The result tools open the files when they need them; kept open, they could not be deleted.
-            result.Dataset?.Dispose();
-            return result;
+            return _last = new AgentRun(profile, session.Schematic, host.RunAsync(profile, backend, installation, new SimulationRunOptions(timeout)));
         }
     }
 

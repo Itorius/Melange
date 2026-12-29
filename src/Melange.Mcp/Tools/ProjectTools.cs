@@ -27,7 +27,7 @@ internal sealed class ProjectTools(ToolContext context)
             {
                 Project = (string?)null,
                 Message = "No project is open. Open one with open_project, or make one with create.",
-                Projects = (context.Host as HeadlessHost)?.Projects(),
+                Projects = context.Host.Projects(),
             });
         }
 
@@ -52,12 +52,12 @@ internal sealed class ProjectTools(ToolContext context)
 
     [McpServerTool(Name = "save_project", Title = "Save project", Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Saves the project to its file. Changes are not on disk before this; runs do not need it.")]
-    public Task<string> SaveProject() => context.Host.InvokeAsync(() =>
+    public async Task<string> SaveProject()
     {
         _ = context.Folder; // says what to do when it never had a file
-        context.Session.Save();
+        await context.Host.SaveAsync().ConfigureAwait(false);
         return AgentJson.Write(new { Saved = Path.GetFileName(context.Session.Path) });
-    });
+    }
 
     private static IEnumerable<object> Sheets(DocumentSession session)
     {

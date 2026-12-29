@@ -127,7 +127,7 @@ internal sealed class EditTools(ToolContext context)
         return ($"connect {string.Join(" to ", ends)}", new SchematicChange(new CompositeEdit("Add wires", edits.ToImmutable())), after =>
         {
             var net = after.NetOf(ends[0]);
-            return new { Net = net?.Name, Pins = net is null ? null : after.PinNames(net), Note = Shorted(view, ends) };
+            return new { Net = net?.Name, Pins = net is null ? null : after.PinNames(net).Union(ends.Select(e => e.ToString()), StringComparer.OrdinalIgnoreCase), Note = Shorted(view, ends) };
         });
     });
 
