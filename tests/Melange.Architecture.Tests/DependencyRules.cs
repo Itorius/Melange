@@ -35,8 +35,9 @@ public static class DependencyRules
         // Front ends call Application for every use case; as composition roots they may also
         // reference simulator backends, to register them.
         ["Melange.App"] = ["Melange.Application", "Melange.Controls", "Melange.Simulators.*"],
-        ["Melange.Cli"] = ["Melange.Application", "Melange.Simulators.*"],
-        ["Melange.Mcp"] = ["Melange.Application", "Melange.Simulators.*"],
+        ["Melange.Cli"] = ["Melange.Application", "Melange.Mcp", "Melange.Simulators.*"],
+        // Draws sheets and plots for the agent with the controls that draw them for the user.
+        ["Melange.Mcp"] = ["Melange.Application", "Melange.Controls"],
     };
 
     /// <summary>The only projects that may reference Avalonia packages.</summary>

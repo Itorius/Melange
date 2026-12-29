@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The MCP server: the tools an AI agent uses (docs/architecture/10-automation-mcp.md). -->
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.Core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Melange.Application\Melange.Application.csproj" />
+    <!-- Draws sheets and plots as pictures. -->
+    <ProjectReference Include="..\Melange.Controls\Melange.Controls.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Melange.Mcp.Tests" />
+  </ItemGroup>
+
+</Project>
