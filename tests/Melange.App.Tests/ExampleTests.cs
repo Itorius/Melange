@@ -1,7 +1,9 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.LogicalTree;
 using Avalonia.Media.Imaging;
+using Avalonia.VisualTree;
 using Melange.App.Services;
 using Melange.App.ViewModels;
 using Melange.App.Views;
@@ -137,6 +139,29 @@ public sealed class ExampleTests : IDisposable
         var first = (MenuItem)menu.ContainerFromIndex(0)!;
         Assert.Same(viewModel.OpenExampleCommand, first.Command);
         Assert.Same(viewModel.Examples[0], first.CommandParameter);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Opening_an_example_does_not_change_how_the_rows_look() => Headless.RunAsync(async () =>
+    {
+        var (window, viewModel) = Open(new ExampleProjects(Shipped, Copies));
+        var rows = window.Named<ItemsControl>("StartExamples").GetVisualDescendants().OfType<Button>().ToList();
+        Assert.Equal(viewModel.Examples.Count, rows.Count);
+        (string? Background, string? Foreground)[] Look() =>
+            [.. rows.Select(r => r.GetVisualDescendants().OfType<ContentPresenter>().First()).Select(p => (p.Background?.ToString(), p.Foreground?.ToString()))];
+        var before = Look();
+
+        // Opening that takes a while: the rows are disabled, so a double click does not open twice.
+        var opened = new TaskCompletionSource<string?>();
+        viewModel.ProjectOpener = _ => opened.Task;
+        var opening = viewModel.OpenExampleCommand.ExecuteAsync(viewModel.Examples[0]);
+        window.Settle();
+        Assert.All(rows, r => Assert.False(r.IsEffectivelyEnabled));
+        Assert.Equal(before, Look());
+
+        opened.SetResult("");
+        await opening;
         window.Close();
     });
 }

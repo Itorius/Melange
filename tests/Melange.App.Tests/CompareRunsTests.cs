@@ -68,15 +68,17 @@ public sealed class CompareRunsTests : IDisposable
 
     private static async Task SettleAsync(MainWindow window)
     {
-        Task compared, loaded;
+        Task opened, compared, loaded;
         do
         {
+            // A run is opened in the background, and there is no plot until it is.
+            await (opened = window.Results.RunOpened);
             await window.History.RefreshAsync();
             await (compared = window.Results.ComparisonLoaded);
             await (loaded = window.Results.SelectedPlot!.Loaded);
             window.Settle();
         }
-        while (compared != window.Results.ComparisonLoaded || loaded != window.Results.SelectedPlot!.Loaded);
+        while (opened != window.Results.RunOpened || compared != window.Results.ComparisonLoaded || loaded != window.Results.SelectedPlot!.Loaded);
     }
 
     private static async Task RunAsync(MainWindow window)
@@ -187,6 +189,7 @@ public sealed class CompareRunsTests : IDisposable
         var results = window.Results;
         var last = results.Current;
         results.SelectedPlot!.Find("I(R1)")!.IsPlotted = true;
+        await SettleAsync(window); // what is plotted is remembered once its data is there
 
         var first = window.History.Runs.Single(r => r.Record.Folder == _runs[0]);
         window.History.Selected = first;
