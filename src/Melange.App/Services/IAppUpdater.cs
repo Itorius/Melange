@@ -9,6 +9,12 @@ public interface IAppUpdater
     /// <summary>Whether this copy can update itself: only one that the installer put there can.</summary>
     bool CanUpdate { get; }
 
+    /// <summary>Whether updates cannot be read without a token, and none is set: Melange's repository is private.</summary>
+    bool NeedsToken { get; }
+
+    /// <summary>The GitHub token to read updates with; null for none.</summary>
+    string? Token { get; set; }
+
     /// <summary>The version that is downloaded and waits for a restart; null for none.</summary>
     string? ReadyVersion { get; }
 

@@ -47,6 +47,11 @@ public sealed partial class MainWindow
             $"Melange {updates.NewVersion} is ready",
             "Restart to use it now, or it is installed the next time you start Melange.",
             new NotificationAction("Restart now", AppCommands.RestartToUpdate));
+        updates.TokenRefused += (_, _) => ViewModel?.Notifications.Post(
+            NotificationSeverity.Warning,
+            "Melange cannot look for updates",
+            "GitHub did not accept the token. It may have expired.",
+            new NotificationAction("Open settings", AppCommands.CheckForUpdates));
         _restartToUpdate?.NotifyCanExecuteChanged();
         Opened += (_, _) => _ = updates.CheckAtStartAsync();
     }

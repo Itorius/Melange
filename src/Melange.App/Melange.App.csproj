@@ -7,7 +7,7 @@
     <ApplicationIcon>..\..\assets\branding\melange.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <UpdateUrl Condition="'$(UpdateUrl)' == ''">https://github.com/Itorius/Melange-releases</UpdateUrl>
+    <UpdateUrl Condition="'$(UpdateUrl)' == ''">https://github.com/Itorius/Melange</UpdateUrl>
   </PropertyGroup>
 
   <ItemGroup>
@@ -27,6 +27,7 @@
     <PackageReference Include="Dock.Model.Mvvm" />
     <PackageReference Include="Dock.Serializer.SystemTextJson" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <PackageReference Include="Velopack" />
   </ItemGroup>
 
