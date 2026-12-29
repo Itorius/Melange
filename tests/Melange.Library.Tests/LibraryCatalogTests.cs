@@ -47,6 +47,21 @@ public sealed class LibraryCatalogTests : IDisposable
     }
 
     [Fact]
+    public async Task Whoever_needs_every_part_can_wait_for_a_scan_that_goes_on()
+    {
+        var catalog = new LibraryCatalog();
+        await catalog.WhenScannedAsync();
+        catalog.Add(new FakeSource("slow", [["a"], ["b"]]));
+        catalog.Add(new FakeSource("broken", [["c"]], fail: true));
+
+        _ = catalog.ScanAsync(TestContext.Current.CancellationToken);
+        _ = catalog.ScanAsync(TestContext.Current.CancellationToken);
+        await catalog.WhenScannedAsync();
+
+        Assert.Equal(["slow:a", "slow:b"], catalog.Parts.Select(p => p.Reference));
+    }
+
+    [Fact]
     public async Task A_replaced_source_takes_its_parts_with_it()
     {
         var catalog = new LibraryCatalog();

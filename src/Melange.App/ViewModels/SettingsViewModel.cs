@@ -12,7 +12,7 @@ namespace Melange.App.ViewModels;
 
 /// <summary>
 /// The settings, shown over the window in sections: theme and interface scale, where LTspice is, the
-/// user's model libraries, keyboard shortcuts, and updates. Every change applies at once and is saved; there is no OK button.
+/// user's model libraries, keyboard shortcuts, AI agents, and updates. Every change applies at once and is saved; there is no OK button.
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
@@ -80,14 +80,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial bool IsOpen { get; private set; }
 
     /// <summary>The sections, as listed on the left.</summary>
-    public static IReadOnlyList<string> Sections { get; } = ["Appearance", "Simulators", ModelsSection, "Keyboard shortcuts", UpdatesSection];
+    public static IReadOnlyList<string> Sections { get; } = ["Appearance", "Simulators", ModelsSection, "Keyboard shortcuts", AgentsSection, UpdatesSection];
 
     public const string ModelsSection = "Model libraries";
     public const string UpdatesSection = "Updates";
+    public const string AgentsSection = "AI agents";
 
     /// <summary>The section shown, one of <see cref="Sections"/>.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsAppearance), nameof(ShowsSimulators), nameof(ShowsModels), nameof(ShowsShortcuts), nameof(ShowsUpdates))]
+    [NotifyPropertyChangedFor(nameof(ShowsAppearance), nameof(ShowsSimulators), nameof(ShowsModels), nameof(ShowsShortcuts), nameof(ShowsAgents), nameof(ShowsUpdates))]
     public partial string Section { get; set; } = Sections[0];
 
     public bool ShowsAppearance => Section == Sections[0];
@@ -98,6 +99,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public bool ShowsShortcuts => Section == Sections[3];
 
+    public bool ShowsAgents => Section == AgentsSection;
+
     public bool ShowsUpdates => Section == UpdatesSection;
 
     /// <summary>The Model libraries section.</summary>
@@ -106,6 +109,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>The Updates section, given by the window; null (nothing to show) in tests that do not need it.</summary>
     [ObservableProperty]
     public partial UpdatesViewModel? Updates { get; set; }
+
+    /// <summary>The AI agents section, given by the window; null (nothing to show) in tests that do not need it.</summary>
+    [ObservableProperty]
+    public partial AgentsViewModel? Agents { get; set; }
 
     /// <summary>Installing LTspice, offered while it is not found.</summary>
     public LTspiceSetupViewModel? LTspiceSetup { get; }
@@ -127,6 +134,13 @@ public sealed partial class SettingsViewModel : ObservableObject
     public void OpenModels()
     {
         Section = ModelsSection;
+        Open();
+    }
+
+    /// <summary>Opens the settings at the AI agents.</summary>
+    public void OpenAgents()
+    {
+        Section = AgentsSection;
         Open();
     }
 

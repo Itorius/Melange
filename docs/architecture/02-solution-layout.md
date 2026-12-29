@@ -26,7 +26,7 @@ Melange.sln
 │  ├─ Melange.IO.Import            Importers: LTspice .asc, (later) QSPICE, KiCad symbols
 │  ├─ Melange.Application          Use cases shared by UI, CLI and MCP: document sessions,
 │  │                               edits, profiles, runs, results queries, headless rendering
-│  ├─ Melange.Mcp                  MCP server (later milestone), stdio and localhost HTTP
+│  ├─ Melange.Mcp                  MCP server for AI agents: tools, resources, stdio and localhost HTTP
 │  ├─ Melange.Controls             Avalonia custom controls: SchematicCanvas, WaveformPlot
 │  ├─ Melange.App                  Avalonia app: views, view models, docking, services
 │  └─ Melange.Cli                  Headless CLI: netlist, run, dump results (dev + CI tool)
@@ -63,6 +63,9 @@ flowchart BT
     App --> Controls & Application
     Cli --> Application
     Mcp --> Application
+    Mcp --> Controls
+    Cli --> Mcp
+    App --> Mcp
 ```
 
 - Nothing below `Melange.Controls` references Avalonia.

@@ -24,6 +24,7 @@ public sealed class LibraryCatalog : ISymbolCatalog
     private readonly Lock _lock = new();
     private readonly List<ILibrarySource> _sources = [];
     private readonly HashSet<ILibrarySource> _scanned = [];
+    private readonly List<Task> _scans = [];
     private readonly List<PartInfo> _parts = [];
     private readonly HashSet<string> _references = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<Diagnostic> _diagnostics = [];
@@ -135,13 +136,23 @@ public sealed class LibraryCatalog : ISymbolCatalog
     /// </summary>
     public Task ScanAsync(CancellationToken cancellationToken = default)
     {
-        List<ILibrarySource> pending;
         lock (_lock)
         {
-            pending = [.. _sources.Where(_scanned.Add)];
+            List<ILibrarySource> pending = [.. _sources.Where(_scanned.Add)];
+            var scan = Task.WhenAll(pending.Select(source => Task.Run(() => ScanSourceAsync(source, cancellationToken), cancellationToken)));
+            _scans.RemoveAll(s => s.IsCompleted);
+            _scans.Add(scan);
+            return scan;
         }
+    }
 
-        return Task.WhenAll(pending.Select(source => Task.Run(() => ScanSourceAsync(source, cancellationToken), cancellationToken)));
+    /// <summary>Completes when the scans going on have ended, whoever started them and however they end.</summary>
+    public Task WhenScannedAsync()
+    {
+        lock (_lock)
+        {
+            return Task.WhenAll(_scans.Select(s => s.ContinueWith(_ => { }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default)));
+        }
     }
 
     public ComponentDefinition? Find(string reference)

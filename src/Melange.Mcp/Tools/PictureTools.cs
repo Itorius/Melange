@@ -1,0 +1,149 @@
+using System.ComponentModel;
+using System.Text;
+using Melange.Application;
+using Melange.Controls.Export;
+using Melange.Controls.Plotting;
+using Melange.Controls.Schematic;
+using Melange.Controls.Theme;
+using Melange.Results;
+using Melange.Results.Decimation;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+namespace Melange.Mcp.Tools;
+
+/// <summary>Pictures of sheets and plots, drawn as the app draws them.</summary>
+internal sealed class PictureTools(ToolContext context)
+{
+    private const int MaxTraces = 60;
+
+    [McpServerTool(Name = "render_sheet", Title = "Draw sheet", ReadOnly = true, OpenWorld = false)]
+    [Description("A picture of a sheet, to check how it looks: whether parts, wires or texts lie over each other.")]
+    public async Task<ContentBlock> RenderSheet(
+        [Description("The sheet's name or id; not needed when the project has one sheet.")] string? sheet = null,
+        [Description("png or svg.")] string format = "png")
+    {
+        RequireFormat(format);
+        var picture = await context.Host.InvokeAsync(() =>
+        {
+            var view = context.View();
+            var on = view.Sheet(sheet);
+            return SchematicCanvas.PictureOf(on, view.Catalog, $"{context.Session.Project.Name} - {on.Name}") ?? throw new ToolException($"{on.Name} is empty.");
+        }).ConfigureAwait(false);
+        return Write(picture, format);
+    }
+
+    [McpServerTool(Name = "render_plot", Title = "Draw plot", ReadOnly = true, OpenWorld = false)]
+    [Description("A picture of signals from a run. AC signals are drawn as magnitude over phase (a Bode plot). Signals in up to three units get an axis each.")]
+    public async Task<ContentBlock> RenderPlot(
+        [Description("Signals such as V(out) or I(R1), or formulas such as V(out)/V(in).")] string[] signals,
+        [Description("Where to start, on the x axis.")] double? from = null,
+        [Description("Where to stop.")] double? to = null,
+        [Description("The number of the step, from 1, of a run with sweeps; all when left out.")] int? step = null,
+        [Description("The run, as get_run_status names it; the newest when left out.")] string? run = null,
+        [Description("The plot, when the run has several; the first when left out.")] string? plot = null,
+        [Description("png or svg.")] string format = "png")
+    {
+        RequireFormat(format);
+        if (signals is not { Length: > 0 })
+        {
+            throw new ToolException("Give at least one signal, such as V(out).");
+        }
+
+        using var results = ResultView.Open(context, run, plot);
+        var scale = results.RequireScale();
+        var steps = results.Steps(step);
+        var vectors = signals.Select(results.Signal).ToList();
+        if (vectors.Count * steps.Count > MaxTraces)
+        {
+            throw new ToolException($"That is {vectors.Count * steps.Count} traces; a picture holds {MaxTraces}. Choose a step or fewer signals.");
+        }
+
+        // The first unit goes left, the second right and the third in a plot below, as in the app.
+        var isBode = vectors.Exists(v => v.IsComplex);
+        var units = (isBode ? ["dB", "°"] : Array.Empty<string>()).Concat(vectors.Select(UnitOf)).Distinct().ToList();
+        if (units.Count > 3)
+        {
+            throw new ToolException($"These signals have {units.Count} units ({string.Join(", ", units)}); a picture holds three. Draw them separately.");
+        }
+
+        var bySteps = steps.Count > 1 && vectors.Count == 1;
+        var traces = new List<PlotTrace>();
+        var legend = new List<PlotLegendEntry>();
+        for (var i = 0; i < vectors.Count; i++)
+        {
+            var vector = vectors[i];
+            var values = MinMaxPyramid.Build(new TraceSamples(scale, vector, vector.IsComplex ? TraceQuantity.MagnitudeDb : TraceQuantity.Real));
+            var phase = vector.IsComplex ? MinMaxPyramid.Build(new TraceSamples(scale, ContinuousPhase.Of(vector, results.Plot.Steps))) : null;
+            var axis = units.IndexOf(UnitOf(vector)) switch { 0 => PlotAxis.Left, 1 => PlotAxis.Right, _ => PlotAxis.Below };
+            for (var s = 0; s < steps.Count; s++)
+            {
+                var color = TracePalette.Colors[(bySteps ? s : i) % TracePalette.Colors.Count];
+                var paired = phase is null ? null : new PlotTrace(vector.Name, color, phase, steps[s].Start, steps[s].Count) { Axis = PlotAxis.Right, Dashed = true, Thickness = 1 };
+                traces.Add(new PlotTrace(vector.Name, color, values, steps[s].Start, steps[s].Count) { Axis = axis, Paired = paired });
+                if (paired is not null)
+                {
+                    traces.Add(paired);
+                }
+
+                if (bySteps || s == 0)
+                {
+                    legend.Add(new PlotLegendEntry(bySteps ? $"{vector.Name} {StepText(steps[s])}" : vector.Name, color));
+                }
+            }
+        }
+
+        var title = $"{context.Session.Project.Name} - {results.Run.Profile}";
+        var picture = await context.Host.InvokeAsync(() =>
+        {
+            var control = new WaveformPlot
+            {
+                XUnit = scale.Unit,
+                YUnit = units[0],
+                Y2Unit = units.ElementAtOrDefault(1) ?? "",
+                Y3Unit = units.ElementAtOrDefault(2) ?? "",
+                StackedAxes = isBode,
+                XLogarithmic = results.Plot.IsLogScale,
+                Traces = traces,
+            };
+            control.AutoScale();
+            var (low, high) = (from ?? control.XRange.Min, to ?? control.XRange.Max);
+            if (!(low < high) || (control.XLogarithmic && low <= 0))
+            {
+                throw new ToolException("The range to draw must go from a lower to a higher value.");
+            }
+
+            control.XRange = new AxisRange(low, high);
+            control.AutoScaleY();
+            return control.ToPicture(title, legend, isBode ? ["Dashed: phase"] : []);
+        }).ConfigureAwait(false);
+        return Write(picture, format);
+    }
+
+    private static string UnitOf(ResultVector vector) => vector.IsComplex ? "dB" : vector.Unit;
+
+    private static string StepText(StepRange step) => step.Parameters.Count > 0
+        ? string.Join(' ', step.Parameters.Select(p => $"{p.Key}={ResultsService.Format(p.Value)}"))
+        : $"step {step.Index + 1}";
+
+    private static void RequireFormat(string format)
+    {
+        if (format is not ("png" or "svg"))
+        {
+            throw new ToolException($"'{format}' is not a picture format here. Use png or svg.");
+        }
+    }
+
+    private static ContentBlock Write(Picture picture, string format)
+    {
+        using var stream = new MemoryStream();
+        if (format == "svg")
+        {
+            PictureFile.WriteSvg(stream, picture);
+            return new TextContentBlock { Text = Encoding.UTF8.GetString(stream.ToArray()) };
+        }
+
+        PictureFile.WritePng(stream, picture);
+        return ImageContentBlock.FromBytes(stream.ToArray(), "image/png");
+    }
+}

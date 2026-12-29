@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Melange.Mcp\Melange.Mcp.csproj" />
+    <ProjectReference Include="..\..\src\Melange.Simulators.LTspice\Melange.Simulators.LTspice.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\FakeBackend.cs" Link="Shared\FakeBackend.cs" />
+    <Compile Include="..\Shared\RcProject.cs" Link="Shared\RcProject.cs" />
+    <Compile Include="..\Shared\RcSolver.cs" Link="Shared\RcSolver.cs" />
+    <!-- Avalonia has one UI thread per process, and every server here has a thread that draws. -->
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <Using Include="Melange.Testing" />
+  </ItemGroup>
+
+</Project>

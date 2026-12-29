@@ -310,6 +310,17 @@
             <mc:Icon Data="{StaticResource Icon.X}" Width="14" Height="14" />
           </Button>
         </StackPanel>
+        <!-- Shown while AI agents can connect; opens their settings. -->
+        <Button DockPanel.Dock="Right" x:Name="StatusAgents" x:DataType="vm:AgentsViewModel" Classes="status-text" cmd:Cmd.Id="app.settings.agents"
+                IsVisible="{Binding IsServing, FallbackValue=False}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Panel Width="14" Height="14">
+              <mc:Icon Data="{StaticResource Icon.Cable}" Width="14" Height="14" IsVisible="{Binding !IsAgentActive}" />
+              <mc:Icon Data="{StaticResource Icon.Cable}" Width="14" Height="14" Foreground="{DynamicResource MelangeAccentBrush}" IsVisible="{Binding IsAgentActive}" />
+            </Panel>
+            <TextBlock x:Name="StatusAgentsText" Text="{Binding Status}" Classes="caption" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
         <!-- The panes below the results, which these buttons open and close. -->
         <Button DockPanel.Dock="Left" x:Name="StatusProblems" x:DataType="vm:ProblemsViewModel" Classes="status-text" cmd:Cmd.Id="view.showProblems" CommandParameter="toggle">
           <StackPanel Orientation="Horizontal" Spacing="6">

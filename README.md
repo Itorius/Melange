@@ -80,6 +80,30 @@ dotnet run --project src/Melange.Cli -- vectors <run folder>/netlist.raw --names
 are kept in the project's `.melange/runs/` folder. `optimize` prints the
 values that reach the goals of the profile's Optimize tab, and changes the project only with `--save`. `export` makes an LTspice schematic with the symbols it needs next to it.
 
+## AI agents (MCP)
+
+An agent such as Claude can work in Melange over the [Model Context Protocol](https://modelcontextprotocol.io).
+
+**In the open app**, where you see its changes at once and can undo them: switch it on under *Settings > AI agents* and
+copy the command for Claude Code, or the configuration for another client. That is needed once: on Windows the address and the key stay the same when Melange restarts.
+
+**Without the app**, `melange mcp --project <folder>` serves a project folder: the agent draws schematics, runs simulations,
+measures the results and looks at pictures of both. It can work only in that folder, and changes are written
+when it calls `save_project`. For Claude Code:
+
+```sh
+dotnet publish src/Melange.Cli -c Release -o artifacts/cli
+claude mcp add melange -- <full path>/artifacts/cli/melange mcp --project <folder>
+```
+
+Clients with a configuration file take the same command:
+
+```json
+{ "mcpServers": { "melange": { "command": "<full path>/artifacts/cli/melange", "args": ["mcp", "--project", "<folder>"] } } }
+```
+
+[Automation and MCP](docs/architecture/10-automation-mcp.md) lists the tools and what an agent may not do.
+
 ## License
 
 [MIT](LICENSE).

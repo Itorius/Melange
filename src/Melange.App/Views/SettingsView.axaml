@@ -127,6 +127,27 @@
                 </StackPanel>
               </StackPanel>
               </Panel>
+              <Panel IsVisible="{Binding ShowsAgents}">
+              <StackPanel Spacing="12" DataContext="{Binding Agents}" x:DataType="vm:AgentsViewModel">
+                <CheckBox x:Name="ServesAgentsBox" IsChecked="{Binding IsOn}" Content="Let AI agents work in the open project" />
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="An agent such as Claude can then read and change the schematic, run simulations and read their results while you watch. Each of its changes is a step you can undo. It cannot open other projects or install anything, and only programs on this computer that have the key can connect." />
+                <StackPanel Spacing="8" IsVisible="{Binding IsServing}">
+                  <SelectableTextBlock x:Name="AgentAddress" Classes="mono" Text="{Binding Address}" TextWrapping="Wrap" />
+                  <WrapPanel>
+                    <Button x:Name="CopyAgentCommand" Content="Copy command for Claude Code" Command="{Binding CopyCommandCommand}" Margin="0,0,8,0" />
+                    <Button x:Name="CopyAgentConfiguration" Content="Copy configuration (JSON)" Command="{Binding CopyConfigurationCommand}" Margin="0,0,8,0" />
+                    <Button x:Name="NewAgentKey" Content="New key" Command="{Binding NewKeyCommand}" ToolTip.Tip="Locks out every agent that was set up before" />
+                  </WrapPanel>
+                  <TextBlock x:Name="AgentHint" Classes="caption" TextWrapping="Wrap" Text="{Binding Hint}" />
+                </StackPanel>
+                <DockPanel IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
+                  <mc:Icon DockPanel.Dock="Left" Data="{StaticResource Icon.TriangleExclamationPoint}" Width="14" Height="14" Margin="0,2,6,0"
+                           VerticalAlignment="Top" Foreground="{DynamicResource MelangeWarningBrush}" />
+                  <TextBlock Text="{Binding Error}" TextWrapping="Wrap" />
+                </DockPanel>
+              </StackPanel>
+              </Panel>
               <Panel IsVisible="{Binding ShowsUpdates}">
               <StackPanel Spacing="12" DataContext="{Binding Updates}" x:DataType="vm:UpdatesViewModel">
                 <TextBlock x:Name="AppVersion" Text="{Binding VersionText}" />

@@ -87,6 +87,18 @@ public sealed record SchematicChange(SchematicEdit Edit) : ProjectEdit
     }
 }
 
+/// <summary>An edit with another undo label, such as one that says that an agent made it.</summary>
+public sealed record LabelledEdit(string Label, ProjectEdit Edit) : ProjectEdit
+{
+    public override string Label { get; } = Label;
+
+    public override ProjectState Apply(ProjectState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return Edit.Apply(state);
+    }
+}
+
 /// <summary>Adds a profile; its name must be new (names ignore case).</summary>
 public sealed record AddProfile(SimulationProfile Profile) : ProjectEdit
 {

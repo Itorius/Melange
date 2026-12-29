@@ -1,0 +1,1001 @@
+[
+  {
+    "Name": "add_directive",
+    "Title": "Add directive",
+    "Description": "Puts SPICE text on the sheet: .param, .model, .func, .ic, .nodeset, .global or .temp. Analyses, sweeps, measurements and options belong in a profile (upsert_profile). In SPICE text M is milli and Meg is mega.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "One directive per line, such as .param R=4.7k; a line that starts with + continues the one before.",
+          "type": "string"
+        },
+        "sheet": {
+          "description": "The sheet's name or id; not needed when the project has one sheet.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "ReadOnlyHint": null,
+    "DestructiveHint": false
+  },
+  {
+    "Name": "add_net_label",
+    "Title": "Add net label",
+    "Description": "Names the net at a pin. Pins with the same label are connected without a wire; the name 0 or GND is ground. Label the nets you want to find in the results, such as out for V(out).",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "pin": {
+          "description": "The pin whose net gets the name, such as R1.2.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The net's name, without spaces.",
+          "type": "string"
+        },
+        "global": {
+          "description": "Join the nets with this name on every sheet instead of on this one only.",
+          "type": "boolean",
+          "default": false
+        },
+        "sheet": {
+          "description": "The sheet's name or id; needed only when several sheets have a part with this name.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "pin",
+        "name"
+      ]
+    },
+    "ReadOnlyHint": null,
+    "DestructiveHint": false
+  },
+  {
+    "Name": "cancel_run",
+    "Title": "Stop simulation",
+    "Description": "Stops the simulation that is running.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "ReadOnlyHint": null,
+    "DestructiveHint": false
+  },
+  {
+    "Name": "connect_pins",
+    "Title": "Connect pins",
+    "Description": "Joins two or more pins into one net with wires, which find their own way around parts and never touch other nets. Pins are written as part and pin: R1.2, U1.out, V1.+.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "pins": {
+          "description": "The pins to join, such as [\"V1.+\", \"R1.1\"]. Each is connected to the one before it.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sheet": {
+          "description": "The sheet's name or id; needed only when several sheets have parts with these names.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "pins"
+      ]
+    },
+    "ReadOnlyHint": null,
+    "DestructiveHint": false
+  },
+  {
+    "Name": "delete_objects",
+    "Title": "Delete objects",
+    "Description": "Deletes parts, wires, labels or directives. The wires that went to a deleted part stay unless they are listed too.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "objects": {
+          "description": "Parts by name (R1), or anything on the sheet by id. get_sheet lists the ids, with wires those of wires.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sheet": {
+          "description": "The sheet's name or id; needed only when several sheets have parts with these names.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "objects"
+      ]
+    },
+    "ReadOnlyHint": null,
+    "DestructiveHint": true
+  },
+  {
+    "Name": "evaluate_expression",
+    "Title": "Evaluate expression",
+    "Description": "The value of a formula over the results at given points of the x axis, such as V(out)/V(in) at 1000 Hz, for each step. Complex values are given in dB and degrees. Without points: for an operating point its value, otherwise the value at the end.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "expression": {
+          "description": "The formula, such as V(out)*I(R1) or db(V(out)/V(in)).",
+          "type": "string"
+        },
+        "at": {
+          "description": "Where on the x axis, in seconds, hertz or the swept value; up to 50 points.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number"
+          },
+          "default": null
+        },
+        "step": {
+          "description": "The number of the step, from 1, of a run with sweeps.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null
+        },
+        "run": {
+          "description": "The run, as get_run_status names it; the newest when left out.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "plot": {
+          "description": "The plot, when the run has several; the first when left out.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "expression"
+      ]
+    },
+    "ReadOnlyHint": true,
+    "DestructiveHint": null
+  },
+  {
+    "Name": "get_connectivity",
+    "Title": "Get connectivity",
+    "Description": "The nets of the whole project with the pins on each. Net names are the ones simulation results use, such as V(out).",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "net": {
+          "description": "Only the net with this name.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "part": {
+          "description": "Only the nets of this part, such as R1.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      }
+    },
+    "ReadOnlyHint": true,
+    "DestructiveHint": null
+  },
+  {
+    "Name": "get_netlist",
+    "Title": "Get netlist",
+    "Description": "The SPICE netlist of a profile as the simulator gets it, and the problems found making it.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "profile": {
+          "description": "The profile's name; not needed when the project has one.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "simulator": {
+          "description": "The simulator to write it for; the project's when left out.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      }
+    },
+    "ReadOnlyHint": true,
+    "DestructiveHint": null
+  },
+  {
+    "Name": "get_project",
+    "Title": "Get project",
+    "Description": "The open project: its sheets, simulation profiles, simulator and whether it has unsaved changes.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "ReadOnlyHint": true,
+    "DestructiveHint": null
+  },
+  {
+    "Name": "get_run_log",
+    "Title": "Get run log",
+    "Description": "The simulator's log of a run: its last lines.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "description": "The run, as get_run_status names it; the newest when left out.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "lines": {
+          "description": "How many lines from the end, up to 1000.",
+          "type": "integer",
+          "default": 100
+        }
+      }
+    },
+    "ReadOnlyHint": true,
+    "DestructiveHint": null
+  },
+  {
+    "Name": "get_run_status",
+    "Title": "Get run status",
+    "Description": "How the simulation that is running is getting on, or how the last one went, and the earlier runs of the project.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "waitSeconds": {
+          "description": "Wait up to this many seconds for a running simulation to end.",
+          "type": "number",
+          "default": 0
+        }
+      }
+    },
+    "ReadOnlyHint": true,
+    "DestructiveHint": null
+  },
+  {
+    "Name": "get_sheet",
+    "Title": "Get sheet",
+    "Description": "What is on a sheet: parts with their values, positions and pins (each with the net it is on), net labels, ports, SPICE directives and texts. Positions are in grid units; one grid step is 16 and y goes down.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "sheet": {
+          "description": "The sheet's name or id; not needed when the project has one sheet.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "wires": {
+          "description": "Also list the wires.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "ReadOnlyHint": true,
+    "DestructiveHint": null
+  },
+  {
+    "Name": "get_vector_stats",
+    "Title": "Get signal statistics",
+    "Description": "The minimum and maximum (and where), average, RMS and first and last value of signals, over the whole run or part of it. AC signals are given as magnitude in dB and phase in degrees.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "signals": {
+          "description": "Signals such as V(out) or I(R1), or formulas such as V(out)/V(in).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "from": {
+          "description": "Where to start, on the x axis (seconds, hertz or the swept value).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null
+        },
+        "to": {
+          "description": "Where to stop.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null
+        },
+        "step": {
+          "description": "The number of the step, from 1, of a run with sweeps.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null
+        },
+        "run": {
+          "description": "The run, as get_run_status names it; the newest when left out.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "plot": {
+          "description": "The plot, when the run has several; the first when left out.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "signals"
+      ]
+    },
+    "ReadOnlyHint": true,
+    "DestructiveHint": null
+  },
+  {
+    "Name": "list_profiles",
+    "Title": "List profiles",
+    "Description": "The simulation profiles, each with its analysis, sweeps, measurements and options as SPICE directives.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "ReadOnlyHint": true,
+    "DestructiveHint": null
+  },
+  {
+    "Name": "list_sheets",
+    "Title": "List sheets",
+    "Description": "The sheets of the project, with how many parts each has and whether it is used as a block on another sheet.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "ReadOnlyHint": true,
+    "DestructiveHint": null
+  },
+  {
+    "Name": "list_simulators",
+    "Title": "List simulators",
+    "Description": "The simulators Melange can drive and whether each is installed. Installing one is up to the user, in Melange's settings.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "ReadOnlyHint": true,
+    "DestructiveHint": null
+  },
+  {
+    "Name": "list_vectors",
+    "Title": "List result vectors",
+    "Description": "What a run's results have: plots with their axis, steps and vectors, and the values of the profile's measurements. For an operating point, also the values.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "description": "The run, as get_run_status names it; the newest when left out.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "filter": {
+          "description": "Only vectors whose name contains this.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      }
+    },
+    "ReadOnlyHint": true,
+    "DestructiveHint": null
+  },
+  {
+    "Name": "measure",
+    "Title": "Measure",
+    "Description": "Measures a signal, for each step:\nfrequency_response: -3 dB cutoffs, unity gain, phase and gain margin of an AC result;\ncrossings: where the signal crosses a level;\ndistortion: fundamental, harmonics and THD of a transient result;\nnoise: the total noise of a noise result and the parts that add most to it (needs no signal).",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "what": {
+          "description": "frequency_response, crossings, distortion or noise.",
+          "type": "string"
+        },
+        "signal": {
+          "description": "The signal, such as V(out), or a formula, such as V(out)/V(in).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "level": {
+          "description": "The level, for crossings; for an AC signal in dB.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null
+        },
+        "fundamental": {
+          "description": "The fundamental in Hz, for distortion; found in the signal when left out.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null
+        },
+        "step": {
+          "description": "The number of the step, from 1, of a run with sweeps.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null
+        },
+        "run": {
+          "description": "The run, as get_run_status names it; the newest when left out.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "plot": {
+          "description": "The plot, when the run has several; the first when left out.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "what"
+      ]
+    },
+    "ReadOnlyHint": true,
+    "DestructiveHint": null
+  },
+  {
+    "Name": "move_objects",
+    "Title": "Move objects",
+    "Description": "Moves parts, labels or directives by an offset. The wires on them stay attached.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "objects": {
+          "description": "Parts by name (R1), or anything on the sheet by id.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dx": {
+          "description": "How far to the right, in grid units (a grid step is 16; other values are rounded).",
+          "type": "integer"
+        },
+        "dy": {
+          "description": "How far down.",
+          "type": "integer"
+        },
+        "sheet": {
+          "description": "The sheet's name or id; needed only when several sheets have parts with these names.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "objects",
+        "dx",
+        "dy"
+      ]
+    },
+    "ReadOnlyHint": null,
+    "DestructiveHint": false
+  },
+  {
+    "Name": "open_project",
+    "Title": "Open project",
+    "Description": "Opens a Melange project (.mproj) in the project folder, or makes a new empty one with one sheet named Main. Not needed when get_project already shows one.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "The project file, relative to the project folder.",
+          "type": "string"
+        },
+        "create": {
+          "description": "Make a new project with this name.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "ReadOnlyHint": null,
+    "DestructiveHint": false
+  },
+  {
+    "Name": "place_component",
+    "Title": "Place component",
+    "Description": "Places a part. The answer has where its pins are and the net each is on.\nA two-pin part placed at x, y with R0 has its first pin there and its second 64 below; R90 turns it so that the second is 64 to the left, R270 to the right.\nLeave about 100 units between parts so that wires and values fit.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "part": {
+          "description": "The part's reference from search_library, such as melange-basic:resistor; or sheet:<sheet id> for a sheet as a block.",
+          "type": "string"
+        },
+        "x": {
+          "description": "The position, in grid units (a grid step is 16; other values are rounded). Without x and y the part goes to the right of what is there.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null
+        },
+        "y": {
+          "description": "The position downwards; larger is lower on the sheet.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null
+        },
+        "orientation": {
+          "description": "R0, R90, R180 or R270 (turned clockwise), or mirrored: M0, M90, M180, M270.",
+          "type": "string",
+          "default": "R0"
+        },
+        "designator": {
+          "description": "The name, such as R1; the next free one when left out.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "properties": {
+          "description": "Parameter values by name, such as {\"value\": \"4k7\"}. In values M and Meg are mega and m is milli.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default": null
+        },
+        "sheet": {
+          "description": "The sheet's name or id; not needed when the project has one sheet.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "part"
+      ]
+    },
+    "ReadOnlyHint": null,
+    "DestructiveHint": false
+  },
+  {
+    "Name": "render_plot",
+    "Title": "Draw plot",
+    "Description": "A picture of signals from a run. AC signals are drawn as magnitude over phase (a Bode plot). Signals in up to three units get an axis each.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "signals": {
+          "description": "Signals such as V(out) or I(R1), or formulas such as V(out)/V(in).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "from": {
+          "description": "Where to start, on the x axis.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null
+        },
+        "to": {
+          "description": "Where to stop.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null
+        },
+        "step": {
+          "description": "The number of the step, from 1, of a run with sweeps; all when left out.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null
+        },
+        "run": {
+          "description": "The run, as get_run_status names it; the newest when left out.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "plot": {
+          "description": "The plot, when the run has several; the first when left out.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "format": {
+          "description": "png or svg.",
+          "type": "string",
+          "default": "png"
+        }
+      },
+      "required": [
+        "signals"
+      ]
+    },
+    "ReadOnlyHint": true,
+    "DestructiveHint": null
+  },
+  {
+    "Name": "render_sheet",
+    "Title": "Draw sheet",
+    "Description": "A picture of a sheet, to check how it looks: whether parts, wires or texts lie over each other.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "sheet": {
+          "description": "The sheet's name or id; not needed when the project has one sheet.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "format": {
+          "description": "png or svg.",
+          "type": "string",
+          "default": "png"
+        }
+      }
+    },
+    "ReadOnlyHint": true,
+    "DestructiveHint": null
+  },
+  {
+    "Name": "run_erc",
+    "Title": "Check schematic",
+    "Description": "Checks the schematic: unconnected pins, no ground, missing values, duplicate names, unknown parts. Each problem names the parts it is about.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "ReadOnlyHint": true,
+    "DestructiveHint": null
+  },
+  {
+    "Name": "run_simulation",
+    "Title": "Run simulation",
+    "Description": "Runs a profile and waits for it. The answer says how it went, with errors tied to parts, and what the result has to read. If it takes longer than waitSeconds it goes on: follow it with get_run_status. One simulation runs at a time.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "profile": {
+          "description": "The profile's name; not needed when the project has one.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "waitSeconds": {
+          "description": "How long to wait for the result, in seconds.",
+          "type": "number",
+          "default": 45
+        },
+        "timeoutSeconds": {
+          "description": "Stop the simulator after this many seconds; no limit when left out.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null
+        }
+      }
+    },
+    "ReadOnlyHint": null,
+    "DestructiveHint": false
+  },
+  {
+    "Name": "sample_vectors",
+    "Title": "Sample signals",
+    "Description": "Values of signals as a table over the x axis: evenly spread points, interpolated, on a logarithmic axis evenly spread in decades. Short peaks can fall between points: use envelope, which gives the lowest and highest value around each point, or get_vector_stats.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "signals": {
+          "description": "Signals such as V(out) or I(R1), or formulas such as V(out)/V(in).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "points": {
+          "description": "How many points, up to 1000.",
+          "type": "integer",
+          "default": 50
+        },
+        "from": {
+          "description": "Where to start, on the x axis.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null
+        },
+        "to": {
+          "description": "Where to stop.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null
+        },
+        "envelope": {
+          "description": "Give the lowest and highest value around each point instead of the value at it.",
+          "type": "boolean",
+          "default": false
+        },
+        "step": {
+          "description": "The number of the step, from 1, of a run with sweeps; the first when left out.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null
+        },
+        "run": {
+          "description": "The run, as get_run_status names it; the newest when left out.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "plot": {
+          "description": "The plot, when the run has several; the first when left out.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "signals"
+      ]
+    },
+    "ReadOnlyHint": true,
+    "DestructiveHint": null
+  },
+  {
+    "Name": "save_project",
+    "Title": "Save project",
+    "Description": "Saves the project to its file. Changes are not on disk before this; runs do not need it.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "ReadOnlyHint": null,
+    "DestructiveHint": false
+  },
+  {
+    "Name": "search_library",
+    "Title": "Search library",
+    "Description": "Finds parts to place: the built-in ones (melange-basic: resistor, capacitor, inductor, voltage, current, ground, diode, npn, pnp, nmos, pmos), those of the installed simulator and imported models. Gives each part's reference, pins and parameters.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "description": "Words in the name, description or category, such as 'opamp' or 'LT1001'.",
+          "type": "string"
+        },
+        "limit": {
+          "description": "The most parts to give, up to 50.",
+          "type": "integer",
+          "default": 10
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "ReadOnlyHint": true,
+    "DestructiveHint": null
+  },
+  {
+    "Name": "set_property",
+    "Title": "Set property",
+    "Description": "Sets a parameter of a part, such as value, ac or model; or its name with the property designator, which also changes the name where measurements and plots use it.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "part": {
+          "description": "The part, such as R1.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The parameter's name (search_library lists them), or designator.",
+          "type": "string"
+        },
+        "value": {
+          "description": "The value, such as 4k7, {R*2} or PULSE(0 1 0 1n 1n 5u 10u); null removes it. M and Meg are mega, m is milli.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sheet": {
+          "description": "The sheet's name or id; needed only when several sheets have a part with this name.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "part",
+        "name",
+        "value"
+      ]
+    },
+    "ReadOnlyHint": null,
+    "DestructiveHint": false
+  },
+  {
+    "Name": "upsert_profile",
+    "Title": "Make or change profile",
+    "Description": "Makes a simulation profile, or changes the one with that name: what is left out stays as it is.\nEverything is written as SPICE directives, in which M is milli and Meg is mega.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The profile's name, such as Bode.",
+          "type": "string"
+        },
+        "analysis": {
+          "description": "The analysis, such as .tran 5m, .ac dec 20 1 1Meg, .dc V1 0 5 0.1, .noise V(out) V1 dec 20 1 1Meg or .op. Needed for a new profile. .ac needs a source with an ac value.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "sweeps": {
+          "description": "Sweeps that repeat the analysis, such as .step param R list 1k 2k 5k. An empty list removes them.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default": null
+        },
+        "measurements": {
+          "description": "Measurements the simulator takes, such as .meas vmax MAX V(out) or .meas t TRIG V(in)=0.5 RISE=1 TARG V(out)=0.5 RISE=1. An empty list removes them.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default": null
+        },
+        "options": {
+          "description": "Simulator options by name, such as {\"reltol\": \"1e-4\"}. They replace the ones there are.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default": null
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "ReadOnlyHint": null,
+    "DestructiveHint": false
+  }
+]

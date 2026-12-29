@@ -80,6 +80,7 @@ public sealed class App : Avalonia.Application
             });
             desktop.MainWindow = window;
 
+            window.UseAgents(services.GetRequiredService<SimulatorRegistry>(), settings);
             window.UseUpdates(new UpdatesViewModel(services.GetRequiredService<IAppUpdater>(), settings));
 
             // Copies of changed projects every two minutes; after a crash, they are offered back at the next start.

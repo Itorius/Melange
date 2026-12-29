@@ -8,6 +8,7 @@ using Melange.Application.Settings;
 using Melange.Core;
 using Melange.Core.Diagnostics;
 using Melange.Library.Sources;
+using Melange.Mcp;
 using Melange.Results;
 using Melange.Schematic;
 using Melange.Simulation;
@@ -42,6 +43,9 @@ public static class CliApp
               blocks it needs in files beside it. The profile becomes its analysis (default: the active one).
           melange vectors <file.raw> [--names <a,b,...>] [--max-points <n>]
               Print vectors from a result file, sampled to at most n points per step (default 50).
+          melange mcp [--project <folder or project.mproj>] [--simulator-path <exe>]
+              Serve the project to an AI agent over MCP on standard input and output, until the agent leaves.
+              The agent can work only in that folder (default: the current one).
           melange --version
 
         A profile is optional when the project has only one.
@@ -86,6 +90,7 @@ public static class CliApp
                 "import" => Import(arguments, output, error),
                 "export" => Export(arguments, output, error),
                 "vectors" => Vectors(arguments, output, error),
+                "mcp" => await ServeAgentAsync(arguments, error, cancellationToken).ConfigureAwait(false),
                 _ => UsageError(error, $"Unknown command '{args[0]}'."),
             };
         }
@@ -113,6 +118,7 @@ public static class CliApp
         ["import"] = new(StringComparer.OrdinalIgnoreCase) { "output" },
         ["export"] = new(StringComparer.OrdinalIgnoreCase) { "output", "profile", "overwrite" },
         ["vectors"] = new(StringComparer.OrdinalIgnoreCase) { "names", "max-points" },
+        ["mcp"] = new(StringComparer.OrdinalIgnoreCase) { "project", "simulator-path" },
     };
 
     /// <summary>The backend for an id from the command line (a usage error) or from the project (a failure).</summary>
@@ -139,10 +145,11 @@ public static class CliApp
     private static NetlistService Netlists() => new(Catalog());
 
     /// <summary>The built-in parts, LTspice's (from its installation, or its basic parts when it is not installed) and those of the model libraries in the app's settings.</summary>
-    private static LibraryCatalog Catalog()
+    /// <param name="stateFolder">Where the list of LTspice's parts is kept for the next time; null to not keep it.</param>
+    private static LibraryCatalog Catalog(string? stateFolder = null)
     {
         var catalog = LibraryCatalog.CreateBasic();
-        catalog.Add((ILibrarySource?)LTspiceLibrarySource.For(LTspiceLocator.Find(HostEnvironment.Current).FirstOrDefault(), null, null) ?? new LTspicePrimitives());
+        catalog.Add((ILibrarySource?)LTspiceLibrarySource.For(LTspiceLocator.Find(HostEnvironment.Current).FirstOrDefault(), null, stateFolder) ?? new LTspicePrimitives());
         catalog.Add(new ImportedModels(new SettingsStore(SettingsStore.DefaultPath()).Load().Settings.ModelLibraries));
         return catalog;
     }
@@ -345,6 +352,58 @@ public static class CliApp
         }
 
         return (backend, installation);
+    }
+
+    /// <summary>The MCP server (docs/architecture/10-automation-mcp.md) on standard input and output.</summary>
+    private static async Task<int> ServeAgentAsync(Arguments arguments, TextWriter error, CancellationToken cancellationToken)
+    {
+        if (arguments.Positional is { } extra)
+        {
+            throw new UsageException($"Unexpected argument '{extra}'. Give the project with --project.");
+        }
+
+        var path = Path.GetFullPath(arguments.Option("project") ?? ".");
+        var folder = Directory.Exists(path) ? path
+            : File.Exists(path) ? Path.GetDirectoryName(path)!
+            : throw new FailureException($"{path} does not exist.");
+
+        using var host = new HeadlessHost(folder, Catalog(AppFolders.State()), Simulators(arguments.Option("simulator-path")));
+        var project = folder != path ? Path.GetFileName(path) : host.Projects() is [var only] ? only : null;
+        if (project is not null)
+        {
+            try
+            {
+                await host.OpenAsync(project, create: false, cancellationToken).ConfigureAwait(false);
+            }
+            catch (ToolException e)
+            {
+                throw new FailureException(e.Message);
+            }
+        }
+
+        // Reading LTspice's parts for the first time can take most of a minute: better now than when the agent asks for one.
+        _ = host.Library.ScanAsync(cancellationToken);
+
+        // Standard output carries the protocol; anything else written there would break it.
+        var console = Console.Out;
+        Console.SetOut(TextWriter.Null);
+        try
+        {
+            error.WriteLine($"Melange MCP server for {folder}{(project is null ? "" : $", with {project} open")}");
+            await using var input = Console.OpenStandardInput();
+            await using var protocol = Console.OpenStandardOutput();
+            await AgentServer.RunAsync(host, input, protocol, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Ctrl+C is a normal end.
+        }
+        finally
+        {
+            Console.SetOut(console);
+        }
+
+        return Success;
     }
 
     private static int Vectors(Arguments arguments, TextWriter output, TextWriter error)

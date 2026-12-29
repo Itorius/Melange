@@ -54,6 +54,12 @@ public sealed class UserSettings
     /// <summary>Plot a run's results while the simulator still works on it.</summary>
     public bool PlotDuringRuns { get; set; } = true;
 
+    /// <summary>Let AI agents on this computer work in the open project.</summary>
+    public bool ServesAgents { get; set; }
+
+    /// <summary>The key agents connect with, encrypted for this Windows user; null for none yet.</summary>
+    public string? AgentKey { get; set; }
+
     /// <summary>Look for a new version of Melange at start, and download it.</summary>
     public bool CheckForUpdates { get; set; } = true;
 
