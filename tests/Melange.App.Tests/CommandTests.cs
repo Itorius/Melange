@@ -21,8 +21,8 @@ public sealed class CommandTests
         var window = new MainWindow();
         var registry = window.Commands.Registry;
         var leaves = window.GetLogicalDescendants().OfType<MenuItem>()
-            // Open recent is a submenu of files, not an action of its own.
-            .Where(m => m.Name != "RecentMenu" && !m.Items.OfType<MenuItem>().Any())
+            // Open recent and Open example are submenus of files, not actions of their own.
+            .Where(m => m.Name is not ("RecentMenu" or "ExamplesMenu") && !m.Items.OfType<MenuItem>().Any())
             .ToList();
         var iconButtons = window.GetLogicalDescendants().OfType<Button>().Cast<Control>()
             .Concat(window.GetLogicalDescendants().OfType<ToggleButton>())

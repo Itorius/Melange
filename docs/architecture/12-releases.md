@@ -66,6 +66,15 @@ python -m http.server 8123 --bind 127.0.0.1 --directory artifacts/try
 - The app is installed in `%LOCALAPPDATA%\MelangeApp`. Removing it deletes that folder, so its id is not `Melange`:
   `%LOCALAPPDATA%\Melange` holds the autosaves (`AppFolders`).
 
+## Examples
+
+The build copies `samples/` to `examples` next to the program, so the installer and the portable zip have them. An
+update replaces that folder, so *File > Open example* and the start page open a copy in `Melange Examples` in the
+user's documents (`ExampleProjects`). A copy that is there is opened as it is: an update does not change it, and
+deleting its folder brings the original back. The LTspice schematic is not copied, as an import only reads it.
+
+A new example needs a line in `ExampleProjects.All`; a test fails without it.
+
 ## Not done
 
 - **Signing.** Without a code-signing certificate, Windows SmartScreen warns when the installer is first run

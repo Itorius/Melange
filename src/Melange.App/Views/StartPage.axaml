@@ -2,6 +2,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
+             xmlns:app="using:Melange.Application"
              xmlns:mc="using:Melange.Controls"
              xmlns:cmd="using:Melange.App.Commands"
              x:Class="Melange.App.Views.StartPage"
@@ -56,6 +57,23 @@
                     <mc:Icon Data="{StaticResource Icon.File}" Foreground="{DynamicResource MelangeTextMutedBrush}" />
                     <TextBlock Text="{Binding Converter={x:Static vm:PathConverters.FileName}}" />
                     <TextBlock Classes="muted" Text="{Binding Converter={x:Static vm:PathConverters.Folder}}" TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+        <StackPanel Spacing="4" IsVisible="{Binding HasExamples}">
+          <TextBlock Classes="caption" Text="EXAMPLES" FontWeight="SemiBold" Margin="0,0,0,4" />
+          <ItemsControl x:Name="StartExamples" ItemsSource="{Binding Examples}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="app:Example">
+                <Button Classes="recent" Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenExampleCommand, FallbackValue={x:Null}}"
+                        CommandParameter="{Binding}">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <mc:Icon Data="{StaticResource Icon.Cpu}" Foreground="{DynamicResource MelangeTextMutedBrush}" />
+                    <TextBlock Text="{Binding Title}" />
+                    <TextBlock Classes="muted" Text="{Binding Description}" />
                   </StackPanel>
                 </Button>
               </DataTemplate>

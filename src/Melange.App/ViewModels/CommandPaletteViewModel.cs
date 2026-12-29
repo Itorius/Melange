@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Melange.App.Commands;
+using Melange.Application;
 using Melange.Application.Commands;
 
 namespace Melange.App.ViewModels;
@@ -17,10 +18,11 @@ public sealed record PaletteItem(string Title, string Detail, string Shortcut, b
 }
 
 /// <summary>
-/// The command palette: fuzzy search over every registered command and the recent files,
+/// The command palette: fuzzy search over every registered command, the recent files and the examples,
 /// keyboard only (type, Up and Down, Enter, Esc).
 /// </summary>
-public sealed partial class CommandPaletteViewModel(CommandRouter router, Func<IReadOnlyList<string>> recentFiles, Action<string> openFile) : ObservableObject
+public sealed partial class CommandPaletteViewModel(CommandRouter router, Func<IReadOnlyList<string>> recentFiles, Action<string> openFile,
+    Func<IReadOnlyList<Example>> examples, Action<Example> openExample) : ObservableObject
 {
     [ObservableProperty]
     public partial bool IsOpen { get; private set; }
@@ -99,6 +101,15 @@ public sealed partial class CommandPaletteViewModel(CommandRouter router, Func<I
             {
                 var file = path;
                 candidates.Add((new PaletteItem($"Open recent: {name}", Path.GetDirectoryName(path) ?? "", "", true, () => openFile(file)), score, order++));
+            }
+        }
+
+        foreach (var example in examples())
+        {
+            var title = $"Open example: {example.Title}";
+            if (Best(FuzzyMatch.Score(Query, example.Title), FuzzyMatch.Score(Query, title)) is { } score)
+            {
+                candidates.Add((new PaletteItem(title, example.Description, "", true, () => openExample(example)), score, order++));
             }
         }
 

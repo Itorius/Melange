@@ -50,7 +50,7 @@ Stepped runs get a colour per step; AC results show magnitude and phase on a log
 ## Examples
 
 [`samples`](samples/README.md) has a project for every feature: sweeps, noise, distortion, tolerances, blocks,
-stability margins and more.
+stability margins and more. They come with the app: *File > Open example*.
 
 ## Benchmarks
 
