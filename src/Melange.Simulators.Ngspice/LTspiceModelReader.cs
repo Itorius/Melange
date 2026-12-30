@@ -98,7 +98,7 @@ internal sealed partial class LTspiceScope(LTspiceScope? parent, string? header)
         return [.. statements.Select(s => Equal().Replace(s.Replace('µ', 'u').Replace('μ', 'u').Replace('\t', ' ').ToString(), "="))];
     }
 
-    /// <summary>The words of a statement; what is in brackets or quotes stays together.</summary>
+    /// <summary>The words of a statement; what is in brackets or quotes, or follows a comma, stays together.</summary>
     public static List<string> Words(string text)
     {
         var words = new List<string>();
@@ -108,7 +108,7 @@ internal sealed partial class LTspiceScope(LTspiceScope? parent, string? header)
         for (var i = 0; i <= text.Length; i++)
         {
             var c = i < text.Length ? text[i] : ' ';
-            if (quote is null && depth == 0 && char.IsWhiteSpace(c) || i == text.Length)
+            if ((quote is null && depth == 0 && char.IsWhiteSpace(c) && (i == 0 || text[i - 1] != ',')) || i == text.Length)
             {
                 if (start >= 0)
                 {

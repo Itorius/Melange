@@ -415,7 +415,7 @@ internal sealed partial class LTspiceModelText
             }
             else if (word.StartsWith("tc=", StringComparison.OrdinalIgnoreCase))
             {
-                line.AddRange(word[3..].Split(',').Take(2).Select((c, i) => $"tc{i + 1}={Value(c)}"));
+                line.AddRange(word[3..].Split(',', StringSplitOptions.TrimEntries).Take(2).Select((c, i) => $"tc{i + 1}={Value(c)}"));
             }
             else if (word.Contains('=', StringComparison.Ordinal))
             {
@@ -460,7 +460,7 @@ internal sealed partial class LTspiceModelText
         var line = $"{name} {first} {second} {value}";
         if (extras.TryGetValue("tc", out var coefficients))
         {
-            line += string.Concat(coefficients.Split(',').Take(2).Select((c, i) => $" tc{i + 1}={Value(c)}"));
+            line += string.Concat(coefficients.Split(',', StringSplitOptions.TrimEntries).Take(2).Select((c, i) => $" tc{i + 1}={Value(c)}"));
         }
 
         Line(line + Given(extras, "ic", "m", "temp"));

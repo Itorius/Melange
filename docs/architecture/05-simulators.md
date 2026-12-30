@@ -83,7 +83,13 @@ into a progress fraction.
 - **Time axis:** when a transient is saved from a time on, LTspice's results start at 0 and ngspice's at that time. Melange starts both at 0, and
   the times in its measurements refer to that axis.
 - **Before a run**, the problems list already names the parts ngspice cannot run (`INetlistDialect.CheckParts`) when the project runs on it.
-- **Not yet:** the parts of LTspice's library, whose models Melange does not give to ngspice.
+- **LTspice's models:** when LTspice is installed too, circuits on ngspice can use its library. `LTspiceModelLibrary` reads the models
+  where they are, and `LTspiceModelText` writes the ones a circuit uses into its netlist, in ngspice's words: the standard diodes and
+  transistors, and the parts whose models are not encrypted. LTspice's idealized diodes, switches and transconductance amplifiers become
+  `B` sources with the curves measured in LTspice 26.2.1. Nothing of it is kept in a project or in this repository.
+  - An error on the part says why it cannot work: its model is encrypted (most of Analog Devices' parts are), or uses something that
+    ngspice does not have, such as LTspice's logic gates and Schmitt triggers.
+  - A warning says when a model has parameters that ngspice does not know, or noise that is not in the results.
 - **Only in LTspice**, and an error or a warning in ngspice: `startup`, lists of frequencies, sines that stop after a number of cycles,
   PWL from a file or with repeats, `.step` of a model's parameter, `.meas` with expressions, `.ic` in an operating point, and options
   ngspice does not know. The current of a transistor's substrate and the flux of an inductor are not in the results.
