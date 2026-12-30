@@ -5,11 +5,19 @@ namespace Melange.Schematic;
 
 /// <summary>
 /// One schematic sheet: its objects, sorted by id so files and diffs stay stable. Two sheets
-/// are equal when they have the same id, name and objects.
+/// are equal when they have the same id, name, parameters and objects.
 /// </summary>
 public sealed record Sheet(ObjectId Id, string Name)
 {
     public ImmutableSortedDictionary<ObjectId, SheetObject> Objects { get; init; } = ImmutableSortedDictionary<ObjectId, SheetObject>.Empty;
+
+    /// <summary>
+    /// The sheet's parameters, in the order they are listed; no two have the same name (ignoring case). On a sheet used as a
+    /// block, the ones that are plain numbers can be set from outside.
+    /// </summary>
+    public ImmutableList<SheetParameter> Parameters { get; init; } = [];
+
+    public SheetParameter? FindParameter(string name) => Parameters.Find(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
 
     public IEnumerable<ComponentInstance> Components => Objects.Values.OfType<ComponentInstance>();
 
@@ -46,6 +54,7 @@ public sealed record Sheet(ObjectId Id, string Name)
         other is not null &&
         (ReferenceEquals(this, other) ||
          (Id == other.Id && Name == other.Name &&
+          (ReferenceEquals(Parameters, other.Parameters) || Parameters.SequenceEqual(other.Parameters)) &&
           (ReferenceEquals(Objects, other.Objects) ||
            (Objects.Count == other.Objects.Count &&
             Objects.All(o => other.Objects.TryGetValue(o.Key, out var item) && o.Value.Equals(item))))));

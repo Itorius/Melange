@@ -36,13 +36,14 @@ NetlistDocument
   Elements        [ NetlistElement(name, designator, definition, nodes, properties, origin) ]
   Subcircuits     [ NetlistSubcircuit(name, sheet, ports, parameters, elements, directives) ]
   GlobalNodes     nets that are the same inside every block
-  RawDirectives   [ RawDirective(text, origin) ]     copied as written
+  RawDirectives   [ RawDirective(text, origin) ]     models, parameters, and directives as written
   Tolerance       part values per tolerance run
   SourceMap
 ```
 
 `origin` is the `ObjectId` of the object, and of its sheet, that a statement comes from. An element keeps its definition
-and values instead of text, so each dialect prints it with its own template.
+and values instead of text, so each dialect prints it with its own template. Parameters and models are no objects on a sheet;
+their ids are made from their names.
 
 ### Sheets used as blocks
 
@@ -50,7 +51,7 @@ and values instead of text, so each dialect prints it with its own template.
   and an `X` line per block with only the values given on that block.
 - Directives that concern the whole simulation (`.options`, `.save`, `.meas`, analyses, ...) are
   written at the top level, because LTspice rejects them inside a `.subckt`. Others
-  (`.model`, `.param`, `.ic`, ...) stay in the block.
+  (`.model`, `.param`, `.ic`, ...) stay in the block. The project's models are at the top level, where every block sees them.
 - Nets with a global label are listed in `.global`.
 - A `.subckt` line cannot join two of its nodes, or join one to ground or a global net. When a
   sheet does that, the netlister asks for the same connection outside the block.

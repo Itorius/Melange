@@ -4,7 +4,7 @@
 
 | Area | What there is |
 |---|---|
-| Schematic editor | Drawing, undo, blocks, parts from `melange-basic`, the installed LTspice and SPICE model files ([03](03-schematic-model.md)) |
+| Schematic editor | Drawing, undo, blocks, parts from `melange-basic`, the installed LTspice and SPICE model files; parameters of sheets and models of the project ([03](03-schematic-model.md)) |
 | Simulation | Operating point, DC, AC, transient and noise on LTspice; sweeps, measurements, tolerance runs ([04](04-netlisting.md)) |
 | ngspice | Every analysis, sweeps, measurements and tolerance runs, picked for each project, and opening its raw files ([05](05-simulators.md#ngspice)) |
 | Results | Waveforms, also while a run goes on; cursors, expressions, Bode plots, spectra, noise, comparing runs, cross-probing ([06](06-results.md)) |
@@ -22,7 +22,7 @@ Without dates, and in no fixed order:
 - **LTspice on Linux** through Wine, and installing LTspice on macOS and Linux from the settings.
 - **QSPICE** backend, on Windows.
 - **Packages for macOS and Linux**, and a signed Windows installer.
-- **Libraries in a project**: symbols, parts and models kept in the project folder.
+- **Libraries in a project**: symbols and parts kept in the project folder, as models are already.
 - **Nyquist plots.**
 
 ## Test strategy

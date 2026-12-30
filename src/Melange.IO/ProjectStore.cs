@@ -4,6 +4,7 @@ using Melange.Core;
 using Melange.Core.Diagnostics;
 using Melange.IO.Json;
 using Melange.Schematic;
+using Melange.Schematic.Editing;
 using Melange.Schematic.Hierarchy;
 
 namespace Melange.IO;
@@ -14,11 +15,13 @@ namespace Melange.IO;
 /// <param name="IsReadOnly">A file is newer than this version of Melange knows; saving would lose data.</param>
 public sealed record ProjectLoadResult(Project? Project, IReadOnlyList<Diagnostic> Diagnostics, bool IsReadOnly);
 
-/// <summary>Opens and saves a project folder: the <c>.mproj</c> file and one <c>.msch</c> file per sheet.</summary>
+/// <summary>Opens and saves a project folder: the <c>.mproj</c> file, one <c>.msch</c> file per sheet and a SPICE file with the project's models.</summary>
 public static class ProjectStore
 {
     public const string ProjectExtension = ".mproj";
     public const string SheetExtension = ".msch";
+    public const string MovedDefinitionsCode = "io.moved-definitions";
+    public const string IgnoredTextCode = "io.ignored-text";
     public const string InvalidFileCode = "io.invalid-file";
     public const string MissingFileCode = "io.missing-file";
     public const string NewerVersionCode = "io.newer-version";
@@ -43,7 +46,7 @@ public static class ProjectStore
         var ids = new HashSet<ObjectId>();
         foreach (var relative in content.SheetPaths)
         {
-            if (ResolveSheetPath(folder, relative) is not { } file)
+            if (ResolvePath(folder, relative) is not { } file)
             {
                 diagnostics.Add(Diagnostic.Error(InvalidFileCode, $"Sheet path '{relative}' must be relative and inside the project folder.").At(new SourceLocation(projectFile, 1, 1)));
                 continue;
@@ -67,6 +70,12 @@ public static class ProjectStore
             preserved = preserved.Merge(sheet.Preserved);
         }
 
+        var modelsPath = content.ModelsPath;
+        if (modelsPath is not null)
+        {
+            document = document with { Models = LoadModels(folder, ref modelsPath, diagnostics) };
+        }
+
         foreach (var group in SheetHierarchy.Of(document).DesignatorScopes.SelectMany(s => s.GroupBy(c => c.Designator, StringComparer.OrdinalIgnoreCase)).Where(g => g.Count() > 1))
         {
             diagnostics.Add(Diagnostic.Warning(DuplicateDesignatorCode, $"The designator {group.Key} is used {group.Count()} times.").For([.. group.Select(c => c.Id)]));
@@ -82,6 +91,12 @@ public static class ProjectStore
             return new ProjectLoadResult(null, diagnostics.ToList(), readOnly);
         }
 
+        if (!readOnly && new MoveDefinitions().Move(document) is { IsEmpty: false } moved)
+        {
+            document = moved.Document;
+            diagnostics.Add(Diagnostic.Info(MovedDefinitionsCode, Describe(moved)));
+        }
+
         var project = new Project(content.Name)
         {
             Schematic = document,
@@ -92,10 +107,66 @@ public static class ProjectStore
             Expressions = content.Expressions,
             ResultFiles = [.. content.ResultFiles.Select(f => FullResultPath(folder, f)).OfType<string>()],
             SheetPaths = paths.ToImmutable(),
+            ModelsPath = modelsPath,
             Preserved = preserved,
             IsReadOnly = readOnly,
         };
         return new ProjectLoadResult(project, diagnostics.ToList(), readOnly);
+    }
+
+    /// <summary>What was moved off the schematic, for the user.</summary>
+    public static string Describe(DefinitionMove move)
+    {
+        ArgumentNullException.ThrowIfNull(move);
+        var parts = new List<string>();
+        if (!move.Parameters.IsEmpty)
+        {
+            parts.Add($"{(move.Parameters.Length == 1 ? "The parameter" : "The parameters")} {string.Join(", ", move.Parameters.Distinct(StringComparer.OrdinalIgnoreCase))} {(move.Parameters.Length == 1 ? "is" : "are")} now in the Inspector, when nothing is selected.");
+        }
+
+        if (!move.Models.IsEmpty)
+        {
+            parts.Add($"{(move.Models.Length == 1 ? "The model" : "The models")} {string.Join(", ", move.Models.Distinct(StringComparer.OrdinalIgnoreCase))} {(move.Models.Length == 1 ? "is" : "are")} now in the Library, under Project models.");
+        }
+
+        return string.Join(' ', parts);
+    }
+
+    /// <summary>The models of the library file. <paramref name="path"/> becomes null when it has none, so that it is not written over.</summary>
+    private static ImmutableList<ProjectModel> LoadModels(string folder, ref string? path, DiagnosticCollector diagnostics)
+    {
+        if (ResolvePath(folder, path!) is not { } file)
+        {
+            diagnostics.Add(Diagnostic.Error(InvalidFileCode, $"The path of the models '{path}' must be relative and inside the project folder."));
+            return [];
+        }
+
+        if (!TryRead(file, (text, _) => (ProjectModel.Read(text, out var rest), rest), null, diagnostics, out var read))
+        {
+            return [];
+        }
+
+        var (models, other) = read;
+        var twice = models.GroupBy(m => (m.IsSubcircuit, m.Name.ToUpperInvariant())).FirstOrDefault(g => g.Count() > 1);
+        if (twice is not null)
+        {
+            diagnostics.Add(Diagnostic.Error(InvalidFileCode, $"{path} defines {twice.First().Name} twice.").At(new SourceLocation(file, 1, 1)));
+            return [];
+        }
+
+        if (models.IsEmpty)
+        {
+            if (other.Length > 0)
+            {
+                diagnostics.Add(Diagnostic.Warning(IgnoredTextCode, $"{path} has no .model or .subckt, so it is left alone.").At(new SourceLocation(file, 1, 1)));
+            }
+
+            path = null;
+            return [];
+        }
+
+        // Someone may have added other lines to the file, such as a function the models use. They stay with the first model.
+        return other.Length == 0 ? models : models.SetItem(0, models[0] with { Text = other + "\n" + models[0].Text });
     }
 
     /// <summary>
@@ -124,9 +195,16 @@ public static class ProjectStore
         var writes = new List<(string File, string Text)>();
         foreach (var sheet in project.Schematic.Sheets)
         {
-            var file = ResolveSheetPath(folder, paths[sheet.Id])
+            var file = ResolvePath(folder, paths[sheet.Id])
                 ?? throw new InvalidOperationException($"Sheet path '{paths[sheet.Id]}' must be relative and inside the project folder.");
             writes.Add((file, SheetSerializer.Write(sheet, project.Preserved)));
+        }
+
+        var modelsPath = project.Schematic.Models.IsEmpty ? null : project.ModelsPath ?? ModelsPathIn(projectFile) ?? NewModelsPath(folder);
+        if (modelsPath is not null)
+        {
+            var file = ResolvePath(folder, modelsPath) ?? throw new InvalidOperationException($"The path of the models '{modelsPath}' must be relative and inside the project folder.");
+            writes.Add((file, ProjectModel.Write(project.Schematic.Models)));
         }
 
         var content = new ProjectFileContent(
@@ -137,6 +215,7 @@ public static class ProjectStore
             project.Preserved,
             false)
         {
+            ModelsPath = modelsPath,
             ActiveProfile = project.ActiveProfile,
             // Layouts of removed profiles are kept for undo, not saved.
             PlotLayouts = project.PlotLayouts.RemoveRange(project.PlotLayouts.Keys.Where(k => project.FindProfile(k) is null)),
@@ -147,7 +226,7 @@ public static class ProjectStore
         WriteAll(writes);
 
         // Forget paths of sheets that no longer exist.
-        return project with { SheetPaths = paths.ToImmutable().RemoveRange(paths.Keys.Where(id => project.Schematic.FindSheet(id) is null)) };
+        return project with { ModelsPath = modelsPath ?? project.ModelsPath, SheetPaths = paths.ToImmutable().RemoveRange(paths.Keys.Where(id => project.Schematic.FindSheet(id) is null)) };
     }
 
     /// <summary>The full path of a kept result file, which may be anywhere; null when it is not a path here (of another system, say).</summary>
@@ -163,8 +242,8 @@ public static class ProjectStore
         }
     }
 
-    /// <summary>The full path of a sheet, or null when the path is absolute or leaves the project folder.</summary>
-    private static string? ResolveSheetPath(string folder, string relative)
+    /// <summary>The full path of a file of the project, or null when the path is absolute or leaves the project folder.</summary>
+    private static string? ResolvePath(string folder, string relative)
     {
         if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative) || relative.Contains(':', StringComparison.Ordinal) ||
             relative.Split('/', '\\').Any(part => part is ".." or "."))
@@ -209,6 +288,31 @@ public static class ProjectStore
             diagnostics.Add(Diagnostic.Error(InvalidFileCode, $"{Path.GetFileName(file)}: {e.Message}").At(new SourceLocation(file, 1, 1)));
             return false;
         }
+    }
+
+    /// <summary>Where the project file that is about to be replaced has its models, such as that of an earlier autosave.</summary>
+    private static string? ModelsPathIn(string projectFile)
+    {
+        try
+        {
+            return File.Exists(projectFile) ? ProjectSerializer.Read(File.ReadAllText(projectFile, Encoding.UTF8)).ModelsPath : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidFileException or ArgumentException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>A place for the models. A file that is there already is somebody's own, so it is not taken.</summary>
+    private static string NewModelsPath(string folder)
+    {
+        var path = "library/models.lib";
+        for (var n = 2; File.Exists(ResolvePath(folder, path)); n++)
+        {
+            path = $"library/models_{n}.lib";
+        }
+
+        return path;
     }
 
     private static string NewSheetPath(string name, IEnumerable<string> taken)

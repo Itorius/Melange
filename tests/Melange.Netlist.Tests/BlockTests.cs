@@ -3,6 +3,7 @@ using Melange.Core.Diagnostics;
 using Melange.Core.Geometry;
 using Melange.Library;
 using Melange.Schematic;
+using Melange.Schematic.Editing;
 using Melange.Schematic.Hierarchy;
 using Melange.Simulators.LTspice;
 using Melange.Simulators.Ngspice;
@@ -285,6 +286,33 @@ public class BlockTests
             BlockPins.Of(sheet).Select(p => (p.Name, p.Position)));
     }
 
+    /// <summary>What a project has as directives simulates the same once it moved off the sheets.</summary>
+    [Fact]
+    public void Parameters_and_models_off_the_sheet_give_the_same_statements()
+    {
+        var (filter, _, _, _) = Filter(directive: ".param R=1k Rb={R*2}");
+        filter.Directive(".model DX D(IS=1f)");
+        var top = Driven();
+        top.Directive(".param Rtop=1Meg\n.param Cs=1M");
+        top.Block(filter.Sheet, "X1", 0, 0, ("R", "{Rtop}"));
+        Load(top, "R1", 160, 0);
+        var before = Circuit.Document(top, filter);
+        var after = new MoveDefinitions().Apply(before);
+
+        Assert.Empty(after.Sheets.SelectMany(s => s.Directives));
+        foreach (var dialect in new INetlistDialect[] { new LTspiceDialect(), new NgspiceDialect() })
+        {
+            string[] Statements(SchematicDocument document)
+            {
+                var written = dialect.Write(new Elaborator(ComponentCatalog.Basic).Elaborate(document, Circuit.Tran, "Blocks").Document);
+                Assert.Empty(written.Diagnostics);
+                return [.. written.Text.Split('\n').Select(l => l.Trim().ToUpperInvariant()).Where(l => l.Length > 0).Order(StringComparer.Ordinal)];
+            }
+
+            Assert.Equal(Statements(before), Statements(after));
+        }
+    }
+
     [Fact]
     public void A_value_for_a_parameter_the_sheet_does_not_have_is_reported()
     {
@@ -292,7 +320,7 @@ public class BlockTests
         var top = Driven();
         top.Block(filter.Sheet, "X1", 200, 0, ("Q", "2"));
 
-        Assert.Contains(Check(top, filter), d => d.Code == BlockChecks.UnknownParameter && d.Message.Contains(".param Q=1", StringComparison.Ordinal));
+        Assert.Contains(Check(top, filter), d => d.Code == BlockChecks.UnknownParameter && d.Message.Contains("has no parameter Q", StringComparison.Ordinal));
     }
 
     [Fact]

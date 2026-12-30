@@ -7,7 +7,7 @@ simulation profile (`SimulationProfile.Optimization`) and are on the Optimize ta
 ## What can be set
 
 - **Values to change** (`OptimizationVariable`, at most 10): a part with a number for its value (`R1`, or `X1:R1` in a block), or
-  a parameter that a `.param` on a top sheet gives a number. Each has a smallest and a largest value (by default a tenth of and
+  a parameter of a top sheet with a number for its value. Each has a smallest and a largest value (by default a tenth of and
   ten times what it is now) and may be limited to the E6, E12, E24 or E96 series. A part in a sheet that is used as several blocks
   changes in all of them.
 - **Goals** (`OptimizationGoal`): a measurement of the profile, or for an AC analysis a cutoff, the gain at a frequency, the peak
@@ -57,7 +57,7 @@ simulations.
 ## Result
 
 `OptimizationResult` has every value and goal before and after, and a `SchematicEdit` that applies the values. Nothing changes until the user
-applies it, and it is one undo step. A `.param` is changed in place: the rest of the directive stays as it was written.
+applies it, and it is one undo step. A `.param` that is still a directive is changed in place: the rest of its text stays as it was written.
 
 ## Why it is Melange's own
 

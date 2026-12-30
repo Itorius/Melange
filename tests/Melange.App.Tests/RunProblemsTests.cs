@@ -77,7 +77,7 @@ public sealed class RunProblemsTests : IDisposable
     {
         var window = Window(new FakeBackend());
         var editor = window.Editor;
-        var directive = new Directive(ObjectId.NewId(), new GridPoint(0, 200), ".tran 0 20m\n.param R=1k");
+        var directive = new Directive(ObjectId.NewId(), new GridPoint(0, 200), ".tran 0 20m\n.ic V(a)=0");
         editor.Apply(new AddObjects(editor.Sheet!.Id, [directive]));
         window.Settle();
 
@@ -90,7 +90,7 @@ public sealed class RunProblemsTests : IDisposable
         var profile = Assert.Single(editor.Session.Project.Profiles);
         Assert.Equal("Transient", profile.Name);
         Assert.Equal(20e-3, Assert.IsType<Tran>(profile.Analysis).Stop.Value, 12);
-        Assert.Equal(".param R=1k", editor.Sheet!.Get<Directive>(directive.Id).Text);
+        Assert.Equal(".ic V(a)=0", editor.Sheet!.Get<Directive>(directive.Id).Text);
         Assert.Equal("Transient", editor.Session.ActiveProfile?.Name);
         Assert.DoesNotContain(window.Problems.Items, i => i.Code == ProblemsViewModel.AnalysisOnSheetCode);
 

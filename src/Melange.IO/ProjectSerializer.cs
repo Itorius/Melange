@@ -16,6 +16,9 @@ public sealed record ProjectFileContent(
     PreservedJson Preserved,
     bool IsNewerVersion)
 {
+    /// <summary>The file with the project's models, relative to its folder with <c>/</c> separators; null when it has none.</summary>
+    public string? ModelsPath { get; init; }
+
     /// <summary>The profile picked to run, by name.</summary>
     public string? ActiveProfile { get; init; }
 
@@ -33,9 +36,9 @@ public sealed record ProjectFileContent(
 public static class ProjectSerializer
 {
     public const string Format = "melange.project";
-    public const int Version = 1;
+    public const int Version = 2;
 
-    private static readonly HashSet<string> RootKeys = ["format", "version", "name", "sheets", "profiles", "activeProfile", "plotLayouts", "expressions", "resultFiles", "simulator"];
+    private static readonly HashSet<string> RootKeys = ["format", "version", "name", "sheets", "models", "profiles", "activeProfile", "plotLayouts", "expressions", "resultFiles", "simulator"];
     private static readonly HashSet<string> ProfileKeys = ["name", "analysis", "options", "saves", "sweeps", "tolerance", "measurements", "optimization", "compressWaveforms"];
 
     private static readonly Dictionary<string, AcSweepType> Sweeps = new()
@@ -53,7 +56,9 @@ public static class ProjectSerializer
         {
             writer.WriteStartObject();
             writer.WriteString("format", Format);
-            writer.WriteNumber("version", Version);
+
+            // A project without anything new stays readable for older versions, which would leave the models out of the circuit.
+            writer.WriteNumber("version", content.ModelsPath is null ? 1 : Version);
             writer.WriteString("name", content.Name);
 
             writer.WriteStartArray("sheets");
@@ -63,6 +68,11 @@ public static class ProjectSerializer
             }
 
             writer.WriteEndArray();
+
+            if (content.ModelsPath is not null)
+            {
+                writer.WriteString("models", content.ModelsPath);
+            }
 
             writer.WriteStartArray("profiles");
             foreach (var profile in content.Profiles)
@@ -171,7 +181,7 @@ public static class ProjectSerializer
     {
         ArgumentNullException.ThrowIfNull(text);
         var root = JsonFile.ParseObject(text);
-        var newer = FileHeader.CheckAndUpgrade(root, Format, Version, migrations ?? MigrationChain.None);
+        var newer = FileHeader.CheckAndUpgrade(root, Format, Version, migrations ?? MigrationChain.Default);
         try
         {
             return ReadBody(root, newer);
@@ -225,6 +235,7 @@ public static class ProjectSerializer
             preserved,
             newer)
         {
+            ModelsPath = JsonFile.OptionalString(root, "models", "$"),
             ActiveProfile = JsonFile.OptionalString(root, "activeProfile", "$"),
             PlotLayouts = ReadPlotLayouts(root),
             Expressions = ReadExpressions(root),

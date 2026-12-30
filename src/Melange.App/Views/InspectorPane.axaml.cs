@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Melange.App.ViewModels;
 
@@ -55,31 +56,40 @@ public sealed partial class InspectorPane : UserControl
         }
     });
 
+    /// <summary>Puts the keyboard in the name of the new row, once it is there.</summary>
+    private void OnAddParameter(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(
+        () => SheetParameterList.GetVisualDescendants().OfType<TextBox>().LastOrDefault(b => b.Classes.Contains("parameterName"))?.Focus(),
+        DispatcherPriority.Loaded);
+
     /// <summary>Puts the keyboard in the first field (the inspect command, E or a double click on a part).</summary>
     public void FocusFirstField()
     {
         var first = this.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.Classes.Contains("parameter") && c.IsEffectivelyVisible)
-            ?? (Control)(Inspector?.HasPort == true ? PortNameBox : Inspector?.HasLabel == true ? LabelNameBox : DesignatorBox);
+            ?? (Control)(Inspector?.HasPort == true ? PortNameBox : Inspector?.HasLabel == true ? LabelNameBox : Inspector?.HasSheet == true ? FirstSheetField() : DesignatorBox);
         first.Focus();
         (first as TextBox)?.SelectAll();
     }
 
-    private static ParameterRowViewModel? RowOf(object? source) =>
-        (source as Control)?.GetSelfAndVisualAncestors().OfType<Control>().Select(c => c.DataContext).OfType<ParameterRowViewModel>().FirstOrDefault();
+    private Control FirstSheetField() =>
+        SheetParameterList.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(b => b.Classes.Contains("parameterValue")) ?? (Control)AddParameterButton;
+
+    /// <summary>Applies the row that has the field, of the part or of the sheet; null when it is in none.</summary>
+    private static Action? CommitOf(object? source) =>
+        (source as Control)?.GetSelfAndVisualAncestors().OfType<Control>().Select(c => c.DataContext).FirstOrDefault(c => c is ParameterRowViewModel or SheetParameterRowViewModel) switch
+        {
+            ParameterRowViewModel row => row.Commit,
+            SheetParameterRowViewModel row => row.Commit,
+            _ => null,
+        };
 
     private void OnParameterKeyDown(object? sender, KeyEventArgs e)
     {
-        if (RowOf(e.Source) is not { } row || e.Source is not Control)
+        if (e.Key == Key.Enter && e.Source is not Button && CommitOf(e.Source) is { } commit)
         {
-            return;
-        }
-
-        if (e.Key == Key.Enter)
-        {
-            row.Commit();
+            commit();
             e.Handled = true;
         }
     }
 
-    private void OnParameterLostFocus(object? sender, RoutedEventArgs e) => RowOf(e.Source)?.Commit();
+    private void OnParameterLostFocus(object? sender, RoutedEventArgs e) => CommitOf(e.Source)?.Invoke();
 }

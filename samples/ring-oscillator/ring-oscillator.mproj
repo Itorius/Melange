@@ -1,11 +1,12 @@
 {
   "format": "melange.project",
-  "version": 1,
+  "version": 2,
   "name": "ring-oscillator",
   "sheets": [
     "sheets/top.msch",
     "sheets/inverter.msch"
   ],
+  "models": "library/models.lib",
   "profiles": [
     {
       "name": "Oscillation",

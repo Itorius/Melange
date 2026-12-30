@@ -8,6 +8,7 @@ using Melange.Formats.LTspice.Schematics;
 using Melange.Formats.LTspice.Symbols;
 using Melange.Library;
 using Melange.Schematic;
+using Melange.Schematic.Editing;
 using Melange.Schematic.Hierarchy;
 
 namespace Melange.IO.Import;
@@ -62,7 +63,7 @@ public static partial class AscImporter
         var (sheet, profiles) = new SheetImport(asc, name, catalog, file, blocks, report, pins: null).Import();
         var project = new Project(name)
         {
-            Schematic = blocks.Finish(sheet),
+            Schematic = new MoveDefinitions().Apply(blocks.Finish(sheet)),
             Profiles = profiles,
             PreferredSimulator = LTspiceSource,
         };

@@ -34,9 +34,9 @@ public sealed record NetlistElement(
     public double? Tolerance { get; init; }
 }
 
-/// <summary>Text copied into the netlist as written (a directive placed on a sheet).</summary>
+/// <summary>Text copied into the netlist as written: a directive placed on a sheet, a sheet's parameter or a model of the project.</summary>
 /// <param name="Text">One or more lines.</param>
-/// <param name="Origin">The directive.</param>
+/// <param name="Origin">The directive, or the id that stands for the parameter or model.</param>
 public sealed record RawDirective(string Text, Origin Origin);
 
 /// <summary>

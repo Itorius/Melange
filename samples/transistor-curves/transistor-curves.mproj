@@ -1,10 +1,11 @@
 {
   "format": "melange.project",
-  "version": 1,
+  "version": 2,
   "name": "transistor-curves",
   "sheets": [
     "sheets/top.msch"
   ],
+  "models": "library/models.lib",
   "profiles": [
     {
       "name": "Output curves",

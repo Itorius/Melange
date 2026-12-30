@@ -15,6 +15,7 @@ using Melange.App.Workbench;
 using Melange.Application;
 using Melange.Application.Models;
 using Melange.Application.Notifications;
+using Melange.IO;
 using Melange.Netlist;
 using Melange.Simulation;
 
@@ -48,6 +49,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         LibraryPane = new LibraryPaneViewModel(Editor);
         Inspector = new InspectorViewModel(Editor);
         WaveformOverlay.DataContext = Inspector.Waveform;
+        ModelOverlay.DataContext = LibraryPane.Models;
         Simulation = new SimulationPaneViewModel(Editor);
         TitleProfilePicker.DataContext = Simulation;
         FindSimulator = FindSimulatorAsync;
@@ -89,6 +91,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         Commands.Handle(AppCommands.CancelRun, Run.CancelCommand);
         StatusProblems.DataContext = Problems = new ProblemsViewModel(Editor);
         Editor.InspectRequested += (_, _) => FocusInspector();
+        Editor.DefinitionsMoved += (_, moved) => ViewModel?.Notifications.Info("Not kept as text on the sheet", ProjectStore.Describe(moved));
         Editor.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(SchematicEditorViewModel.CanUndo) or nameof(SchematicEditorViewModel.CanRedo))
@@ -715,7 +718,7 @@ public sealed partial class MainWindow : Window, ICommandHost
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
         // The popups leave the keys they do not use alone instead of handling them: Windows makes no text of a handled key press.
-        if (SettingsOverlay.IsVisible || WaveformOverlay.IsVisible)
+        if (SettingsOverlay.IsVisible || WaveformOverlay.IsVisible || ModelOverlay.IsVisible)
         {
             return;
         }

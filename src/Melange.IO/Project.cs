@@ -36,6 +36,9 @@ public sealed record Project(string Name)
     /// <summary>Each sheet's file, relative to the project folder with <c>/</c> separators. Sheets without one get a path on save.</summary>
     public ImmutableDictionary<ObjectId, string> SheetPaths { get; init; } = ImmutableDictionary<ObjectId, string>.Empty;
 
+    /// <summary>The file of the project's models, relative to the project folder with <c>/</c> separators; null until there are some to save.</summary>
+    public string? ModelsPath { get; init; }
+
     /// <summary>Properties the files had that this version does not understand.</summary>
     public PreservedJson Preserved { get; init; } = PreservedJson.Empty;
 

@@ -20,6 +20,19 @@ public sealed class MigrationChain(IEnumerable<IMigration> migrations)
 
     public static MigrationChain None { get; } = new([]);
 
+    /// <summary>
+    /// The upgrades of Melange's own files. Version 2 of a sheet has parameters and version 2 of a project has models. Files
+    /// from before have them as directives, which <see cref="ProjectStore"/> moves, because that takes all sheets together.
+    /// </summary>
+    public static MigrationChain Default { get; } = new([new NothingToChange(SheetSerializer.Format, 1), new NothingToChange(ProjectSerializer.Format, 1)]);
+
+    private sealed record NothingToChange(string Format, int FromVersion) : IMigration
+    {
+        public void Apply(JsonObject document)
+        {
+        }
+    }
+
     /// <summary>Upgrades <paramref name="document"/> from <paramref name="version"/> to <paramref name="target"/>.</summary>
     public void Upgrade(JsonObject document, string format, int version, int target)
     {

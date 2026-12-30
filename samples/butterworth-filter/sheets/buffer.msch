@@ -242,22 +242,5 @@
       "text": "vcc and vee are global labels, so the block needs no supply pins"
     }
   ],
-  "directives": [
-    {
-      "id": "01KEX000060000000000000021",
-      "anchor": [
-        0,
-        320
-      ],
-      "text": ".model QN NPN(IS=50f BF=200 VAF=100 CJE=10p CJC=4p TF=400p)"
-    },
-    {
-      "id": "01KEX000060000000000000022",
-      "anchor": [
-        0,
-        344
-      ],
-      "text": ".model QP PNP(IS=10f BF=200 VAF=100 CJE=10p CJC=4p TF=600p)"
-    }
-  ]
+  "directives": []
 }

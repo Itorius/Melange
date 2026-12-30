@@ -108,6 +108,26 @@ public sealed class OptimizerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_parameter_of_the_sheet_gets_the_value_and_keeps_the_rest()
+    {
+        var session = Project(Cutoff(500, new OptimizationVariable("rs")), r1: "{Rs}");
+        var sheet = session.Schematic.Sheets[0].Id;
+        session.Execute(new SetSheetParameter(sheet, null, new("Rs", "2k") { Comment = "the source" }));
+        session.Execute(new SetSheetParameter(sheet, null, new("Twice", "{Rs*2}")));
+
+        var result = await Optimize(session);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(OptimizationStatus.Reached, result.Status);
+        session.Execute(result.Edit!);
+        var parameters = session.Schematic.Sheets[0].Parameters;
+        Assert.Equal("the source", parameters[0].Comment);
+        Assert.Equal(result.Values[0].After, parameters[0].Number!.Value, 1e-3 * result.Values[0].After);
+        Assert.NotEqual(2000, parameters[0].Number);
+        Assert.Equal(new("Twice", "{Rs*2}"), parameters[1]);
+    }
+
+    [Fact]
     public async Task Sweeps_and_tolerances_are_left_out_but_a_swept_parameter_keeps_a_value()
     {
         var session = Project(Cutoff(500, new OptimizationVariable("C1")), r1: "{Rs}");

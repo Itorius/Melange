@@ -1,5 +1,7 @@
+using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -35,6 +37,16 @@ public readonly struct ObjectId : IEquatable<ObjectId>, IComparable<ObjectId>, I
 
     /// <summary>A new id, greater than every id this process made before.</summary>
     public static ObjectId NewId() => Shared.Next();
+
+    /// <summary>
+    /// The id of something that is known by its name instead of an id of its own, such as a parameter: the same name always gives
+    /// the same id. Such ids do not sort by time.
+    /// </summary>
+    public static ObjectId FromName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return new(BinaryPrimitives.ReadUInt128BigEndian(SHA256.HashData(Encoding.UTF8.GetBytes(name))));
+    }
 
     internal static ObjectId FromParts(long timestampMilliseconds, UInt128 random) =>
         new(((UInt128)(ulong)timestampMilliseconds << 80) | (random & RandomMask));

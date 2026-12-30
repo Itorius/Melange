@@ -1,0 +1,3 @@
+.model QN NPN(IS=10f BF=200 VAF=80 IKF=100m RB=50 RC=1 RE=0.2)
+
+.model DS D(IS=5n N=1.8 RS=0.5 EG=1.11 XTI=3)

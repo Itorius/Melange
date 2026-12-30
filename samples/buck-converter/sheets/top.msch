@@ -1,8 +1,14 @@
 {
   "format": "melange.schematic",
-  "version": 1,
+  "version": 2,
   "id": "01KEX000090000000000000001",
   "name": "top",
+  "parameters": [
+    {
+      "name": "D",
+      "value": "0.42"
+    }
+  ],
   "components": [
     {
       "id": "01KEX000090000000000000002",
@@ -422,38 +428,5 @@
       "text": "Start-up is a long run: watch it settle live. With no control loop or soft start, it overshoots to 7.6 V"
     }
   ],
-  "directives": [
-    {
-      "id": "01KEX000090000000000000037",
-      "anchor": [
-        352,
-        320
-      ],
-      "text": ".param D=0.42"
-    },
-    {
-      "id": "01KEX000090000000000000038",
-      "anchor": [
-        352,
-        344
-      ],
-      "text": ".model PSW PMOS(VTO=-3 KP=5 RD=10m CBD=300p)"
-    },
-    {
-      "id": "01KEX000090000000000000039",
-      "anchor": [
-        352,
-        368
-      ],
-      "text": ".model NSW NMOS(VTO=3 KP=10 RD=5m CBD=300p)"
-    },
-    {
-      "id": "01KEX000090000000000000040",
-      "anchor": [
-        352,
-        392
-      ],
-      "text": ".model DSW D(IS=1u N=1.05 RS=20m CJO=200p)"
-    }
-  ]
+  "directives": []
 }

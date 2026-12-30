@@ -252,22 +252,5 @@
       "text": "The diode at the right is a thermometer: about -2 mV per degree at a fixed current"
     }
   ],
-  "directives": [
-    {
-      "id": "01KEX000010000000000000022",
-      "anchor": [
-        128,
-        256
-      ],
-      "text": ".model QN NPN(IS=10f BF=200 VAF=80 IKF=100m RB=50 RC=1 RE=0.2)"
-    },
-    {
-      "id": "01KEX000010000000000000023",
-      "anchor": [
-        128,
-        280
-      ],
-      "text": ".model DS D(IS=5n N=1.8 RS=0.5 EG=1.11 XTI=3)"
-    }
-  ]
+  "directives": []
 }

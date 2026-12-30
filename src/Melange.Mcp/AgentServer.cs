@@ -17,7 +17,7 @@ public static class AgentServer
         Melange is a schematic editor and front end for circuit simulators such as LTspice.
         A usual session: get_project (or open_project), place_component for each part, connect_pins, add_net_label for the nets of interest, run_erc, upsert_profile, run_simulation, then measure, get_vector_stats, sample_vectors or render_plot.
         Parts are addressed by name (R1), pins as part and pin (R1.2, V1.+), nets by name (out). Every circuit needs a ground part (melange-basic:ground).
-        In part values M and Meg are both mega and m is milli. In SPICE directives (profiles, add_directive) M is milli, as in SPICE.
+        In part values M and Meg are both mega and m is milli. In SPICE text (profiles, add_directive, set_model) M is milli, as in SPICE.
         Every change is one step the user can undo. Changes are only written to disk by save_project.
         """;
 

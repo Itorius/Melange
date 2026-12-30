@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -115,6 +116,7 @@ public sealed partial class ParameterRowViewModel : ObservableObject
 /// <summary>
 /// The Inspector pane, driven by the editor's selection: one part shows its designator and parameters, with a model
 /// picker for semiconductors; a port or net label shows its name and settings; several objects show how many there are.
+/// With nothing selected it shows the parameters of the sheet.
 /// </summary>
 public sealed partial class InspectorViewModel : ObservableObject
 {
@@ -131,6 +133,8 @@ public sealed partial class InspectorViewModel : ObservableObject
     private readonly SchematicEditorViewModel _editor;
     private ComponentInstance? _shown;
     private ComponentDefinition? _shownDefinition;
+    private ImmutableList<ProjectModel>? _shownModels;
+    private ObjectId? _shownSheet;
 
     /// <param name="editor">The editor whose selection is shown.</param>
     /// <param name="libraryModels">Model names for a device type from installed libraries (LTspice's), if any.</param>
@@ -140,7 +144,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         LibraryModels = libraryModels;
         editor.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(SchematicEditorViewModel.Selection) or nameof(SchematicEditorViewModel.Sheet))
+            if (e.PropertyName is nameof(SchematicEditorViewModel.Selection) or nameof(SchematicEditorViewModel.Sheet) or nameof(SchematicEditorViewModel.Models))
             {
                 Refresh();
             }
@@ -170,19 +174,83 @@ public sealed partial class InspectorViewModel : ObservableObject
 
     /// <summary>The selected port, when only that is selected.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasPort), nameof(HasNothing))]
+    [NotifyPropertyChangedFor(nameof(HasPort), nameof(HasNothing), nameof(HasSummary))]
     public partial Port? Port { get; private set; }
 
     public bool HasPort => Port is not null;
 
     /// <summary>The selected net label, when only that is selected.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasLabel), nameof(HasNothing))]
+    [NotifyPropertyChangedFor(nameof(HasLabel), nameof(HasNothing), nameof(HasSummary))]
     public partial NetLabel? Label { get; private set; }
 
     public bool HasLabel => Label is not null;
 
     public bool HasNothing => !HasComponent && !HasPort && !HasLabel;
+
+    /// <summary>Whether nothing is selected, so that the sheet itself is shown.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSummary))]
+    public partial bool HasSheet { get; private set; }
+
+    public bool HasSummary => HasNothing && !HasSheet;
+
+    [ObservableProperty]
+    public partial string SheetName { get; private set; } = "";
+
+    /// <summary>The parameters of the sheet, and at the end a new one that is being typed.</summary>
+    public ObservableCollection<SheetParameterRowViewModel> SheetParameters { get; } = [];
+
+    /// <summary>Adds an empty row, which becomes a parameter once it has a name and a value.</summary>
+    [RelayCommand]
+    private void AddSheetParameter()
+    {
+        if (SheetParameters is not [.., { Parameter: null }])
+        {
+            SheetParameters.Add(new SheetParameterRowViewModel(null, ChangeSheetParameter));
+        }
+    }
+
+    private void ChangeSheetParameter(SheetParameterRowViewModel row, SheetParameter? parameter)
+    {
+        if (row.Parameter is null && parameter is null)
+        {
+            SheetParameters.Remove(row);
+        }
+        else if (_editor.Sheet is { } sheet)
+        {
+            _editor.Apply(new SetSheetParameter(sheet.Id, row.Parameter?.Name, parameter));
+        }
+    }
+
+    /// <summary>Follows the sheet, and keeps the rows that stay, so that the keyboard stays in the field it is in.</summary>
+    private void ShowSheet(Sheet? sheet)
+    {
+        SheetName = sheet?.Name ?? "";
+        if (sheet?.Id != _shownSheet)
+        {
+            _shownSheet = sheet?.Id;
+            SheetParameters.Clear();
+        }
+
+        var parameters = sheet?.Parameters ?? [];
+        for (var i = 0; i < parameters.Count; i++)
+        {
+            if (i == SheetParameters.Count)
+            {
+                SheetParameters.Add(new SheetParameterRowViewModel(parameters[i], ChangeSheetParameter));
+            }
+            else if (SheetParameters[i].Parameter != parameters[i])
+            {
+                SheetParameters[i].Show(parameters[i]);
+            }
+        }
+
+        while (SheetParameters.Count > parameters.Count && SheetParameters[parameters.Count].Parameter is not null)
+        {
+            SheetParameters.RemoveAt(parameters.Count);
+        }
+    }
 
     /// <summary>Whether the part is a block, whose sheet can be opened.</summary>
     public bool IsBlock => Component?.Definition.SheetId is not null;
@@ -365,7 +433,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         Designator = Component?.Designator ?? "";
     }
 
-    /// <summary>The models a part of this definition can use: <c>.model</c> directives on the sheet first, then libraries.</summary>
+    /// <summary>The models a part of this definition can use: the project's own first, then <c>.model</c> directives on the sheet, then libraries.</summary>
     public IReadOnlyList<string> ModelsFor(ComponentRef definition)
     {
         if (!ModelTypes.TryGetValue(definition.ToString(), out var type))
@@ -375,7 +443,8 @@ public sealed partial class InspectorViewModel : ObservableObject
 
         var fromSheet = _editor.Sheet is { } sheet ? ModelDirectives(sheet, type) : [];
         var fromLibraries = LibraryModels?.Invoke(type) ?? [];
-        return [.. fromSheet.Concat([type]).Concat(fromLibraries).Distinct(StringComparer.OrdinalIgnoreCase)];
+        var fromProject = _editor.Models.Where(m => m.Type.Equals(type, StringComparison.OrdinalIgnoreCase)).Select(m => m.Name);
+        return [.. fromProject.Concat(fromSheet).Concat([type]).Concat(fromLibraries).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>The names of <c>.model NAME TYPE</c> lines in the sheet's directives whose type is <paramref name="type"/>.</summary>
@@ -418,6 +487,8 @@ public sealed partial class InspectorViewModel : ObservableObject
             ShowLabel(label);
         }
 
+        ShowSheet(sheet);
+        HasSheet = sheet is not null && selected.Count == 0;
         Summary = selected.Count switch
         {
             0 => "Nothing selected",
@@ -429,13 +500,14 @@ public sealed partial class InspectorViewModel : ObservableObject
 
         // A block's parameters come from its sheet, so they can change while the block does not.
         var definition = component is null ? null : _editor.Catalog.Find(component.Definition.ToString());
-        if (ReferenceEquals(component, _shown) && (ReferenceEquals(definition, _shownDefinition) || !IsBlock))
+        if (ReferenceEquals(component, _shown) && (ReferenceEquals(definition, _shownDefinition) || !IsBlock) && ReferenceEquals(_editor.Models, _shownModels))
         {
             return;
         }
 
         _shown = component;
         _shownDefinition = definition;
+        _shownModels = _editor.Models;
         Component = component;
         Parameters.Clear();
         if (component is null)
@@ -470,6 +542,7 @@ public sealed partial class InspectorViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(HasComponent));
         OnPropertyChanged(nameof(HasNothing));
+        OnPropertyChanged(nameof(HasSummary));
         OnPropertyChanged(nameof(IsBlock));
     }
 

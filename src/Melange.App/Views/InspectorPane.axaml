@@ -1,4 +1,4 @@
-<!-- The Inspector: the selected part's designator and parameters, with how each typed value reads. -->
+<!-- The Inspector: the selected part's designator and parameters, or those of the sheet, with how each typed value reads. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
@@ -7,7 +7,43 @@
              x:DataType="vm:InspectorViewModel">
   <Grid Margin="10">
     <TextBlock Text="{Binding Summary}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
-               TextWrapping="Wrap" IsVisible="{Binding HasNothing}" />
+               TextWrapping="Wrap" IsVisible="{Binding HasSummary}" />
+    <ScrollViewer IsVisible="{Binding HasSheet}">
+      <StackPanel Spacing="10">
+        <DockPanel>
+          <Button x:Name="AddParameterButton" DockPanel.Dock="Right" Classes="icon" Command="{Binding AddSheetParameterCommand}" Click="OnAddParameter"
+                  ToolTip.Tip="Add a parameter" AutomationProperties.Name="Add a parameter">
+            <mc:Icon Data="{StaticResource Icon.Plus}" />
+          </Button>
+          <TextBlock Text="{Binding SheetName, StringFormat='Parameters of {0}'}" Classes="subheading" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <ItemsControl x:Name="SheetParameterList" ItemsSource="{Binding SheetParameters}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Spacing="12" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:SheetParameterRowViewModel">
+              <StackPanel Spacing="4">
+                <Grid ColumnDefinitions="2*,Auto,3*,Auto">
+                  <TextBox Classes="parameterName" Text="{Binding Name}" PlaceholderText="Name" AutomationProperties.Name="Name" />
+                  <TextBlock Grid.Column="1" Text="=" Classes="muted" Margin="6,0" VerticalAlignment="Center" />
+                  <TextBox Grid.Column="2" Classes="parameterValue" Text="{Binding Value}" PlaceholderText="Value" AutomationProperties.Name="Value" />
+                  <Button Grid.Column="3" Classes="icon deleteParameter" Margin="4,0,0,0" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete the parameter" AutomationProperties.Name="Delete the parameter">
+                    <mc:Icon Data="{StaticResource Icon.Trash}" />
+                  </Button>
+                </Grid>
+                <TextBox Classes="parameterComment" Text="{Binding Comment}" PlaceholderText="What it is for" AutomationProperties.Name="What it is for" />
+                <TextBlock Text="{Binding Interpreted}" Classes="muted" FontSize="11" TextWrapping="Wrap" Classes.error="{Binding HasError}" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Classes="muted" TextWrapping="Wrap"
+                   Text="Part values use a parameter by its name in braces, as in {R*2}. When this sheet is a block, a parameter with a number for its value can be set for each block." />
+      </StackPanel>
+    </ScrollViewer>
     <StackPanel Spacing="10" IsVisible="{Binding HasPort}">
       <TextBlock Text="Port" Classes="subheading" />
       <StackPanel x:Name="PortGroup" Spacing="2">
