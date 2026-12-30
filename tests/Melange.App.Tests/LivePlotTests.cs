@@ -13,6 +13,7 @@ using Melange.Controls.Plotting;
 using Melange.IO;
 using Melange.Netlist;
 using Melange.Results;
+using Melange.Simulators.Ngspice;
 
 namespace Melange.App.Tests;
 
@@ -192,6 +193,69 @@ public sealed class LivePlotTests : IDisposable
             Screenshots.Save(frame, "live-unfinished");
         }
 
+        window.Close();
+    });
+
+    /// <summary>ngspice runs several steps at a time, so all of them grow.</summary>
+    [Fact]
+    public Task Steps_that_run_at_the_same_time_grow_together() => Headless.RunAsync(async () =>
+    {
+        static Plot Steps(int? settled, params int[] counts)
+        {
+            var t = counts.SelectMany(c => Enumerable.Range(0, c).Select(i => i * Stop / (Points - 1))).ToArray();
+            var v = counts.SelectMany((c, s) => Enumerable.Range(0, c).Select(i => s + ((double)i / Points))).ToArray();
+            return new Plot("Transient Analysis", AnalysisKind.Transient, new ResultVector("time", VectorKind.Time, new FakeBackend.Storage(t)),
+                [new ResultVector("V(out)", VectorKind.Voltage, new FakeBackend.Storage(v))],
+                [.. counts.Select((c, s) => new StepRange(s, counts.Take(s).Sum(), c, new Dictionary<string, double> { ["R"] = s }))], isComplex: false, settledCount: settled);
+        }
+
+        // The third has not written anything when the fourth has.
+        var backend = new FakeBackend { Live = [Steps(300, 300, 400), Steps(500, 500, 700, 0, 200), Steps(1700, Points, 700, 300, 400)], Results = _ => Steps(null, Points, Points, Points, Points) };
+        var window = await WindowAsync(backend);
+        var run = window.Run.RunCommand.ExecuteAsync(null);
+        backend.Release();
+        await UntilAsync(window, () => Drawn(window) == 700);
+        var plot = window.Results.SelectedPlot!;
+
+        backend.Release();
+        await UntilAsync(window, () => Drawn(window) == 1400);
+        Assert.Equal(4, plot.Steps.Count);
+
+        backend.Release();
+        await UntilAsync(window, () => Drawn(window) == 2400);
+        using (var frame = (WriteableBitmap)window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(frame, "live-parallel-steps");
+        }
+
+        backend.Release();
+        await run;
+        await UntilAsync(window, () => Drawn(window) == 4 * Points);
+        window.Close();
+    });
+
+    /// <summary>With the installed ngspice. Never run in CI.</summary>
+    [Fact]
+    [Trait("Requires", "ngspice")]
+    public Task The_plot_grows_while_ngspice_works() => Headless.RunAsync(async () =>
+    {
+        var ngspice = new NgspiceBackend();
+        var installation = (await ngspice.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
+        Assert.SkipWhen(installation is null, "ngspice is not installed.");
+        var window = await WindowAsync(new FakeBackend(), new SimulationProfile("Transient", new Tran(new Core.Units.Time(1), MaxStep: new Core.Units.Time(5e-7))));
+        window.LocateSimulator = _ => Task.FromResult(new SimulatorChoice(ngspice, installation));
+
+        var run = window.Run.RunCommand.ExecuteAsync(null);
+        await UntilAsync(window, () => window.Results.IsLive && Drawn(window) > 0);
+        var drawn = Drawn(window);
+        await UntilAsync(window, () => window.Results.IsLive && Drawn(window) > drawn);
+        using (var frame = (WriteableBitmap)window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(frame, "live-ngspice");
+        }
+
+        await run;
+        await UntilAsync(window, () => !window.Results.IsLive && Drawn(window) > 1_000_000);
         window.Close();
     });
 

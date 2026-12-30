@@ -81,7 +81,7 @@
                 <views:SimulatorSettingsView x:Name="LTspiceSettings" DataContext="{Binding LTspice}" />
                 <views:SimulatorSettingsView x:Name="NgspiceSettings" DataContext="{Binding Ngspice}" />
                 <CheckBox x:Name="PlotDuringRunsBox" Margin="130,0,0,0" IsChecked="{Binding PlotDuringRuns}"
-                          Content="Plot results while a simulation runs (LTspice)" />
+                          Content="Plot results while a simulation runs" />
               </StackPanel>
 
               </Panel>

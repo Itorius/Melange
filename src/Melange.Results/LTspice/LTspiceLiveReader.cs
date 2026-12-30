@@ -18,7 +18,7 @@ namespace Melange.Results.LTspice;
 /// <param name="maxBytes">Stop following after this much data (<see cref="IsFull"/>).</param>
 /// <param name="maxNewBytes">The most that is read in one look beyond what the last one saw.</param>
 /// <remarks>Not thread-safe, but the plots it returned stay as they are and can be read while it goes on.</remarks>
-public sealed class LTspiceLiveReader(string path, long maxBytes = LTspiceLiveReader.DefaultMaxBytes, int maxNewBytes = 1 << 26)
+public sealed class LTspiceLiveReader(string path, long maxBytes = LTspiceLiveReader.DefaultMaxBytes, int maxNewBytes = 1 << 26) : ILiveResults
 {
     /// <summary>512 MB, about 20 million points of 6 vectors.</summary>
     public const long DefaultMaxBytes = 512L << 20;
@@ -39,17 +39,16 @@ public sealed class LTspiceLiveReader(string path, long maxBytes = LTspiceLiveRe
     /// <summary>The parameter values of a step by its index; none when null, because LTspice only logs them at the end.</summary>
     public Func<int, IReadOnlyDictionary<string, double>>? StepParameters { get; init; }
 
-    /// <summary>What was read so far; null before the first two points.</summary>
+    /// <inheritdoc/>
     public Plot? Plot { get; private set; }
 
     /// <summary>The file cannot be followed: it is text, column-major, or has no x axis.</summary>
     public bool IsUnsupported { get; private set; }
 
-    /// <summary>The limit was reached; nothing more is read.</summary>
+    /// <inheritdoc/>
     public bool IsFull { get; private set; }
 
-    /// <summary>Reads what was added since the last call.</summary>
-    /// <returns>Whether there are new or other points, in a new <see cref="Plot"/>.</returns>
+    /// <inheritdoc/>
     public bool Poll(CancellationToken cancellationToken = default)
     {
         if (IsUnsupported || IsFull)

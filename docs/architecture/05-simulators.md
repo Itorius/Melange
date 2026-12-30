@@ -48,8 +48,8 @@ The controller runs one simulation at a time for a project and knows when result
   simulator does not survive a crash of Melange.
 - Reading the log is the backend's job.
 
-With `SimulationRunOptions.LiveResults`, the LTspice backend looks at the raw file every 250 ms while the simulator writes it and
-reports the results so far, see [live data](06-results.md#live-data). `RunExtent` (what the run is going to cover) turns the last point
+With `SimulationRunOptions.LiveResults`, the backends look at the raw file every 250 ms while the simulator writes it and
+report the results so far, see [live data](06-results.md#live-data). `RunExtent` (what the run is going to cover) turns the last point
 into a progress fraction.
 
 ## Backends
@@ -83,8 +83,7 @@ into a progress fraction.
 - **Time axis:** when a transient is saved from a time on, LTspice's results start at 0 and ngspice's at that time. Melange starts both at 0, and
   the times in its measurements refer to that axis.
 - **Before a run**, the problems list already names the parts ngspice cannot run (`INetlistDialect.CheckParts`) when the project runs on it.
-- **Not yet:** live results, and the parts of LTspice's library, whose models Melange does not give to
-  ngspice.
+- **Not yet:** the parts of LTspice's library, whose models Melange does not give to ngspice.
 - **Only in LTspice**, and an error or a warning in ngspice: `startup`, lists of frequencies, sines that stop after a number of cycles,
   PWL from a file or with repeats, `.step` of a model's parameter, `.meas` with expressions, `.ic` in an operating point, and options
   ngspice does not know. The current of a transistor's substrate and the flux of an inductor are not in the results.
