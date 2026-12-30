@@ -187,6 +187,34 @@ public sealed class NgspiceRunTests : IDisposable
         Assert.Equal([0.5, 1, 0.5], data.Measurements.Select(m => Math.Round(m.Value!.Value, 6)));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Results_that_are_saved_from_a_time_on_start_at_0(bool stepped)
+    {
+        Part("voltage", "V1", "a", "0", ("value", "PWL(0 0 10m {top})"));
+        Part("resistor", "R1", "a", "0", ("value", "1k"));
+        Directive(".param top=10");
+        var profile = new SimulationProfile("p", new Tran(new Time(10e-3), Start: new Time(4e-3), MaxStep: new Time(10e-6)))
+        {
+            Measurements = [new ValueAtMeasurement("early", "V(a)", 1e-3), new ValueWhenMeasurement("cross", "V(a)", new Crossing("V(a)", 9, CrossingEdge.Rise)), new RangeMeasurement("mean", RangeStatistic.Average, "V(a)", 1e-3, 3e-3)],
+            Sweeps = stepped ? [ParameterSweep.List(SweepTargetKind.Parameter, "top", [10, 20])] : [],
+        };
+
+        using var data = Results(await RunAsync(profile));
+
+        var plot = data.Plots[0];
+        Assert.All(plot.Steps, step =>
+        {
+            Assert.Equal(0, plot.Scale![step.Start], 1e-5);
+            Assert.Equal(6e-3, plot.Scale[step.Start + step.Count - 1], 1e-9);
+        });
+        double Of(string name) => data.Measurements.First(m => m.Name == name).Value!.Value;
+        Assert.Equal(5, Of("early"), 1e-3);
+        Assert.Equal(6, Of("mean"), 1e-3);
+        Assert.Equal(5e-3, data.Measurements.First(m => m.Name == "cross").At!.Value, 1e-7);
+    }
+
     /// <summary>A transistor in a block, with its own parameter.</summary>
     private ComponentInstance AmplifierBlock(string model)
     {

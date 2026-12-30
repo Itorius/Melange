@@ -26,7 +26,10 @@ public static partial class NgspiceRawReader
     /// <param name="path">The file.</param>
     /// <param name="sweep">What a DC sweep swept (<c>V1</c>), which the file does not say; null when not known.</param>
     /// <param name="stepParameters">The parameter values of each step, from 0, when the file has the steps Melange ran one by one.</param>
-    public static Dataset Open(string path, string? sweep = null, Func<int, IReadOnlyDictionary<string, double>>? stepParameters = null)
+    /// <param name="savedFrom">
+    /// The time from which a transient was saved. ngspice's times go on from there; as in LTspice, those of the dataset start at 0.
+    /// </param>
+    public static Dataset Open(string path, string? sweep = null, Func<int, IReadOnlyDictionary<string, double>>? stepParameters = null, double savedFrom = 0)
     {
         ArgumentNullException.ThrowIfNull(path);
         var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -77,7 +80,7 @@ public static partial class NgspiceRawReader
                     file.Position = stopped ? file.Length : start + length;
                 }
 
-                plots.Add(PlotOf(header, storages, sweep));
+                plots.Add(PlotOf(header, storages, sweep, savedFrom));
             }
 
             if (plots.Count == 0)
@@ -366,7 +369,7 @@ public static partial class NgspiceRawReader
         }
     }
 
-    private static Plot PlotOf(Header header, List<IVectorStorage> storages, string? sweep)
+    private static Plot PlotOf(Header header, List<IVectorStorage> storages, string? sweep, double savedFrom)
     {
         var name = header.PlotName.ToLowerInvariant();
         var kind = name switch
@@ -388,7 +391,7 @@ public static partial class NgspiceRawReader
             var (variable, type, _) = header.Variables[i];
             if (i == 0 && hasScale)
             {
-                scale = new ResultVector(ScaleName(variable, sweep), KindOf(type), storages[i]);
+                scale = new ResultVector(ScaleName(variable, sweep), KindOf(type), kind == AnalysisKind.Transient && savedFrom != 0 ? new ShiftedStorage(storages[i], savedFrom) : storages[i]);
             }
             else if (kind == AnalysisKind.Noise)
             {

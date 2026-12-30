@@ -214,6 +214,11 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
                     Fail(profile, $"step {step.Step} is {string.Join(' ', step.Parameters)}, but {string.Join(' ', other.Parameters)}");
                 }
 
+                if (Ends(step.At) is var (from, to) && Ends(other.At) is var (otherFrom, otherTo) && Math.Max(Math.Abs(from - otherFrom), Math.Abs(to - otherTo)) > 0.001 * Math.Abs(to - from))
+                {
+                    Fail(profile, $"step {step.Step} goes from {from} to {to}, but {otherFrom} to {otherTo}");
+                }
+
                 foreach (var missing in step.Signals.Keys.Except(other.Signals.Keys).Where(s => !IsKnownToBeMissing(s)))
                 {
                     Fail(profile, $"there is no {missing}");
@@ -254,6 +259,9 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
         }
 
         Assert.True(problems.Count == 0, string.Join('\n', problems));
+
+        static (double From, double To) Ends(string at) =>
+            at.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 1 } x ? (double.Parse(x[0], CultureInfo.InvariantCulture), double.Parse(x[^1], CultureInfo.InvariantCulture)) : default;
 
         static string Short(string values) => values.Length > 160 ? values[..160] + "..." : values;
     }

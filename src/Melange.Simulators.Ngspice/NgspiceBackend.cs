@@ -67,7 +67,9 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
         var netlist = source is null ? [] : File.ReadAllLines(source);
         var sweep = netlist.Select(l => SweepLine().Match(l)).FirstOrDefault(m => m.Success)?.Groups[1].Value;
         var steps = StepsOf(string.Join('\n', netlist));
-        var dataset = NgspiceRawReader.Open(raw, sweep, steps is null ? null : steps.ParametersOf);
+        var savedFrom = netlist.Where(l => l.StartsWith(".tran", StringComparison.OrdinalIgnoreCase))
+            .Select(l => AnalysisDirective.Parse(l, out _, out _)).OfType<Tran>().FirstOrDefault()?.Start?.Value ?? 0;
+        var dataset = NgspiceRawReader.Open(raw, sweep, steps is null ? null : steps.ParametersOf, savedFrom);
         var measurements = netlist
             .Where(l => l.StartsWith(NgspiceDialect.MeasurementComment, StringComparison.Ordinal))
             .Select(l => MeasurementDirective.Parse(l[NgspiceDialect.MeasurementComment.Length..]))
