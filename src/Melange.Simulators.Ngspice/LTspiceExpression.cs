@@ -37,8 +37,11 @@ internal sealed partial class LTspiceExpression
     /// <summary>Names that mean something without being defined.</summary>
     private static readonly HashSet<string> BuiltIn = new(StringComparer.OrdinalIgnoreCase) { "time", "temper", "hertz", "freq", "omega", "x" };
 
-    /// <summary>The names used that nothing defines: a part that uses the model has to give them.</summary>
-    public SortedSet<string> Undefined { get; private init; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Whether it stands in a subcircuit, whose parameters a part can set.</summary>
+    public required bool IsInSubcircuit { get; init; }
+
+    /// <summary>The names used that nothing defines: a part that uses the model has to give them, but not those with a value here.</summary>
+    public SortedDictionary<string, string?> Undefined { get; private init; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The names the model gives a meaning of its own: they hide what LTspice has under that name.</summary>
     public required IReadOnlySet<string> Own { get; init; }
@@ -51,7 +54,7 @@ internal sealed partial class LTspiceExpression
 
     /// <summary>For the body of a function, whose arguments are names of its own.</summary>
     public LTspiceExpression Within(IEnumerable<string> arguments) =>
-        new() { Own = Own.Union(arguments).ToHashSet(StringComparer.OrdinalIgnoreCase), Node = Node, Current = Current, Undefined = Undefined };
+        new() { Own = Own.Union(arguments).ToHashSet(StringComparer.OrdinalIgnoreCase), Node = Node, Current = Current, IsInSubcircuit = IsInSubcircuit, Undefined = Undefined };
 
     public string Translate(string text)
     {
@@ -107,12 +110,13 @@ internal sealed partial class LTspiceExpression
             return "temper";
         }
 
-        if (Constants.TryGetValue(name, out var constant))
+        // A part can set k and q, which are common names, without the model saying so.
+        if (Constants.TryGetValue(name, out var constant) && (!IsInSubcircuit || !name.Equals("k", StringComparison.OrdinalIgnoreCase) && !name.Equals("q", StringComparison.OrdinalIgnoreCase)))
         {
             return constant;
         }
 
-        Undefined.Add(name);
+        Undefined.TryAdd(name, constant);
         return name;
     }
 

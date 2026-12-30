@@ -7,9 +7,6 @@ internal static class NgspiceOptions
 {
     public const string Tolerance = "reltol";
 
-    /// <summary>For circuits with LTspice's models, see <see cref="NgspiceModels.HasLibraryModels"/>.</summary>
-    public const string LibraryTolerance = "1e-5";
-
     private static readonly FrozenSet<string> Known = new[]
     {
         "abstol", "absdv", "acct", "autostop", "badmos3", "bypass", "chgtol", "convabsstep", "convlimit", "convstep", "copynodesets", "cshunt",

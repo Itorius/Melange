@@ -99,6 +99,7 @@ internal sealed partial class LTspiceModelText
         {
             Own = scope.AllNames(),
             Node = Node,
+            IsInSubcircuit = scope.Header is not null,
             Current = (part, pin) => part.StartsWith('V') || part.StartsWith('v') ? PartName(part) : Ammeter(part, pin),
         };
 
@@ -146,10 +147,10 @@ internal sealed partial class LTspiceModelText
             var undefined = _expression.Undefined;
             if (undefined.Count > 0)
             {
-                header += (header.Contains(" params:", StringComparison.Ordinal) ? "" : " params:") + string.Concat(undefined.Select(u => $" {u}=0"));
+                header += (header.Contains(" params:", StringComparison.Ordinal) ? "" : " params:") + string.Concat(undefined.Select(u => $" {u.Key}={u.Value ?? "0"}"));
                 if (scope.Parent?.Parent is null)
                 {
-                    _needed.UnionWith(undefined);
+                    _needed.UnionWith(undefined.Where(u => u.Value is null).Select(u => u.Key));
                 }
             }
 
@@ -899,10 +900,13 @@ internal sealed partial class LTspiceModelText
         var count = Factor("m") * Factor("area");
         var v = new Term(null, Voltage(nodes[0], nodes[1])) / Factor("n");
         var ron = Get("ron", 1);
-        var current = (v / Get("roff", 1 / LTspiceFormula.Gmin)) + LTspiceFormula.Conducts(v - Get("vfwd", 0), (Term)1 / ron, Maybe("epsilon"), Maybe("ilimit"));
+        var off = (Term)1 / Get("roff", 1 / LTspiceFormula.Gmin);
+
+        // The resistance when it is off goes on in parallel, so that the slope above the threshold is that of Ron.
+        var current = (v * off) + LTspiceFormula.Conducts(v - Get("vfwd", 0), ((Term)1 / ron) - off, Maybe("epsilon"), Maybe("ilimit"));
         if (model["vrev"] is not null && Get("vrev", 0) is var reverse)
         {
-            current -= LTspiceFormula.Conducts(new Term(null, $"(-{v})") - reverse, (Term)1 / Get("rrev", ron), Maybe("revepsilon"), Maybe("revilimit"));
+            current -= LTspiceFormula.Conducts(new Term(null, $"(-{v})") - reverse, ((Term)1 / Get("rrev", ron)) - off, Maybe("revepsilon"), Maybe("revilimit"));
         }
 
         Line($"B{Added}{name} {nodes[0]} {nodes[1]} I={count * current}");

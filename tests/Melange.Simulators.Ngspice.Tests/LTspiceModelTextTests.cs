@@ -90,6 +90,14 @@ public class LTspiceModelTextTests
     }
 
     [Fact]
+    public void A_part_can_set_what_is_a_constant_otherwise()
+    {
+        var model = LTspiceModelText.Write(".subckt Part a b\nR1 a b {q}\n.ends\n");
+        Assert.Empty(model.Needed);
+        Assert.StartsWith(".subckt Part a b params: q=1.602176634e-19\nR1 a b {q}", Assert.Single(model.Blocks).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_comment_with_a_hash_is_a_comment() => Assert.Null(LTspiceModelText.Write("*# made by someone\n.subckt Part a b\n*#\nR1 a b 1\n.ends\n").Problem);
 
     [Fact]

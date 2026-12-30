@@ -21,6 +21,9 @@ internal sealed partial class NgspiceModels
         ("J", ["NJF", "PJF"]),
     ];
 
+    private const string ForTransistors = "1e-5";
+    private const string ForSubcircuits = "1e-4";
+
     // A library gives the same object for the same model, which is written once.
     private static readonly ConditionalWeakTable<LibraryModel, NgspiceModel> Written = [];
 
@@ -133,7 +136,7 @@ internal sealed partial class NgspiceModels
                 return;
             }
 
-            HasLibraryModels = true;
+            Tolerance = Tolerance == ForSubcircuits || Is(element, "X") ? ForSubcircuits : ForTransistors;
             _lines.AddRange(fresh.Select(b => b.Text));
             if (!written.Ignored.IsEmpty)
             {
@@ -152,10 +155,11 @@ internal sealed partial class NgspiceModels
     public IReadOnlyList<string> Lines => _lines;
 
     /// <summary>
-    /// Whether it uses models of LTspice's library. They need smaller tolerances than ngspice's own: with those, diodes turn off
+    /// The <c>reltol</c> for a circuit with models of LTspice's library; null without one. They need a smaller one than ngspice's own: with that, diodes turn off
     /// late, and some op-amps get a wrong operating point.
     /// </summary>
-    public bool HasLibraryModels { get; private set; }
+    /// <remarks>The smaller of the two makes some of the larger subcircuits fail, so it is for single diodes and transistors.</remarks>
+    public string? Tolerance { get; private set; }
 
     public IReadOnlyList<Diagnostic> Diagnostics => _diagnostics;
 
