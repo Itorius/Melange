@@ -56,6 +56,24 @@ public sealed class NgspiceBackendTests : IDisposable
     }
 
     [Fact]
+    public void Times_start_at_0_where_saving_starts_as_in_LTspice()
+    {
+        using (Measure("Transient Analysis", [4, 5, 7, 10], x => x, "TRAN early FIND V(a) AT=1", "TRAN late FIND V(a) AT=9"))
+        {
+        }
+
+        var netlist = Path.Combine(_folder, "m.cir");
+        File.AppendAllLines(netlist, [".tran 1 10 4"]);
+
+        using var data = _backend.OpenResults(new ResultFiles(netlist, null, [Path.Combine(_folder, "m.raw")]));
+
+        Assert.Equal([0, 1, 3, 6], data.Plots[0].Scale!.ToArray());
+        Assert.Equal(1, data.Plots[0].Scale![1]);
+        Assert.Equal(5, Value(data, "early"));
+        Assert.Null(Value(data, "late"));
+    }
+
+    [Fact]
     public void Measurements_of_an_AC_analysis_are_in_dB_with_a_phase()
     {
         using var data = Open("ac");

@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using Melange.Analysis;
 using Melange.App.Commands;
@@ -260,6 +262,60 @@ public sealed class SimulationPaneTests
         window.Settle();
         Assert.Equal(window.Simulation.Profiles[0], window.Editor.Session.ActiveProfile!.Name);
         Assert.Contains(pane.GetVisualDescendants().OfType<TextBox>(), box => box.Text == "10m" && box.IsEffectivelyVisible);
+        window.Close();
+    });
+
+    [Fact]
+    public void A_project_runs_on_LTspice_until_another_simulator_is_picked_and_can_go_back()
+    {
+        var (editor, pane) = NewPane();
+        var schematic = editor.Session.Schematic;
+        var changed = new List<string?>();
+        pane.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.Equal("LTspice", pane.SimulatorName);
+        Assert.Null(editor.Session.Project.PreferredSimulator);
+
+        pane.SimulatorName = "ngspice";
+
+        Assert.Equal("ngspice", editor.Session.Project.PreferredSimulator);
+        Assert.False(pane.CanCompress);
+        Assert.Contains(nameof(pane.SimulatorName), changed);
+        Assert.True(editor.Session.IsDirty);
+
+        pane.SimulatorName = "LTspice";
+
+        Assert.Equal("ltspice", editor.Session.Project.PreferredSimulator);
+        Assert.True(pane.CanCompress);
+        Assert.Same(schematic, editor.Session.Schematic);
+    }
+
+    [Fact]
+    public Task The_picker_shows_and_sets_the_simulator_that_run_looks_for() => Headless.RunAsync(async () =>
+    {
+        var window = new MainWindow { Width = 1280, Height = 800 };
+        var asked = new List<string>();
+        window.FindSimulator = (id, _) =>
+        {
+            asked.Add(id);
+            return Task.FromResult(new SimulatorChoice(new FakeBackend(), null));
+        };
+        window.Show();
+        window.Simulation.AddProfileCommand.Execute(AnalysisFormViewModel.TranType);
+        window.Commands.Execute(AppCommands.ShowSimulation);
+        window.Settle();
+        var pane = window.GetVisualDescendants().OfType<SimulationPane>().First(p => p.IsEffectivelyVisible);
+        var picker = pane.FindControl<ComboBox>("SimulatorPicker")!;
+        Assert.Equal("LTspice", picker.SelectedItem);
+
+        picker.SelectedItem = "ngspice";
+        window.Settle();
+        await window.LocateSimulator(TestContext.Current.CancellationToken);
+
+        Assert.Equal("ngspice", window.Editor.Session.Project.PreferredSimulator);
+        Assert.Equal(["ngspice"], asked);
+        Assert.False(pane.FindControl<ContentControl>("CompressField")!.IsVisible);
+        using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
+        Screenshots.Save(frame, "simulation-pane-ngspice");
         window.Close();
     });
 }

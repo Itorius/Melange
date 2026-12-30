@@ -1,8 +1,8 @@
 namespace Melange.Simulation.Provisioning;
 
 /// <summary>
-/// An installer a simulator's vendor publishes (docs/architecture/05-simulators.md, "Provisioning"): a Windows Installer package
-/// under an address of its own version, so its hash is known.
+/// What a simulator's vendor publishes to install it (docs/architecture/05-simulators.md, "Provisioning"): a Windows Installer package,
+/// or an archive to unpack, under an address of its own version, so its hash is known.
 /// </summary>
 /// <param name="SimulatorId">The backend id, such as <c>ltspice</c>.</param>
 /// <param name="DisplayName">The simulator's name, such as "LTspice".</param>
@@ -22,6 +22,11 @@ public sealed record SimulatorDownload(
     long SizeInBytes,
     string Sha256)
 {
+    /// <summary>
+    /// For an archive, the one folder in it, which is put among the user's programs under the same name; null for an installer.
+    /// </summary>
+    public string? ArchiveFolder { get; init; }
+
     /// <summary>Whether <paramref name="address"/> is HTTPS on the vendor's domain.</summary>
     public bool Allows(Uri address)
     {

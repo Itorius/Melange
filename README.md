@@ -11,8 +11,7 @@
 
 Draw a schematic, set up an analysis, run it and explore the results, all in one window. Melange has no simulation
 engine of its own: it runs [LTspice](https://www.analog.com/en/resources/design-tools-and-calculators/ltspice-simulator.html),
-which you install separately. The [command line](#command-line) can also run [ngspice](https://ngspice.sourceforge.io);
-ngspice in the app and QSPICE are planned.
+or [ngspice](https://ngspice.sourceforge.io), which you install separately. QSPICE is planned.
 
 > [!NOTE]
 > Melange is at an early stage and is developed on Windows. Expect rough edges, and please
@@ -37,15 +36,15 @@ Projects are plain JSON files that work well in git.
 
 | | Melange | Simulations |
 |---|---|---|
-| **Windows 10 and 11 (x64)** | Installer | LTspice |
-| **macOS** | [From source](#build-from-source), untested | LTspice for Mac, untested |
-| **Linux** | [From source](#build-from-source) | ngspice, from the command line. Melange does not run LTspice under Wine |
+| **Windows 10 and 11 (x64)** | Installer | LTspice or ngspice |
+| **macOS** | [From source](#build-from-source), untested | LTspice for Mac or ngspice, untested |
+| **Linux** | [From source](#build-from-source) | ngspice. Melange does not run LTspice under Wine |
 
 1. Download `Melange-<version>-Setup.exe` from the [latest release](https://github.com/Itorius/Melange/releases/latest)
    and run it. It needs no administrator rights and includes .NET. The installer is not signed, so Windows may warn
    about it: choose *More info*, then *Run anyway*.
 2. Install LTspice if you do not have it. *Settings > Simulators* can download it from Analog Devices and open its
-   installer.
+   installer. It can install ngspice too; pick it under *Run on* in the Simulation setup pane of a project.
 
 ## First simulation
 
@@ -93,7 +92,7 @@ dotnet run --project src/Melange.Cli -- netlist samples/rc-lowpass --profile Tra
 dotnet run --project src/Melange.Cli -- export samples/rc-lowpass --output rc.asc
 ```
 
-`run` and `optimize` use LTspice, or ngspice with `--simulator ngspice`. `--help` lists every command and option.
+`run` and `optimize` use the simulator of the project, LTspice if it has none; `--simulator ngspice` picks another. `--help` lists every command and option.
 
 ## Build from source
 

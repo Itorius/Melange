@@ -1,6 +1,8 @@
 using System.Buffers;
 using System.Net;
 using System.Security.Cryptography;
+using SharpCompress.Archives.SevenZip;
+using SharpCompress.Common;
 
 namespace Melange.Simulation.Provisioning;
 
@@ -8,6 +10,9 @@ public enum InstallStage
 {
     Downloading,
     Checking,
+
+    /// <summary>The archive is being unpacked.</summary>
+    Unpacking,
 
     /// <summary>The vendor's installer is open and the user works in it. It can no longer be cancelled from Melange.</summary>
     Installing,
@@ -42,14 +47,15 @@ public sealed record InstallResult(InstallStatus Status, string? Message = null)
 public delegate Task<int> ProgramRunner(string program, IReadOnlyList<string> arguments);
 
 /// <summary>
-/// Downloads a simulator's installer from its vendor, checks it, and opens it. The vendor's installer runs with its own
+/// Downloads a simulator's installer from its vendor, checks it, and opens it, or unpacks it when it is an archive. The vendor's installer runs with its own
 /// windows, so the user accepts the vendor's licence there; Melange never does that for them. A file that fails its check
 /// is deleted and never opened.
 /// </summary>
 /// <param name="http">Must not follow redirects by itself (<see cref="CreateClient"/>), so each address can be checked.</param>
 /// <param name="folder">Where the installer is kept while it is needed.</param>
 /// <param name="run">Runs programs; tests pass their own.</param>
-public sealed class SimulatorInstaller(HttpClient http, string folder, ProgramRunner? run = null)
+/// <param name="programs">Where archives are unpacked: the folder of the programs only this user has.</param>
+public sealed class SimulatorInstaller(HttpClient http, string folder, ProgramRunner? run = null, string? programs = null)
 {
     private const int MaxRedirects = 5;
     private const int BufferSize = 128 * 1024;
@@ -61,6 +67,7 @@ public sealed class SimulatorInstaller(HttpClient http, string folder, ProgramRu
     private const int MsiRestartStarted = 1641;
     private const int MsiRestartNeeded = 3010;
 
+    private readonly string _programs = programs ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs");
     private readonly ProgramRunner _run = run ?? RunProgramAsync;
 
     /// <summary>Give up on a server that sends nothing for this long.</summary>
@@ -79,7 +86,7 @@ public sealed class SimulatorInstaller(HttpClient http, string folder, ProgramRu
     {
         ArgumentNullException.ThrowIfNull(download);
         // A name of its own, so nothing left from an earlier try is in the way.
-        var file = Path.Combine(folder, $"{download.SimulatorId}-{Guid.NewGuid():N}.msi");
+        var file = Path.Combine(folder, $"{download.SimulatorId}-{Guid.NewGuid():N}{(download.ArchiveFolder is null ? ".msi" : Path.GetExtension(download.Url.AbsolutePath))}");
         try
         {
             Directory.CreateDirectory(folder);
@@ -87,10 +94,16 @@ public sealed class SimulatorInstaller(HttpClient http, string folder, ProgramRu
             progress?.Report(new InstallProgress(InstallStage.Checking));
             if (!string.Equals(download.Sha256, hash, StringComparison.OrdinalIgnoreCase))
             {
-                return new InstallResult(InstallStatus.Failed, $"The downloaded file is not the installer Melange expects from {download.Vendor}, so it was deleted without opening it.");
+                return new InstallResult(InstallStatus.Failed, $"The downloaded file is not the one Melange expects from {download.Vendor}, so it was deleted without opening it.");
             }
 
             cancellationToken.ThrowIfCancellationRequested();
+            if (download.ArchiveFolder is { } archiveFolder)
+            {
+                progress?.Report(new InstallProgress(InstallStage.Unpacking));
+                return await Task.Run(() => Unpack(download, file, archiveFolder, cancellationToken), cancellationToken).ConfigureAwait(false);
+            }
+
             progress?.Report(new InstallProgress(InstallStage.Installing));
             return await OpenAsync(download, file).ConfigureAwait(false);
         }
@@ -210,6 +223,64 @@ public sealed class SimulatorInstaller(HttpClient http, string folder, ProgramRu
             MsiBlockedByPolicy => new InstallResult(InstallStatus.Failed, "This computer's policy does not allow the installation."),
             _ => new InstallResult(InstallStatus.Failed, $"{download.DisplayName}'s installer stopped with error {exitCode}."),
         };
+    }
+
+    /// <summary>
+    /// Unpacks the archive beside where it goes and moves it there at the end, so that half of it is never found. Does not touch a
+    /// folder that is there already.
+    /// </summary>
+    private InstallResult Unpack(SimulatorDownload download, string file, string archiveFolder, CancellationToken cancellationToken)
+    {
+        var target = Path.Combine(_programs, archiveFolder);
+        if (Path.Exists(target))
+        {
+            return new InstallResult(InstallStatus.Failed, $"There is a folder {target} already. Rename or delete it, and try again.");
+        }
+
+        var unpacked = Path.Combine(_programs, $".melange-{Guid.NewGuid():N}");
+        try
+        {
+            var root = Path.GetFullPath(Directory.CreateDirectory(unpacked).FullName + Path.DirectorySeparatorChar);
+            using var archive = SevenZipArchive.OpenArchive(file);
+            using var reader = archive.ExtractAllEntries();
+            while (reader.MoveToNextEntry())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var path = Path.GetFullPath(Path.Combine(root, reader.Entry.Key ?? ""));
+                if (!path.StartsWith(root, StringComparison.Ordinal))
+                {
+                    throw new InvalidDataException("it has a file that belongs outside of it");
+                }
+
+                if (reader.Entry.IsDirectory)
+                {
+                    Directory.CreateDirectory(path);
+                    continue;
+                }
+
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                reader.WriteEntryTo(output);
+            }
+
+            Directory.Move(Path.Combine(root, archiveFolder), target);
+            return new InstallResult(InstallStatus.Finished);
+        }
+        catch (Exception e) when (e is SharpCompressException or InvalidDataException or InvalidOperationException)
+        {
+            return new InstallResult(InstallStatus.Failed, $"{download.DisplayName} could not be unpacked: {e.Message}");
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(unpacked, recursive: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Left behind; it has a name nothing looks for.
+            }
+        }
     }
 
     private static void Delete(string file)

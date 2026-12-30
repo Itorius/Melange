@@ -101,7 +101,7 @@ public static class AppCommands
         new(ExportPlot, "Export plot as image or PDF…", "Plot"),
         new(ExportCsv, "Export plotted data as CSV…", "Plot"),
         new(Settings, "Settings", "File", "Ctrl+OemComma", "Settings"),
-        new(SimulatorSettings, "Set up LTspice", "File"),
+        new(SimulatorSettings, "Set up simulators", "File"),
         new(ModelSettings, "Model libraries", "File"),
         new(AgentSettings, "AI agents", "File"),
         new(Exit, "Exit", "File", "Ctrl+Q"),

@@ -1,41 +1,53 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Melange.Simulation.Provisioning;
-using Melange.Simulators.LTspice;
 
 namespace Melange.App.ViewModels;
 
 /// <summary>
-/// Installing LTspice from the settings: shown while Melange does not find it. Downloads the vendor's installer, opens
-/// it, and looks again when it is closed.
+/// Installing a simulator from the settings: shown while Melange does not find it. Downloads the vendor's installer, opens
+/// it, and looks again when it is closed; an archive it unpacks itself.
 /// </summary>
-public sealed partial class LTspiceSetupViewModel : ObservableObject
+public sealed partial class SimulatorSetupViewModel : ObservableObject
 {
     private readonly Func<SimulatorDownload, IProgress<InstallProgress>, CancellationToken, Task<InstallResult>> _install;
+    private readonly Uri _page;
+    private readonly string _elsewhere;
     private CancellationTokenSource? _cancel;
 
+    /// <param name="name">The simulator's name.</param>
+    /// <param name="page">Where the vendor offers it.</param>
+    /// <param name="elsewhere">What to do when there is no download for this computer, in a sentence.</param>
     /// <param name="download">The installer for this computer; null when there is none to offer.</param>
     /// <param name="install">Downloads and opens it, as <see cref="SimulatorInstaller.InstallAsync"/> does.</param>
-    public LTspiceSetupViewModel(
+    public SimulatorSetupViewModel(
+        string name,
+        Uri page,
+        string elsewhere,
         SimulatorDownload? download,
         Func<SimulatorDownload, IProgress<InstallProgress>, CancellationToken, Task<InstallResult>> install)
     {
         _install = install ?? throw new ArgumentNullException(nameof(install));
+        Name = name;
+        _page = page;
+        _elsewhere = elsewhere;
         Download = download;
     }
 
+    public string Name { get; }
+
     public SimulatorDownload? Download { get; }
 
-    /// <summary>Raised on the UI thread after an installation from here, when LTspice is found.</summary>
+    /// <summary>Raised on the UI thread after an installation from here, when the simulator is found.</summary>
     public event EventHandler? Installed;
 
-    /// <summary>Looks for LTspice and sets <see cref="IsMissing"/>, given by the settings.</summary>
+    /// <summary>Looks for the simulator and sets <see cref="IsMissing"/>, given by the settings.</summary>
     public Func<Task>? Refresh { get; set; }
 
     /// <summary>Opens the vendor's page in the browser, given by the window.</summary>
     public Func<Uri, Task>? OpenPage { get; set; }
 
-    /// <summary>Whether LTspice is known to be missing; false until <see cref="Refresh"/> has looked.</summary>
+    /// <summary>Whether the simulator is known to be missing; false until <see cref="Refresh"/> has looked.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOffered))]
     public partial bool IsMissing { get; internal set; }
@@ -61,7 +73,7 @@ public sealed partial class LTspiceSetupViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsIndeterminate { get; private set; } = true;
 
-    /// <summary>How the last try ended, when LTspice is still missing or Windows has to restart; null for nothing to tell.</summary>
+    /// <summary>How the last try ended, when the simulator is still missing or Windows has to restart; null for nothing to tell.</summary>
     [ObservableProperty]
     public partial string? Outcome { get; private set; }
 
@@ -70,11 +82,14 @@ public sealed partial class LTspiceSetupViewModel : ObservableObject
 
     public bool HasDownload => Download is not null;
 
-    public string InstallText => $"Install LTspice {Download?.Version}";
+    public string InstallText => $"Install {Name} {Download?.Version}";
 
-    public string Explanation => Download is { } d
-        ? $"Melange can download LTspice {d.Version} ({InMegabytes(d.SizeInBytes)} MB) from {d.Url.Host} and open {d.Vendor}' installer. The installer asks you to accept its licence."
-        : "Melange cannot install LTspice on this computer. Download it from Analog Devices, install it and come back.";
+    public string Explanation => Download switch
+    {
+        null => $"Melange cannot install {Name} on this computer. {_elsewhere}",
+        { ArchiveFolder: not null } d => $"Melange can download {Name} {d.Version} ({InMegabytes(d.SizeInBytes)} MB) from {d.Url.Host} and unpack it to your programs. It is free, open-source software of {d.Vendor}; its licences come with it.",
+        var d => $"Melange can download {Name} {d.Version} ({InMegabytes(d.SizeInBytes)} MB) from {d.Url.Host} and open {d.Vendor}' installer. The installer asks you to accept its licence.",
+    };
 
     private bool CanInstall() => !IsBusy && HasDownload;
 
@@ -109,8 +124,9 @@ public sealed partial class LTspiceSetupViewModel : ObservableObject
             Outcome = result.Status switch
             {
                 InstallStatus.Failed => result.Message,
-                InstallStatus.RestartNeeded => "Restart Windows to finish installing LTspice.",
-                InstallStatus.Finished when IsMissing => "The installer was closed, and Melange still does not find LTspice. If you installed it in a folder of your own, set that folder here.",
+                InstallStatus.RestartNeeded => $"Restart Windows to finish installing {Name}.",
+                InstallStatus.Finished when IsMissing && download.ArchiveFolder is not null => $"{Name} was unpacked, but Melange does not find it.",
+                InstallStatus.Finished when IsMissing => $"The installer was closed, and Melange still does not find {Name}. If you installed it in a folder of your own, set that folder here.",
                 _ => null,
             };
             if (!IsMissing && result.Status is InstallStatus.Finished or InstallStatus.RestartNeeded)
@@ -133,7 +149,7 @@ public sealed partial class LTspiceSetupViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private Task ShowPageAsync() => OpenPage?.Invoke(LTspiceDownloads.Page) ?? Task.CompletedTask;
+    private Task ShowPageAsync() => OpenPage?.Invoke(_page) ?? Task.CompletedTask;
 
     private static long InMegabytes(long bytes) => bytes / 1_000_000;
 
@@ -143,9 +159,10 @@ public sealed partial class LTspiceSetupViewModel : ObservableObject
         Percent = progress.Total > 0 ? Math.Clamp(100.0 * progress.Received / progress.Total, 0, 100) : 0;
         Status = progress.Stage switch
         {
-            InstallStage.Downloading => $"Downloading LTspice · {InMegabytes(progress.Received)} of {InMegabytes(progress.Total)} MB",
+            InstallStage.Downloading => $"Downloading {Name} · {InMegabytes(progress.Received)} of {InMegabytes(progress.Total)} MB",
             InstallStage.Checking => "Checking the download…",
-            _ => "Continue in the LTspice installer.",
+            InstallStage.Unpacking => $"Unpacking {Name}…",
+            _ => $"Continue in the {Name} installer.",
         };
         if (progress.Stage == InstallStage.Installing)
         {

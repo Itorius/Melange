@@ -11,6 +11,7 @@ CommunityToolkit) and the licence of the Lucide icons. The `AddLicenses` target 
 | `Inter.txt` | The Inter font, in Avalonia.Fonts.Inter | SIL Open Font License 1.1 |
 | `MicroCom.txt` | MicroCom.Runtime | MIT |
 | `ModelContextProtocol.txt` | ModelContextProtocol.Core | Apache-2.0, older parts MIT |
+| `SharpCompress.txt` | SharpCompress | MIT |
 | `Tmds.DBus.txt` | Tmds.DBus.Protocol | MIT |
 | `Velopack.txt` | Velopack, its installer and updater | MIT |
 

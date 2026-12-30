@@ -296,4 +296,16 @@ public class NgspiceDialectTests
 
         Assert.Equal(artifact.SourceMap.OriginOfLine(lines.IndexOf("R1 melange_i_R1 0 1k") + 1), artifact.SourceMap.OriginOfLine(lines.IndexOf("Vmelange_i_R1 in melange_i_R1 0") + 1));
     }
+
+    [Fact]
+    public void Parts_the_simulator_cannot_run_are_told_before_a_run()
+    {
+        var (c, _, _, _) = Circuit.RcLowPass();
+        var part = c.Part("voltage", "V9", 300, 0, ("value", "PWL file=wave.txt"));
+
+        var problem = Assert.Single(DesignChecks.Run(c.RawDocument(), ComponentCatalog.Basic, dialect: new NgspiceDialect()).Diagnostics, d => d.Code == NgspiceCodes.UnsupportedWaveform);
+
+        Assert.Equal([part.Id], problem.Objects);
+        Assert.DoesNotContain(DesignChecks.Run(c.RawDocument(), ComponentCatalog.Basic, dialect: new Simulators.LTspice.LTspiceDialect()).Diagnostics, d => d.Code == NgspiceCodes.UnsupportedWaveform);
+    }
 }

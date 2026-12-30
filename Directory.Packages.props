@@ -18,6 +18,11 @@
     <PackageVersion Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
+  <ItemGroup Label="Installing simulators">
+    <!-- Not 1.0.0: it is older code under a newer number, and takes minutes to unpack an archive of many files. -->
+    <PackageVersion Include="SharpCompress" Version="0.50.12" />
+  </ItemGroup>
+
   <ItemGroup Label="MCP server">
     <PackageVersion Include="ModelContextProtocol.Core" Version="2.5.0" />
   </ItemGroup>

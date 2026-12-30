@@ -150,6 +150,27 @@ internal sealed class RatioStorage(IVectorStorage dividend, IVectorStorage divis
     public Complex GetComplex(int index) => GetReal(index);
 }
 
+/// <summary>A real vector less a number.</summary>
+internal sealed class ShiftedStorage(IVectorStorage values, double by) : IVectorStorage
+{
+    public int Length => values.Length;
+
+    public bool IsComplex => false;
+
+    public double GetReal(int index) => values.GetReal(index) - by;
+
+    public Complex GetComplex(int index) => GetReal(index);
+
+    public void ReadReal(int start, Span<double> destination)
+    {
+        values.ReadReal(start, destination);
+        foreach (ref var value in destination)
+        {
+            value -= by;
+        }
+    }
+}
+
 internal sealed class Disposables(params IDisposable?[] items) : IDisposable
 {
     public void Dispose()

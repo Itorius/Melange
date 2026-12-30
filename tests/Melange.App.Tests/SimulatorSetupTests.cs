@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media.Imaging;
-using Avalonia.VisualTree;
 using Melange.App.Commands;
 using Melange.App.Services;
 using Melange.App.ViewModels;
@@ -11,10 +10,11 @@ using Melange.Application.Settings;
 using Melange.Simulation;
 using Melange.Simulation.Provisioning;
 using Melange.Simulators.LTspice;
+using Melange.Simulators.Ngspice;
 
 namespace Melange.App.Tests;
 
-public sealed class LTspiceSetupTests : IDisposable
+public sealed class SimulatorSetupTests : IDisposable
 {
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("melange-setup-");
 
@@ -31,7 +31,8 @@ public sealed class LTspiceSetupTests : IDisposable
 
         public TaskCompletionSource<InstallResult> End { get; private set; } = new();
 
-        public LTspiceSetupViewModel Page(HostOs os = HostOs.Windows) => new(
+        public SimulatorSetupViewModel Page(HostOs os = HostOs.Windows) => new(
+            "LTspice", LTspiceDownloads.Page, "Download it.",
             LTspiceDownloads.For(os, Architecture.X64),
             (_, progress, token) =>
             {
@@ -41,7 +42,7 @@ public sealed class LTspiceSetupTests : IDisposable
             });
 
         /// <summary>The window's settings page, looking for LTspice where this says.</summary>
-        public SettingsViewModel Settings(LTspiceSetupViewModel setup) => new(AppCommands.CreateRegistry(), null, _ => Task.FromResult(Installation), setup);
+        public SettingsViewModel Settings(SimulatorSetupViewModel setup) => new(AppCommands.CreateRegistry(), null, (id, _) => Task.FromResult(id == "ltspice" ? Installation : null), setup);
 
         public SimulatorInstallation? Installation => IsInstalled ? new("ltspice", "LTspice.exe", "26.2.1", LTspiceLocator.KnownLocationSource) : null;
     }
@@ -56,14 +57,14 @@ public sealed class LTspiceSetupTests : IDisposable
         var installed = 0;
         setup.Installed += (_, _) => installed++;
         var window = new MainWindow { Width = 1200, Height = 760 };
-        window.LocateSimulator = _ => Task.FromResult(new SimulatorChoice(new LTspiceBackend(), fake.Installation));
+        window.FindSimulator = (id, _) => Task.FromResult(new SimulatorChoice(new LTspiceBackend(), id == "ltspice" ? fake.Installation : null));
         window.UseSettings(Settings(), setup);
         window.Show();
         Assert.True(window.Commands.Execute(AppCommands.SimulatorSettings));
         window.Settle();
         Assert.True(window.SettingsPage.ShowsSimulators);
-        var view = window.GetVisualDescendants().OfType<LTspiceSetupView>().Single();
-        Assert.True(view.Named<Button>("InstallLTspice").IsEffectivelyVisible);
+        var view = window.Named<SimulatorSettingsView>("LTspiceSettings");
+        Assert.True(view.Named<Button>("Install").IsEffectivelyVisible);
         Assert.False(view.Named<Button>("CancelInstall").IsEffectivelyVisible);
         Save(window, "settings-ltspice-missing");
 
@@ -73,7 +74,7 @@ public sealed class LTspiceSetupTests : IDisposable
         window.Settle();
         Assert.Equal("Downloading LTspice · 30 of 60 MB", setup.Status);
         Assert.Equal(50, setup.Percent);
-        Assert.False(view.Named<Button>("InstallLTspice").IsEffectivelyVisible);
+        Assert.False(view.Named<Button>("Install").IsEffectivelyVisible);
         Assert.True(view.Named<Button>("CancelInstall").IsEffectivelyVisible);
         Save(window, "settings-ltspice-downloading");
 
@@ -89,7 +90,7 @@ public sealed class LTspiceSetupTests : IDisposable
         Assert.Equal(1, installed);
         Assert.False(setup.IsOffered);
         Assert.Null(setup.Outcome);
-        Assert.False(view.Named<Button>("InstallLTspice").IsEffectivelyVisible);
+        Assert.False(view.Named<Button>("Install").IsEffectivelyVisible);
         window.Close();
     });
 
@@ -98,7 +99,7 @@ public sealed class LTspiceSetupTests : IDisposable
     {
         var fake = new FakeInstall();
         var setup = fake.Page();
-        await fake.Settings(setup).RefreshLTspiceAsync();
+        await fake.Settings(setup).RefreshSimulatorsAsync();
 
         var install = setup.InstallCommand.ExecuteAsync(null);
         Assert.False(setup.InstallCommand.CanExecute(null));
@@ -125,15 +126,52 @@ public sealed class LTspiceSetupTests : IDisposable
     {
         var installed = new FakeInstall { IsInstalled = true };
         var there = installed.Page();
-        await installed.Settings(there).RefreshLTspiceAsync();
+        await installed.Settings(there).RefreshSimulatorsAsync();
         Assert.False(there.IsOffered);
 
         var missing = new FakeInstall();
         var linux = missing.Page(HostOs.Linux);
-        await missing.Settings(linux).RefreshLTspiceAsync();
+        await missing.Settings(linux).RefreshSimulatorsAsync();
         Assert.True(linux.IsOffered);
         Assert.False(linux.HasDownload);
         Assert.False(linux.InstallCommand.CanExecute(null));
+    });
+
+    [Fact]
+    public Task Ngspice_is_unpacked_instead_of_installed() => Headless.RunAsync(async () =>
+    {
+        IProgress<InstallProgress>? told = null;
+        var end = new TaskCompletionSource<InstallResult>();
+        var isInstalled = false;
+        var setup = new SimulatorSetupViewModel("ngspice", NgspiceDownloads.Page, "Use a package manager.", NgspiceDownloads.For(HostOs.Windows, Architecture.X64), (_, progress, _) =>
+        {
+            told = progress;
+            return end.Task;
+        });
+        var window = new MainWindow { Width = 1200, Height = 760 };
+        window.FindSimulator = (id, _) => Task.FromResult(new SimulatorChoice(new NgspiceBackend(), id == "ltspice" || isInstalled ? new(id, id + ".exe", "47", NgspiceLocator.KnownLocationSource) : null));
+        window.UseSettings(Settings(), null, setup);
+        window.Show();
+        window.Commands.Execute(AppCommands.SimulatorSettings);
+        window.Settle();
+        var view = window.Named<SimulatorSettingsView>("NgspiceSettings");
+        Assert.True(view.Named<Button>("Install").IsEffectivelyVisible);
+        Assert.Equal("Install ngspice 47", setup.InstallText);
+        Assert.Contains("(13 MB) from downloads.sourceforge.net and unpack it", setup.Explanation, StringComparison.Ordinal);
+        Save(window, "settings-ngspice-missing");
+
+        var install = setup.InstallCommand.ExecuteAsync(null);
+        told!.Report(new InstallProgress(InstallStage.Unpacking));
+        await Task.Yield();
+        window.Settle();
+        Assert.Equal("Unpacking ngspice…", setup.Status);
+
+        isInstalled = true;
+        end.SetResult(new InstallResult(InstallStatus.Finished));
+        await install;
+        Assert.False(setup.IsOffered);
+        Assert.Equal("Found ngspice 47 at:", window.SettingsPage.Ngspice.Status);
+        window.Close();
     });
 
     [Fact]

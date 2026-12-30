@@ -13,6 +13,7 @@ public class LicenseTests
         ["Dock."] = "Dock.txt",
         ["MicroCom."] = "MicroCom.txt",
         ["ModelContextProtocol."] = "ModelContextProtocol.txt",
+        ["SharpCompress"] = "SharpCompress.txt",
         ["Tmds.DBus."] = "Tmds.DBus.txt",
         ["Velopack"] = "Velopack.txt",
     };

@@ -57,12 +57,12 @@ public sealed class SettingsPageTests
         var path = Path.Combine(Path.GetTempPath(), $"melange-{Guid.NewGuid():N}", "settings.json");
         var settings = new SettingsService(new SettingsStore(path));
         var page = new SettingsViewModel(AppCommands.CreateRegistry(), settings);
-        Assert.Equal("", page.LTspiceExecutable);
+        Assert.Equal("", page.LTspice.Executable);
 
-        page.LTspiceExecutable = @" D:\Tools\LTspice\LTspice.exe ";
+        page.LTspice.Executable = @" D:\Tools\LTspice\LTspice.exe ";
         Assert.Equal(@"D:\Tools\LTspice\LTspice.exe", new SettingsService(new SettingsStore(path)).Current.LTspiceExecutable);
 
-        page.LTspiceExecutable = "";
+        page.LTspice.Executable = "";
         Assert.Null(settings.Current.LTspiceExecutable);
     }
 
@@ -79,27 +79,33 @@ public sealed class SettingsPageTests
     public void The_settings_say_which_LTspice_is_used(string entered, string? source, string status, bool isProblem)
     {
         var found = source is null ? null : LTspiceAt(Installed, source);
-        var page = new SettingsViewModel(AppCommands.CreateRegistry(), TempSettings(), _ => Task.FromResult(found)) { LTspiceExecutable = entered };
-        Assert.Null(page.LTspiceStatus);
+        var page = new SettingsViewModel(AppCommands.CreateRegistry(), TempSettings(), (id, _) => Task.FromResult(id == "ltspice" ? found : null));
+        page.LTspice.Executable = entered;
+        Assert.Null(page.LTspice.Status);
 
         page.Open();
 
-        Assert.Equal(status, page.LTspiceStatus);
-        Assert.Equal(found?.Executable, page.LTspiceLocation);
-        Assert.Equal(isProblem, page.HasLTspiceProblem);
+        Assert.Equal(status, page.LTspice.Status);
+        Assert.Equal(found?.Executable, page.LTspice.Location);
+        Assert.Equal(isProblem, page.LTspice.HasProblem);
     }
 
     [Fact]
     public Task A_new_LTspice_location_is_looked_up_at_once_and_an_older_search_does_not_replace_it() => Headless.RunAsync(async () =>
     {
         var searches = new List<TaskCompletionSource<SimulatorInstallation?>>();
-        var page = new SettingsViewModel(AppCommands.CreateRegistry(), TempSettings(), _ =>
+        var page = new SettingsViewModel(AppCommands.CreateRegistry(), TempSettings(), (id, _) =>
         {
+            if (id != "ltspice")
+            {
+                return Task.FromResult<SimulatorInstallation?>(null);
+            }
+
             searches.Add(new TaskCompletionSource<SimulatorInstallation?>());
             return searches[^1].Task;
         });
         page.Open();
-        page.LTspiceExecutable = @"D:\LTspice.exe";
+        page.LTspice.Executable = @"D:\LTspice.exe";
         Assert.Equal(2, searches.Count);
 
         searches[1].SetResult(LTspiceAt(@"D:\LTspice.exe", LTspiceLocator.ConfiguredSource));
@@ -107,8 +113,24 @@ public sealed class SettingsPageTests
         await Task.WhenAll(searches.Select(s => s.Task));
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-        Assert.Equal(@"D:\LTspice.exe", page.LTspiceLocation);
+        Assert.Equal(@"D:\LTspice.exe", page.LTspice.Location);
     });
+
+    [Fact]
+    public void Ngspice_is_no_problem_until_a_wrong_place_is_entered()
+    {
+        var settings = TempSettings();
+        var page = new SettingsViewModel(AppCommands.CreateRegistry(), settings, (_, _) => Task.FromResult<SimulatorInstallation?>(null));
+        page.Open();
+        Assert.Equal("ngspice was not found. Enter where it is above.", page.Ngspice.Status);
+        Assert.False(page.Ngspice.HasProblem);
+
+        page.Ngspice.Executable = @" D:\Spice64 ";
+
+        Assert.Equal(@"D:\Spice64", settings.Current.NgspiceExecutable);
+        Assert.Null(settings.Current.LTspiceExecutable);
+        Assert.True(page.Ngspice.HasProblem);
+    }
 
     [Fact]
     public void Plotting_during_a_run_is_on_until_turned_off()
@@ -275,7 +297,7 @@ public sealed class SettingsPageTests
         CommandSettings.Bind(window.Commands.Registry, settings);
         window.UseSettings(settings);
         var installation = LTspiceAt(Installed, LTspiceLocator.KnownLocationSource);
-        window.LocateSimulator = _ => Task.FromResult(new SimulatorChoice(new FakeBackend(), installation));
+        window.FindSimulator = (id, _) => Task.FromResult(new SimulatorChoice(new FakeBackend(), id == "ltspice" ? installation : null));
         window.Show();
         window.Commands.Execute(AppCommands.Settings);
         var page = window.SettingsPage;
@@ -289,13 +311,13 @@ public sealed class SettingsPageTests
         }
 
         page.Section = SettingsViewModel.Sections[1];
-        Assert.Equal(Installed, window.Named<SelectableTextBlock>("LTspiceLocationText").Text);
+        Assert.Equal(Installed, window.Named<SimulatorSettingsView>("LTspiceSettings").Named<SelectableTextBlock>("LocationText").Text);
         using (var simulators = (WriteableBitmap)window.CaptureRenderedFrame()!)
         {
             Screenshots.Save(simulators, $"settings-simulators-{variantName.ToLowerInvariant()}");
         }
 
-        page.LTspiceExecutable = @"D:\Wrong";
+        page.LTspice.Executable = @"D:\Wrong";
         window.Settle();
         using (var wrong = (WriteableBitmap)window.CaptureRenderedFrame()!)
         {
