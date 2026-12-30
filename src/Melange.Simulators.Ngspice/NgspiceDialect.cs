@@ -184,6 +184,12 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
             text.Line(MeasurementComment + card);
         }
 
+        if (models.HasLibraryModels && !document.Profile.Options.Keys.Contains(NgspiceOptions.Tolerance, StringComparer.OrdinalIgnoreCase)
+            && !document.RawDirectives.Any(d => d.Text.Contains(NgspiceOptions.Tolerance, StringComparison.OrdinalIgnoreCase)))
+        {
+            text.Line($".options {NgspiceOptions.Tolerance}={NgspiceOptions.LibraryTolerance}");
+        }
+
         foreach (var (name, value) in document.Profile.Options.Where(o => NgspiceOptions.IsKnown(o.Key)))
         {
             text.Line($".options {name}={value}");

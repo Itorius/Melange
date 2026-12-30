@@ -14,12 +14,21 @@ internal sealed partial class LTspiceScope(LTspiceScope? parent, string? header)
     /// <summary>The statements in order; one that is a scope is a subcircuit inside this one.</summary>
     public List<object> Content { get; } = [];
 
-    public Dictionary<string, LTspiceModel> Models { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public List<LTspiceModel> Models { get; } = [];
 
     /// <summary>The functions and parameters it defines.</summary>
     public HashSet<string> Names { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public LTspiceModel? FindModel(string name) => Models.GetValueOrDefault(name) ?? Parent?.FindModel(name);
+    public LTspiceModel? FindModel(string name) =>
+        Models.Find(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? Parent?.FindModel(name);
+
+    /// <summary>The model a part with this letter means: LTspice allows one of the same name for each kind of part.</summary>
+    public LTspiceModel? FindModel(string name, char letter) =>
+        Models.Find(m => m.Letter == letter && m.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? Parent?.FindModel(name, letter) ?? FindModel(name);
+
+    /// <summary>The name ngspice gets for a model, which has to be the only one of it.</summary>
+    public string NameOf(LTspiceModel model) =>
+        Models.Exists(m => m.Letter == model.Letter && m.Name.Equals(model.Name, StringComparison.OrdinalIgnoreCase)) ? FindModel(model.Name) is { } first && first.Letter != model.Letter ? $"{model.Name}_melange_{model.Letter}" : model.Name : Parent?.NameOf(model) ?? model.Name;
 
     /// <summary>Every name that has a meaning here.</summary>
     public HashSet<string> AllNames()
@@ -53,7 +62,7 @@ internal sealed partial class LTspiceScope(LTspiceScope? parent, string? header)
 
             if (Starts(statement, ".model") && LTspiceModel.Parse(statement) is { } model)
             {
-                scope.Models.TryAdd(model.Name, model);
+                scope.Models.Add(model);
             }
             else if (Starts(statement, ".func") && Function().Match(statement) is { Success: true } function)
             {
@@ -173,6 +182,15 @@ internal sealed partial record LTspiceModel(string Name, string? Like, string Ty
         return new LTspiceModel(match.Groups["name"].Value, match.Groups["like"] is { Success: true } like ? like.Value : null, match.Groups["type"].Value.ToUpperInvariant(),
             [.. LTspiceScope.Words(plain).Select(w => w.IndexOf('=', StringComparison.Ordinal) is > 0 and var equals ? (w[..equals].ToLowerInvariant(), (string?)w[(equals + 1)..]) : (w.ToLowerInvariant(), null))]);
     }
+
+    /// <summary>What the parts that use it start with.</summary>
+    public char Letter => Type switch
+    {
+        "NPN" or "PNP" => 'Q',
+        "VDMOS" or "NMOS" or "PMOS" => 'M',
+        "NJF" or "PJF" => 'J',
+        _ => Type[0],
+    };
 
     /// <summary>The value of a parameter; the last one counts.</summary>
     public string? this[string parameter] => Parameters.LastOrDefault(p => p.Name == parameter).Value;

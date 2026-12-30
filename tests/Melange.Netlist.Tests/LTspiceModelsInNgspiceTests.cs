@@ -94,6 +94,7 @@ public sealed class LTspiceModelsInNgspiceTests : IDisposable
         var artifact = Write();
 
         Assert.Empty(artifact.Diagnostics);
+        Assert.Contains("\n.options reltol=1e-5\n", artifact.Text, StringComparison.Ordinal);
         Assert.Equal(".model DPLAIN D(is=1n)", Assert.Single(artifact.Text.Split('\n'), l => l.StartsWith(".model", StringComparison.Ordinal)));
     }
 

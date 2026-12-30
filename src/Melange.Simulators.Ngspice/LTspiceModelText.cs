@@ -26,6 +26,7 @@ internal sealed record NgspiceModel(ImmutableArray<NgspiceBlock> Blocks, string?
 internal sealed partial class LTspiceModelText
 {
     private const string Added = "melange_";
+    private const string LeastSubthreshold = "0.03";
 
     /// <summary>What LTspice shows in its model picker, or uses for a part's rating.</summary>
     private static readonly HashSet<string> Ratings = new(StringComparer.OrdinalIgnoreCase)
@@ -164,6 +165,14 @@ internal sealed partial class LTspiceModelText
         var words = LTspiceScope.Words(line);
         var nodes = words.Skip(2).TakeWhile(w => !w.Contains('=', StringComparison.Ordinal) && !IsParams(w)).Select(Node).ToList();
         var parameters = words.Skip(2 + nodes.Count).Where(w => !IsParams(w)).Select(Assignment).ToList();
+        if (parameters.Count > 0 && words[1].Contains('.', StringComparison.Ordinal))
+        {
+            // ngspice does not find such a name when it has parameters, so one without them stands in front.
+            var inside = Added + Spelled(words[1]);
+            Line($".subckt {words[1]} {string.Join(' ', nodes)}\nX1 {string.Join(' ', nodes)} {inside}\n.ends");
+            words[1] = inside;
+        }
+
         return string.Join(' ', [".subckt", words[1], .. nodes, .. parameters.Count == 0 ? [] : parameters.Prepend("params:")]);
     }
 
@@ -270,8 +279,11 @@ internal sealed partial class LTspiceModelText
         }
 
         var parameters = new List<string>();
-        foreach (var (name, value) in model.Parameters)
+        foreach (var (written, value) in model.Parameters)
         {
+            // Two names for one parameter in LTspice.
+            var name = model.Type == "VDMOS" && written == "cgso" ? "cgs" : written;
+
             // The rating of a power MOSFET, not a parameter of its curves.
             if (Ratings.Contains(name) || (model.Type == "VDMOS" && name == "ron"))
             {
@@ -287,7 +299,35 @@ internal sealed partial class LTspiceModelText
             parameters.Add(value is null ? name : $"{name}={Value(value)}");
         }
 
-        Line($".model {model.Name} {(model.Like is null ? "" : $"ako:{model.Like} ")}{model.Type}({string.Join(' ', parameters)})");
+        if (model.Type == "VDMOS" && model.Like is null)
+        {
+            AddVdmosDefaults(parameters);
+        }
+
+        Line($".model {_scope.NameOf(model)} {(model.Like is null ? "" : $"ako:{model.Like} ")}{model.Type}({string.Join(' ', parameters)})");
+    }
+
+    /// <summary>
+    /// What ngspice assumes for a power MOSFET is not what LTspice does: LTspice has no capacitance and no subthreshold current that the
+    /// model does not name. ngspice needs a little of the latter: below 0.03 it finds no solution for many of the standard models.
+    /// </summary>
+    private static void AddVdmosDefaults(List<string> parameters)
+    {
+        foreach (var name in new[] { "cgs", "cgdmin", "cgdmax", "cjo" }.Where(n => !parameters.Exists(p => p.StartsWith(n + "=", StringComparison.Ordinal))))
+        {
+            parameters.Add(name + "=0");
+        }
+
+        const string Subthreshold = "ksubthres=";
+        var at = parameters.FindLastIndex(p => p.StartsWith(Subthreshold, StringComparison.Ordinal));
+        if (at < 0)
+        {
+            parameters.Add(Subthreshold + LeastSubthreshold);
+        }
+        else if (Term.Parse(parameters[at][Subthreshold.Length..]).Number < 0.03)
+        {
+            parameters[at] = Subthreshold + LeastSubthreshold;
+        }
     }
 
     /// <summary>A parameter of a model, or of the one it is a variant of.</summary>
@@ -345,7 +385,16 @@ internal sealed partial class LTspiceModelText
                 Line($"{name} {string.Join(' ', Nodes(words, 4))} {string.Join(' ', words.Skip(5).Select(w => w.Contains('=', StringComparison.Ordinal) ? Assignment(w) : w))}");
                 break;
             case 'K':
-                Line($"{name} {string.Join(' ', words.Skip(1).Take(words.Count - 2).Select(PartName))} {Value(words[^1])}");
+                // ngspice couples two at a time.
+                var coupled = words.Skip(1).Take(words.Count - 2).Select(PartName).ToList();
+                for (var i = 0; i < coupled.Count; i++)
+                {
+                    for (var j = i + 1; j < coupled.Count; j++)
+                    {
+                        Line($"{name}{(coupled.Count == 2 ? "" : $"_{i}_{j}")} {coupled[i]} {coupled[j]} {Value(words[^1])}");
+                    }
+                }
+
                 break;
             case 'X':
                 WriteSubcircuit(name, words);
@@ -411,10 +460,10 @@ internal sealed partial class LTspiceModelText
     private void WriteResistor(string name, List<string> words)
     {
         var nodes = Nodes(words, 2);
-        var rest = words.Skip(3).ToList();
         List<string> line = [name, .. nodes];
-        foreach (var word in rest)
+        for (var i = 3; i < words.Count; i++)
         {
+            var word = words[i];
             if (word.StartsWith("r=", StringComparison.OrdinalIgnoreCase))
             {
                 line.Add($"r={Value(word[2..])}");
@@ -425,7 +474,18 @@ internal sealed partial class LTspiceModelText
             }
             else if (word.StartsWith("tc=", StringComparison.OrdinalIgnoreCase))
             {
-                line.AddRange(word[3..].Split(',', StringSplitOptions.TrimEntries).Take(2).Select((c, i) => $"tc{i + 1}={Value(c)}"));
+                // Up to six coefficients, also with spaces between them; ngspice knows two.
+                var coefficients = word[3..].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+                while (i + 1 < words.Count && Plain().IsMatch(words[i + 1]))
+                {
+                    coefficients.Add(words[++i]);
+                }
+
+                line.AddRange(coefficients.Take(2).Select((c, n) => $"tc{n + 1}={Value(c)}"));
+                if (coefficients.Skip(2).Any(c => !TermOf(c).IsZero))
+                {
+                    _ignored.Add("tc3");
+                }
             }
             else if (word.Contains('=', StringComparison.Ordinal))
             {
@@ -474,6 +534,22 @@ internal sealed partial class LTspiceModelText
         }
 
         Line(line + Given(extras, "ic", "m", "temp"));
+        if (extras.TryGetValue("ic", out var initial))
+        {
+            // LTspice holds it while it looks for the operating point; ngspice can for a voltage to ground.
+            if (second == "0")
+            {
+                Line($".ic V({first})={Value(initial)}");
+            }
+            else if (first == "0")
+            {
+                Line($".ic V({second})={{-({TermOf(initial)})}}");
+            }
+            else
+            {
+                _ignored.Add("ic");
+            }
+        }
     }
 
     /// <summary>Puts the series resistance and inductance of a part in front of it, and gives the node after them.</summary>
@@ -711,7 +787,7 @@ internal sealed partial class LTspiceModelText
     private void WriteSwitch(string name, List<string> words)
     {
         var nodes = Nodes(words, 4);
-        var model = words.Count > 5 ? _scope.FindModel(words[5]) : null;
+        var model = words.Count > 5 ? _scope.FindModel(words[5], 'S') : null;
         if (model is null)
         {
             throw new UnsupportedModelException($"the switch {words[0]} without its model");
@@ -802,11 +878,11 @@ internal sealed partial class LTspiceModelText
     private void WriteDiode(string name, List<string> words)
     {
         var nodes = Nodes(words, 2);
-        var model = words.Count > 3 ? _scope.FindModel(words[3]) : null;
+        var model = words.Count > 3 ? _scope.FindModel(words[3], 'D') : null;
         if (model is null || !IsIdeal(model))
         {
             var extras = Extras(words, words.Skip(4).Where(w => w.Contains('=', StringComparison.Ordinal)), "m", "temp", "area", "ic");
-            var line = $"{name} {string.Join(' ', nodes)} {words.ElementAtOrDefault(3) ?? "D"}{string.Concat(words.Skip(4).Where(w => !w.Contains('=', StringComparison.Ordinal)).Select(w => " " + Value(w)))}";
+            var line = $"{name} {string.Join(' ', nodes)} {(model is null ? words.ElementAtOrDefault(3) ?? "D" : _scope.NameOf(model))}{string.Concat(words.Skip(4).Where(w => !w.Contains('=', StringComparison.Ordinal)).Select(w => " " + Value(w)))}";
             Line(line + string.Concat(extras.Select(e => $" {e.Key}={Value(e.Value)}")));
             return;
         }
@@ -824,7 +900,7 @@ internal sealed partial class LTspiceModelText
         var v = new Term(null, Voltage(nodes[0], nodes[1])) / Factor("n");
         var ron = Get("ron", 1);
         var current = (v / Get("roff", 1 / LTspiceFormula.Gmin)) + LTspiceFormula.Conducts(v - Get("vfwd", 0), (Term)1 / ron, Maybe("epsilon"), Maybe("ilimit"));
-        if (Maybe("vrev") is { } reverse)
+        if (model["vrev"] is not null && Get("vrev", 0) is var reverse)
         {
             current -= LTspiceFormula.Conducts(new Term(null, $"(-{v})") - reverse, (Term)1 / Get("rrev", ron), Maybe("revepsilon"), Maybe("revilimit"));
         }
@@ -847,8 +923,9 @@ internal sealed partial class LTspiceModelText
         }
 
         var nodes = Nodes(words, count);
+        var model = _scope.FindModel(words[count + 1], letter == 'Z' ? 'J' : letter);
         var rest = words.Skip(count + 2).Where(w => !Ratings.Contains(w)).Select(w => w.Contains('=', StringComparison.Ordinal) ? Assignment(w) : w.Equals("off", StringComparison.OrdinalIgnoreCase) ? w : Value(w));
-        Line(string.Join(' ', [name, .. nodes, words[count + 1], .. rest]));
+        Line(string.Join(' ', [name, .. nodes, model is null ? words[count + 1] : _scope.NameOf(model), .. rest]));
     }
 
     private void WriteSubcircuit(string name, List<string> words)

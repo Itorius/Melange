@@ -133,6 +133,7 @@ internal sealed partial class NgspiceModels
                 return;
             }
 
+            HasLibraryModels = true;
             _lines.AddRange(fresh.Select(b => b.Text));
             if (!written.Ignored.IsEmpty)
             {
@@ -149,6 +150,12 @@ internal sealed partial class NgspiceModels
     }
 
     public IReadOnlyList<string> Lines => _lines;
+
+    /// <summary>
+    /// Whether it uses models of LTspice's library. They need smaller tolerances than ngspice's own: with those, diodes turn off
+    /// late, and some op-amps get a wrong operating point.
+    /// </summary>
+    public bool HasLibraryModels { get; private set; }
 
     public IReadOnlyList<Diagnostic> Diagnostics => _diagnostics;
 

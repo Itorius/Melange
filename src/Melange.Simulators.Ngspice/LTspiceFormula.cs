@@ -10,7 +10,9 @@ internal readonly record struct Term(double? Number, string Text)
 
     /// <summary>A value in SPICE's notation, or an expression already written for ngspice.</summary>
     public static Term Parse(string text) =>
-        EngineeringNotation.TryParseNumber(text.Trim(), ScaleRules.Spice, out var number, out _) ? Of(number) : new Term(null, $"({text})");
+        EngineeringNotation.TryParseNumber(text.Trim(), ScaleRules.Spice, out var number, out _) ? Of(Math.Clamp(number, -1e300, 1e300))
+        : double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number) ? Of(Math.Clamp(number, -1e300, 1e300))
+        : new Term(null, $"({text})");
 
     public bool IsZero => Number == 0;
 

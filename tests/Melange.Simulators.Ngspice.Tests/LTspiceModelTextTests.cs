@@ -29,6 +29,7 @@ public class LTspiceModelTextTests
     [InlineData("X1 a b Inner params: r=2k", "X1 a b Inner r=2k")]
     [InlineData("V1 a b PULSE(0 1 0 1n 1n 1u 2u)", "V1 a b PULSE(0 1 0 1n 1n 1u 2u)")]
     [InlineData("L1 a b 1u ic=0", "L1 a b 1u ic=0")]
+    [InlineData("R1 a b 1k tc = 1m 2u 0 0", "R1 a b 1k tc1=1m tc2=2u")]
     public void Parts_ngspice_has_stay(string statement, string written, params string[] more) => Assert.Equal(written, Lines([statement, .. more])[0]);
 
     [Fact]
@@ -61,6 +62,31 @@ public class LTspiceModelTextTests
         var model = LTspiceModelText.Write(".subckt Part a b x=1\n.func f(y) {y*x}\nR1 a b {f(r1)}\n.ends\n");
         Assert.Equal(["r1"], model.Needed);
         Assert.Equal(".subckt Part a b params: x=1 r1=0", Assert.Single(model.Blocks).Text.Split('\n')[0]);
+    }
+
+    [Fact]
+    public void A_power_MOSFET_has_only_what_its_model_names()
+    {
+        Assert.Equal(".model MX VDMOS(vto=2 cgs=1n cgdmin=0 cgdmax=0 cjo=0 ksubthres=0.03)", Lines(".model MX VDMOS(Vto=2 Cgso=1n)")[0]);
+        Assert.Equal(".model MX VDMOS(cgs=1n cgdmin=1p cgdmax=2p cjo=3p ksubthres=.1)", Lines(".model MX VDMOS(cgs=1n cgdmin=1p cgdmax=2p cjo=3p ksubthres=.1)")[0]);
+    }
+
+    [Fact]
+    public void Models_of_one_name_for_different_parts_get_names_of_their_own() =>
+        Assert.Equal(["Q1 a b c N", "M1 a b c c N_melange_M", ".model N NPN(bf=100)", ".model N_melange_M NMOS(vto=1)"], Lines("Q1 a b c N", "M1 a b c c N", ".model N NPN(Bf=100)", ".model N NMOS(Vto=1)"));
+
+    [Fact]
+    public void Initial_voltages_and_couplings_are_as_ngspice_wants_them()
+    {
+        Assert.Equal(["C1 a 0 1u ic=2", ".ic V(a)=2"], Lines("C1 a 0 1u ic=2"));
+        Assert.Equal(["K1_0_1 L1 L2 .9", "K1_0_2 L1 L3 .9", "K1_1_2 L2 L3 .9"], Lines("K1 L1 L2 L3 .9"));
+    }
+
+    [Fact]
+    public void A_name_with_a_dot_works_with_parameters()
+    {
+        var model = LTspiceModelText.Write(".subckt 1.2a a b x=1\nR1 a b {x}\n.ends\n");
+        Assert.Equal(".subckt 1.2a a b\nX1 a b melange_1_2e_2a\n.ends\n.subckt melange_1_2e_2a a b params: x=1\nR1 a b {x}\n.ends", Assert.Single(model.Blocks).Text);
     }
 
     [Fact]
