@@ -113,7 +113,7 @@ public sealed partial class ParameterRowViewModel : ObservableObject
 
                 if (number.IsExpression)
                 {
-                    return (evaluate?.Invoke(number.Expression!) is { } worked ? $"= {EngineeringNotation.FormatDisplay(worked, parameter.Unit)}" : "Expression", false);
+                    return (evaluate?.Invoke(number.Expression!) is { } worked ? $"= {EngineeringNotation.FormatRounded(worked, parameter.Unit)}" : "Expression", false);
                 }
 
                 var shown = $"= {EngineeringNotation.FormatDisplay(number.Number, parameter.Unit)}";

@@ -199,6 +199,8 @@ public sealed class DefinitionTests
         Assert.Equal("= 4.7 V", waveform.Fields[1].Interpreted);
         Assert.Equal(["{vhigh}"], waveform.Fields[1].Complete!("vh", 2, false).Items);
         Screenshots.Save((WriteableBitmap)window.CaptureRenderedFrame()!, "waveform-parameter");
+        waveform.Fields[1].Text = "{vhigh/3}";
+        Assert.Equal("= 1.57 V", waveform.Fields[1].Interpreted);
         waveform.Fields[1].Text = "{unknown}";
         Assert.NotNull(waveform.Message);
         Assert.True(waveform.CanApply);

@@ -84,6 +84,9 @@ public sealed partial class SheetParameterRowViewModel : ObservableObject
         var typed = Typed();
         var isIncomplete = Parameter is null && (typed.Name.Length == 0 || typed.Value.Length == 0);
         HasError = !isIncomplete && typed.Problem is not null;
-        Interpreted = isIncomplete ? "" : typed.Problem ?? ((typed.Number ?? _evaluate(typed.Value, typed.Name)) is { } number ? $"= {EngineeringNotation.FormatDisplay(number, null)}" : "Expression");
+        Interpreted = isIncomplete ? "" : typed.Problem
+            ?? (typed.Number is { } number ? $"= {EngineeringNotation.FormatDisplay(number)}"
+                : _evaluate(typed.Value, typed.Name) is { } worked ? $"= {EngineeringNotation.FormatRounded(worked)}"
+                : "Expression");
     }
 }

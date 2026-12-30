@@ -36,4 +36,15 @@ public class ScalarExpressionTests
 
     [Fact]
     public void Deep_nesting_is_not_followed() => Assert.Null(ScalarExpression.Evaluate(new string('(', 100_000), ValueOf));
+
+    [Theory]
+    [InlineData(839.9999999999999e-9, "840 ns")]
+    [InlineData(1234.5678, "1.23 ks")]
+    [InlineData(-123.456e-6, "-123.46 µs")]
+    [InlineData(999.9999e-9, "1 µs")]
+    [InlineData(4.7, "4.7 s")]
+    [InlineData(1.23456e-20, "1.23e-20 s")]
+    [InlineData(0, "0 s")]
+    public void A_calculated_value_shows_at_most_two_decimals(double value, string expected) =>
+        Assert.Equal(expected, EngineeringNotation.FormatRounded(value, Unit.Second));
 }

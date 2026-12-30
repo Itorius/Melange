@@ -403,6 +403,25 @@ public static class EngineeringNotation
     }
 
     /// <summary>
+    /// Formats a calculated number for people, like <see cref="FormatDisplay"/>, with at most <paramref name="decimals"/>
+    /// digits after the decimal point: 839.9999999999999e-9 s is <c>840 ns</c>.
+    /// </summary>
+    public static string FormatRounded(double value, Unit? unit = null, int decimals = 2)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(decimals);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(decimals, 14);
+        if (!double.IsFinite(value) || value == 0)
+        {
+            return FormatDisplay(value, unit);
+        }
+
+        var exponent = Decompose(value.ToString("R", CultureInfo.InvariantCulture)).Exponent;
+        var engineering = FloorToMultipleOf3(exponent);
+        var integerDigits = engineering is < MinSpiceExponent or > MaxSpiceExponent ? 1 : exponent - engineering + 1;
+        return FormatDisplay(value, unit, integerDigits + decimals);
+    }
+
+    /// <summary>
     /// Splits the invariant text of a double ("4700", "-1.1E-06", "4.700E+003") into its sign,
     /// significant digits without leading or trailing zeros, and decimal exponent, so that the
     /// value is d0.d1d2... x 10^exponent. Zero has no digits.
