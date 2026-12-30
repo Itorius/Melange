@@ -1,7 +1,7 @@
 name: CI
 
-# Windows only: it is the primary target, and Windows minutes already count 2x
-# against the Actions quota. Docs-only changes skip CI entirely.
+# Windows is the primary target, so everything is built and tested there. Only the
+# tests that need ngspice also run on Linux. Docs-only changes skip CI entirely.
 on:
   push:
     branches: [main]
@@ -58,8 +58,8 @@ jobs:
       - name: Build
         run: dotnet build Melange.slnx --no-restore --configuration Release
 
-      # Integration tests that need a real simulator carry [Trait("Requires", "<simulator>")]
-      # and never run in CI (see docs/architecture/08-roadmap.md).
+      # Tests that need a real simulator carry [Trait("Requires", "<simulator>")]. Those for ngspice
+      # run in the job below, those for LTspice never in CI (see docs/architecture/08-roadmap.md).
       - name: Test
         shell: bash
         run: |
@@ -79,5 +79,76 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: test-results-${{ matrix.os }}
+          path: TestResults
+          if-no-files-found: ignore
+
+  # Apart from the job above, so that sourceforge.net being down does not block a merge.
+  ngspice:
+    name: ngspice (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    env:
+      # Most test projects have no test with the trait, which is not a failure.
+      TESTINGPLATFORM_EXITCODE_IGNORE: 8
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj', '**/Directory.Build.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore Melange.slnx
+
+      - name: Build
+        run: dotnet build Melange.slnx --no-restore --configuration Release
+
+      - name: Install ngspice from Ubuntu
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ngspice
+
+      # The version Melange offers in its settings, downloaded and unpacked by the same code.
+      - name: Install ngspice with Melange
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          MELANGE_INSTALL_NGSPICE: 1
+        run: |
+          dotnet test --solution Melange.slnx --no-build --configuration Release \
+            --results-directory TestResults \
+            --filter-trait "Installs=ngspice" \
+            --fail-skips on \
+            --report-xunit-trx
+
+      # These tests are skipped when ngspice is not found; here that is a failure.
+      - name: Test
+        shell: bash
+        run: |
+          dotnet test --solution Melange.slnx --no-build --configuration Release \
+            --results-directory TestResults \
+            --filter-trait "Requires=ngspice" \
+            --filter-not-trait "Requires=ltspice" \
+            --fail-skips on \
+            --report-xunit-trx
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-ngspice-${{ matrix.os }}
           path: TestResults
           if-no-files-found: ignore

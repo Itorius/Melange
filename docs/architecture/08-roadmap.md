@@ -35,8 +35,8 @@ Without dates, and in no fixed order:
 | Raw / log readers | **Fixture files** of tiny circuits that LTspice and ngspice wrote, committed to the repository, with expected values |
 | LTspice formats | `.asy`/`.asc`/`cmp` parser tests on small hand-written fixtures. No vendor library files are committed |
 | Serialization | Round trips, saving again gives the same bytes, migrations |
-| Installing simulators | Allowed addresses and the check of the hash, with fake downloads |
-| Simulator integration | Run a real LTspice or ngspice, marked `[Trait("Requires", "ltspice")]` or `"ngspice"`. Not in CI, which has neither |
+| Installing simulators | Allowed addresses and the check of the hash, with fake downloads. CI also installs ngspice for real on Windows (`NgspiceInstallTests`, only with `MELANGE_INSTALL_NGSPICE=1`) |
+| Simulator integration | Run a real LTspice or ngspice, marked `[Trait("Requires", "ltspice")]` or `"ngspice"`. CI runs those for ngspice, on Windows with the version Melange installs and on Linux with the one of Ubuntu; it has no LTspice |
 | UI | View-model tests; Avalonia.Headless for the canvas, its tools and whole walks through the app |
 | Architecture | Dependency rules from [02](02-solution-layout.md) and theme rules from [11](11-design-system.md) |
 | MCP | The tools called through an MCP client; golden file of the tool schemas |
