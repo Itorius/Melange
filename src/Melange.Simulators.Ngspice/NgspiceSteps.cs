@@ -12,7 +12,7 @@ namespace Melange.Simulators.Ngspice;
 /// * stepped by Melange: R 1000 2200 4700
 /// .param R=1000
 /// </code>
-/// Several of them are nested, the last one changing fastest. A line after <c>* varied by Melange:</c> has a value of its own in each
+/// Several of them are nested, the first one changing fastest, as in LTspice. A line after <c>* varied by Melange:</c> has a value of its own in each
 /// step of the one before, which is how the parts of tolerance runs get theirs. So the file by itself says what was run.
 /// </summary>
 internal sealed class NgspiceSteps
@@ -153,9 +153,9 @@ internal sealed class NgspiceSteps
         ArgumentOutOfRangeException.ThrowIfNegative(step);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(step, Count);
         var indices = new List<(Axis, int)>();
-        foreach (var axis in Enumerable.Reverse(_axes))
+        foreach (var axis in _axes)
         {
-            indices.Insert(0, (axis, step % axis.Values.Count));
+            indices.Add((axis, step % axis.Values.Count));
             step /= axis.Values.Count;
         }
 

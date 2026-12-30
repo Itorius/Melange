@@ -163,7 +163,7 @@ public static partial class NgspiceRawReader
 
             // As in LTspice, steps of an operating point are points over the stepped value; of several, the one that changes in each step.
             var scale = first.Scale is { } axis ? new ResultVector(axis.Name, axis.Kind, new JoinedStorage(parts.Select(p => p.Plot.Scale!.Storage)))
-                : count > 1 && parameters[0].Count > 0 && parameters[0].Keys.Last() is var name && first.Kind == AnalysisKind.OperatingPoint
+                : count > 1 && parameters[0].Count > 0 && parameters[0].Keys.First() is var name && first.Kind == AnalysisKind.OperatingPoint
                     ? new ResultVector(name, VectorKind.Other, new ArrayStorage([.. parts.Select(p => new Complex(parameters[p.Step][name], 0))], complex: false))
                 : null;
             var vectors = first.Vectors.Select((v, i) => new ResultVector(v.Name, v.Kind, new JoinedStorage(parts.Select(p => p.Plot.Vectors[i].Storage)), v.Unit));
@@ -392,7 +392,12 @@ public static partial class NgspiceRawReader
             }
             else if (kind == AnalysisKind.Noise)
             {
-                vectors.Add(new ResultVector(NoiseName(variable, type, parts), VectorKind.Other, storages[i],
+                if (NoiseName(variable, type, parts) is not { } noise)
+                {
+                    continue;
+                }
+
+                vectors.Add(new ResultVector(noise, VectorKind.Other, storages[i],
                     (type.StartsWith("current", StringComparison.OrdinalIgnoreCase) ? "A" : "V") + (hasScale ? "/√Hz" : "")));
             }
             else if (NameOf(variable) is { } shown)
@@ -403,6 +408,12 @@ public static partial class NgspiceRawReader
                     vectors.Add(new ResultVector(shown, KindOf(type), storages[i]));
                 }
             }
+        }
+
+        // ngspice gives the noise at the input and not the gain it divides by.
+        if (kind == AnalysisKind.Noise && scale is not null && vectors.Find(v => v.Name == "V(onoise)") is { } output && vectors.Find(v => v.Name is "V(inoise)" or "I(inoise)") is { } input)
+        {
+            vectors.Add(new ResultVector("gain", VectorKind.Other, new RatioStorage(output.Storage, input.Storage), ""));
         }
 
         return new Plot(header.PlotName, kind, scale, vectors, [new StepRange(0, 0, header.Points, new Dictionary<string, double>())], header.IsComplex, header.Variables[0].IsLog);
@@ -465,7 +476,8 @@ public static partial class NgspiceRawReader
         if (Ammeter().Match(path[last..]) is { Success: true } ammeter)
         {
             var kind = ammeter.Groups["kind"].Value.ToLowerInvariant();
-            return $"I{kind[1..]}({path[..last]}{ammeter.Groups["part"].Value})";
+            var part = ammeter.Groups["part"].Value;
+            return $"I{kind[1..]}({path[..last]}{(kind == "ix" ? PinOf().Replace(part, ":", 1) : part)})";
         }
 
         return path[last..].Contains(AddedPrefix, StringComparison.OrdinalIgnoreCase) ? null : $"I({path})";
@@ -493,9 +505,9 @@ public static partial class NgspiceRawReader
 
     /// <summary>
     /// LTspice's names: <c>V(onoise)</c>, <c>V(inoise)</c> or <c>I(inoise)</c>, <c>V(q1)</c> for what a part adds, and <c>V(q1.rc)</c> for one
-    /// source inside it.
+    /// source inside it. Null for the sources inside a resistor, which LTspice does not tell apart.
     /// </summary>
-    private static string NoiseName(string name, string type, List<string> parts)
+    private static string? NoiseName(string name, string type, List<string> parts)
     {
         if (name.Equals(Spectrum, StringComparison.OrdinalIgnoreCase))
         {
@@ -513,9 +525,27 @@ public static partial class NgspiceRawReader
         }
 
         var path = name[OutputNoise.Length..];
-        return parts.Contains(path) || parts.Find(p => path.StartsWith(p + "_", StringComparison.OrdinalIgnoreCase)) is not { } part
-            ? $"V({DeviceName(path)})"
-            : $"V({DeviceName(part)}.{path[(part.Length + 1)..]})";
+        if (parts.Contains(path) || parts.Find(p => path.StartsWith(p + "_", StringComparison.OrdinalIgnoreCase)) is not { } part)
+        {
+            return $"V({DeviceName(path)})";
+        }
+
+        var source = path[(part.Length + 1)..];
+        return char.ToLowerInvariant(part[0]) switch
+        {
+            'r' => null,
+            'q' => $"V({DeviceName(part)}.{TransistorSource(source)})",
+            _ => $"V({DeviceName(part)}.{source})",
+        };
+
+        // The shot noise of the currents, and the flicker noise of the base current.
+        static string TransistorSource(string source) => source.ToLowerInvariant() switch
+        {
+            "ic" => "sic",
+            "ib" => "sib",
+            "1overf" => "fib",
+            _ => source,
+        };
     }
 
     /// <summary>How the title of a step's netlist ends (<c>NgspiceSteps</c>).</summary>
@@ -530,4 +560,8 @@ public static partial class NgspiceRawReader
 
     [GeneratedRegex(@"\Avmelange_(?<kind>i[a-z]?)_(?<part>.+)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Ammeter();
+
+    /// <summary>What is between a block's name and its pin's in the name of an ammeter.</summary>
+    [GeneratedRegex("__", RegexOptions.CultureInvariant)]
+    private static partial Regex PinOf();
 }

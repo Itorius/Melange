@@ -119,12 +119,13 @@ The LTspice dialect writes `.step` for sweeps, `.meas` for measurements and, unl
 Simulators differ in more than syntax, which is why sweeps and measurements are data in the profile and not text. The ngspice dialect:
 
 - **Sweeps and tolerance runs** repeat the run, because ngspice has no `.step`. The netlist is the one of the first step, and comments
-  give the values of the others (`NgspiceSteps`), so the file still says all that was run. The parts of a tolerance run get the same
+  give the values of the others (`NgspiceSteps`), so the file still says all that was run. Of nested sweeps the first changes fastest, as in LTspice. The parts of a tolerance run get the same
   values as in LTspice.
 - **Tables** (`table()`) in `.param` lines are written out as sums of ramps.
 - **Measurements** are written as comments. `NgspiceMeasurements` works them out from the results, since ngspice's own `.meas` differs
   from LTspice's.
 - **Currents** are read with a 0 V source in series with a part where ngspice cannot save them. These sources stay hidden.
+  With `uic`, a net's voltage from `.ic` goes to the nodes behind them too.
 - **Sources** get a rewritten waveform where the two differ, such as relative times in a PWL list.
 - **Text from users** may not start other programs: `.control` blocks, `*#` lines and the models `d_process` and `d_cosim` are refused,
   also in model files that the netlist includes.

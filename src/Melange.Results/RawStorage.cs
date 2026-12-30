@@ -138,6 +138,18 @@ internal sealed class ArrayStorage(Complex[] values, bool complex) : IVectorStor
     public void ReadComplex(int start, Span<Complex> destination) => values.AsSpan(start, destination.Length).CopyTo(destination);
 }
 
+/// <summary>The quotient of two vectors; 0 where the divisor is 0.</summary>
+internal sealed class RatioStorage(IVectorStorage dividend, IVectorStorage divisor) : IVectorStorage
+{
+    public int Length => dividend.Length;
+
+    public bool IsComplex => false;
+
+    public double GetReal(int index) => divisor.GetReal(index) is var by && by == 0 ? 0 : dividend.GetReal(index) / by;
+
+    public Complex GetComplex(int index) => GetReal(index);
+}
+
 internal sealed class Disposables(params IDisposable?[] items) : IDisposable
 {
     public void Dispose()

@@ -8,14 +8,14 @@ public class NgspiceStepsTests
     private static string Netlist(params IEnumerable<string>[] steps) => string.Join('\n', ["* t", "R1 a 0 {R}", .. steps.SelectMany(s => s), ".end", ""]);
 
     [Fact]
-    public void Sweeps_are_nested_with_the_last_one_changing_fastest()
+    public void Sweeps_are_nested_with_the_first_one_changing_fastest_as_in_LTspice()
     {
         var steps = NgspiceSteps.Parse(Netlist(NgspiceSteps.Stepped("R", ".param R=", [1000, 2200]), NgspiceSteps.Stepped("temp", ".temp ", [0, 27, 50])))!;
 
         Assert.Equal(6, steps.Count);
-        Assert.Equal([(1000, 0), (1000, 27), (1000, 50), (2200, 0), (2200, 27), (2200, 50)], Enumerable.Range(0, 6).Select(steps.ParametersOf).Select(p => (p["r"], p["temp"])));
-        Assert.Equal("* t (step 5 of 6)\nR1 a 0 {R}\n* stepped by Melange: R 1000 2200\n.param R=2200\n* stepped by Melange: temp 0 27 50\n.temp 27\n.end\n", steps.NetlistOf(4));
-        Assert.Equal("step 5 (R=2200, temp=27)", steps.NameOf(4));
+        Assert.Equal([(1000, 0), (2200, 0), (1000, 27), (2200, 27), (1000, 50), (2200, 50)], Enumerable.Range(0, 6).Select(steps.ParametersOf).Select(p => (p["r"], p["temp"])));
+        Assert.Equal("* t (step 4 of 6)\nR1 a 0 {R}\n* stepped by Melange: R 1000 2200\n.param R=2200\n* stepped by Melange: temp 0 27 50\n.temp 27\n.end\n", steps.NetlistOf(3));
+        Assert.Equal("step 4 (R=2200, temp=27)", steps.NameOf(3));
         Assert.Throws<ArgumentOutOfRangeException>(() => steps.NetlistOf(6));
     }
 

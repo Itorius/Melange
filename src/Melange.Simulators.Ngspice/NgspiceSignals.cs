@@ -12,7 +12,7 @@ internal sealed record NgspiceSignal(IReadOnlyList<string> Vectors, IReadOnlyLis
 /// <summary>
 /// The signals of a circuit in ngspice's names. ngspice knows the current through sources and inductors only, so Melange puts a
 /// source of 0 V, an ammeter, in front of the pins of other parts. It is called <c>Vmelange_i_R1</c>; for a transistor there is one
-/// per pin, such as <c>Vmelange_ic_Q1</c>. <see cref="Melange.Results.Ngspice.NgspiceRawReader"/> gives their currents the names LTspice uses.
+/// per pin, such as <c>Vmelange_ic_Q1</c>, and for a block too, such as <c>Vmelange_ix_X1__out</c>. <see cref="Melange.Results.Ngspice.NgspiceRawReader"/> gives their currents the names LTspice uses.
 /// </summary>
 internal sealed partial class NgspiceSignals
 {
@@ -35,14 +35,26 @@ internal sealed partial class NgspiceSignals
         _ => [],
     };
 
+    /// <summary>
+    /// The currents to measure at the nodes of a part, null where there is none. Those of a block are called by the pin: <c>ix__out</c>.
+    /// </summary>
+    public static IEnumerable<string?> AmmetersOf(NetlistElement element) =>
+        !IsBlock(element) ? AmmetersOf(element.Definition.SpicePrefix)
+        : element.Definition.Pins.Length != element.Nodes.Length ? []
+        : element.Definition.Pins.Select((p, i) => PinName().IsMatch(p.Name) && !element.Definition.Pins.Take(i).Any(o => o.Name.Equals(p.Name, StringComparison.OrdinalIgnoreCase)) ? BlockKind + p.Name : null);
+
+    private const string BlockKind = "ix__";
+
+    private static bool IsBlock(NetlistElement element) => element.Definition.SpicePrefix.Equals("X", StringComparison.OrdinalIgnoreCase);
+
     private static bool KnowsItsCurrent(string prefix) => prefix.ToUpperInvariant() is "V" or "L" or "E" or "H";
 
-    public static string AmmeterName(string kind, string element) => $"Vmelange_{kind}_{element}";
+    public static string AmmeterName(string kind, string element) => "V" + AmmeterNode(kind, element);
 
     /// <summary>The node between an ammeter and its part.</summary>
-    public static string AmmeterNode(string kind, string element) => $"melange_{kind}_{element}";
+    public static string AmmeterNode(string kind, string element) => kind.StartsWith(BlockKind, StringComparison.Ordinal) ? $"melange_ix_{element}__{kind[BlockKind.Length..]}" : $"melange_{kind}_{element}";
 
-    /// <summary>What to save for <c>V(a)</c>, <c>V(a,b)</c>, <c>I(R1)</c>, <c>Ic(Q1)</c> or one of these with a wildcard; null when it names nothing in the circuit.</summary>
+    /// <summary>What to save for <c>V(a)</c>, <c>V(a,b)</c>, <c>I(R1)</c>, <c>Ic(Q1)</c>, <c>Ix(X1:out)</c> or one of these with a wildcard; null when it names nothing in the circuit.</summary>
     public NgspiceSignal? Find(string signal)
     {
         if (Signal().Match(signal.Trim()) is not { Success: true } match)
@@ -61,6 +73,11 @@ internal sealed partial class NgspiceSignals
             return nodes.Count == 0 || nodes.Contains(null)
                 ? null
                 : new NgspiceSignal([.. nodes.Where(n => n != "0").Select(n => $"v({NodePath(n!)})")], []);
+        }
+
+        if (kind == "ix")
+        {
+            return FindPins(name);
         }
 
         var paths = isWildcard ? Matching(name, _document.SourceMap.Elements.Keys)
@@ -90,6 +107,22 @@ internal sealed partial class NgspiceSignals
         return vectors.Count == 0 ? null : new NgspiceSignal(vectors, ammeters);
     }
 
+    /// <summary>The currents into the pins of blocks that <c>X1:out</c> or <c>X1:*</c> names.</summary>
+    private NgspiceSignal? FindPins(string name)
+    {
+        var pins = _document.SourceMap.Elements.Keys
+            .Select(path => (Path: path, Element: _elements.GetValueOrDefault(_document.SourceMap.ElementOf(path)!.Component)))
+            .Where(e => e.Element is not null && IsBlock(e.Element))
+            .SelectMany(e => AmmetersOf(e.Element!).OfType<string>().Select(kind => (e.Path, Element: e.Element!, Kind: kind)))
+            .ToDictionary(p => $"{p.Path}{SourceMap.PathSeparator}{p.Kind[BlockKind.Length..]}", StringComparer.OrdinalIgnoreCase);
+        var last = name.LastIndexOf(SourceMap.PathSeparator);
+        var block = last < 0 ? null : NetlistNames.FindElement(_document, name[..last])?.Name ?? NetlistNames.FindInBlock(_document, name[..last])?.Element;
+        var found = Matching(block is null ? name : block + name[last..], pins.Keys).OfType<string>().Select(k => pins[k]).ToList();
+        return found.Count == 0 ? null : new NgspiceSignal(
+            [.. found.Select(p => $"i({DevicePath(p.Path[..(p.Path.LastIndexOf(SourceMap.PathSeparator) + 1)] + AmmeterName(p.Kind, p.Element.Name))})")],
+            [.. found.Select(p => (p.Element.Origin.Object, p.Kind))]);
+    }
+
     /// <summary>The paths a name with <c>*</c> or <c>?</c> matches, which stay on their level, as in LTspice.</summary>
     private static List<string?> Matching(string name, IEnumerable<string> paths)
     {
@@ -100,7 +133,7 @@ internal sealed partial class NgspiceSignals
     }
 
     /// <summary><c>X1:X2:out</c> as ngspice writes it: <c>x1.x2.out</c>.</summary>
-    private static string NodePath(string path) => path.Replace(SourceMap.PathSeparator, '.').ToLowerInvariant();
+    public static string NodePath(string path) => path.Replace(SourceMap.PathSeparator, '.').ToLowerInvariant();
 
     /// <summary><c>X1:X2:R1</c> as ngspice writes it: <c>r.x1.x2.r1</c>.</summary>
     private static string DevicePath(string path)
@@ -111,4 +144,8 @@ internal sealed partial class NgspiceSignals
 
     [GeneratedRegex(@"\A(V|I[a-z]?)\(([^()]+)\)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Signal();
+
+    /// <summary>What can be part of an element's name in ngspice, and of a signal's. It changes <c>~</c> and <c>|</c> in names.</summary>
+    [GeneratedRegex(@"\A[^\s()=,.:;{}*?~!|'""$]+\z", RegexOptions.CultureInvariant)]
+    private static partial Regex PinName();
 }
