@@ -55,8 +55,8 @@ internal sealed partial class NgspiceModels
             else if (!hasFiles)
             {
                 Report(element, NgspiceCodes.MissingModel, library is null
-                    ? $"{element.Designator} uses the model {reference.Model}, which the project does not have. ngspice has no parts library of its own: add the model with a .model or .include directive, or import it. Melange also uses the models of LTspice when it is installed."
-                    : $"{element.Designator} uses the model {reference.Model}, which neither the project nor the library of {library.Simulator} has. Add it with a .model or .include directive, or import it.");
+                    ? $"{element.Designator} uses the model {reference.Model}, which the project does not have. ngspice has no parts library of its own: add the model to the project, or import it. Melange also uses the models of LTspice when it is installed."
+                    : $"{element.Designator} uses the model {reference.Model}, which neither the project nor the library of {library.Simulator} has. Add it to the project, or import it.");
             }
         }
 
