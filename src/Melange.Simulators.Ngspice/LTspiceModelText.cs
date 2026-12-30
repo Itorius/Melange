@@ -49,6 +49,7 @@ internal sealed partial class LTspiceModelText
     private readonly SortedSet<string> _ignored = new(StringComparer.OrdinalIgnoreCase);
     private readonly SortedSet<string> _needed = new(StringComparer.OrdinalIgnoreCase);
     private bool _leavesOutNoise;
+    private int _derivatives;
 
     private LTspiceScope _scope = null!;
     private LTspiceExpression _expression = null!;
@@ -99,6 +100,7 @@ internal sealed partial class LTspiceModelText
         {
             Own = scope.AllNames(),
             Node = Node,
+            Derivative = Derivative,
             IsInSubcircuit = scope.Header is not null,
             Current = (part, pin) => part.StartsWith('V') || part.StartsWith('v') ? PartName(part) : Ammeter(part, pin),
         };
@@ -159,6 +161,14 @@ internal sealed partial class LTspiceModelText
         }
 
         (_scope, _expression, _measured) = (outer, expression, measured);
+    }
+
+    /// <summary>The current of a capacitor that has the voltage of the expression.</summary>
+    private string Derivative(string of)
+    {
+        var name = $"{Added}ddt_{++_derivatives}";
+        Line($"B{name} {name} 0 V={of}\nC{name} {name} {name}_i 1n\nV{name} {name}_i 0 0");
+        return $"(1e9*I(V{name}))";
     }
 
     private string Header(string line)
@@ -684,6 +694,15 @@ internal sealed partial class LTspiceModelText
 
     private void WriteControlled(string name, char letter, List<string> words)
     {
+        // Each pair of nodes can be in brackets.
+        foreach (var at in new[] { 1, 3 })
+        {
+            if (words.Count > at && NodePair().Match(words[at]) is { Success: true } pair)
+            {
+                words = [.. words[..at], pair.Groups[1].Value, pair.Groups[2].Value, .. words[(at + 1)..]];
+            }
+        }
+
         var nodes = Nodes(words, 2);
         var kind = letter == 'E' ? 'V' : 'I';
         var rest = string.Join(' ', words.Skip(3));
@@ -1042,6 +1061,9 @@ internal sealed partial class LTspiceModelText
     /// <summary>A name with the characters that mean something in an expression as their numbers.</summary>
     private static string Spelled(string name) =>
         string.Concat(name.Select(c => char.IsAsciiLetterOrDigit(c) ? c.ToString() : $"_{((int)c).ToString("x", CultureInfo.InvariantCulture)}_"));
+
+    [GeneratedRegex(@"^\(\s*([^\s(),=]+)[\s,]+([^\s(),=]+)\s*\)$", RegexOptions.CultureInvariant)]
+    private static partial Regex NodePair();
 
     [GeneratedRegex(@"^\S+( [^\s=(]+)?", RegexOptions.CultureInvariant)]
     private static partial Regex BlockName();

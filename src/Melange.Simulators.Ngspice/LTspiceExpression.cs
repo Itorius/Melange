@@ -56,6 +56,12 @@ internal sealed partial class LTspiceExpression
     public LTspiceExpression Within(IEnumerable<string> arguments) =>
         new() { Own = Own.Union(arguments).ToHashSet(StringComparer.OrdinalIgnoreCase), Node = Node, Current = Current, IsInSubcircuit = IsInSubcircuit, Undefined = Undefined };
 
+    /// <summary>
+    /// Adds a part for the change of an expression over time, and gives the expression of its result. ngspice has <c>ddt()</c>, but
+    /// often finds no solution when it is multiplied by another voltage.
+    /// </summary>
+    public Func<string, string>? Derivative { get; init; }
+
     public string Translate(string text)
     {
         var result = new StringBuilder(text.Length);
@@ -162,6 +168,11 @@ internal sealed partial class LTspiceExpression
         if (CurrentKinds.TryGetValue(lower, out var pin) && arguments.Count == 1)
         {
             return $"I({Current(arguments[0].Trim(), pin)})";
+        }
+
+        if (lower == "ddt" && arguments.Count == 1 && Derivative is not null)
+        {
+            return Derivative(Translate(arguments[0]));
         }
 
         if (Same.Contains(name))

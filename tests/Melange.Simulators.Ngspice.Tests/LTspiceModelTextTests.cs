@@ -25,6 +25,9 @@ public class LTspiceModelTextTests
     [InlineData("C1 a b 1µ", "C1 a b 1u")]
     [InlineData("Q1 a b c QX 2", "Q1 a b c QX 2", ".model QX NPN(Bf=100)")]
     [InlineData("E1 a b c d 10", "E1 a b c d 10")]
+    [InlineData("G1 a b (c,d) 1m", "G1 a b c d 1m")]
+    [InlineData("E1 (a b) (c d) 2", "E1 a b c d 2")]
+    [InlineData(".param x table(1,0,0,2,2)\nR1 a b {x}", ".param x={(((0))+(((2))-((0)))*min(max((((1))-((0)))/(((2))-((0))),0),1))}")]
     [InlineData("G1 a b c d 1m vto=1", "G1 a b c d 1m")]
     [InlineData("X1 a b Inner params: r=2k", "X1 a b Inner r=2k")]
     [InlineData("V1 a b PULSE(0 1 0 1n 1n 1u 2u)", "V1 a b PULSE(0 1 0 1n 1n 1u 2u)")]
@@ -96,6 +99,11 @@ public class LTspiceModelTextTests
         Assert.Empty(model.Needed);
         Assert.StartsWith(".subckt Part a b params: q=1.602176634e-19\nR1 a b {q}", Assert.Single(model.Blocks).Text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void A_change_over_time_is_the_current_of_a_capacitor() =>
+        Assert.Equal(["Bmelange_ddt_1 melange_ddt_1 0 V=V(a,b)", "Cmelange_ddt_1 melange_ddt_1 melange_ddt_1_i 1n", "Vmelange_ddt_1 melange_ddt_1_i 0 0", "B1 a b I=1p*(1e9*I(Vmelange_ddt_1))*tanh(V(a,b))"],
+            Lines("B1 a b I=1p*ddt(V(a,b))*tanh(V(a,b))"));
 
     [Fact]
     public void A_comment_with_a_hash_is_a_comment() => Assert.Null(LTspiceModelText.Write("*# made by someone\n.subckt Part a b\n*#\nR1 a b 1\n.ends\n").Problem);

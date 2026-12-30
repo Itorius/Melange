@@ -104,7 +104,7 @@ internal sealed partial class LTspiceScope(LTspiceScope? parent, string? header)
             }
         }
 
-        return [.. statements.Select(s => Equal().Replace(s.Replace('µ', 'u').Replace('μ', 'u').Replace('\t', ' ').ToString(), "="))];
+        return [.. statements.Select(s => NoEqual().Replace(Equal().Replace(s.Replace('µ', 'u').Replace('μ', 'u').Replace('\t', ' ').ToString(), "="), "$1="))];
     }
 
     /// <summary>The words of a statement; what is in brackets or quotes, or follows a comma, stays together.</summary>
@@ -144,6 +144,10 @@ internal sealed partial class LTspiceScope(LTspiceScope? parent, string? header)
 
     [GeneratedRegex(@"^\+(\s+\+(?=\s))*\s*", RegexOptions.CultureInvariant)]
     private static partial Regex Continuation();
+
+    /// <summary>LTspice reads <c>.param x table(...)</c> as if there were an equals sign.</summary>
+    [GeneratedRegex(@"^(\.params?\s+[A-Za-z_]\w*)\s+(?=[A-Za-z_]\w*\()", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NoEqual();
 
     // An equals sign that is not part of a comparison.
     [GeneratedRegex(@"\s*(?<![<>!=])=(?!=)\s*", RegexOptions.CultureInvariant)]
