@@ -239,4 +239,16 @@ public class SimulationProfileTests
         Assert.NotEqual(Startup, Startup with { Measurements = [new RangeMeasurement("vmax", RangeStatistic.Max, "V(out)")] });
         Assert.Equal(new Crossing("V(out)", 1), new Crossing("V(out)", 1, CrossingEdge.Cross, 1));
     }
+
+    [Fact]
+    public void A_sweep_gives_the_value_of_each_run()
+    {
+        const SweepTargetKind Kind = SweepTargetKind.Parameter;
+        Assert.Equal([0, 0.1, 0.2, 0.3], ParameterSweep.Linear(Kind, "x", 0, 0.3, 0.1).RunValues());
+        Assert.Equal([3, 1, -1], ParameterSweep.Linear(Kind, "x", 3, -1.5, -2).RunValues());
+        Assert.Equal([1, 10, 100], ParameterSweep.Logarithmic(Kind, "x", SweepSpacing.Decade, 1, 100, 1).RunValues());
+        Assert.Equal([1e-9, 2e-9, 4e-9], ParameterSweep.Logarithmic(Kind, "x", SweepSpacing.Octave, 1e-9, 5e-9, 1).RunValues());
+        Assert.Equal([5, 1, 5], ParameterSweep.List(Kind, "x", [5, 1, 5]).RunValues());
+        Assert.Empty(ParameterSweep.Linear(Kind, "x", 0, 1, 0).RunValues());
+    }
 }

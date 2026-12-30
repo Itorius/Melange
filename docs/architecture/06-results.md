@@ -39,6 +39,8 @@ ResultVector
 - All values are float64, and the text is 8 bit.
 - Vectors get the names LTspice gives them (`V(out)`, `I(R1)`), so expressions and cross-probing work the same. What Melange added to
   the netlist for its own use, and ngspice's internal nodes, are left out.
+- The steps of a run are plots after each other, whose titles end in `(step 2 of 5)`. They become one stepped plot. A step that failed
+  is there without points, so the others keep their numbers.
 - The point count is missing when a run was stopped. Then the complete rows are counted.
 
 The formats are only loosely documented and change between versions. So the tests read small files that the simulators

@@ -25,7 +25,8 @@ public static partial class NgspiceRawReader
 
     /// <param name="path">The file.</param>
     /// <param name="sweep">What a DC sweep swept (<c>V1</c>), which the file does not say; null when not known.</param>
-    public static Dataset Open(string path, string? sweep = null)
+    /// <param name="stepParameters">The parameter values of each step, from 0, when the file has the steps Melange ran one by one.</param>
+    public static Dataset Open(string path, string? sweep = null, Func<int, IReadOnlyDictionary<string, double>>? stepParameters = null)
     {
         ArgumentNullException.ThrowIfNull(path);
         var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -35,10 +36,13 @@ public static partial class NgspiceRawReader
         {
             var reads = new long[1];
             var plots = new List<Plot>();
+            var steps = new List<int?>();
             var title = "";
             while (ReadHeader(path, file) is { } header)
             {
-                title = plots.Count == 0 ? header.Title : title;
+                var step = StepTitle().Match(header.Title);
+                title = plots.Count == 0 ? header.Title[..(step.Success ? step.Index : header.Title.Length)] : title;
+                steps.Add(step.Success && int.TryParse(step.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0 ? number - 1 : null);
                 List<IVectorStorage> storages;
                 if (!header.IsBinary)
                 {
@@ -81,6 +85,11 @@ public static partial class NgspiceRawReader
                 throw new RawFormatException($"{path} has no results.");
             }
 
+            if (steps.TrueForAll(s => s is not null))
+            {
+                plots = Join(path, [.. plots.Zip(steps, (p, s) => (p, s!.Value))], stepParameters);
+            }
+
             // The totals of a noise analysis follow from its densities, which come first.
             if (plots.Exists(p => p is { Kind: AnalysisKind.Noise, Scale: not null }))
             {
@@ -120,6 +129,45 @@ public static partial class NgspiceRawReader
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Makes the plots of the steps into stepped plots. A step that failed is not in the file; it is there without points, so
+    /// that the others keep their numbers.
+    /// </summary>
+    private static List<Plot> Join(string path, List<(Plot Plot, int Step)> plots, Func<int, IReadOnlyDictionary<string, double>>? stepParameters)
+    {
+        var count = plots.Max(p => p.Step) + 1;
+        var none = new Dictionary<string, double>();
+        var parameters = Enumerable.Range(0, count).Select(i => stepParameters?.Invoke(i) ?? none).ToList();
+        return [.. plots.GroupBy(p => (p.Plot.Name, p.Plot.Scale is null)).Select(g => JoinOne([.. g.OrderBy(p => p.Step)]))];
+
+        Plot JoinOne(List<(Plot Plot, int Step)> parts)
+        {
+            var first = parts[0].Plot;
+            if (parts.Exists(p => !p.Plot.Vectors.Select(v => v.Name).SequenceEqual(first.Vectors.Select(v => v.Name))) || parts.DistinctBy(p => p.Step).Count() != parts.Count)
+            {
+                throw new RawFormatException($"{path}: the steps do not have the same signals.");
+            }
+
+            var steps = new List<StepRange>(count);
+            var next = 0;
+            var start = 0;
+            for (var i = 0; i < count; i++)
+            {
+                var points = next < parts.Count && parts[next].Step == i ? parts[next++].Plot.PointCount : 0;
+                steps.Add(new StepRange(i, start, points, parameters[i]));
+                start = checked(start + points);
+            }
+
+            // As in LTspice, steps of an operating point are points over the stepped value; of several, the one that changes in each step.
+            var scale = first.Scale is { } axis ? new ResultVector(axis.Name, axis.Kind, new JoinedStorage(parts.Select(p => p.Plot.Scale!.Storage)))
+                : count > 1 && parameters[0].Count > 0 && parameters[0].Keys.Last() is var name && first.Kind == AnalysisKind.OperatingPoint
+                    ? new ResultVector(name, VectorKind.Other, new ArrayStorage([.. parts.Select(p => new Complex(parameters[p.Step][name], 0))], complex: false))
+                : null;
+            var vectors = first.Vectors.Select((v, i) => new ResultVector(v.Name, v.Kind, new JoinedStorage(parts.Select(p => p.Plot.Vectors[i].Storage)), v.Unit));
+            return new Plot(first.Name, first.Kind, scale, [.. vectors], steps, first.IsComplex, first.IsLogScale);
         }
     }
 
@@ -469,6 +517,10 @@ public static partial class NgspiceRawReader
             ? $"V({DeviceName(path)})"
             : $"V({DeviceName(part)}.{path[(part.Length + 1)..]})";
     }
+
+    /// <summary>How the title of a step's netlist ends (<c>NgspiceSteps</c>).</summary>
+    [GeneratedRegex(@"\s*\(step (\d+) of \d+\)\s*\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex StepTitle();
 
     [GeneratedRegex(@"^Command:\s*(.*)$", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex Command();

@@ -1,0 +1,17 @@
+* Stepped divider
+R1 melange_i_R1 out 1k
+Vmelange_i_R1 in melange_i_R1 0
+R2 melange_i_R2 0 {Rload}
+Vmelange_i_R2 out melange_i_R2 0
+V1 in 0 DC {melange_step_V1}
+.op
+* measured by Melange: .meas OP vout FIND V(out)
+* measured by Melange: .meas OP iload FIND I(R2)
+.param Rload=2k
+* stepped by Melange: Rload 1000 2200 4700
+.param Rload=1000
+* stepped by Melange: V1 5 10 15
+.param melange_step_V1=5
+* stepped by Melange: unused 1 3.1622776601684 10 31.622776601684 100
+.param unused=1
+.end

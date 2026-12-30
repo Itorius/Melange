@@ -6,7 +6,7 @@
 |---|---|
 | Schematic editor | Drawing, undo, blocks, parts from `melange-basic`, the installed LTspice and SPICE model files ([03](03-schematic-model.md)) |
 | Simulation | Operating point, DC, AC, transient and noise on LTspice; sweeps, measurements, tolerance runs ([04](04-netlisting.md)) |
-| ngspice | Single runs and measurements from the command line, and opening its raw files ([05](05-simulators.md#ngspice)) |
+| ngspice | Every analysis, sweeps, measurements and tolerance runs from the command line, and opening its raw files ([05](05-simulators.md#ngspice)) |
 | Results | Waveforms, also while a run goes on; cursors, expressions, Bode plots, spectra, noise, comparing runs, cross-probing ([06](06-results.md)) |
 | Optimizer | Finds part values for a goal ([13](13-optimizer.md)) |
 | Import and export | LTspice schematics, SPICE models, pictures, CSV ([07](07-file-formats.md)) |
@@ -18,7 +18,7 @@
 
 Without dates, and in no fixed order:
 
-- **ngspice**: sweeps and tolerance runs as several runs, choosing it in the app, live results.
+- **ngspice**: choosing it in the app, live results.
 - **LTspice on Linux** through Wine, and installing LTspice on macOS and Linux from the settings.
 - **QSPICE** backend, on Windows.
 - **Packages for macOS and Linux**, and a signed Windows installer.

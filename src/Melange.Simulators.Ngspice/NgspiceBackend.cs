@@ -15,7 +15,7 @@ namespace Melange.Simulators.Ngspice;
 /// Runs ngspice in batch mode in the run folder: <c>ngspice -b -r netlist.raw -o netlist.log netlist.cir</c>. A
 /// <c>.spiceinit</c> next to the netlist, which ngspice reads instead of the user's, asks for binary results and for the syntax
 /// of LTspice and PSpice, so a run does not depend on the machine. Netlists with ngspice commands are refused, see
-/// <see cref="NgspiceSafety"/>. Checked with ngspice 42 and 47.
+/// <see cref="NgspiceSafety"/>. Steps are runs of their own, see <see cref="NgspiceSteps"/>. Checked with ngspice 42 and 47.
 /// </summary>
 public sealed partial class NgspiceBackend(HostEnvironment host, string? configuredPath = null) : ISimulatorBackend
 {
@@ -66,7 +66,8 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
         var source = new[] { files.Netlist, Path.ChangeExtension(raw, ".cir") }.FirstOrDefault(File.Exists);
         var netlist = source is null ? [] : File.ReadAllLines(source);
         var sweep = netlist.Select(l => SweepLine().Match(l)).FirstOrDefault(m => m.Success)?.Groups[1].Value;
-        var dataset = NgspiceRawReader.Open(raw, sweep);
+        var steps = StepsOf(string.Join('\n', netlist));
+        var dataset = NgspiceRawReader.Open(raw, sweep, steps is null ? null : steps.ParametersOf);
         var measurements = netlist
             .Where(l => l.StartsWith(NgspiceDialect.MeasurementComment, StringComparison.Ordinal))
             .Select(l => MeasurementDirective.Parse(l[NgspiceDialect.MeasurementComment.Length..]))
@@ -88,6 +89,19 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
         {
             dataset.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>The steps of a netlist, which someone may have changed since.</summary>
+    private static NgspiceSteps? StepsOf(string netlist)
+    {
+        try
+        {
+            return NgspiceSteps.Parse(netlist);
+        }
+        catch (FormatException e)
+        {
+            throw new RawFormatException($"The netlist of these results cannot be read: {e.Message}", e);
         }
     }
 
@@ -117,7 +131,7 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
     [GeneratedRegex(@"^\.dc\s+(\S+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SweepLine();
 
-    private sealed class Run(SimulationRequest request) : ISimulationRun
+    private sealed partial class Run(SimulationRequest request) : ISimulationRun
     {
         private readonly CancellationTokenSource _stop = new();
         private Task? _process;
@@ -153,7 +167,7 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stop.Token);
 
             // Outputs of an earlier run in a reused folder must not count as this run's.
-            foreach (var stale in new[] { raw, log }.Where(File.Exists))
+            foreach (var stale in new[] { raw, log }.Where(File.Exists).Concat(Directory.EnumerateFiles(Folder.Path, StepFilePrefix + "*")).ToList())
             {
                 File.Delete(stale);
             }
@@ -166,6 +180,16 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
             if (refusal is not null)
             {
                 yield return Complete(new RunOutcome(RunStatus.Failed, null, TimeSpan.Zero, refusal), new ResultFiles(netlist, null, []), startedAt);
+                yield break;
+            }
+
+            if (NgspiceSteps.Parse(request.Netlist.Text) is { } steps)
+            {
+                await foreach (var item in RunStepsAsync(steps, linked, startedAt).ConfigureAwait(false))
+                {
+                    yield return item;
+                }
+
                 yield break;
             }
 

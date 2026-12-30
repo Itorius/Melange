@@ -142,4 +142,50 @@ public sealed class SpreadViewTests : IDisposable
         Assert.False(plot.IsToleranceRun);
         Assert.Equal(4, Assert.Single(plot.Traces).Count);
     });
+
+    /// <summary>ngspice runs each step by itself, so one can fail and the others are there.</summary>
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(5, true)]
+    [InlineData(0, false)]
+    [InlineData(5, false)]
+    public Task A_step_without_results_leaves_the_others_to_look_at(int failed, bool isTolerance) => Headless.RunAsync(async () =>
+    {
+        const int points = 301;
+        var steps = new List<StepRange>();
+        for (var (s, start) = (0, 0); s <= Runs; s++)
+        {
+            var count = s == failed ? 0 : points;
+            steps.Add(new StepRange(s, start, count, isTolerance ? Run(s) : new Dictionary<string, double> { ["R"] = s }));
+            start += count;
+        }
+
+        var t = Enumerable.Range(0, points * Runs).Select(i => i % points * 1e-5).ToArray();
+        var plot = new Plot("Transient Analysis", AnalysisKind.Transient, new ResultVector("time", VectorKind.Time, new FakeBackend.Storage(t)),
+            [new ResultVector("V(out)", VectorKind.Voltage, new FakeBackend.Storage([.. t.Select(x => 1 - Math.Exp(-x / 1e-3))]))], steps, isComplex: false);
+        var window = new MainWindow { Width = 1900, Height = 1000 };
+        window.DataContext = new MainWindowViewModel(new SimulatorRegistry([]), new StorageFileDialogs(window), notifications: new NotificationCenter());
+        window.Show();
+        window.Results.OpenFile(new Dataset("x.raw", "t", [plot]));
+        var shown = window.Results.SelectedPlot!;
+        shown.Vectors.Single(v => v.Name == "V(out)").IsPlotted = true;
+        shown.ShowCursors = true;
+        await SettleAsync(window);
+
+        Assert.Equal(isTolerance, shown.IsToleranceRun);
+        Assert.Equal(Runs + 1, shown.Steps.Count);
+        Assert.NotEmpty(shown.Traces);
+        Assert.Null(shown.Message);
+        shown.ShowsEveryRun = true;
+        await SettleAsync(window);
+        if (isTolerance)
+        {
+            shown.PickedRun = shown.Steps[failed];
+            await SettleAsync(window);
+        }
+
+        Assert.Null(shown.Message);
+        Assert.NotNull(window.CaptureRenderedFrame());
+        window.Close();
+    });
 }

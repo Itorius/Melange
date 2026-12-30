@@ -3,6 +3,7 @@ using Melange.Core.Units;
 using Melange.Library;
 using Melange.Simulators.LTspice;
 using Melange.Simulators.LTspice.Library;
+using Melange.Simulators.Ngspice;
 
 namespace Melange.Netlist.Tests;
 
@@ -177,6 +178,12 @@ public class ToleranceTests
         Assert.Equal(["R1", "X1:X1:R1", "X1:X2:R1", "X2:X1:R1", "X2:X2:R1"], artifact.Tolerance!.Parts.Select(p => p.Element));
         Assert.Equal(5, artifact.Tolerance.Parts.Select(p => p.Deviations[1]).Distinct().Count());
         Golden.Verify("tolerance-nested", "ltspice.net", artifact.Text);
+
+        // The same values: the parameters are the same, and so are their numbers.
+        var ngspice = new NgspiceDialect().Write(result.Document);
+        Assert.Empty(ngspice.Diagnostics);
+        Assert.Same(artifact.Tolerance, ngspice.Tolerance);
+        Golden.Verify("tolerance-nested", "ngspice.cir", ngspice.Text);
     }
 
     [Fact]

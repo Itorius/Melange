@@ -5,8 +5,7 @@ documents; to work on the files here, use *File > Open* on the `.mproj` file. Ea
 simulation profiles, and the plots already chosen, so a run shows something at once. Pick a profile next to the run
 button and press F5.
 
-They run in LTspice. The profiles without sweeps and tolerances also run in ngspice, from the command line, except those of
-`current-sink`. Only `current-sink` uses parts from LTspice's library; the others use Melange's own
+They run in LTspice, and from the command line also in ngspice, except `current-sink`. Only `current-sink` uses parts from LTspice's library; the others use Melange's own
 parts and can be opened and edited without LTspice.
 
 | Example | The circuit | What it shows |
@@ -63,4 +62,4 @@ Some features need you to do something:
 The files are saved by Melange itself. A new example also goes in `ExampleProjects.All`, which fills the menu. After changing one, run the tests of `SampleProjectTests`
 (`tests/Melange.Simulation.IntegrationTests`). They check that every profile makes a netlist without a complaint, that the
 examples together still use every analysis, sweep, measurement and basic part, and, where LTspice is installed, that
-every profile runs. Where ngspice is installed, they run the profiles without sweeps in it.
+every profile runs. Where ngspice is installed, they run in it too.

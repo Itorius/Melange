@@ -68,15 +68,23 @@ public sealed class NgspiceRunTests : IDisposable
 
     private async Task<RunResult> RunAsync(SimulationAnalysis analysis, TimeSpan? timeout = null, params Measurement[] measurements)
     {
-        var profile = new SimulationProfile("p", analysis) { Measurements = [.. measurements] };
+        return await RunAsync(new SimulationProfile("p", analysis) { Measurements = [.. measurements] }, timeout);
+    }
+
+    private async Task<RunResult> RunAsync(SimulationProfile profile, TimeSpan? timeout = null, Func<SimulationEvent, ValueTask>? onEvent = null, CancellationToken? cancellationToken = null)
+    {
         var installation = await InstallationAsync();
         return await new SimulationService(new NetlistService(LibraryCatalog.CreateBasic()))
-            .RunAsync(Session(profile), "p", _backend, installation, new SimulationRunOptions(timeout ?? TimeSpan.FromMinutes(1)), cancellationToken: TestContext.Current.CancellationToken);
+            .RunAsync(Session(profile), "p", _backend, installation, new SimulationRunOptions(timeout ?? TimeSpan.FromMinutes(1)), onEvent, cancellationToken ?? TestContext.Current.CancellationToken);
     }
 
     private async Task<Dataset> ResultsAsync(SimulationAnalysis analysis, params Measurement[] measurements)
     {
-        var result = await RunAsync(analysis, measurements: measurements);
+        return Results(await RunAsync(analysis, measurements: measurements));
+    }
+
+    private static Dataset Results(RunResult result)
+    {
         Assert.True(result.Outcome.Succeeded, $"{result.Outcome.Message}\n{result.Netlist.Artifact.Text}");
         Assert.Empty(result.Diagnostics);
         return result.Dataset!;
@@ -297,5 +305,194 @@ public sealed class NgspiceRunTests : IDisposable
 
         Assert.NotEqual(0, pid);
         Assert.Throws<ArgumentException>(() => System.Diagnostics.Process.GetProcessById(pid));
+    }
+
+    private static readonly Tran Charge = new(new Time(5e-3), MaxStep: new Time(1e-5));
+
+    /// <summary>A step of 1 V into R1 and C1, with parameters for both.</summary>
+    private void RcWithParameters()
+    {
+        Part("voltage", "V1", "in", "0", ("value", "PULSE(0 1 0 1n 1n 5m 10m)"));
+        Part("resistor", "R1", "in", "out", ("value", "{R}"));
+        Part("capacitor", "C1", "out", "0", ("value", "{C}"));
+        Directive(".param R=1 C=1u");
+    }
+
+    [Fact]
+    public async Task Nested_sweeps_are_one_stepped_result()
+    {
+        RcWithParameters();
+        var profile = new SimulationProfile("p", Charge)
+        {
+            Sweeps = [ParameterSweep.List(SweepTargetKind.Parameter, "R", [1000, 2200]), ParameterSweep.Linear(SweepTargetKind.Parameter, "C", 0.5e-6, 1.5e-6, 0.5e-6)],
+            Measurements = [new ValueWhenMeasurement("half", "V(out)", new Crossing("V(out)", 0.5, CrossingEdge.Rise))],
+        };
+        var progress = new List<double?>();
+        var result = await RunAsync(profile, onEvent: e =>
+        {
+            if (e is SimulationEvent.Progress p)
+            {
+                progress.Add(p.Fraction);
+            }
+
+            return ValueTask.CompletedTask;
+        });
+
+        using var data = Results(result);
+        var plot = Assert.Single(data.Plots);
+        Assert.Equal([(1000, 0.5e-6), (1000, 1e-6), (1000, 1.5e-6), (2200, 0.5e-6), (2200, 1e-6), (2200, 1.5e-6)], plot.Steps.Select(s => (s.Parameters["R"], s.Parameters["C"])));
+        foreach (var step in plot.Steps)
+        {
+            var tau = step.Parameters["R"] * step.Parameters["C"];
+            Assert.True(step.Count > 400);
+            Assert.All(Enumerable.Range(step.Start, step.Count), i => Assert.Equal(1 - Math.Exp(-plot.Scale![i] / tau), plot.Find("V(out)")![i], 2e-3));
+            Assert.Equal(tau * Math.Log(2), Assert.Single(data.Measurements, m => m.Step == step.Index).At!.Value, tau * 1e-3);
+        }
+
+        Assert.Equal(6, progress.Count);
+        Assert.Equal(1, progress[^1]);
+
+        // One of each file, like a single run.
+        Assert.Equal(["netlist.cir", "netlist.log", "netlist.raw"], Directory.EnumerateFiles(result.Folder!.Path, "netlist*").Select(Path.GetFileName).Order());
+
+        // The files alone say it all.
+        using var again = _backend.OpenResults(new ResultFiles("x", null, [result.Folder.File("netlist.raw")]));
+        Assert.Equal(plot.Steps.Select(s => s.Parameters["R"]), again.Plots[0].Steps.Select(s => s.Parameters["R"]));
+    }
+
+    [Fact]
+    public async Task The_steps_of_an_operating_point_are_over_the_swept_source()
+    {
+        Part("voltage", "V1", "a", "0", ("value", "SINE(9 1 1k)"));
+        Part("resistor", "R1", "a", "b", ("value", "1k"));
+        Part("resistor", "R2", "b", "0", ("value", "{R}"));
+
+        Directive(".step param R list 1k 3k");
+
+        // The one on the sheet comes after those of the profile, so it changes fastest.
+        using var data = Results(await RunAsync(new SimulationProfile("p", new OperatingPoint())
+        {
+            Sweeps = [ParameterSweep.List(SweepTargetKind.Parameter, "unused", [1, 2]), ParameterSweep.Linear(SweepTargetKind.Source, "V1", 1, 3, 1)],
+        }));
+
+        var plot = data.Plots[0];
+        Assert.Equal("R", plot.Scale!.Name);
+        Assert.Equal([1000, 3000, 1000, 3000, 1000, 3000, 1000, 3000, 1000, 3000, 1000, 3000], plot.Scale.ToArray());
+        Assert.Equal([1, 1, 2, 2, 3, 3, 1, 1, 2, 2, 3, 3], plot.Steps.Select(s => s.Parameters["V1"]));
+        Assert.All(plot.Steps, s => Assert.Equal(s.Parameters["V1"] * s.Parameters["R"] / (1000 + s.Parameters["R"]), plot.Find("V(b)")![s.Start], 1e-9));
+    }
+
+    [Fact]
+    public async Task Noise_grows_with_the_temperature()
+    {
+        Part("voltage", "V1", "in", "0", ("value", "1"));
+        Part("resistor", "R1", "in", "out", ("value", "1k"));
+        Part("resistor", "R2", "out", "0", ("value", "1k"));
+
+        using var data = Results(await RunAsync(new SimulationProfile("p", new Noise("V(out)", "V1", AcSweepType.Decade, 10, new Frequency(10), new Frequency(1e4)))
+        {
+            Sweeps = [ParameterSweep.List(SweepTargetKind.Source, "temp", [-50, 27, 125])],
+        }));
+
+        var plot = Assert.Single(data.Plots);
+        Assert.Equal([-50, 27, 125], plot.Steps.Select(s => s.Parameters["temp"]));
+        Assert.Equal("V/√Hz", plot.Find("V(onoise)")!.Unit);
+        Assert.All(plot.Steps, s =>
+        {
+            var density = Math.Sqrt(4 * Boltzmann * (273.15 + s.Parameters["temp"]) * 500);
+            Assert.Equal(density, plot.Find("V(onoise)")![s.Start], density * 1e-3);
+        });
+    }
+
+    [Theory]
+    [InlineData(ToleranceMode.MonteCarlo, 21)]
+    [InlineData(ToleranceMode.WorstCase, 5)]
+    public async Task Tolerance_runs_use_the_values_Melange_chose(ToleranceMode mode, int count)
+    {
+        Part("voltage", "V1", "a", "0", ("value", "10"));
+        Part("resistor", "R1", "a", "b", ("value", "1k"));
+        Part("resistor", "R2", "b", "0", ("value", "{2*k}"), ("tol", "5"));
+        Directive(".param k=1000");
+
+        var result = await RunAsync(new SimulationProfile("p", new OperatingPoint()) { Tolerance = new ToleranceSettings(mode) { Runs = 20 } });
+
+        using var data = Results(result);
+        var plot = data.Plots[0];
+        var parts = result.Netlist.Artifact.Tolerance!.Parts;
+        Assert.Equal(count, plot.Steps.Count);
+        Assert.Equal(count, plot.Find("V(b)")!.ToArray().Distinct().Count());
+        for (var run = 0; run < count; run++)
+        {
+            var (r1, r2) = (1000 * (1 + parts.Single(p => p.DisplayName == "R1").Deviations[run]), 2000 * (1 + parts.Single(p => p.DisplayName == "R2").Deviations[run]));
+            Assert.Equal(10 * r2 / (r1 + r2), plot.Find("V(b)")![run], 1e-9);
+            Assert.Equal(run, plot.Steps[run].Parameters[Melange.Netlist.ToleranceRuns.RunParameter]);
+        }
+    }
+
+    [Fact]
+    public async Task A_step_that_fails_is_named_and_the_others_are_kept()
+    {
+        RcWithParameters();
+        Part("resistor", "R2", "out", "0", ("value", "{1meg/x}"));
+
+        var result = await RunAsync(new SimulationProfile("p", Charge) { Sweeps = [ParameterSweep.List(SweepTargetKind.Parameter, "x", [1, 0, 2])], Measurements = [new ValueAtMeasurement("end", "V(out)", 5e-3)] });
+
+        Assert.Equal(RunStatus.Failed, result.Outcome.Status);
+        Assert.StartsWith("1 of 3 steps failed, step 2 (x=0). ", result.Outcome.Message, StringComparison.Ordinal);
+        Assert.Contains(result.Diagnostics, d => d.IsError && d.Message.EndsWith("(step 2 (x=0))", StringComparison.Ordinal));
+        using var data = result.Dataset;
+        var plot = data!.Plots[0];
+        Assert.Equal([true, false, true], plot.Steps.Select(s => s.Count > 0));
+        Assert.Equal([1, 0, 2], plot.Steps.Select(s => s.Parameters["x"]));
+        Assert.Equal([false, true, false], data.Measurements.Select(m => m.Failed));
+
+        // To look at what ngspice did not like.
+        Assert.Contains(".param x=0", File.ReadAllLines(result.Folder!.File("netlist.step2.cir")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Stopping_a_sweep_keeps_the_steps_that_are_done(bool isTimeout)
+    {
+        // The first two are quick; the others take hours.
+        Part("voltage", "V1", "a", "0", ("value", "PULSE(0 1 0 {T} {T} {T} {4*T})"));
+        Part("resistor", "R1", "a", "0", ("value", "1k"));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var profile = new SimulationProfile("p", new Tran(new Time(0.1))) { Sweeps = [ParameterSweep.List(SweepTargetKind.Parameter, "T", [1, 0.1, 1e-10, 1e-10, 1e-10, 1e-10, 1e-10, 1e-10, 1e-10, 1e-10, 1e-10, 1e-10])] };
+
+        var result = await RunAsync(profile, TimeSpan.FromSeconds(isTimeout ? 3 : 60), async e =>
+        {
+            if (!isTimeout && e is SimulationEvent.Progress { Fraction: > 1.5 / 12 })
+            {
+                await stop.CancelAsync();
+            }
+        }, stop.Token);
+
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 30);
+        Assert.Equal(isTimeout ? RunStatus.TimedOut : RunStatus.Cancelled, result.Outcome.Status);
+        Assert.Contains("2 of 12 steps finished", result.Outcome.Message, StringComparison.Ordinal);
+        using var data = result.Dataset;
+        Assert.Equal(2, data!.Plots[0].Steps.Count);
+        Assert.Equal(["netlist.cir", "netlist.log", "netlist.raw"], Directory.EnumerateFiles(result.Folder!.Path, "netlist*").Select(Path.GetFileName).Order());
+    }
+
+    [Fact]
+    public async Task A_table_of_values_can_follow_a_step()
+    {
+        Part("voltage", "V1", "in", "0", ("value", "0"), ("ac", "1"));
+        Part("resistor", "R1", "in", "out", ("value", "{R}"));
+        Part("capacitor", "C1", "out", "0", ("value", "1u"));
+        Directive(".param R={table(n,0,1k,1,2k,2,500)}");
+
+        using var data = Results(await RunAsync(new SimulationProfile("p", new Ac(AcSweepType.Decade, 10, new Frequency(1), new Frequency(1e4))) { Sweeps = [ParameterSweep.Linear(SweepTargetKind.Parameter, "n", 0, 2, 1)] }));
+
+        var plot = data.Plots[0];
+        foreach (var (step, r) in plot.Steps.Zip([1000.0, 2000, 500]))
+        {
+            Assert.All(Enumerable.Range(step.Start, step.Count), i =>
+                Assert.True((plot.Find("V(out)")!.GetComplex(i) - (1 / (1 + new Complex(0, 2 * Math.PI * plot.Scale![i] * r * 1e-6)))).Magnitude < 1e-6));
+        }
     }
 }

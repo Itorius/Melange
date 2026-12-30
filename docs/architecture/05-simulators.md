@@ -73,7 +73,10 @@ into a progress fraction.
 - **Detection** (`NgspiceLocator`): the given location, then `PATH`, then the usual places. On Windows it is `ngspice_con.exe`, since
   `ngspice.exe` opens a window.
 - **Errors** in the log are put on the parts they name (`NgspiceLog`).
-- **Not yet:** sweeps and tolerance runs, choosing ngspice in the app, live results. Parts from LTspice's library may use features that
+- **Steps:** every step of a sweep or tolerance run is a run of ngspice, with up to eight at a time. Their results are joined in one raw
+  file and one log. The timeout and cancelling are for all of them together. When a step fails, the run counts as failed and
+  names the step, but the others are kept, and so is the netlist of the step (`netlist.step3.cir`).
+- **Not yet:** choosing ngspice in the app, live results. Parts from LTspice's library may use features that
   ngspice does not have.
 
 ngspice also exists as a shared library that reports data while it runs, but it has global state, and a fatal error takes its process
