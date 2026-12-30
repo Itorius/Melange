@@ -86,7 +86,7 @@ public sealed partial class MainWindow : Window, ICommandHost
             Log.ShowingDiff = true;
             Workbench?.Show(WorkbenchIds.Log);
         };
-        CursorsItem.DataContext = LogXItem.DataContext = SpectrumItem.DataContext = Results;
+        CursorsItem.DataContext = LogXItem.DataContext = NyquistItem.DataContext = SpectrumItem.DataContext = Results;
         Commands.Handle(AppCommands.Run, Run.RunCommand);
         Commands.Handle(AppCommands.CancelRun, Run.CancelCommand);
         StatusProblems.DataContext = Problems = new ProblemsViewModel(Editor);
@@ -127,16 +127,21 @@ public sealed partial class MainWindow : Window, ICommandHost
             () => ActivePlot?.HasScale == true));
         Commands.Handle(AppCommands.ToggleLogX, new RelayCommand(
             () => ActivePlot!.XLogarithmic = !ActivePlot.XLogarithmic,
-            () => ActivePlot?.CanUseLogX == true));
+            () => ActivePlot is { CanUseLogX: true, ShowsNyquist: false }));
         Commands.Handle(AppCommands.ToggleBodePanes, new RelayCommand(
             () => ActivePlot!.StackedAxes = !ActivePlot.StackedAxes,
+            () => ActivePlot?.ShowsBode == true));
+        Commands.Handle(AppCommands.ToggleNyquist, new RelayCommand(
+            () => ActivePlot!.IsNyquist = !ActivePlot.IsNyquist,
             () => ActivePlot?.HasPhase == true));
+        _zoomToCriticalPoint = new RelayCommand(() => ActivePlotView?.ZoomToCriticalPoint(), () => ActivePlot?.HasPhase == true);
+        Commands.Handle(AppCommands.ZoomToCriticalPoint, _zoomToCriticalPoint);
         Commands.Handle(AppCommands.ToggleSpectrum, new RelayCommand(
             () => ActivePlot!.IsSpectrum = !ActivePlot.IsSpectrum,
             () => ActivePlot?.CanShowSpectrum == true));
         Commands.Handle(AppCommands.ToggleEveryRun, new RelayCommand(
             () => ActivePlot!.ShowsEveryRun = !ActivePlot.ShowsEveryRun,
-            () => ActivePlot?.IsToleranceRun == true));
+            () => ActivePlot?.CanShowBand == true));
         PaletteViewModel = new CommandPaletteViewModel(
             Commands,
             () => ViewModel?.RecentFiles ?? (IReadOnlyList<string>)[],
@@ -202,6 +207,7 @@ public sealed partial class MainWindow : Window, ICommandHost
             if (e.PropertyName == nameof(ResultsViewModel.SelectedPlot))
             {
                 _zoomToFit.NotifyCanExecuteChanged();
+                _zoomToCriticalPoint.NotifyCanExecuteChanged();
             }
 
             UpdateResultsText();
@@ -336,6 +342,7 @@ public sealed partial class MainWindow : Window, ICommandHost
     public SettingsViewModel SettingsPage { get; private set; }
 
     private readonly RelayCommand _zoomToFit;
+    private readonly RelayCommand _zoomToCriticalPoint;
     private readonly RelayCommand? _undo;
     private readonly RelayCommand? _redo;
     private readonly RelayCommand? _inspect;

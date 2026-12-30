@@ -126,6 +126,11 @@ public static class ProjectSerializer
                         writer.WriteBoolean("stacked", false);
                     }
 
+                    if (layout.Nyquist)
+                    {
+                        writer.WriteBoolean("nyquist", true);
+                    }
+
                     if (layout.Spectrum is { } spectrum)
                     {
                         writer.WriteStartObject("spectrum");
@@ -274,6 +279,7 @@ public static class ProjectSerializer
             {
                 Expressions = layout["expressions"] is JsonArray expressions ? Strings(expressions) : [],
                 StackedAxes = layout["stacked"] is not JsonValue s || !s.TryGetValue<bool>(out var stacked) || stacked,
+                Nyquist = layout["nyquist"] is JsonValue n && n.TryGetValue<bool>(out var nyquist) && nyquist,
                 Spectrum = layout["spectrum"] is JsonObject spectrum
                     ? new SpectrumLayout(Text(spectrum["window"]) ?? "", Value(spectrum["start"]), Value(spectrum["stop"]), Value(spectrum["fundamental"]))
                     : null,

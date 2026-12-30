@@ -64,7 +64,7 @@ agents* has the command and the configuration that connect a client.
 | Schematic (edit) | `search_library`, `place_component`, `connect_pins`, `add_net_label`, `set_property` (also renames), `move_objects`, `delete_objects`, `add_directive`, `set_parameter`, `set_model`, `delete_model` |
 | Analysis | `list_profiles`, `upsert_profile` (analysis, sweeps, measurements and options as SPICE directives), `get_netlist` |
 | Simulation | `list_simulators`, `set_simulator` (for the project), `run_simulation` (reports progress; answers after `waitSeconds` even if it still runs), `get_run_status`, `cancel_run`, `get_run_log` |
-| Results | `list_vectors`, `get_vector_stats` (min/max/avg/RMS over a range), `sample_vectors` (interpolated at N points, or their min/max envelope), `evaluate_expression`, `measure` (frequency response, crossings, distortion, noise), `render_plot` |
+| Results | `list_vectors`, `get_vector_stats` (min/max/avg/RMS over a range), `sample_vectors` (interpolated at N points, or their min/max envelope), `evaluate_expression`, `measure` (frequency response, crossings, distortion, noise), `render_plot` (also as a Nyquist plot) |
 
 The schemas are kept in `tests/Melange.Mcp.Tests/golden/tools.json`, so a change to what agents see shows up in
 review (`MELANGE_UPDATE_GOLDENS=1` writes it).

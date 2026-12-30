@@ -24,6 +24,8 @@ public static class AppCommands
     public const string ToggleCursors = "plot.toggleCursors";
     public const string ToggleLogX = "plot.toggleLogX";
     public const string ToggleBodePanes = "plot.toggleBodePanes";
+    public const string ToggleNyquist = "plot.toggleNyquist";
+    public const string ZoomToCriticalPoint = "plot.zoomToCriticalPoint";
     public const string ToggleSpectrum = "plot.toggleSpectrum";
     public const string ToggleEveryRun = "plot.toggleEveryRun";
     public const string CommandPalette = "view.commandPalette";
@@ -110,6 +112,8 @@ public static class AppCommands
         new(ToggleCursors, "Measurement cursors", "Plot", "C", "Crosshair"),
         new(ToggleLogX, "Logarithmic x axis", "Plot", "L"),
         new(ToggleBodePanes, "Magnitude and phase in two panes", "Plot", icon: "Rows2"),
+        new(ToggleNyquist, "Nyquist plot", "Plot", "N", "Orbit"),
+        new(ZoomToCriticalPoint, "Zoom to the critical point of the Nyquist plot", "Plot", icon: "LocateFixed"),
         new(ToggleSpectrum, "Spectrum (FFT) and distortion", "Plot", "F", "AudioLines"),
         new(ToggleEveryRun, "Every run of a tolerance analysis", "Plot", icon: "ChartArea"),
         new(CommandPalette, "Command palette", "View", ["Ctrl+Shift+P", "Ctrl+K"], "Search"),

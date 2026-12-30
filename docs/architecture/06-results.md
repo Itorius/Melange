@@ -168,7 +168,14 @@ The decimation engine lives in `Melange.Results` (UI-free, unit-tested); the
 - AC plots: magnitude in dB over phase in two panes that share the log frequency
   axis, pan, zoom and cursors; a toggle in the plot toolbar puts both on one pane with two Y
   axes, and the choice is saved with the layout. Phase is continuous: it runs through ±180°
-  instead of jumping, and starts again at each step. Nyquist plots are not built yet.
+  instead of jumping, and starts again at each step.
+- **Nyquist plots** (`NyquistPlot`): a button in the plot toolbar (N) draws the same AC traces in the complex plane, with an arrow
+  towards higher frequencies and the negative ones faint. Both axes have one scale. The circle of gain 1 is dashed and the
+  critical point marked: -1, or +1 for a loop gain that `FrequencyResponse` finds measured inverted. A second button zooms to that point,
+  which a large low-frequency gain otherwise hides. The control takes the `PlotTrace`s of `WaveformPlot` and leaves out real ones; it does not
+  decimate, but skips points within a fraction of a pixel and cuts lines at the edge of the view. The cursors are those of
+  the Bode plot and are dragged along the curve. Tolerance runs are thin lines, because a band over the
+  frequency has no counterpart here. The CSV has real and imaginary parts. The choice is saved with the layout.
 - Stepped results: one colour per step, a step selector, legend with parameter values.
 - **Cross-probing**: Alt+click in the select tool, or any click with the
   probe tool (B; P is ground), on a wire, label or port plots `V(net)`; on a part, its

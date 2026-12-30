@@ -30,6 +30,7 @@ parts and can be opened and edited without LTspice.
 | Temperature sweep | transistor-curves, *Diode over temperature* |
 | AC, magnitude over phase | butterworth-filter, *Frequency response* |
 | Bandwidth and stability margins | opamp-stability, *Loop gain* and *Loop gain against Cc* |
+| Nyquist plot | opamp-stability, *Loop gain against Cc*: press N, then the button that zooms to the critical point |
 | Transient | rlc-resonance, *Step response* |
 | Live plot | buck-converter, *Start-up* |
 | Noise and what each part adds | audio-amplifier, *Noise* |

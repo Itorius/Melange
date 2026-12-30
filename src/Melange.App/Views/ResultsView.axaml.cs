@@ -39,7 +39,7 @@ public sealed partial class ResultsView : UserControl
     }
 
     private void OnFitRequested(object? sender, EventArgs e) =>
-        Avalonia.Threading.Dispatcher.UIThread.Post(PlotView.AutoScale, Avalonia.Threading.DispatcherPriority.Background);
+        Avalonia.Threading.Dispatcher.UIThread.Post(PlotView.AutoScaleAll, Avalonia.Threading.DispatcherPriority.Background);
 
     /// <summary>Measurements go beside the plot where both have room, else below it.</summary>
     protected override void OnSizeChanged(SizeChangedEventArgs e)

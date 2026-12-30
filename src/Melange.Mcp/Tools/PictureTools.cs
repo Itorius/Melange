@@ -7,6 +7,7 @@ using Melange.Controls.Schematic;
 using Melange.Controls.Theme;
 using Melange.Results;
 using Melange.Results.Decimation;
+using Melange.Results.Measurements;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -34,7 +35,7 @@ internal sealed class PictureTools(ToolContext context)
     }
 
     [McpServerTool(Name = "render_plot", Title = "Draw plot", ReadOnly = true, OpenWorld = false)]
-    [Description("A picture of signals from a run. AC signals are drawn as magnitude over phase (a Bode plot). Signals in up to three units get an axis each.")]
+    [Description("A picture of signals from a run. AC signals are drawn as magnitude over phase (a Bode plot), or in the complex plane (a Nyquist plot). Signals in up to three units get an axis each.")]
     public async Task<ContentBlock> RenderPlot(
         [Description("Signals such as V(out) or I(R1), or formulas such as V(out)/V(in).")] string[] signals,
         [Description("Where to start, on the x axis.")] double? from = null,
@@ -42,7 +43,8 @@ internal sealed class PictureTools(ToolContext context)
         [Description("The number of the step, from 1, of a run with sweeps; all when left out.")] int? step = null,
         [Description("The run, as get_run_status names it; the newest when left out.")] string? run = null,
         [Description("The plot, when the run has several; the first when left out.")] string? plot = null,
-        [Description("png or svg.")] string format = "png")
+        [Description("png or svg.")] string format = "png",
+        [Description("Draw AC signals as a Nyquist plot. from and to are then the lowest and highest frequency; a loop gain that is large at low frequencies hides what happens around -1 unless from leaves those out.")] bool nyquist = false)
     {
         RequireFormat(format);
         if (signals is not { Length: > 0 })
@@ -57,6 +59,11 @@ internal sealed class PictureTools(ToolContext context)
         if (vectors.Count * steps.Count > MaxTraces)
         {
             throw new ToolException($"That is {vectors.Count * steps.Count} traces; a picture holds {MaxTraces}. Choose a step or fewer signals.");
+        }
+
+        if (nyquist)
+        {
+            return await RenderNyquistAsync(results, vectors, steps, from, to, format).ConfigureAwait(false);
         }
 
         // The first unit goes left, the second right and the third in a plot below, as in the app.
@@ -117,6 +124,57 @@ internal sealed class PictureTools(ToolContext context)
             control.AutoScaleY();
             return control.ToPicture(title, legend, isBode ? ["Dashed: phase"] : []);
         }).ConfigureAwait(false);
+        return Write(picture, format);
+    }
+
+    private async Task<ContentBlock> RenderNyquistAsync(ResultView results, List<ResultVector> vectors, IReadOnlyList<StepRange> steps, double? from, double? to, string format)
+    {
+        if (vectors.Find(v => !v.IsComplex) is { } real)
+        {
+            throw new ToolException($"{real.Name} is not complex, so it has no Nyquist plot. Use signals of an AC analysis.");
+        }
+
+        var (low, high) = (from ?? double.NegativeInfinity, to ?? double.PositiveInfinity);
+        if (!(low < high))
+        {
+            throw new ToolException("The range to draw must go from a lower to a higher value.");
+        }
+
+        var scale = results.RequireScale();
+        var bySteps = steps.Count > 1 && vectors.Count == 1;
+        var traces = new List<PlotTrace>();
+        var legend = new List<PlotLegendEntry>();
+        for (var i = 0; i < vectors.Count; i++)
+        {
+            var values = MinMaxPyramid.Build(new TraceSamples(scale, vectors[i], TraceQuantity.MagnitudeDb));
+            for (var s = 0; s < steps.Count; s++)
+            {
+                var color = TracePalette.Colors[(bySteps ? s : i) % TracePalette.Colors.Count];
+                var inside = Enumerable.Range(steps[s].Start, steps[s].Count).Where(k => scale[k] >= low && scale[k] <= high).ToList();
+                if (inside.Count > 1)
+                {
+                    traces.Add(new PlotTrace(vectors[i].Name, color, values, inside[0], inside.Count));
+                }
+
+                if (bySteps || s == 0)
+                {
+                    legend.Add(new PlotLegendEntry(bySteps ? $"{vectors[i].Name} {StepText(steps[s])}" : vectors[i].Name, color));
+                }
+            }
+        }
+
+        if (traces.Count == 0)
+        {
+            throw new ToolException("There are no points between these frequencies.");
+        }
+
+        var isInverted = FrequencyResponse.Measure(scale, vectors[0], steps).Any(r => r.IsInverted && (r.PhaseMargin ?? r.GainMargin) is not null);
+        var title = $"{context.Session.Project.Name} - {results.Run.Profile} Nyquist";
+        var picture = await context.Host.InvokeAsync(() => new NyquistPlot { Traces = traces, CriticalPoint = isInverted ? 1 : -1 }.ToPicture(title, legend,
+        [
+            "Faint: at negative frequencies. The dashed circle is a gain of 1",
+            .. isInverted ? [$"{vectors[0].Name} was measured inverted, so the point to stay clear of is +1 instead of -1."] : Array.Empty<string>(),
+        ])).ConfigureAwait(false);
         return Write(picture, format);
     }
 

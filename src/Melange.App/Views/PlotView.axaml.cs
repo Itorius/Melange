@@ -30,11 +30,20 @@ public sealed partial class PlotView : UserControl
             else if (e.Property == WaveformPlot.CursorTraceProperty || e.Property == WaveformPlot.TracesProperty)
             {
                 UpdateCursorVector();
+                Nyquist.CursorTrace = Plot.EffectiveCursorTrace;
                 if (_fit && e.Property == WaveformPlot.TracesProperty && Plot.Traces is { Count: > 0 } traces && ReferenceEquals(traces, (DataContext as PlotViewModel)?.Traces))
                 {
                     _fit = false;
-                    Plot.AutoScale();
+                    AutoScaleAll();
                 }
+            }
+        };
+        Nyquist.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == NyquistPlot.HoveredTraceProperty)
+            {
+                _overTrace = Nyquist.HoveredTrace?.Name;
+                UpdateHovered();
             }
         };
         LegendItems.PointerMoved += (_, e) =>
@@ -71,12 +80,41 @@ public sealed partial class PlotView : UserControl
         Details.MaxHeight = beside ? double.PositiveInfinity : Math.Max(120, e.NewSize.Height * 0.45);
     }
 
+    /// <summary>Fits the plot to its traces, and the one that is not shown now too: for results that are new.</summary>
+    public void AutoScaleAll()
+    {
+        Plot.AutoScale();
+        Nyquist.AutoScale();
+    }
+
     /// <summary>Fits the plot to its traces.</summary>
-    public void AutoScale() => Plot.AutoScale();
+    public void AutoScale()
+    {
+        if ((DataContext as PlotViewModel)?.ShowsNyquist == true)
+        {
+            Nyquist.AutoScale();
+        }
+        else
+        {
+            Plot.AutoScale();
+        }
+    }
+
+    /// <summary>Shows the surroundings of -1 on the Nyquist plot, and that plot first when it is not shown.</summary>
+    public void ZoomToCriticalPoint()
+    {
+        if (DataContext is PlotViewModel plot)
+        {
+            plot.IsNyquist = true;
+            Nyquist.ZoomToCriticalPoint();
+        }
+    }
 
     /// <summary>The plot as it looks now, for a file.</summary>
     public Picture ToPicture(string title) => DataContext is PlotViewModel plot
-        ? Plot.ToPicture(title, plot.PictureLegend, plot.PictureNotes)
+        ? plot.ShowsNyquist
+            ? Nyquist.ToPicture(title, plot.PictureLegend, plot.PictureNotes)
+            : Plot.ToPicture(title, plot.PictureLegend, plot.PictureNotes)
         : throw new InvalidOperationException("Nothing is plotted.");
 
     /// <summary>The vector whose item is under the pointer in a list of <see cref="VectorItemViewModel"/>s; null for none.</summary>

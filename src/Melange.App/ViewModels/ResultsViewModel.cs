@@ -332,6 +332,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
             }
 
             plot.StackedAxes = layout.StackedAxes;
+            plot.IsNyquist = layout.Nyquist;
             plot.RestoreExpressions(layout.Expressions);
             foreach (var name in layout.Vectors)
             {
@@ -378,6 +379,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
         {
             Expressions = [.. plot.Expressions.Where(e => ExpressionNames.Split(e).Name is null)],
             StackedAxes = plot.StackedAxes,
+            Nyquist = plot.ShowsNyquist,
             Spectrum = plot.Spectrum?.Settings is { } s ? new SpectrumLayout(s.Window.ToString(), s.Start, s.Stop, s.Fundamental) : null,
         };
 
@@ -460,7 +462,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
             SaveNamedExpressions();
         }
 
-        if (e.PropertyName is nameof(PlotViewModel.Traces) or nameof(PlotViewModel.XLogarithmic) or nameof(PlotViewModel.StackedAxes) or nameof(PlotViewModel.Expressions))
+        if (e.PropertyName is nameof(PlotViewModel.Traces) or nameof(PlotViewModel.XLogarithmic) or nameof(PlotViewModel.StackedAxes) or nameof(PlotViewModel.IsNyquist) or nameof(PlotViewModel.Expressions))
         {
             SaveLayout();
         }

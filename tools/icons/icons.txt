@@ -32,6 +32,7 @@ info
 keyboard
 layers
 list
+locate-fixed
 maximize-2
 menu
 minimize-2
@@ -39,6 +40,7 @@ minus
 monitor
 moon
 mouse-pointer-2
+orbit
 panel-bottom
 panel-left
 panel-right

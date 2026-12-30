@@ -70,7 +70,21 @@ internal static class PlotPainter
         }
 
         r.PushClip(area);
+        if (frame.Nyquist is { } behind)
+        {
+            // The axes through the origin, and the circle of gain 1.
+            var (originX, originY) = (Snap(x.ToPixel(0)), Snap(y.ToPixel(0)));
+            r.DrawLine(new Point(originX, area.Top), new Point(originX, area.Bottom), theme.Axis, 1);
+            r.DrawLine(new Point(area.Left, originY), new Point(area.Right, originY), theme.Axis, 1);
+            r.DrawPolyline(behind.UnitCircle, theme.Axis, 1, dashed: true);
+        }
+
         DrawTraces(PlotPane.Main);
+        if (frame.Nyquist is { } marks)
+        {
+            DrawMarks(marks);
+        }
+
         foreach (var cursor in frame.Cursors)
         {
             var px = DrawCursor(area, cursor, cursor.MarkerY);
@@ -96,6 +110,37 @@ internal static class PlotPainter
         if (frame.Message is { } message)
         {
             r.DrawText(message, area.Center, TextAnchor.TopCenter, theme.Axis, FontSize + 2);
+        }
+
+        void DrawMarks(NyquistMarks marks)
+        {
+            foreach (var (corners, color) in marks.Arrows)
+            {
+                r.FillPolygon(corners, color);
+            }
+
+            if (marks.Critical is { } critical)
+            {
+                r.DrawLine(critical + new Point(-5, -5), critical + new Point(5, 5), theme.Cursor, 2);
+                r.DrawLine(critical + new Point(-5, 5), critical + new Point(5, -5), theme.Cursor, 2);
+                r.DrawText(marks.CriticalLabel, critical + new Point(0, 8), TextAnchor.TopCenter, theme.Cursor, FontSize, bold: true);
+            }
+
+            foreach (var point in marks.Points)
+            {
+                r.FillRectangle(new Rect(point.At.X - 4, point.At.Y - 4, 8, 8), theme.Cursor);
+                r.FillRectangle(new Rect(point.At.X - 2.5, point.At.Y - 2.5, 5, 5), point.Color);
+
+                // Beside the point, on the side where there is room.
+                var size = r.MeasureText(point.Label, FontSize);
+                var left = point.At.X + 8 + size.Width + 8 > area.Right ? point.At.X - 8 - size.Width - 8 : point.At.X + 8;
+                var top = Math.Max(area.Top, point.At.Y - size.Height - 8);
+                r.FillRectangle(new Rect(left, top, size.Width + 8, size.Height + 4), point.IsCursor ? theme.Cursor : theme.Background);
+                r.DrawText(point.Label, new Point(left + 4, top + 2), TextAnchor.TopLeft, point.IsCursor ? theme.Background : theme.Cursor, FontSize, bold: point.IsCursor);
+            }
+
+            r.DrawText("Re", new Point(area.Right - 6, area.Bottom - 18), TextAnchor.TopRight, theme.Foreground, FontSize);
+            r.DrawText("Im", new Point(area.Left + 6, area.Top + 4), TextAnchor.TopLeft, theme.Foreground, FontSize);
         }
 
         void LeftAxis(Rect pane, AxisMapping map, IReadOnlyList<Tick> ticks, string unit)

@@ -668,7 +668,7 @@
   {
     "Name": "render_plot",
     "Title": "Draw plot",
-    "Description": "A picture of signals from a run. AC signals are drawn as magnitude over phase (a Bode plot). Signals in up to three units get an axis each.",
+    "Description": "A picture of signals from a run. AC signals are drawn as magnitude over phase (a Bode plot), or in the complex plane (a Nyquist plot). Signals in up to three units get an axis each.",
     "InputSchema": {
       "type": "object",
       "properties": {
@@ -723,6 +723,11 @@
           "description": "png or svg.",
           "type": "string",
           "default": "png"
+        },
+        "nyquist": {
+          "description": "Draw AC signals as a Nyquist plot. from and to are then the lowest and highest frequency; a loop gain that is large at low frequencies hides what happens around -1 unless from leaves those out.",
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [

@@ -115,6 +115,7 @@ Some of them:
 | `view.zoomToFit` Zoom to fit | Home |
 | `plot.toggleCursors` Measurement cursors | C |
 | `plot.toggleLogX` Logarithmic x axis | L |
+| `plot.toggleNyquist` Nyquist plot | N |
 | `view.commandPalette` Command palette | Ctrl+Shift+P, Ctrl+K |
 | `help.shortcuts` Keyboard shortcuts | ? (Shift+/), Ctrl+F1 |
 

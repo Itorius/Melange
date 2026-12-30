@@ -53,7 +53,7 @@ public sealed partial class PlotViewModel
         get
         {
             var runs = (Steps.Count - 1).ToString("N0", CultureInfo.CurrentCulture);
-            return ShowsEveryRun ? $"{runs} runs, and the nominal one on top" : $"Lowest to highest of {runs} runs around the nominal one";
+            return ShowsEveryRun || ShowsNyquist ? $"{runs} runs, and the nominal one on top" : $"Lowest to highest of {runs} runs around the nominal one";
         }
     }
 

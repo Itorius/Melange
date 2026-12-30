@@ -103,7 +103,7 @@ public sealed class WaveformPlot : Control
         AvaloniaProperty.Register<WaveformPlot, bool>(nameof(ShowFrameTime));
 
     // Room for tick labels around the plot area; fixed, so the plot does not jump while zooming.
-    private static readonly Thickness Margins = new(72, 10, 18, 26);
+    internal static readonly Thickness Margins = new(72, 10, 18, 26);
     private static readonly Thickness MarginsWithRightAxis = new(72, 10, 64, 26);
 
     /// <summary>Between the two panes of stacked axes.</summary>
@@ -115,8 +115,8 @@ public sealed class WaveformPlot : Control
     /// <summary>The upper pane's part of the height of stacked axes.</summary>
     private const double UpperShare = 0.58;
 
-    private const double ZoomStep = 1.2;
-    private const double CursorGrab = 5;
+    internal const double ZoomStep = 1.2;
+    internal const double CursorGrab = 5;
     private const double YPadding = 0.05;
 
     private readonly Dictionary<PlotTrace, TracePoints> _points = [];
@@ -278,7 +278,7 @@ public sealed class WaveformPlot : Control
     }
 
     /// <summary>How near the pointer must be to a line to hover its trace, in pixels.</summary>
-    private const double TraceGrab = 6;
+    internal const double TraceGrab = 6;
 
     /// <summary>The trace whose line passes nearest <paramref name="position"/>, within a few pixels; null for none.</summary>
     public PlotTrace? TraceAt(Point position)
@@ -326,7 +326,7 @@ public sealed class WaveformPlot : Control
     }
 
     /// <summary>The distance from <paramref name="p"/> to the segment <paramref name="a"/>-<paramref name="b"/>; infinite for NaN.</summary>
-    private static double Distance(Point p, Point a, Point b)
+    internal static double Distance(Point p, Point a, Point b)
     {
         var (dx, dy) = (b.X - a.X, b.Y - a.Y);
         var length = (dx * dx) + (dy * dy);
@@ -344,7 +344,7 @@ public sealed class WaveformPlot : Control
     private PlotTrace? _chosenTrace;
 
     /// <summary>The trace, or the one with its name in a list that replaced the list it was in; null when it is gone.</summary>
-    private static PlotTrace? Same(IReadOnlyList<PlotTrace> traces, PlotTrace? trace) =>
+    internal static PlotTrace? Same(IReadOnlyList<PlotTrace> traces, PlotTrace? trace) =>
         trace is null ? null : traces.Contains(trace) ? trace : traces.FirstOrDefault(t => t.Name == trace.Name && t.Label == trace.Label);
 
     /// <summary>The rectangle the traces are drawn in, inside the axis labels; the upper pane of stacked axes.</summary>
@@ -451,10 +451,10 @@ public sealed class WaveformPlot : Control
         }
     }
 
-    private static readonly Size MinPictureSize = new(640, 400);
+    internal static readonly Size MinPictureSize = new(640, 400);
 
     /// <summary>Traces are decimated to this many columns per pixel in a picture, which is often shown larger than on screen.</summary>
-    private const double PictureScaling = 2;
+    internal const double PictureScaling = 2;
 
     /// <summary>Decimates the traces for the current view and size: the frame the render thread paints.</summary>
     internal PlotFrame BuildFrame(Size size, double renderScaling)
@@ -969,7 +969,8 @@ public sealed class WaveformPlot : Control
         static float Clamp(double v) => double.IsNaN(v) ? float.NaN : (float)Math.Clamp(v, -1e6, 1e6);
     }
 
-    private sealed class DrawOperation(Rect bounds, PlotFrame frame, FrameStats stats) : ICustomDrawOperation
+    /// <summary>Paints a frame on Avalonia's Skia canvas.</summary>
+    internal sealed class DrawOperation(Rect bounds, PlotFrame frame, FrameStats stats) : ICustomDrawOperation
     {
         public Rect Bounds => bounds;
 
