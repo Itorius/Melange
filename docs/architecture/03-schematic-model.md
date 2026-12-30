@@ -45,6 +45,8 @@ classDiagram
     Project "1" --> "1" SchematicDocument
     SchematicDocument "1" --> "*" Sheet
     Sheet "1" --> "*" SheetObject
+    SchematicDocument "1" --> "*" ProjectModel
+    Sheet "1" --> "*" SheetParameter
     SheetObject <|-- ComponentInstance
     SheetObject <|-- Wire
     SheetObject <|-- NetLabel
@@ -110,6 +112,24 @@ The result, `ConnectivityResult`, has the nets, the net of each pin and the nets
 highlighting and cross-probing use it. Junction dots are drawn from this data; they are
 not stored.
 
+## Parameters and models
+
+Neither is text on the schematic.
+
+- A **parameter** (`SheetParameter`) belongs to a sheet: a name, a value and what it is for. The value is a number in
+  Melange's notation (`1M` is mega, as in part values) or an expression. The Inspector lists those of the sheet when nothing
+  is selected.
+- A **model** (`ProjectModel`), a `.model` or a `.subckt`, belongs to the project and every sheet can use it. It stays SPICE
+  text. The Library pane lists them under *Project models*, and the Inspector offers them for the `model` of a part.
+- Values that use parameters are worked out before a run, for the Inspector and the preview of a waveform: `ParameterScope` has
+  the parameters that the shown sheet can use, as the block it was opened through sets them, and `ScalarExpression` the
+  arithmetic that every simulator reads the same way. The simulator still gets the expression as it is written, and what
+  Melange cannot work out is shown as an expression. The shown value is rounded to 2 decimals. Value fields suggest the parameters while typing.
+- `MoveDefinitions` takes such lines out of directives: when an older project is opened, when an LTspice schematic is imported,
+  and when someone places a directive with them. The circuit stays the same. A line that cannot move without changing it stays a
+  directive, which still works: a second definition of a name, a function, and a model on a sheet used as a block that uses the
+  block's parameters or whose name means something else on another sheet.
+
 ## Hierarchy
 
 - A *hierarchical block* is a component whose definition points at another sheet;
@@ -119,9 +139,8 @@ not stored.
 - Each port stores where its pin sits on the block's symbol. Adding, removing or renaming
   another port therefore never moves a pin off its wires. A port without a stored place gets
   one: inputs and bidirectional ports on the left, outputs on the right.
-- The block's parameters are the plain numbers in the sheet's `.param` directives
-  (`.param R=1k`). A block gives other values in its properties. A `.param` with an
-  expression is computed inside the block.
+- The block's parameters are the sheet's parameters that are plain numbers. A block gives other
+  values in its properties. A parameter with an expression is computed inside the block.
 - Sheets no block uses are the top level and simulate together, sharing designators and
   net names per connectivity above. A sheet used as a block has its own.
 - In the editor, the strip above the canvas has the sheets. **H** places a port, *Place as block* places

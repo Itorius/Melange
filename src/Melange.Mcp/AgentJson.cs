@@ -54,6 +54,6 @@ internal sealed record ObjectView(string Name, string Id, string? Sheet)
     public static ObjectView Of(Core.ObjectId id, SchematicDocument document)
     {
         var sheet = document.FindSheetOf(id);
-        return new ObjectView(sheet?.Find(id)?.Describe() ?? "deleted", id.ToString(), sheet?.Name);
+        return new ObjectView(sheet?.Find(id)?.Describe() ?? document.DescribeDefinition(id) ?? "deleted", id.ToString(), sheet?.Name);
     }
 }

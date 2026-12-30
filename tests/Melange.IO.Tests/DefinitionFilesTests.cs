@@ -1,0 +1,120 @@
+using System.Text.Json.Nodes;
+using Melange.Core;
+using Melange.Core.Geometry;
+using Melange.Schematic;
+
+namespace Melange.IO.Tests;
+
+/// <summary>Parameters in sheet files, models in the project's models file, and projects from before both.</summary>
+public sealed class DefinitionFilesTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "melange-tests", Guid.NewGuid().ToString("N"));
+
+    private string ProjectFile => Path.Combine(_folder, "p.mproj");
+
+    private string ModelsFile => Path.Combine(_folder, "library", "models.lib");
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_folder))
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+    }
+
+    private static Project Make(params ProjectModel[] models) => new("p")
+    {
+        Schematic = SchematicDocument.Empty.AddSheet(new Sheet(ObjectId.NewId(), "Top") { Parameters = [new("R", "1M") { Comment = "load" }, new("C", "{R*2}")] }) with { Models = [.. models] },
+    };
+
+    private static ProjectModel Diode(string text = ".model DX D(IS=1f)") => new("DX", text);
+
+    private static int Version(string file) => (int)JsonNode.Parse(File.ReadAllText(file))!["version"]!;
+
+    [Fact]
+    public void Parameters_and_models_round_trip()
+    {
+        var saved = ProjectStore.Save(Make(Diode(), new("amp", "* gain\n.subckt amp a b\nR1 a b 1\n.ends", true)), ProjectFile);
+
+        var result = ProjectStore.Load(ProjectFile);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(saved.Schematic, result.Project!.Schematic);
+        Assert.Equal(".model DX D(IS=1f)\n\n* gain\n.subckt amp a b\nR1 a b 1\n.ends\n", File.ReadAllText(ModelsFile));
+        Assert.Equal(2, Version(ProjectFile));
+        Assert.Equal(2, Version(Path.Combine(_folder, "sheets", "top.msch")));
+    }
+
+    [Fact]
+    public void A_project_without_them_is_still_the_first_version()
+    {
+        ProjectStore.Save(new Project("p") { Schematic = SchematicDocument.Empty.AddSheet(new Sheet(ObjectId.NewId(), "Top")) }, ProjectFile);
+
+        Assert.Equal(1, Version(ProjectFile));
+        Assert.Equal(1, Version(Path.Combine(_folder, "sheets", "top.msch")));
+        Assert.False(File.Exists(ModelsFile));
+    }
+
+    [Fact]
+    public void A_file_that_is_there_already_is_not_overwritten()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(ModelsFile)!);
+        File.WriteAllText(ModelsFile, "mine");
+
+        var saved = ProjectStore.Save(Make(Diode()), ProjectFile);
+
+        Assert.Equal("mine", File.ReadAllText(ModelsFile));
+        Assert.NotEqual("library/models.lib", saved.ModelsPath);
+        Assert.Equal(Diode(), Assert.Single(ProjectStore.Load(ProjectFile).Project!.Schematic.Models));
+    }
+
+    [Fact]
+    public void Directives_of_an_older_project_move_when_it_is_opened()
+    {
+        var sheet = new Sheet(ObjectId.NewId(), "Top").With(new Directive(ObjectId.NewId(), GridPoint.Origin, ".param R=1M\n.model DX D(IS=1f)"));
+        ProjectStore.Save(new Project("p") { Schematic = SchematicDocument.Empty.AddSheet(sheet) }, ProjectFile);
+        var before = File.ReadAllText(Path.Combine(_folder, "sheets", "top.msch"));
+
+        var result = ProjectStore.Load(ProjectFile);
+
+        var note = Assert.Single(result.Diagnostics);
+        Assert.Equal(ProjectStore.MovedDefinitionsCode, note.Code);
+        Assert.Contains("DX", note.Message, StringComparison.Ordinal);
+        var top = Assert.Single(result.Project!.Schematic.Sheets);
+        Assert.Empty(top.Directives);
+        Assert.Equal([new("R", "1m")], top.Parameters);
+        Assert.Equal(before, File.ReadAllText(Path.Combine(_folder, "sheets", "top.msch"))); // only a save changes files
+        ProjectStore.Save(result.Project, ProjectFile);
+        Assert.Empty(ProjectStore.Load(ProjectFile).Diagnostics);
+    }
+
+    [Fact]
+    public void A_missing_models_file_is_an_error_and_other_text_in_it_is_kept()
+    {
+        ProjectStore.Save(Make(Diode()), ProjectFile);
+        File.AppendAllText(ModelsFile, "\n.func f(x) {x*2}\n");
+        var result = ProjectStore.Load(ProjectFile);
+        Assert.Empty(result.Diagnostics);
+        ProjectStore.Save(result.Project!, ProjectFile);
+        Assert.Contains(".func f(x) {x*2}", File.ReadAllText(ModelsFile), StringComparison.Ordinal);
+
+        File.WriteAllText(ModelsFile, "only words");
+        Assert.Equal(ProjectStore.IgnoredTextCode, Assert.Single(ProjectStore.Load(ProjectFile).Diagnostics).Code);
+
+        File.Delete(ModelsFile);
+        Assert.Null(ProjectStore.Load(ProjectFile).Project);
+    }
+
+    [Theory]
+    [InlineData("../models.lib")]
+    [InlineData("/etc/passwd")]
+    public void The_models_file_must_be_in_the_project(string path)
+    {
+        ProjectStore.Save(Make(Diode()), ProjectFile);
+        var json = JsonNode.Parse(File.ReadAllText(ProjectFile))!;
+        json["models"] = path;
+        File.WriteAllText(ProjectFile, json.ToJsonString());
+
+        Assert.Null(ProjectStore.Load(ProjectFile).Project);
+    }
+}

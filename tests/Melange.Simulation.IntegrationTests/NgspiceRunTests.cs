@@ -12,7 +12,7 @@ using Melange.Simulators.Ngspice;
 
 namespace Melange.Simulation.IntegrationTests;
 
-/// <summary>Runs the installed ngspice and compares with circuit theory. Skipped where ngspice is not installed; never run in CI.</summary>
+/// <summary>Runs the installed ngspice and compares with circuit theory. Skipped where ngspice is not installed.</summary>
 [Trait("Requires", "ngspice")]
 public sealed class NgspiceRunTests : IDisposable
 {
@@ -26,9 +26,17 @@ public sealed class NgspiceRunTests : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(_folder))
+        // On Windows something may have the files of a stopped run open for a moment longer, as in NgspiceFiles.
+        for (var tries = 1; Directory.Exists(_folder); tries++)
         {
-            Directory.Delete(_folder, recursive: true);
+            try
+            {
+                Directory.Delete(_folder, recursive: true);
+            }
+            catch (Exception e) when (tries < 40 && e is (IOException or UnauthorizedAccessException))
+            {
+                Thread.Sleep(50);
+            }
         }
     }
 

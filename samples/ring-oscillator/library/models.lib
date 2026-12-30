@@ -1,0 +1,3 @@
+.model NM NMOS(VTO=0.45 KP=200u LAMBDA=0.05)
+
+.model PM PMOS(VTO=-0.45 KP=80u LAMBDA=0.05)

@@ -70,7 +70,8 @@ into a progress fraction.
 
 - **Command:** batch mode, `ngspice -b -r netlist.raw -o netlist.log netlist.cir`. A `.spiceinit` in the run folder asks for binary
   results and LTspice compatibility (`ngbehavior=ltpsa`), and keeps the user's own start-up file out of the run. Checked with
-  ngspice 42 and 47 on Linux, and with the Windows version of 47 under Wine.
+  ngspice 42, 45.2 and 47 on Linux, and with 47 on Windows.
+- **Versions 43 to 45** swap the two frequencies of `SFFM`. A run with one of them warns about it (`NgspiceVersions`).
 - **Detection** (`NgspiceLocator`): the given location, then `PATH`, then the usual places. On Windows it is `ngspice_con.exe`, since
   `ngspice.exe` opens a window.
 - **Errors** in the log are put on the parts they name (`NgspiceLog`).

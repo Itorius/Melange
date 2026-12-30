@@ -99,6 +99,49 @@ public class ContractTests
         Assert.Null(agent.Session.UndoLabel);
     }
 
+    [Theory]
+    [InlineData(".subckt x a b\n.include /etc/passwd\n.ends")]
+    [InlineData(".subckt x a b\n.control\nshell ls\n.endc\n.ends")]
+    [InlineData(".model x sw fi\n+le=x")]
+    [InlineData(".model x sw\n.tran 1m")]
+    [InlineData(".model a d\n.model b d")]
+    [InlineData(".subckt x a b")]
+    [InlineData("")]
+    public async Task Models_that_are_not_just_one_model_are_refused(string text)
+    {
+        await using var agent = await Agent.StartAsync();
+
+        await agent.Fails("set_model", new { text });
+
+        Assert.Null(agent.Session.UndoLabel);
+    }
+
+    [Fact]
+    public async Task Parameters_and_models_are_not_text_on_the_sheet()
+    {
+        await using var agent = await Agent.StartAsync();
+        await agent.Call("set_parameter", new { name = "R", value = "1M", comment = "the load" });
+        await agent.Call("set_parameter", new { name = "r", value = "2k" });
+        await agent.Call("set_model", new { text = ".model DX D(IS=1f)" });
+        var placed = await agent.Call("add_directive", new { text = ".param C=1M\n.model DX D(IS=2f)\n.ic V(out)=0" });
+        await agent.Fails("set_parameter", new { name = "a b", value = "1" });
+        await agent.Fails("set_parameter", new { name = "a", value = "1\n.include x" });
+        await agent.Fails("set_parameter", new { name = "gone" });
+
+        Assert.Equal(".ic V(out)=0", placed.GetProperty("text").GetString());
+        var document = agent.Session.Schematic;
+        Assert.Equal([new("R", "2k") { Comment = "the load" }, new("C", "1m")], document.Sheets[0].Parameters);
+        Assert.Equal(".model DX D(IS=2f)", Assert.Single(document.Models).Text);
+        Assert.Equal("2k", (await agent.Call("get_sheet")).GetProperty("parameters")[0].GetProperty("value").GetString());
+        Assert.Equal("D", (await agent.Call("get_project")).GetProperty("models")[0].GetProperty("kind").GetString());
+
+        await agent.Call("set_parameter", new { name = "R" });
+        await agent.Call("delete_model", new { name = "dx" });
+        await agent.Fails("delete_model", new { name = "dx" });
+        Assert.Equal("C", Assert.Single(agent.Session.Schematic.Sheets[0].Parameters).Name);
+        Assert.Empty(agent.Session.Schematic.Models);
+    }
+
     [Fact]
     public async Task Values_cannot_name_files_or_add_lines()
     {

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Melange.App.Services;
 using Melange.Application;
@@ -113,6 +114,10 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SheetTitle))]
     public partial Sheet? Sheet { get; private set; }
 
+    /// <summary>The models the project has of its own.</summary>
+    [ObservableProperty]
+    public partial ImmutableList<ProjectModel> Models { get; private set; } = [];
+
     /// <summary>
     /// The blocks <see cref="Sheet"/> is seen through; the root for a top-level sheet. A sheet that several blocks use is
     /// one sheet, but its results differ per block.
@@ -134,6 +139,22 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
 
     /// <summary>The sheet shown, with the blocks it was opened through: "Main" or "Main / X2".</summary>
     public string SheetTitle => CanGoUp ? PathText : Sheet?.Name ?? "";
+
+    private (SchematicDocument Document, BlockPath Path, ParameterScope Scope)? _parameters;
+
+    /// <summary>The parameters that values on the shown sheet can use.</summary>
+    public ParameterScope Parameters
+    {
+        get
+        {
+            if (_parameters is not { } known || !ReferenceEquals(known.Document, Session.Schematic) || !known.Path.Equals(Path))
+            {
+                _parameters = known = (Session.Schematic, Path, ParameterScope.Of(Session.Schematic, Path));
+            }
+
+            return known.Scope;
+        }
+    }
 
     /// <summary>Shows a sheet, seen through the current blocks if they lead to it, else through the first ones that do.</summary>
     public void ShowSheet(ObjectId id)
@@ -289,6 +310,15 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     public void Reveal(IReadOnlyList<ObjectId> ids)
     {
         ArgumentNullException.ThrowIfNull(ids);
+        if (ids.Select(Session.Schematic.FindSheetOfParameter).FirstOrDefault(s => s is not null) is { } owner)
+        {
+            // The Inspector lists the sheet's parameters when nothing is selected.
+            ShowSheet(owner.Id);
+            Selection = new HashSet<ObjectId>();
+            RequestInspect();
+            return;
+        }
+
         if (Sheet is not null && !ids.Any(Sheet.Objects.ContainsKey) &&
             ids.Select(Session.Schematic.FindSheetOf).FirstOrDefault(s => s is not null) is { } other)
         {
@@ -324,8 +354,27 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     public void Apply(SchematicEdit edit)
     {
         ArgumentNullException.ThrowIfNull(edit);
-        Apply(() => new SchematicChange(edit));
+        DefinitionMove? moved = null;
+        Apply(() =>
+        {
+            // Parameters and models typed as a directive are not kept as text on the sheet.
+            if (edit is AddObjects { Objects: [Directive directive] } && MoveDefinitions.HasDefinitions(directive.Text))
+            {
+                var move = new MoveDefinitions([directive.Id], Replace: true);
+                moved = move.Move(edit.Apply(Session.Schematic));
+                return new SchematicChange(moved.IsEmpty ? edit : new CompositeEdit(edit.Label, [edit, move]));
+            }
+
+            return new SchematicChange(edit);
+        });
+        if (Error is null && moved is { IsEmpty: false })
+        {
+            DefinitionsMoved?.Invoke(this, moved);
+        }
     }
+
+    /// <summary>Raised when a directive that was placed had parameters or models, which went where they belong instead.</summary>
+    public event EventHandler<DefinitionMove>? DefinitionsMoved;
 
     /// <summary>
     /// Applies an edit that may give nets or parts other names, and changes the names in measurements, plots and wherever else
@@ -474,6 +523,7 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
             Catalog = new BlockCatalog(Library, document);
         }
 
+        Models = document.Models;
         Sheet = sheet;
         PathText = Path.IsRoot ? "" : string.Join(" / ", Path.Blocks
             .Select(b => (document.FindSheetOf(b)?.Find(b) as ComponentInstance)?.Designator ?? "?")

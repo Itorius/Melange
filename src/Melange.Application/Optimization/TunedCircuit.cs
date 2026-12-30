@@ -18,7 +18,7 @@ namespace Melange.Application.Optimization;
 /// <summary>A value of the schematic that the optimizer changes.</summary>
 /// <param name="Name">The part or parameter, as the user calls it.</param>
 /// <param name="Unit">The unit of a part's value, when it has one.</param>
-/// <param name="Object">The part, or the directive that defines the parameter.</param>
+/// <param name="Object">The part, the directive that defines the parameter, or what stands for a parameter of the sheet.</param>
 /// <param name="Sheet">The sheet that is on.</param>
 /// <param name="Range">Its value and the values it may have.</param>
 internal sealed record TunedValue(string Name, Unit? Unit, ObjectId Object, ObjectId Sheet, SearchVariable Range)
@@ -100,7 +100,7 @@ internal sealed partial class TunedCircuit
 
         // A swept parameter may get its value from the sweep alone.
         var missing = profile.Sweeps
-            .Where(s => s.Kind == SweepTargetKind.Parameter && !top.SelectMany(t => t.Directives).Any(d => Defines(d.Text, s.Target)))
+            .Where(s => s.Kind == SweepTargetKind.Parameter && top.All(t => t.FindParameter(s.Target) is null && !t.Directives.Any(d => Defines(d.Text, s.Target))))
             .Select(s => $".param {s.Target}={EngineeringNotation.FormatSpice(s.Spacing == SweepSpacing.List ? s.Values.FirstOrDefault() : s.Start)}")
             .ToList();
         if (missing.Count > 0)
@@ -133,6 +133,22 @@ internal sealed partial class TunedCircuit
                 return new TunedValue(element.DisplayName, parameter.Unit, part.Id, sheet.Id, new SearchVariable(number, 0, 0));
             }
 
+            foreach (var on in top)
+            {
+                if (on.FindParameter(name) is not { } parameter)
+                {
+                    continue;
+                }
+
+                if (parameter.Number is not { } number)
+                {
+                    Error($"{name} is worked out from an expression; optimize the parameters in it instead.", parameter.IdOn(on.Id));
+                    return null;
+                }
+
+                return new TunedValue(name, null, parameter.IdOn(on.Id), on.Id, new SearchVariable(number, 0, 0)) { IsParameter = true };
+            }
+
             foreach (var (sheetId, directive) in top.SelectMany(s => s.Directives.Select(d => (s.Id, d))))
             {
                 if (!Defines(directive.Text, name))
@@ -151,7 +167,7 @@ internal sealed partial class TunedCircuit
             }
 
             Error(profile.Sweeps.Any(s => s.Kind == SweepTargetKind.Parameter && string.Equals(s.Target, name, StringComparison.OrdinalIgnoreCase))
-                ? $"{name} has a value only in the sweep. Add .param {name}=... to the schematic, so that the result has a place."
+                ? $"{name} has a value only in the sweep. Add {name} to the parameters of the sheet, so that the result has a place."
                 : $"The schematic has no part or parameter named {name}.");
             return null;
         }
@@ -191,9 +207,10 @@ internal sealed partial class TunedCircuit
             .Where(e => schematic.FindSheetOf(e.Component)?.Find(e.Component) is ComponentInstance part && ValueOf(part, blocks) is var (_, text) && EngineeringNotation.TryParseNumber(text, out _, out _))
             .OrderBy(e => e.Path.Blocks.Length).ThenBy(e => e.DisplayName, NaturalComparer.Instance)
             .Select(e => e.DisplayName);
-        var parameters = SheetHierarchy.Of(schematic).TopSheets.SelectMany(s => s.Directives)
+        var top = SheetHierarchy.Of(schematic).TopSheets;
+        var parameters = top.SelectMany(s => s.Directives)
             .SelectMany(d => ParameterText().Matches(WithoutComments(d.Text)).SelectMany(m => BlockParameters.Assignments(m.Groups["list"].Value)).Select(a => a.Name).Where(n => NumberIn(d.Text, n) is not null));
-        return [.. parts.Concat(parameters).Distinct(StringComparer.OrdinalIgnoreCase)];
+        return [.. parts.Concat(top.SelectMany(s => s.Parameters).Where(p => p.Number is not null).Select(p => p.Name)).Concat(parameters).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
     private static SourceMap MapOf(SchematicDocument schematic, IComponentCatalog catalog) =>
@@ -277,7 +294,7 @@ internal sealed partial class TunedCircuit
     [GeneratedRegex(@"^[ \t]*\.params?[ \t]+(?<list>[^\r\n]*(?:\r?\n\+[^\r\n]*)*)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Multiline)]
     private static partial Regex ParameterText();
 
-    /// <summary>Changes the number a <c>.param</c> gives a parameter, and nothing else of the directive.</summary>
+    /// <summary>Changes the number of a parameter, whether the sheet has it or a <c>.param</c> on it, and nothing else of the directive.</summary>
     private sealed record SetParameter(ObjectId SheetId, ObjectId DirectiveId, string Name, string Value) : SchematicEdit
     {
         public override string Label => $"Set {Name}";
@@ -287,9 +304,15 @@ internal sealed partial class TunedCircuit
             ArgumentNullException.ThrowIfNull(document);
             return document.UpdateSheet(SheetId, sheet =>
             {
+                var index = sheet.Parameters.FindIndex(p => string.Equals(p.Name, Name, StringComparison.OrdinalIgnoreCase));
+                if (index >= 0)
+                {
+                    return sheet with { Parameters = sheet.Parameters.SetItem(index, sheet.Parameters[index] with { Value = Value }) };
+                }
+
                 var directive = sheet.Get<Directive>(DirectiveId);
-                var (index, text) = NumberOf(directive.Text, Name) ?? throw new EditException($"{Name} no longer has a number for its value.");
-                return sheet.With(directive with { Text = directive.Text.Remove(index, text.Length).Insert(index, Value) });
+                var (at, text) = NumberOf(directive.Text, Name) ?? throw new EditException($"{Name} no longer has a number for its value.");
+                return sheet.With(directive with { Text = directive.Text.Remove(at, text.Length).Insert(at, Value) });
             });
         }
     }

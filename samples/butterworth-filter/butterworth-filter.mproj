@@ -1,12 +1,13 @@
 {
   "format": "melange.project",
-  "version": 1,
+  "version": 2,
   "name": "butterworth-filter",
   "sheets": [
     "sheets/top.msch",
     "sheets/sallen-key.msch",
     "sheets/buffer.msch"
   ],
+  "models": "library/models.lib",
   "profiles": [
     {
       "name": "Frequency response",

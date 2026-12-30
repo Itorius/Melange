@@ -1,0 +1,46 @@
+<!-- The text of a model of the project, over the window like the waveform editor. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Melange.App.ViewModels"
+             xmlns:mc="using:Melange.Controls"
+             x:Class="Melange.App.Views.ModelEditor"
+             x:DataType="vm:ProjectModelsViewModel"
+             IsVisible="{Binding IsOpen, FallbackValue=False}">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.error">
+      <Setter Property="Foreground" Value="{DynamicResource MelangeErrorBrush}" />
+    </Style>
+    <Style Selector="Button.close">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="6" />
+    </Style>
+  </UserControl.Styles>
+
+  <Panel Background="{DynamicResource MelangeScrimBrush}" PointerPressed="OnScrimPressed">
+    <Border x:Name="Box" MaxWidth="640" MaxHeight="480" Margin="8,16" ClipToBounds="True"
+            HorizontalAlignment="Stretch" VerticalAlignment="Center" KeyboardNavigation.TabNavigation="Cycle"
+            Background="{DynamicResource MelangeSurfaceRaisedBrush}" BorderBrush="{DynamicResource MelangeBorderBrush}"
+            BorderThickness="1" CornerRadius="{DynamicResource MelangePanelCornerRadius}" BoxShadow="{DynamicResource MelangePopupShadow}">
+      <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="20,12,12,8">
+          <Button DockPanel.Dock="Right" x:Name="CloseModel" Classes="close" Command="{Binding CancelCommand}" ToolTip.Tip="Close without changes (Esc)" AutomationProperties.Name="Close without changes">
+            <mc:Icon Data="{StaticResource Icon.X}" />
+          </Button>
+          <TextBlock Classes="subheading" Text="{Binding Title}" VerticalAlignment="Center" />
+        </DockPanel>
+
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="20,12,20,16">
+          <Button x:Name="CancelModel" Content="Cancel" Command="{Binding CancelCommand}" />
+          <Button x:Name="ApplyModel" Classes="accent" Content="Apply" Command="{Binding ApplyCommand}" />
+        </StackPanel>
+
+        <TextBlock DockPanel.Dock="Top" Margin="20,0,20,8" Classes="muted" TextWrapping="Wrap"
+                   Text="SPICE text, where M is milli and Meg is mega: .model QN NPN(IS=14f BF=250), or a .subckt with its .ends. Every sheet of the project can use it." />
+        <TextBlock x:Name="ModelProblem" DockPanel.Dock="Bottom" Margin="20,8,20,0" Classes="error" TextWrapping="Wrap" Text="{Binding Problem}" IsVisible="{Binding HasProblem}" />
+        <TextBox x:Name="ModelText" Margin="20,0" MinHeight="180" AcceptsReturn="True" TextWrapping="NoWrap" VerticalContentAlignment="Top"
+                 Text="{Binding Text}" FontFamily="{DynamicResource MelangeMonoFont}" AutomationProperties.Name="Text of the model" />
+      </DockPanel>
+    </Border>
+  </Panel>
+</UserControl>

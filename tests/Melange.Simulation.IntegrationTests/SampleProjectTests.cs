@@ -46,16 +46,16 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
     [MemberData(nameof(SavedProjects))]
     public void Files_are_written_as_Melange_saves_them(string name)
     {
-        var session = Open(name);
         if (Environment.GetEnvironmentVariable("MELANGE_UPDATE_GOLDENS") == "1")
         {
-            session.Save();
+            DocumentSession.Open(Path.Combine(Samples, name, name + ".mproj")).Session!.Save();
         }
 
+        var session = Open(name);
         var copy = Path.Combine(_folder, name + ".mproj");
         session.Save(copy);
 
-        foreach (var file in Directory.EnumerateFiles(_folder, "*.m*", SearchOption.AllDirectories))
+        foreach (var file in Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories))
         {
             var original = Path.Combine(Samples, name, Path.GetRelativePath(_folder, file));
             Assert.Equal(File.ReadAllText(original).ReplaceLineEndings("\n"), File.ReadAllText(file).ReplaceLineEndings("\n"));

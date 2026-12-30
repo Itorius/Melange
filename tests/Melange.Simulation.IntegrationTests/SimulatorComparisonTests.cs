@@ -46,6 +46,9 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "melange-comparison", Guid.NewGuid().ToString("N"));
 
+    private string? _version;
+    private bool _isFmWrong;
+
     public static TheoryData<string> Circuits { get; } = [.. SampleProjectTests.BasicProjects.Select(p => p.Data), Made];
 
     public void Dispose()
@@ -90,7 +93,10 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
     public async Task Ngspice_agrees_with_LTspice(string name)
     {
         Assert.SkipUnless(File.Exists(Path.Combine(Files, name + ".json")), "There are no values of LTspice on file.");
-        Compare(Read(name), await RunAsync(name, new NgspiceBackend()), name);
+        var found = await RunAsync(name, new NgspiceBackend());
+        // ngspice 43 to 45 get this one signal wrong, and Melange has to say so.
+        Assert.Equal(name == Made && _version?.Split('.')[0] is "43" or "44" or "45", _isFmWrong);
+        Compare(Read(name), found, name);
     }
 
     private static Dictionary<string, ProfileValues> Read(string name) =>
@@ -101,6 +107,7 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
         var installation = (await backend.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
         Assert.SkipWhen(installation is null, $"{backend.DisplayName} is not installed.");
         output.WriteLine($"{backend.DisplayName} {installation!.Version}");
+        _version = installation.Version;
         var session = name == Made ? MadeCircuit() : DocumentSession.Open(Path.Combine(Root(), "samples", name, name + ".mproj")).Session!;
         session.Save(Path.Combine(_folder, name + ".mproj"));
         var simulation = new SimulationService(new NetlistService(LibraryCatalog.CreateBasic()));
@@ -109,6 +116,7 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
         {
             var result = await simulation.RunAsync(session, profile.Name, backend, installation, new SimulationRunOptions(TimeSpan.FromMinutes(2)), cancellationToken: TestContext.Current.CancellationToken);
             using var data = result.Dataset;
+            _isFmWrong |= result.Diagnostics.Any(d => d.Code == NgspiceCodes.VersionProblem);
             if (!result.Outcome.Succeeded)
             {
                 output.WriteLine($"{profile.Name}: {result.Outcome.Message} {string.Join(' ', result.Diagnostics)}");
@@ -230,7 +238,7 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
                 }
 
                 var largest = step.Signals.Where(s => s.Key[0] == 'i' && s.Value.Range is not null).Select(s => Size(Whole(s.Value.Range!))).DefaultIfEmpty(0).Max();
-                foreach (var (signal, values) in step.Signals.Where(s => other.Signals.ContainsKey(s.Key)))
+                foreach (var (signal, values) in step.Signals.Where(s => other.Signals.ContainsKey(s.Key) && !(_isFmWrong && s.Key == "v(sffm)")))
                 {
                     var (points, ranges) = (Off(values.Values, other.Signals[signal].Values), values.Range is null ? 0 : Off(values.Range, other.Signals[signal].Range ?? ""));
                     // Over time, a small difference in when something switches makes a large one at a point, so what counts is the whole.

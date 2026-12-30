@@ -21,6 +21,9 @@ public static class NgspiceCodes
     public const string RunsCommands = "ngspice.runs-commands";
     public const string ElementNotWritten = "ngspice.element-not-written";
 
+    /// <summary>The installed version of ngspice is known to give wrong results for something in the netlist.</summary>
+    public const string VersionProblem = "ngspice.version-problem";
+
     /// <summary>A message ngspice wrote to its log.</summary>
     public const string SimulatorMessage = "ngspice.error";
 }

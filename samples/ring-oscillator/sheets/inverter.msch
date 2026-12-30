@@ -1,8 +1,14 @@
 {
   "format": "melange.schematic",
-  "version": 1,
+  "version": 2,
   "id": "01KEX000110000000000000001",
   "name": "inverter",
+  "parameters": [
+    {
+      "name": "Cload",
+      "value": "100f"
+    }
+  ],
   "components": [
     {
       "id": "01KEX000110000000000000008",
@@ -200,30 +206,5 @@
     }
   ],
   "texts": [],
-  "directives": [
-    {
-      "id": "01KEX000110000000000000018",
-      "anchor": [
-        0,
-        240
-      ],
-      "text": ".param Cload=100f"
-    },
-    {
-      "id": "01KEX000110000000000000019",
-      "anchor": [
-        0,
-        264
-      ],
-      "text": ".model NM NMOS(VTO=0.45 KP=200u LAMBDA=0.05)"
-    },
-    {
-      "id": "01KEX000110000000000000020",
-      "anchor": [
-        0,
-        288
-      ],
-      "text": ".model PM PMOS(VTO=-0.45 KP=80u LAMBDA=0.05)"
-    }
-  ]
+  "directives": []
 }

@@ -10,9 +10,9 @@ namespace Melange.Schematic.Hierarchy;
 public sealed record BlockParameter(string Name, string Default);
 
 /// <summary>
-/// The parameters of a sheet used as a block. They are the <c>.param</c> directives on the sheet that give a plain number
-/// (<c>.param R=1k</c>). A <c>.param</c> with an expression is worked out from the others inside the block, so it is
-/// not something to set from outside and stays in the block as written.
+/// The parameters of a sheet used as a block. They are the sheet's parameters that are a plain number, and the
+/// <c>.param</c> directives on it that give one (<c>.param R=1k</c>). A parameter with an expression is worked out from the
+/// others inside the block, so it is not something to set from outside and stays in the block as written.
 /// </summary>
 public static partial class BlockParameters
 {
@@ -20,7 +20,7 @@ public static partial class BlockParameters
     public static ImmutableArray<BlockParameter> Of(Sheet sheet)
     {
         ArgumentNullException.ThrowIfNull(sheet);
-        return [.. sheet.Directives.SelectMany(d => Split(d.Text).Parameters).DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase)];
+        return [.. Texts(sheet).SelectMany(t => Split(t).Parameters).DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>The names a <c>.param</c> on <paramref name="sheet"/> works out from an expression, which a block cannot set.</summary>
@@ -29,12 +29,14 @@ public static partial class BlockParameters
         ArgumentNullException.ThrowIfNull(sheet);
         return
         [
-            .. sheet.Directives.SelectMany(d => LogicalLines(Split(d.Text).Remaining))
+            .. Texts(sheet).SelectMany(t => LogicalLines(Split(t).Remaining))
                 .Select(l => Param().Match(l)).Where(m => m.Success)
                 .SelectMany(m => Assignments(m.Groups["list"].Value)).Select(a => a.Name)
                 .Distinct(StringComparer.OrdinalIgnoreCase),
         ];
     }
+
+    private static IEnumerable<string> Texts(Sheet sheet) => sheet.Parameters.Select(p => p.ToSpice()).Concat(sheet.Directives.Select(d => d.Text));
 
     /// <summary>Takes the parameters out of a directive's text; the remaining text is what stays, empty when nothing does.</summary>
     public static (ImmutableArray<BlockParameter> Parameters, string Remaining) Split(string text)
@@ -78,8 +80,26 @@ public static partial class BlockParameters
         return (parameters.ToImmutable(), string.Join('\n', kept));
     }
 
+    /// <summary>Everything the <c>.param</c> lines of a directive define, except those inside a <c>.subckt</c>.</summary>
+    internal static IEnumerable<(string Name, string Value)> In(string text)
+    {
+        var depth = 0;
+        foreach (var line in LogicalLines(text))
+        {
+            var card = line.TrimStart();
+            depth += card.StartsWith(".subckt", StringComparison.OrdinalIgnoreCase) ? 1 : card.StartsWith(".ends", StringComparison.OrdinalIgnoreCase) ? -1 : 0;
+            if (depth == 0 && Param().Match(line.Split(';')[0]) is { Success: true } match)
+            {
+                foreach (var assignment in Assignments(match.Groups["list"].Value))
+                {
+                    yield return assignment;
+                }
+            }
+        }
+    }
+
     /// <summary>Lines with their <c>+</c> continuation lines attached.</summary>
-    private static List<string> LogicalLines(string text)
+    internal static List<string> LogicalLines(string text)
     {
         var lines = new List<string>();
         foreach (var line in text.ReplaceLineEndings("\n").Split('\n'))

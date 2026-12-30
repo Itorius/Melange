@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Every test here needs a simulator, so CI's trait filter leaves none to run: that is not a failure. -->
+    <!-- CI runs these tests by trait, which can leave none to run: that is not a failure. -->
     <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --ignore-exit-code 8</TestingPlatformCommandLineArguments>
   </PropertyGroup>
 

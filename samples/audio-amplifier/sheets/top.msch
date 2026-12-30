@@ -1,8 +1,14 @@
 {
   "format": "melange.schematic",
-  "version": 1,
+  "version": 2,
   "id": "01KEX000030000000000000001",
   "name": "top",
+  "parameters": [
+    {
+      "name": "A",
+      "value": "50m"
+    }
+  ],
   "components": [
     {
       "id": "01KEX000030000000000000002",
@@ -496,22 +502,5 @@
       "text": "R1 and R2 have a tolerance of their own (5%); the others use the profile's"
     }
   ],
-  "directives": [
-    {
-      "id": "01KEX000030000000000000043",
-      "anchor": [
-        0,
-        400
-      ],
-      "text": ".model QN NPN(IS=14f BF=250 VAF=100 IKF=0.2 RB=100 RC=1 RE=0.3 CJE=12p CJC=4p TF=400p TR=50n KF=2f AF=1)"
-    },
-    {
-      "id": "01KEX000030000000000000044",
-      "anchor": [
-        0,
-        424
-      ],
-      "text": ".param A=50m"
-    }
-  ]
+  "directives": []
 }

@@ -56,11 +56,15 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
     {
         OnlyIcs = onlyIcs;
         _editor = editor ?? throw new ArgumentNullException(nameof(editor));
+        Models = new ProjectModelsViewModel(editor);
         Catalog.PartsAdded += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(Refresh);
         Refresh();
     }
 
     public bool OnlyIcs { get; }
+
+    /// <summary>The project's own models.</summary>
+    public ProjectModelsViewModel Models { get; }
 
     public LibraryCatalog Catalog => _editor.Library;
 

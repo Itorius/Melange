@@ -1,8 +1,18 @@
 {
   "format": "melange.schematic",
-  "version": 1,
+  "version": 2,
   "id": "01KEX000020000000000000001",
   "name": "top",
+  "parameters": [
+    {
+      "name": "Rs",
+      "value": "50"
+    },
+    {
+      "name": "Cp",
+      "value": "100n"
+    }
+  ],
   "components": [
     {
       "id": "01KEX000020000000000000002",
@@ -177,14 +187,5 @@
       "text": "Rs = 200 ohm is critically damped; less rings, more is slow"
     }
   ],
-  "directives": [
-    {
-      "id": "01KEX000020000000000000015",
-      "anchor": [
-        0,
-        176
-      ],
-      "text": ".param Rs=50 Cp=100n"
-    }
-  ]
+  "directives": []
 }

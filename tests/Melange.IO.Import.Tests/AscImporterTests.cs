@@ -262,7 +262,8 @@ public sealed class AscImporterTests
         Assert.Equal("peak", Assert.Single(ac.Measurements).Name);
 
         var sheet = SheetOf(result);
-        Assert.Equal([".param stop=20m, k=2", ".meas TRAN odd PARAM vmax*2\n.step temp 0 50 25", ".options reltol=1m"], sheet.Directives.OrderBy(d => d.Id).Select(d => d.Text));
+        Assert.Equal([new("stop", "20m"), new("k", "2")], sheet.Parameters);
+        Assert.Equal([".meas TRAN odd PARAM vmax*2\n.step temp 0 50 25", ".options reltol=1m"], sheet.Directives.OrderBy(d => d.Id).Select(d => d.Text));
         Assert.Equal("op amp goes here", Assert.Single(sheet.Texts).Text);
         Assert.Contains(result.Report, d => d.Severity == DiagnosticSeverity.Warning && d.Message.EndsWith(": steady is not supported, so the profile runs without it.", StringComparison.Ordinal));
         Assert.Contains(result.Report, d => d.Severity == DiagnosticSeverity.Info && d.Message.Contains("parameter stop", StringComparison.Ordinal));

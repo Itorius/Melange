@@ -51,7 +51,7 @@ public static class BlockChecks
                 foreach (var (name, _) in block.Properties.Where(p => definition.FindParameter(p.Key) is null))
                 {
                     yield return Diagnostic.Warning(UnknownParameter,
-                        $"{block.Designator}: sheet {NameOf(document, block)} has no parameter {name}; add a directive such as .param {name}=1 to it.").For(block.Id);
+                        $"{block.Designator}: sheet {NameOf(document, block)} has no parameter {name}; add it to the parameters of that sheet, with a number for its value.").For(block.Id);
                 }
 
                 var around = catalog.FindSymbol(block.Definition.ToString())!.BoundsAt(block.Position, block.Orientation).Inflate(BlockPins.Pitch);

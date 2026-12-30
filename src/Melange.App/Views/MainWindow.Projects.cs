@@ -124,7 +124,24 @@ public sealed partial class MainWindow
 
         Replace(session);
         ShowSchematic();
+        ShowMovedDefinitions(diagnostics);
         return null;
+    }
+
+    /// <summary>Says where the parameters and models went that an older project had as text on its sheets, and what its models file has that is no model.</summary>
+    private void ShowMovedDefinitions(IReadOnlyList<Diagnostic> diagnostics)
+    {
+        foreach (var diagnostic in diagnostics)
+        {
+            if (diagnostic.Code == ProjectStore.MovedDefinitionsCode)
+            {
+                ViewModel?.Notifications.Info("Parameters and models are off the schematic", $"{diagnostic.Message} The project file changes when you save.");
+            }
+            else if (diagnostic.Code == ProjectStore.IgnoredTextCode)
+            {
+                ViewModel?.Notifications.Warning("Some of the models file is not used", diagnostic.Message);
+            }
+        }
     }
 
     /// <summary>
@@ -161,7 +178,10 @@ public sealed partial class MainWindow
         }
         else
         {
-            ViewModel?.Notifications.Info($"Imported {Path.GetFileName(path)}", "Save it to keep it as a Melange project. The LTspice file stays as it is.");
+            var moved = Editor.Models.Count > 0 || session.Schematic.Sheets.Exists(s => s.Parameters.Count > 0)
+                ? " Its parameters are in the Inspector when nothing is selected, and its models in the Library pane."
+                : "";
+            ViewModel?.Notifications.Info($"Imported {Path.GetFileName(path)}", $"Save it to keep it as a Melange project. The LTspice file stays as it is.{moved}");
         }
 
         return null;

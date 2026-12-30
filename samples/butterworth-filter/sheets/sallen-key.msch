@@ -1,8 +1,22 @@
 {
   "format": "melange.schematic",
-  "version": 1,
+  "version": 2,
   "id": "01KEX000050000000000000001",
   "name": "sallen-key",
+  "parameters": [
+    {
+      "name": "R",
+      "value": "10k"
+    },
+    {
+      "name": "Cfb",
+      "value": "22n"
+    },
+    {
+      "name": "Cgnd",
+      "value": "11n"
+    }
+  ],
   "components": [
     {
       "id": "01KEX000050000000000000005",
@@ -227,14 +241,5 @@
       "text": "Each block on the top sheet gives its own Cfb and Cgnd"
     }
   ],
-  "directives": [
-    {
-      "id": "01KEX000050000000000000019",
-      "anchor": [
-        0,
-        256
-      ],
-      "text": ".param R=10k Cfb=22n Cgnd=11n"
-    }
-  ]
+  "directives": []
 }

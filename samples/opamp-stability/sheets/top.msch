@@ -1,8 +1,14 @@
 {
   "format": "melange.schematic",
-  "version": 1,
+  "version": 2,
   "id": "01KEX000070000000000000001",
   "name": "top",
+  "parameters": [
+    {
+      "name": "Ccomp",
+      "value": "2p"
+    }
+  ],
   "components": [
     {
       "id": "01KEX000070000000000000002",
@@ -497,14 +503,5 @@
       "text": "Lower op-amp: the same circuit as a unity-gain buffer, to see the ringing the margin predicts"
     }
   ],
-  "directives": [
-    {
-      "id": "01KEX000070000000000000044",
-      "anchor": [
-        0,
-        576
-      ],
-      "text": ".param Ccomp=2p"
-    }
-  ]
+  "directives": []
 }

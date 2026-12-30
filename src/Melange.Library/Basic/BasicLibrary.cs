@@ -74,7 +74,7 @@ public static class BasicLibrary
     { Description = "Ground (node 0)" };
 
     private static ParameterDefinition Model(string defaultModel, string what) =>
-        new("model", ParameterKind.Text, Required: true, Default: defaultModel, Description: $"The {what} .model to use; pick one in the Inspector or add a .model directive");
+        new("model", ParameterKind.Text, Required: true, Default: defaultModel, Description: $"The {what} .model to use; pick one in the Inspector, or add your own to the project in the Library pane");
 
     public static ComponentDefinition Diode { get; } = new(
         SourceId, "diode", "D", [new("A", new GridPoint(0, 0)), new("K", new GridPoint(0, 4 * Step))],

@@ -1,3 +1,5 @@
+using Melange.Core.Units;
+
 namespace Melange.App.ViewModels;
 
 /// <summary>What could be typed at a place in a text: each of <see cref="Items"/> replaces <see cref="Length"/> characters from <see cref="Start"/>.</summary>
@@ -86,6 +88,48 @@ public sealed record Completion(int Start, int Length, IReadOnlyList<string> Ite
             : [.. Matches(names, typed), .. functions.Where(f => f.StartsWith(typed, StringComparison.OrdinalIgnoreCase)).Select(f => $"{f}(")];
         return after < text.Length && text[after] == '(' ? None : Make(word, after - word, found, text[word..after]);
     }
+
+    /// <summary>
+    /// Suggests parameters for the word at the caret of a value. A value uses them in braces, so outside braces the braces
+    /// come with the name: <c>Rl</c> becomes <c>{Rload}</c>.
+    /// </summary>
+    /// <param name="text">The whole value.</param>
+    /// <param name="caret">Where the user types.</param>
+    /// <param name="names">The parameters there are, the likeliest first.</param>
+    /// <param name="all">Suggests everything when nothing was typed yet, because the user asked for the list.</param>
+    /// <param name="isExpression">Whether the value is an expression as it is, without braces.</param>
+    public static Completion OfParameters(string text, int caret, IReadOnlyList<string> names, bool all = false, bool isExpression = false)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(names);
+        caret = Math.Clamp(caret, 0, text.Length);
+        var isInside = isExpression || text.LastIndexOf('{', Math.Max(caret - 1, 0), caret) > text.LastIndexOf('}', Math.Max(caret - 1, 0), caret);
+        var (start, end) = (caret, caret);
+        while (start > 0 && IsParameterCharacter(text[start - 1]))
+        {
+            start--;
+        }
+
+        while (end < text.Length && IsParameterCharacter(text[end]))
+        {
+            end++;
+        }
+
+        // 4k7 is a number, and so is what follows the point of 1.5k.
+        var typed = text[start..caret];
+        if ((typed.Length == 0 && !all) || (start < text.Length && start < end && char.IsAsciiDigit(text[start])) || (start > 0 && text[start - 1] == '.') || (end < text.Length && text[end] == '('))
+        {
+            return None;
+        }
+
+        var found = names.Where(n => n.StartsWith(typed, StringComparison.OrdinalIgnoreCase))
+            .Concat(names.Where(n => typed.Length > 0 && n.IndexOf(typed, StringComparison.OrdinalIgnoreCase) > 0));
+        return isInside
+            ? Make(start, end - start, found.Concat(ScalarExpression.FunctionNames.Where(f => typed.Length > 0 && f.StartsWith(typed, StringComparison.OrdinalIgnoreCase)).Select(f => $"{f}(")), text[start..end])
+            : Make(start, end - start, found.Select(n => $"{{{n}}}"), "");
+    }
+
+    private static bool IsParameterCharacter(char c) => char.IsAsciiLetterOrDigit(c) || c == '_';
 
     /// <summary>The names that start with what was typed, then those whose part in parentheses does, then those that have it anywhere.</summary>
     private static IEnumerable<string> Matches(IReadOnlyList<string> names, string typed)

@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Melange.Core;
 using Melange.IO.Json;
 using Melange.Schematic;
+using Melange.Schematic.Editing;
 
 namespace Melange.IO.Tests;
 
@@ -24,7 +25,7 @@ public sealed class ProjectStoreTests : IDisposable
         var second = new Sheet(ObjectId.NewId(), "Power Stage/2");
         return new Project("rc")
         {
-            Schematic = SchematicDocument.Empty.AddSheet(Samples.Sheet()).AddSheet(second),
+            Schematic = new MoveDefinitions().Apply(SchematicDocument.Empty.AddSheet(Samples.Sheet()).AddSheet(second)),
             Profiles = [.. Samples.Profiles()],
             PreferredSimulator = "ltspice",
         };
@@ -175,7 +176,7 @@ public sealed class ProjectStoreTests : IDisposable
     {
         ProjectStore.Save(Sample(), ProjectFile);
         var json = JsonNode.Parse(File.ReadAllText(ProjectFile))!.AsObject();
-        json["version"] = 2;
+        json["version"] = 3;
         File.WriteAllText(ProjectFile, json.ToJsonString());
 
         var result = ProjectStore.Load(ProjectFile);
