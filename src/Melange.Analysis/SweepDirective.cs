@@ -16,10 +16,12 @@ public static class SweepDirective
     /// The sweep the line describes, or null for a form profiles cannot hold: a temperature, a model parameter,
     /// or values that are not plain numbers.
     /// </summary>
-    public static ParameterSweep? Parse(string line)
+    /// <param name="line">The line.</param>
+    /// <param name="temperature">Whether <c>temp</c> is taken as a target.</param>
+    public static ParameterSweep? Parse(string line, bool temperature = false)
     {
         ArgumentNullException.ThrowIfNull(line);
-        return IsSweepCard(line) ? Parse(line.Split([' ', '\t', ','], StringSplitOptions.RemoveEmptyEntries).Skip(1)) : null;
+        return IsSweepCard(line) ? Parse(line.Split([' ', '\t', ','], StringSplitOptions.RemoveEmptyEntries).Skip(1), temperature) : null;
     }
 
     /// <summary>The sweep that the words after <c>.step</c> describe, which are also those of an outer sweep of a <c>.dc</c> line.</summary>

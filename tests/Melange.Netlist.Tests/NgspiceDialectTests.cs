@@ -169,8 +169,8 @@ public class NgspiceDialectTests
         { new("s", new DcSweep("R1", 0, 1, 0.1)), NgspiceCodes.UnknownSweepSource },
         { new("s", new Noise("V(in)", "R1", AcSweepType.Decade, 5, new Frequency(1), new Frequency(10))), NgspiceCodes.UnknownNoiseSource },
         { new("s", new Noise("V(x)", "V1", AcSweepType.Decade, 5, new Frequency(1), new Frequency(10))), NgspiceCodes.UnknownNoiseOutput },
-        { Bias with { Sweeps = [ParameterSweep.Linear(SweepTargetKind.Source, "V1", 1, 2, 1)] }, NgspiceCodes.UnsupportedSweep },
-        { Bias with { Tolerance = new ToleranceSettings(ToleranceMode.MonteCarlo) }, NgspiceCodes.UnsupportedSweep },
+        { Bias with { Sweeps = [ParameterSweep.Linear(SweepTargetKind.Source, "R1", 1, 2, 1)] }, NgspiceCodes.UnknownStepSource },
+        { Bias with { Sweeps = [ParameterSweep.Linear(SweepTargetKind.Parameter, "a", 1, 1000, 1), ParameterSweep.Linear(SweepTargetKind.Parameter, "b", 1, 1000, 1)] }, NgspiceCodes.UnsupportedSweep },
     };
 
     [Theory]
@@ -185,7 +185,7 @@ public class NgspiceDialectTests
     [Theory]
     [InlineData(".tran 1m\n+ 2m", "* .tran 1m\n* + 2m", NgspiceCodes.DirectiveConflict, false)]
     [InlineData(".END", "* .END", NgspiceCodes.DirectiveConflict, false)]
-    [InlineData(".step param x 1 2 1", "* .step param x 1 2 1", NgspiceCodes.UnsupportedSweep, true)]
+    [InlineData(".step NPN mine(VAF) 50 100 25", "* .step NPN mine(VAF) 50 100 25", NgspiceCodes.UnsupportedSweep, true)]
     [InlineData(".meas op p param 1+2", "* .meas op p param 1+2", NgspiceCodes.UnsupportedDirective, false)]
     [InlineData(".options numdgt=7", ".options numdgt=7", NgspiceCodes.UnknownOption, false)]
     [InlineData(".control\nshell echo\n.endc", "* .control\n* shell echo\n* .endc", NgspiceCodes.RunsCommands, true)]
@@ -203,6 +203,45 @@ public class NgspiceDialectTests
         Assert.Equal(isError, diagnostic.IsError);
         Assert.Equal([directive.Id], diagnostic.Objects);
         Assert.Contains("\n" + written + "\n", artifact.Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("5", "DC {melange_step_V1}")]
+    [InlineData("{2*k}", "DC {melange_step_V1}")]
+    [InlineData("SINE(1 2 1k)", "DC {melange_step_V1} SINE(1 2 1k)")]
+    [InlineData("PWL(0 0 1m 1)", "DC {melange_step_V1} PWL(0 0 1m 1)")]
+    public void A_swept_source_keeps_its_waveform(string value, string written)
+    {
+        var artifact = Write(Source(value), Bias with { Sweeps = [ParameterSweep.List(SweepTargetKind.Source, "v1", [1, 2])] });
+
+        Assert.Empty(artifact.Diagnostics);
+        Assert.Equal("V1 in 0 " + written, Line(artifact, "V1 "));
+        Assert.Contains("\n* stepped by Melange: V1 1 2\n.param melange_step_V1=1\n.end", artifact.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Steps_on_the_sheet_come_after_the_ones_of_the_profile()
+    {
+        var c = Source("1");
+        c.Directive(".step temp list 0 50\n.param k=2");
+
+        var artifact = Write(c, Bias with { Sweeps = [ParameterSweep.List(SweepTargetKind.Parameter, "k", [3, 4])] });
+
+        Assert.Empty(artifact.Diagnostics);
+        Assert.EndsWith("\n* .step temp list 0 50\n.param k=2\n* stepped by Melange: k 3 4\n.param k=3\n* stepped by Melange: temp 0 50\n.temp 0\n.end\n", artifact.Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(".param g={table(x,0,1k,1,2k)}", ".param g={((1k)+((2k)-(1k))*min(max(((x)-(0))/((1)-(0)),0),1))}")]
+    [InlineData(".param g={2*table(x+1,\n+ 0,max(1,2))}", ".param g={2*((max(1,2)))}")]
+    [InlineData(".param g={mytable(x)}", ".param g={mytable(x)}")]
+    [InlineData(".param g={table(x,1)}", ".param g={table(x,1)}")]
+    public void Tables_in_parameters_are_written_out(string text, string written)
+    {
+        var c = Source("1");
+        c.Directive(text);
+
+        Assert.Equal(written, Line(Write(c, Bias), ".param g"));
     }
 
     [Fact]

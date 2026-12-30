@@ -93,8 +93,7 @@ dotnet run --project src/Melange.Cli -- netlist samples/rc-lowpass --profile Tra
 dotnet run --project src/Melange.Cli -- export samples/rc-lowpass --output rc.asc
 ```
 
-`run` and `optimize` use LTspice, or ngspice with `--simulator ngspice`, for profiles without sweeps and
-tolerances. `--help` lists every command and option.
+`run` and `optimize` use LTspice, or ngspice with `--simulator ngspice`. `--help` lists every command and option.
 
 ## Build from source
 

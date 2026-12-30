@@ -1,0 +1,271 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using System.Threading.Channels;
+using Melange.Core.Diagnostics;
+using Melange.Simulation;
+using Melange.Simulation.Process;
+
+namespace Melange.Simulators.Ngspice;
+
+public sealed partial class NgspiceBackend
+{
+    /// <summary>Files of single steps. They become one result file and one log, except the netlist of a step that failed.</summary>
+    private const string StepFilePrefix = "netlist.step";
+
+    /// <summary>How many steps run at the same time: one core stays free for Melange.</summary>
+    private static readonly int StepsAtOnce = Math.Clamp(Environment.ProcessorCount - 1, 1, 8);
+
+    private sealed partial class Run
+    {
+        private enum StepStatus
+        {
+            Succeeded,
+            Failed,
+            Stopped,
+        }
+
+        private sealed record StepResult(StepStatus Status, int? ExitCode, string? Log, string Output);
+
+        /// <summary>
+        /// Runs every step, several at a time. The results of those that finish go into one raw file, in order; ngspice itself
+        /// puts plots after each other like this. A step that fails does not keep the others from running.
+        /// </summary>
+        private async IAsyncEnumerable<SimulationEvent> RunStepsAsync(NgspiceSteps steps, CancellationTokenSource stop, DateTimeOffset startedAt)
+        {
+            var clock = Stopwatch.StartNew();
+            var results = new ConcurrentDictionary<int, StepResult>();
+            var events = Channel.CreateUnbounded<SimulationEvent>(new UnboundedChannelOptions { SingleReader = true });
+            var hasStarted = 0;
+            var isTimedOut = false;
+            Exception? failure = null;
+            var work = Task.Run(async () =>
+            {
+                try
+                {
+                    await Parallel.ForEachAsync(
+                        Enumerable.Range(0, steps.Count),
+                        new ParallelOptions { MaxDegreeOfParallelism = StepsAtOnce, CancellationToken = stop.Token },
+                        async (step, _) =>
+                        {
+                            results[step] = await RunStepAsync(step).ConfigureAwait(false);
+                            events.Writer.TryWrite(new SimulationEvent.Progress((double)results.Count / steps.Count, string.Create(CultureInfo.InvariantCulture, $"{results.Count} of {steps.Count} runs")));
+                        }).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Cancelled, out of time, or ngspice does not start; which one is known below.
+                }
+                catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException)
+                {
+                    failure = e;
+                }
+                finally
+                {
+                    events.Writer.TryComplete();
+                }
+            }, CancellationToken.None);
+            _process = work;
+
+            var isRead = false;
+            try
+            {
+                await foreach (var item in events.Reader.ReadAllAsync(CancellationToken.None).ConfigureAwait(false))
+                {
+                    yield return item;
+                }
+
+                await work.ConfigureAwait(false);
+                isRead = true;
+            }
+            finally
+            {
+                if (!isRead)
+                {
+                    await stop.CancelAsync().ConfigureAwait(false);
+                    await work.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                }
+            }
+
+            var isCancelled = !isTimedOut && failure is null && stop.IsCancellationRequested && results.Count(r => r.Value.Status != StepStatus.Stopped) < steps.Count;
+            var (netlist, raw, log) = (Folder.File(NetlistFileName), Folder.File(RawFileName), Folder.File(LogFileName));
+            var succeeded = results.Where(r => r.Value.Status == StepStatus.Succeeded).Select(r => r.Key).Order().ToList();
+            var failed = results.Where(r => r.Value.Status == StepStatus.Failed).Select(r => r.Key).Order().ToList();
+            var problem = failure is null ? null : $"ngspice could not be started: {failure.Message}";
+            try
+            {
+                Collect(steps, results, succeeded, raw, log);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                problem ??= $"The results of the steps could not be put together: {e.Message}";
+                Delete(raw);
+            }
+
+            // The log of a run that went well says the same for every step; the file has all of it.
+            foreach (var step in succeeded.Take(1).Concat(failed.Take(1)))
+            {
+                yield return new SimulationEvent.LogLine($"{steps.NameOf(step)}:", LogLevel.Info);
+                foreach (var line in LinesOf(results[step].Output).Concat(LinesOf(results[step].Log)))
+                {
+                    yield return new SimulationEvent.LogLine(line, NgspiceLog.LevelOf(line));
+                }
+            }
+
+            foreach (var step in failed.Skip(1))
+            {
+                yield return new SimulationEvent.LogLine($"{steps.NameOf(step)} failed.", LogLevel.Error);
+            }
+
+            foreach (var diagnostic in DiagnosticsOf(steps, results))
+            {
+                yield return new SimulationEvent.DiagnosticRaised(diagnostic);
+            }
+
+            var time = clock.Elapsed;
+            var done = string.Create(CultureInfo.InvariantCulture, $"{succeeded.Count} of {steps.Count} steps finished");
+            var outcome =
+                problem is not null ? new RunOutcome(RunStatus.Failed, null, time, problem) :
+                isTimedOut ? new RunOutcome(RunStatus.TimedOut, null, time, $"ngspice did not finish within {request.Options.Timeout}; {done}.") :
+                isCancelled ? new RunOutcome(RunStatus.Cancelled, null, time, $"The run was cancelled; {done}.") :
+                failed.Count > 0 ? new RunOutcome(RunStatus.Failed, results[failed[0]].ExitCode, time, FailureOf(steps, failed, results)) :
+                new RunOutcome(RunStatus.Succeeded, 0, time);
+            yield return Complete(outcome, new ResultFiles(netlist, File.Exists(log) ? log : null, File.Exists(raw) ? [raw] : []), startedAt);
+
+            async Task<StepResult> RunStepAsync(int step)
+            {
+                var left = request.Options.Timeout is { } limit && limit >= TimeSpan.Zero ? limit - clock.Elapsed : (TimeSpan?)null;
+                if (left <= TimeSpan.Zero)
+                {
+                    await TimeOutAsync().ConfigureAwait(false);
+                    return new StepResult(StepStatus.Stopped, null, null, "");
+                }
+
+                var output = new StringBuilder();
+                File.WriteAllText(StepFile(step, ".cir"), steps.NetlistOf(step), new UTF8Encoding(false));
+                var result = await ProcessRunner.RunAsync(
+                    request.Installation.Executable,
+                    ["-b", "-r", Path.GetFileName(StepFile(step, ".raw")), "-o", Path.GetFileName(StepFile(step, ".log")), Path.GetFileName(StepFile(step, ".cir"))],
+                    Folder.Path,
+                    line =>
+                    {
+                        output.Append(line.Text).Append('\n');
+                        return ValueTask.CompletedTask;
+                    },
+                    left,
+                    pid =>
+                    {
+                        if (Interlocked.Exchange(ref hasStarted, 1) == 0)
+                        {
+                            events.Writer.TryWrite(new SimulationEvent.Started(DateTimeOffset.Now, pid));
+                        }
+                    },
+                    stop.Token).ConfigureAwait(false);
+                var text = File.Exists(StepFile(step, ".log")) ? File.ReadAllText(StepFile(step, ".log")) : null;
+                if (result.TimedOut)
+                {
+                    await TimeOutAsync().ConfigureAwait(false);
+                }
+
+                return new StepResult(
+                    result.TimedOut || result.Cancelled ? StepStatus.Stopped
+                    : result.ExitCode == 0 && File.Exists(StepFile(step, ".raw")) && !LinesOf(text).Any(l => NgspiceLog.LevelOf(l) == LogLevel.Error) ? StepStatus.Succeeded
+                    : StepStatus.Failed,
+                    result.ExitCode,
+                    text,
+                    output.ToString());
+            }
+
+            async Task TimeOutAsync()
+            {
+                isTimedOut = true;
+                await stop.CancelAsync().ConfigureAwait(false);
+            }
+        }
+
+        private string StepFile(int step, string extension) => Folder.File(string.Create(CultureInfo.InvariantCulture, $"{StepFilePrefix}{step + 1}{extension}"));
+
+        /// <summary>Makes one raw file and one log of those of the steps.</summary>
+        private void Collect(NgspiceSteps steps, IReadOnlyDictionary<int, StepResult> results, List<int> succeeded, string raw, string log)
+        {
+            if (succeeded.Count > 0)
+            {
+                using var all = new FileStream(raw, FileMode.Create, FileAccess.Write);
+                foreach (var step in succeeded)
+                {
+                    using (var one = new FileStream(StepFile(step, ".raw"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    {
+                        one.CopyTo(all);
+                    }
+
+                    // Now, so that they do not take the space twice.
+                    Delete(StepFile(step, ".raw"));
+                }
+            }
+
+            using (var writer = new StreamWriter(log, append: false, new UTF8Encoding(false)) { NewLine = "\n" })
+            {
+                foreach (var (step, result) in results.OrderBy(r => r.Key))
+                {
+                    writer.WriteLine($"* {steps.NameOf(step)}{(result.Status == StepStatus.Succeeded ? "" : result.Status == StepStatus.Failed ? " failed" : " was stopped")}");
+                    foreach (var line in LinesOf(result.Output).Concat(LinesOf(result.Log)))
+                    {
+                        writer.WriteLine(line);
+                    }
+
+                    writer.WriteLine();
+                }
+            }
+
+            for (var step = 0; step < steps.Count; step++)
+            {
+                Delete(StepFile(step, ".raw"));
+                Delete(StepFile(step, ".log"));
+                if (results.GetValueOrDefault(step)?.Status != StepStatus.Failed)
+                {
+                    Delete(StepFile(step, ".cir"));
+                }
+            }
+        }
+
+        /// <summary>The errors and warnings of all steps, each once, with the steps it is about when those are not all.</summary>
+        private List<Diagnostic> DiagnosticsOf(NgspiceSteps steps, IReadOnlyDictionary<int, StepResult> results) =>
+            [.. results.Where(r => r.Value.Log is not null).OrderBy(r => r.Key)
+                .SelectMany(r => NgspiceLog.Diagnostics(r.Value.Log!, NetlistFileName, request.Netlist.SourceMap, r.Value.Status != StepStatus.Failed).Select(d => (Step: r.Key, Diagnostic: d)))
+                .GroupBy(d => (d.Diagnostic.Code, d.Diagnostic.Message))
+                .Select(g => g.Count() == results.Count ? g.First().Diagnostic
+                    : g.First().Diagnostic with { Message = $"{g.First().Diagnostic.Message} ({Listed(steps, [.. g.Select(d => d.Step)])})" })];
+
+        private string FailureOf(NgspiceSteps steps, List<int> failed, IReadOnlyDictionary<int, StepResult> results)
+        {
+            var reason = failed.Select(s => results[s].Log).OfType<string>()
+                .SelectMany(l => NgspiceLog.Diagnostics(l, NetlistFileName, request.Netlist.SourceMap, succeeded: false))
+                .FirstOrDefault(d => d.IsError)?.Message ?? $"ngspice exited with code {results[failed[0]].ExitCode} and wrote no results.";
+            return failed.Count == steps.Count ? reason
+                : string.Create(CultureInfo.InvariantCulture, $"{failed.Count} of {steps.Count} steps failed, {Listed(steps, failed)}. {reason}");
+        }
+
+        /// <summary><c>step 3 (R=0)</c>, or <c>steps 3 (R=0), 4 (R=1)</c>.</summary>
+        private static string Listed(NgspiceSteps steps, List<int> which)
+        {
+            const int Most = 5;
+            var names = which.Take(Most).Select(s => steps.NameOf(s)["step ".Length..]);
+            return (which.Count == 1 ? "step " : "steps ") + string.Join(", ", names) + (which.Count > Most ? string.Create(CultureInfo.InvariantCulture, $" and {which.Count - Most} more") : "");
+        }
+
+        private static IEnumerable<string> LinesOf(string? log) => (log ?? "").ReplaceLineEndings("\n").Split('\n').Where(l => l.Trim().Length > 0);
+
+        private static void Delete(string file)
+        {
+            try
+            {
+                File.Delete(file);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // A virus scanner may still look at it; it only takes some space.
+            }
+        }
+    }
+}

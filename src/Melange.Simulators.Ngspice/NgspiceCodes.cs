@@ -9,6 +9,7 @@ public static class NgspiceCodes
     public const string UnsupportedWaveform = "ngspice.unsupported-waveform";
     public const string UnsupportedDirective = "ngspice.unsupported-directive";
     public const string UnknownSweepSource = "ngspice.unknown-sweep-source";
+    public const string UnknownStepSource = "ngspice.unknown-step-source";
     public const string UnknownNoiseSource = "ngspice.unknown-noise-source";
     public const string UnknownNoiseOutput = "ngspice.unknown-noise-output";
     public const string UnknownSave = "ngspice.unknown-save";

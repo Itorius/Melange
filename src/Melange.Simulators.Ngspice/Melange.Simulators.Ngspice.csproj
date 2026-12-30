@@ -5,4 +5,7 @@
     <ProjectReference Include="..\Melange.Library\Melange.Library.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Melange.Simulators.Ngspice.Tests" />
+  </ItemGroup>
 </Project>

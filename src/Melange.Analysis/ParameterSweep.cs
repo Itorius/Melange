@@ -121,6 +121,23 @@ public sealed record ParameterSweep(SweepTargetKind Kind, string Target, SweepSp
         }
     }
 
+    /// <summary>The value of each run, in order; empty when the settings are invalid.</summary>
+    public IEnumerable<double> RunValues()
+    {
+        for (var i = 0L; i < (RunCount ?? 0); i++)
+        {
+            yield return Spacing switch
+            {
+                SweepSpacing.List => Values[(int)i],
+                SweepSpacing.Linear => Rounded(Start + (i * Increment)),
+                _ => Rounded(Start * Math.Pow(Spacing == SweepSpacing.Decade ? 10 : 2, (double)i / PointsPerInterval)),
+            };
+        }
+
+        // Without the noise of binary fractions, so that 3 * 0.1 is 0.3.
+        static double Rounded(double value) => double.Parse(value.ToString("G14", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+    }
+
     internal void Validate(DiagnosticCollector diagnostics, string profileName)
     {
         var what = $"The sweep of {(string.IsNullOrWhiteSpace(Target) ? "an unnamed target" : Target)} in profile '{profileName}'";

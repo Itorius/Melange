@@ -6,7 +6,7 @@ using Melange.Netlist;
 namespace Melange.Simulators.Ngspice;
 
 /// <summary>
-/// A sheet's directive as it goes into an ngspice netlist: line for line, with what Melange does itself (saving, measuring) and
+/// A sheet's directive as it goes into an ngspice netlist: line for line, with what Melange does itself (saving, measuring, stepping) and
 /// what ngspice must not see turned into comments.
 /// </summary>
 internal sealed record NgspiceDirective(string Text)
@@ -14,6 +14,8 @@ internal sealed record NgspiceDirective(string Text)
     public ImmutableArray<string> Saves { get; init; } = [];
 
     public ImmutableArray<Measurement> Measurements { get; init; } = [];
+
+    public ImmutableArray<ParameterSweep> Sweeps { get; init; } = [];
 
     public ImmutableArray<Diagnostic> Diagnostics { get; init; } = [];
 
@@ -37,6 +39,7 @@ internal sealed record NgspiceDirective(string Text)
         var text = new List<string>();
         var saves = ImmutableArray.CreateBuilder<string>();
         var measurements = ImmutableArray.CreateBuilder<Measurement>();
+        var sweeps = ImmutableArray.CreateBuilder<ParameterSweep>();
         var diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
         for (var i = 0; i < lines.Length;)
         {
@@ -48,12 +51,14 @@ internal sealed record NgspiceDirective(string Text)
             }
 
             var card = lines.AsSpan(i, count).ToArray();
-            var isKept = Keep(string.Join(' ', card.Select((l, n) => n == 0 ? l.Trim() : l.Trim()[1..].Trim())));
-            text.AddRange(isKept ? card : card.Select(Comment));
+            var line = string.Join(' ', card.Select((l, n) => n == 0 ? l.Trim() : l.Trim()[1..].Trim()));
+            text.AddRange(!Keep(line) ? card.Select(Comment)
+                : line.StartsWith(".param", StringComparison.OrdinalIgnoreCase) && NgspiceTables.Expand(line) is var expanded && expanded != line ? [expanded]
+                : card);
             i += count;
         }
 
-        return new NgspiceDirective(string.Join('\n', text)) { Saves = saves.ToImmutable(), Measurements = measurements.ToImmutable(), Diagnostics = diagnostics.ToImmutable() };
+        return new NgspiceDirective(string.Join('\n', text)) { Saves = saves.ToImmutable(), Measurements = measurements.ToImmutable(), Sweeps = sweeps.ToImmutable(), Diagnostics = diagnostics.ToImmutable() };
 
         bool Keep(string line)
         {
@@ -71,7 +76,15 @@ internal sealed record NgspiceDirective(string Text)
                     Warn(NgspiceCodes.DirectiveConflict, "'.end' in a directive is left out: it cuts off the rest of the netlist.");
                     return false;
                 case ".step":
-                    diagnostics.Add(Diagnostic.Error(NgspiceCodes.UnsupportedSweep, $"'{line}' cannot run in ngspice: Melange does not repeat runs for it yet.").For(directive.Origin.Object));
+                    if (SweepDirective.Parse(line, temperature: true) is { RunCount: not null } sweep)
+                    {
+                        sweeps.Add(sweep);
+                    }
+                    else
+                    {
+                        diagnostics.Add(Diagnostic.Error(NgspiceCodes.UnsupportedSweep, $"'{line}' cannot run in ngspice: Melange can step a parameter, a source or the temperature, over plain numbers.").For(directive.Origin.Object));
+                    }
+
                     return false;
                 case ".save":
                     saves.AddRange(words.Skip(1).Where(w => w.Contains('(', StringComparison.Ordinal)));

@@ -207,4 +207,58 @@ public sealed class NgspiceRawReaderTests : IDisposable
         _ = data.Plots[0].Vectors[0][3];
         Assert.Equal(1, data.DataReads);
     }
+
+    /// <summary>One step as ngspice writes it: a title that says which one, and V(a) = 10 * step + point.</summary>
+    private static string Step(int step, int points, string plot = "Transient Analysis", string axis = "time") =>
+        $"Title: * t (step {step} of 4)\nPlotname: {plot}\nFlags: real\nNo. Variables: {(axis.Length > 0 ? 2 : 1)}\nNo. Points: {points}\nVariables:\n"
+        + (axis.Length > 0 ? $"\t0\t{axis}\t{axis}\n\t1\tv(a)\tvoltage\nValues:\n" : "\t0\tv(a)\tvoltage\nValues:\n")
+        + string.Concat(Enumerable.Range(0, points).Select(p => axis.Length > 0 ? $"{p}\t{p}\n\t{(10 * step) + p}\n\n" : $"{p}\t{(10 * step) + p}\n\n"));
+
+    private Dataset OpenSteps(string text)
+    {
+        File.WriteAllText(_file, text);
+        return NgspiceRawReader.Open(_file, null, s => new Dictionary<string, double> { ["r"] = 100 * (s + 1) });
+    }
+
+    [Fact]
+    public void Steps_after_each_other_are_one_plot()
+    {
+        using var data = OpenSteps(Step(1, 3) + Step(2, 2) + Step(4, 4));
+
+        Assert.Equal("* t", data.Title);
+        var plot = Assert.Single(data.Plots);
+        Assert.True(plot.IsStepped);
+
+        // Step 3 failed: it has no points, and step 4 keeps its number.
+        Assert.Equal([(0, 0, 3, 100.0), (1, 3, 2, 200), (2, 5, 0, 300), (3, 5, 4, 400)], plot.Steps.Select(s => (s.Index, s.Start, s.Count, s.Parameters["r"])));
+        Assert.Equal([0, 1, 2, 0, 1, 0, 1, 2, 3], plot.Scale!.ToArray());
+        var a = plot.Find("V(a)")!;
+        Assert.Equal([10, 11, 12, 20, 21, 40, 41, 42, 43], a.ToArray());
+        Assert.Equal([12, 20, 21, 40], a.ToArray(2, 4));
+        Assert.Equal([10, 11, 12, 20, 21, 40, 41, 42, 43], Enumerable.Range(0, a.Length).Select(i => a[i]));
+        var complex = new System.Numerics.Complex[3];
+        a.ReadComplex(4, complex);
+        Assert.Equal([21, 40, 41], complex.Select(c => c.Real));
+        Assert.Throws<ArgumentOutOfRangeException>(() => a[9]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => a.ToArray(8, 2));
+    }
+
+    [Fact]
+    public void Steps_of_an_operating_point_are_points_over_the_stepped_value()
+    {
+        using var data = OpenSteps(Step(1, 1, "Operating Point", "") + Step(2, 1, "Operating Point", "") + Step(4, 1, "Operating Point", ""));
+
+        var plot = Assert.Single(data.Plots);
+        Assert.Equal("r", plot.Scale!.Name);
+        Assert.Equal([100, 200, 400], plot.Scale.ToArray());
+        Assert.Equal([10, 20, 40], plot.Find("V(a)")!.ToArray());
+        Assert.Equal([1, 1, 0, 1], plot.Steps.Select(s => s.Count));
+    }
+
+    [Fact]
+    public void Steps_with_different_signals_do_not_fit_together()
+    {
+        Assert.Throws<RawFormatException>(() => OpenSteps(Step(1, 2) + Step(2, 2).Replace("v(a)", "v(b)", StringComparison.Ordinal)));
+        Assert.Throws<RawFormatException>(() => OpenSteps(Step(1, 2) + Step(1, 2)));
+    }
 }

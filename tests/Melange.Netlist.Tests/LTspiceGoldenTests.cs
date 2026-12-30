@@ -107,6 +107,9 @@ public class LTspiceGoldenTests
         };
 
         Golden.Verify("divider-stepped", "ltspice.net", Write(c.Document(), profile, "Stepped divider").Text);
+        var ngspice = new NgspiceDialect().Write(new Elaborator(ComponentCatalog.Basic).Elaborate(c.Document(), profile, "Stepped divider").Document);
+        Assert.Empty(ngspice.Diagnostics);
+        Golden.Verify("divider-stepped", "ngspice.cir", ngspice.Text);
     }
 
     [Fact]

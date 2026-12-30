@@ -123,7 +123,7 @@ public sealed partial class LTspiceDialect : INetlistDialect
         var diagnostics = new DiagnosticCollector();
         diagnostics.AddRange(Validate(document));
 
-        var tolerances = new LTspiceTolerances(document);
+        var tolerances = new ToleranceParameters(document);
         var text = new NetlistTextBuilder();
         text.Line("* " + OneLine(document.Title));
 
@@ -154,7 +154,7 @@ public sealed partial class LTspiceDialect : INetlistDialect
             text.Line(line);
         }
 
-        foreach (var line in AnalysisLines(document).Concat(tolerances.Lines()).Concat(OutputLines(document)))
+        foreach (var line in AnalysisLines(document).Concat(LTspiceTolerances.Lines(document.Tolerance, tolerances)).Concat(OutputLines(document)))
         {
             text.Line(line);
         }

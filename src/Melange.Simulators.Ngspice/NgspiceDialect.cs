@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Melange.Analysis;
+using Melange.Core;
 using Melange.Core.Diagnostics;
 using Melange.Core.Units;
 using Melange.Library;
@@ -13,6 +14,7 @@ namespace Melange.Simulators.Ngspice;
 /// Writes ngspice netlists (<c>.cir</c>), to run with <c>ngbehavior=ltpsa</c>. What ngspice cannot do is an error on the part,
 /// the directive or the profile; nothing is dropped silently. Melange takes the measurements itself: ngspice's own
 /// <c>.meas</c> does not run when it writes a raw file, so the netlist has them as comments for <see cref="NgspiceBackend.OpenResults"/>.
+/// It also repeats runs itself, see <see cref="NgspiceSteps"/>.
 /// Checked with ngspice 42 and 47.
 /// </summary>
 public sealed partial class NgspiceDialect : INetlistDialect
@@ -73,9 +75,15 @@ public sealed partial class NgspiceDialect : INetlistDialect
                 break;
         }
 
-        if (!profile.Sweeps.IsEmpty || profile.Tolerance is not null)
+        var sweeps = SweepsOf(document, directives).ToList();
+        foreach (var sweep in sweeps.Where(s => s.Kind == SweepTargetKind.Source && !(FindElement(document, s.Target) is { } swept ? IsSource(swept) : s.IsTemperature)))
         {
-            diagnostics.Add(Diagnostic.Error(NgspiceCodes.UnsupportedSweep, $"Melange cannot run {(profile.Sweeps.IsEmpty ? "tolerance runs" : "sweeps")} in ngspice yet. Use LTspice for this profile."));
+            diagnostics.Add(Diagnostic.Error(NgspiceCodes.UnknownStepSource, $"The swept source {sweep.Target} is not a voltage or current source in this circuit, or temp for the temperature."));
+        }
+
+        if (sweeps.Aggregate(1.0, (runs, s) => runs * (s.RunCount ?? 1)) > NgspiceSteps.MaxCount)
+        {
+            diagnostics.Add(Diagnostic.Error(NgspiceCodes.UnsupportedSweep, $"The sweeps together make more than {NgspiceSteps.MaxCount:N0} runs."));
         }
 
         diagnostics.AddRange(profile.Options.Keys
@@ -119,14 +127,19 @@ public sealed partial class NgspiceDialect : INetlistDialect
         var ammeters = toSave?.SelectMany(s => s.Ammeters).ToHashSet();
         var noiseInput = analysis is Noise noise ? FindElement(document, noise.Source) : null;
 
+        var tolerances = new ToleranceParameters(document);
+        var sweeps = diagnostics.HasErrors ? [] : SweepsOf(document, directives).ToList();
+        var sweptSources = sweeps.Where(s => s.Kind == SweepTargetKind.Source).Select(s => FindElement(document, s.Target)).OfType<NetlistElement>().ToHashSet();
+
         var text = new NetlistTextBuilder();
         text.Line("* " + OneLine(document.Title));
-        WriteElements(document.Elements);
+        WriteElements(document.Elements, null);
         foreach (var subcircuit in document.Subcircuits)
         {
+            List<string> parameters = [.. subcircuit.Parameters.Select(p => $"{p.Name}={p.Default}"), .. tolerances.ParametersOf(subcircuit)];
             text.Line(string.Join(' ', [".subckt", subcircuit.Name, .. subcircuit.Ports])
-                + (subcircuit.Parameters.IsEmpty ? "" : " params: " + string.Join(' ', subcircuit.Parameters.Select(p => $"{p.Name}={p.Default}"))));
-            WriteElements(subcircuit.Elements);
+                + (parameters.Count == 0 ? "" : " params: " + string.Join(' ', parameters)));
+            WriteElements(subcircuit.Elements, subcircuit.Sheet);
             foreach (var directive in subcircuit.RawDirectives)
             {
                 text.Line(directives[directive].Text, directive.Origin);
@@ -170,21 +183,27 @@ public sealed partial class NgspiceDialect : INetlistDialect
             text.Line(directives[directive].Text, directive.Origin);
         }
 
-        text.Line(".end");
-        return new NetlistArtifact(text.Text, ".cir", document.SourceMap.WithLines(text.Origins), diagnostics.ToList());
+        // After the user's own .param lines: the last value of a parameter counts.
+        foreach (var line in sweeps.SelectMany(s => StepLines(document, s)).Concat(ToleranceLines(document.Tolerance, tolerances)))
+        {
+            text.Line(line);
+        }
 
-        void WriteElements(IEnumerable<NetlistElement> elements)
+        text.Line(".end");
+        return new NetlistArtifact(text.Text, ".cir", document.SourceMap.WithLines(text.Origins), diagnostics.ToList()) { Tolerance = document.Tolerance };
+
+        void WriteElements(IEnumerable<NetlistElement> elements, ObjectId? sheet)
         {
             foreach (var element in elements)
             {
-                WriteElement(element);
+                WriteElement(element, sheet);
             }
         }
 
-        void WriteElement(NetlistElement element)
+        void WriteElement(NetlistElement element, ObjectId? sheet)
         {
             var problem = NgspiceElements.Problem(element);
-            var adapted = NgspiceElements.Adapt(element);
+            var adapted = NgspiceElements.Adapt(tolerances.Apply(element, sheet));
             var resistance = NgspiceElements.SplitResistance(adapted);
             var line = (resistance?.Element ?? adapted).Definition.Render(element.Origin.Object, element.Name, element.Nodes, (resistance?.Element ?? adapted).Properties, DialectId);
             diagnostics.AddRange(line.Diagnostics.Where(d => d.Code == LibraryCodes.UnusedParameter));
@@ -225,7 +244,12 @@ public sealed partial class NgspiceDialect : INetlistDialect
                 words[2] = node;
             }
 
-            var statement = string.Join(' ', words);
+            var statement = string.Join(' ', words) + tolerances.PassedBy(element, sheet);
+            if (sheet is null && sweptSources.Contains(element))
+            {
+                statement = NgspiceElements.WithDcValue(statement, $"{{{SourceParameter(element)}}}");
+            }
+
             text.Line(element == noiseInput && !HasAc().IsMatch(string.Join(" ", words.Skip(3))) ? statement + " AC 1" : statement, element.Origin);
             foreach (var added in extra)
             {
@@ -245,6 +269,26 @@ public sealed partial class NgspiceDialect : INetlistDialect
 
     private static IEnumerable<Measurement> MeasurementsOf(NetlistDocument document, Dictionary<RawDirective, NgspiceDirective> directives) =>
         document.Profile.Measurements.Concat(directives.Values.SelectMany(d => d.Measurements));
+
+    private static IEnumerable<ParameterSweep> SweepsOf(NetlistDocument document, Dictionary<RawDirective, NgspiceDirective> directives) =>
+        document.Profile.Sweeps.Concat(directives.Values.SelectMany(d => d.Sweeps));
+
+    /// <summary>The parameter that has the present value of a swept source.</summary>
+    private static string SourceParameter(NetlistElement source) => "melange_step_" + source.Name;
+
+    private static IEnumerable<string> StepLines(NetlistDocument document, ParameterSweep sweep)
+    {
+        var source = sweep.Kind == SweepTargetKind.Source ? FindElement(document, sweep.Target) : null;
+        var (name, start) = source is not null ? (source.Name, $".param {SourceParameter(source)}=")
+            : sweep.IsTemperature ? (DcSweep.Temperature, ".temp ")
+            : (sweep.Target, $".param {sweep.Target}=");
+        List<double> values = [.. sweep.RunValues()];
+        return values.Count == 0 ? [] : NgspiceSteps.Stepped(name, start, values);
+    }
+
+    private static IEnumerable<string> ToleranceLines(ToleranceRuns? runs, ToleranceParameters parameters) => runs is null ? []
+        : NgspiceSteps.Stepped(ToleranceRuns.RunParameter, $".param {ToleranceRuns.RunParameter}=", [.. Enumerable.Range(0, runs.Count).Select(i => (double)i)])
+            .Concat(parameters.Values.SelectMany(p => NgspiceSteps.Varied($".param {p.Name}=", p.Deviations)));
 
     private static bool IsSource(NetlistElement element) => element.Definition.SpicePrefix.ToUpperInvariant() is "V" or "I";
 

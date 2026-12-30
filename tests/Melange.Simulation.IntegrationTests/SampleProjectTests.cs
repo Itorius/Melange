@@ -142,11 +142,11 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
         await RunAllAsync(session, "imported");
     }
 
-    /// <summary>Every profile ngspice can run: those without sweeps and tolerances, in projects of built-in parts.</summary>
+    /// <summary>Every profile of the projects of built-in parts.</summary>
     [Theory]
     [Trait("Requires", "ngspice")]
     [MemberData(nameof(BasicProjects))]
-    public async Task Profiles_without_sweeps_run_in_ngspice(string name)
+    public async Task Every_profile_runs_in_ngspice(string name)
     {
         var session = Open(name);
         session.Save(Path.Combine(_folder, name + ".mproj"));
@@ -154,7 +154,7 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
         var installation = (await backend.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
         Assert.SkipWhen(installation is null, "ngspice is not installed.");
         output.WriteLine($"ngspice {installation!.Version}: {installation.Executable}");
-        await RunAllAsync(session, name, backend, installation, LibraryCatalog.CreateBasic(), session.Profiles.Where(p => p.Sweeps.IsEmpty && p.Tolerance is null));
+        await RunAllAsync(session, name, backend, installation, LibraryCatalog.CreateBasic(), session.Profiles);
     }
 
     private async Task RunAllAsync(DocumentSession session, string name)
