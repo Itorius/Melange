@@ -80,8 +80,23 @@
               <StackPanel Spacing="20">
                 <views:SimulatorSettingsView x:Name="LTspiceSettings" DataContext="{Binding LTspice}" />
                 <views:SimulatorSettingsView x:Name="NgspiceSettings" DataContext="{Binding Ngspice}" />
-                <CheckBox x:Name="PlotDuringRunsBox" Margin="130,0,0,0" IsChecked="{Binding PlotDuringRuns}"
-                          Content="Plot results while a simulation runs (LTspice)" />
+                <StackPanel Margin="130,0,0,0" Spacing="8">
+                  <CheckBox x:Name="PlotDuringRunsBox" IsChecked="{Binding PlotDuringRuns}" Content="Plot results while a simulation runs" />
+                  <WrapPanel IsEnabled="{Binding PlotDuringRuns}">
+                    <TextBlock Text="Look for new results every" Width="190" VerticalAlignment="Center" />
+                    <TextBox x:Name="PlotIntervalBox" Width="90" Margin="0,0,8,0" Text="{Binding PlotInterval, UpdateSourceTrigger=LostFocus}" LostFocus="OnNumberTyped"
+                             ToolTip.Tip="{x:Static vm:SettingsViewModel.PlotIntervalHint}" />
+                    <TextBlock Text="ms" VerticalAlignment="Center" />
+                  </WrapPanel>
+                  <WrapPanel IsEnabled="{Binding PlotDuringRuns}">
+                    <TextBlock Text="Memory limit" Width="190" VerticalAlignment="Center" />
+                    <TextBox x:Name="PlotLimitBox" Width="90" Margin="0,0,8,0" Text="{Binding PlotLimit, UpdateSourceTrigger=LostFocus}" LostFocus="OnNumberTyped"
+                             ToolTip.Tip="{x:Static vm:SettingsViewModel.PlotLimitHint}" />
+                    <TextBlock Text="MB" VerticalAlignment="Center" />
+                  </WrapPanel>
+                  <TextBlock Classes="caption" TextWrapping="Wrap"
+                             Text="With more results than the limit, the plot stops growing and shows all of them when the run ends. Changes apply to the next run." />
+                </StackPanel>
               </StackPanel>
 
               </Panel>

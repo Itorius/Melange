@@ -13,7 +13,7 @@ namespace Melange.Results.Ngspice;
 /// measures the currents of other parts (<c>vmelange_i_r1</c>) become the currents of those parts, and their nodes are left
 /// out, as are nodes inside devices (<c>q1#base</c>). Binary data is memory-mapped and read on demand; dispose the dataset to
 /// release the file. ngspice fills in the number of points when the run ends, so what a stopped run wrote is counted.
-/// Checked with ngspice 42 and 47.
+/// <see cref="NgspiceLiveReader"/> follows a file while it is being written. Checked with ngspice 42 and 47.
 /// </summary>
 public static partial class NgspiceRawReader
 {
@@ -144,43 +144,48 @@ public static partial class NgspiceRawReader
         var count = plots.Max(p => p.Step) + 1;
         var none = new Dictionary<string, double>();
         var parameters = Enumerable.Range(0, count).Select(i => stepParameters?.Invoke(i) ?? none).ToList();
-        return [.. plots.GroupBy(p => (p.Plot.Name, p.Plot.Scale is null)).Select(g => JoinOne([.. g.OrderBy(p => p.Step)]))];
-
-        Plot JoinOne(List<(Plot Plot, int Step)> parts)
-        {
-            var first = parts[0].Plot;
-            if (parts.Exists(p => !p.Plot.Vectors.Select(v => v.Name).SequenceEqual(first.Vectors.Select(v => v.Name))) || parts.DistinctBy(p => p.Step).Count() != parts.Count)
-            {
-                throw new RawFormatException($"{path}: the steps do not have the same signals.");
-            }
-
-            var steps = new List<StepRange>(count);
-            var next = 0;
-            var start = 0;
-            for (var i = 0; i < count; i++)
-            {
-                var points = next < parts.Count && parts[next].Step == i ? parts[next++].Plot.PointCount : 0;
-                steps.Add(new StepRange(i, start, points, parameters[i]));
-                start = checked(start + points);
-            }
-
-            // As in LTspice, steps of an operating point are points over the stepped value; of several, the one that changes in each step.
-            var scale = first.Scale is { } axis ? new ResultVector(axis.Name, axis.Kind, new JoinedStorage(parts.Select(p => p.Plot.Scale!.Storage)))
-                : count > 1 && parameters[0].Count > 0 && parameters[0].Keys.First() is var name && first.Kind == AnalysisKind.OperatingPoint
-                    ? new ResultVector(name, VectorKind.Other, new ArrayStorage([.. parts.Select(p => new Complex(parameters[p.Step][name], 0))], complex: false))
-                : null;
-            var vectors = first.Vectors.Select((v, i) => new ResultVector(v.Name, v.Kind, new JoinedStorage(parts.Select(p => p.Plot.Vectors[i].Storage)), v.Unit));
-            return new Plot(first.Name, first.Kind, scale, [.. vectors], steps, first.IsComplex, first.IsLogScale);
-        }
+        return [.. plots.GroupBy(p => (p.Plot.Name, p.Plot.Scale is null)).Select(g => JoinSteps(path, [.. g.OrderBy(p => p.Step)], parameters))];
     }
 
-    private sealed record Header(string Title, string PlotName, bool IsComplex, IReadOnlyList<(string Name, string Type, bool IsLog)> Variables, int Points, bool IsBinary)
+    /// <summary>Makes one plot of the plots of steps.</summary>
+    /// <param name="path">The file, for messages.</param>
+    /// <param name="parts">The steps that have one, in order.</param>
+    /// <param name="parameters">The parameter values of every step, also of those without a plot.</param>
+    /// <param name="settledCount">How many points stay as they are, while the run goes on.</param>
+    internal static Plot JoinSteps(string path, IReadOnlyList<(Plot Plot, int Step)> parts, IReadOnlyList<IReadOnlyDictionary<string, double>> parameters, int? settledCount = null)
+    {
+        var first = parts[0].Plot;
+        if (parts.Any(p => !p.Plot.Vectors.Select(v => v.Name).SequenceEqual(first.Vectors.Select(v => v.Name))) || parts.DistinctBy(p => p.Step).Count() != parts.Count)
+        {
+            throw new RawFormatException($"{path}: the steps do not have the same signals.");
+        }
+
+        var steps = new List<StepRange>(parameters.Count);
+        var next = 0;
+        var start = 0;
+        for (var i = 0; i < parameters.Count; i++)
+        {
+            var points = next < parts.Count && parts[next].Step == i ? parts[next++].Plot.PointCount : 0;
+            steps.Add(new StepRange(i, start, points, parameters[i]));
+            start = checked(start + points);
+        }
+
+        // As in LTspice, steps of an operating point are points over the stepped value; of several, the one that changes in each step.
+        var scale = first.Scale is { } axis ? new ResultVector(axis.Name, axis.Kind, new JoinedStorage(parts.Select(p => p.Plot.Scale!.Storage)))
+            : parameters.Count > 1 && parameters[0].Count > 0 && parameters[0].Keys.First() is var name && first.Kind == AnalysisKind.OperatingPoint
+                ? new ResultVector(name, VectorKind.Other, new ArrayStorage([.. parts.Select(p => new Complex(parameters[p.Step][name], 0))], complex: false))
+            : null;
+        var vectors = first.Vectors.Select((v, i) => new ResultVector(v.Name, v.Kind, new JoinedStorage(parts.Select(p => p.Plot.Vectors[i].Storage)), v.Unit));
+        return new Plot(first.Name, first.Kind, scale, [.. vectors], steps, first.IsComplex, first.IsLogScale, settledCount);
+    }
+
+    internal sealed record Header(string Title, string PlotName, bool IsComplex, IReadOnlyList<(string Name, string Type, bool IsLog)> Variables, int Points, bool IsBinary)
     {
         public RawElement Element => IsComplex ? RawElement.Complex : RawElement.Double;
     }
 
     /// <summary>Reads the header at the file's position and stops after it; null at the end of the file.</summary>
-    private static Header? ReadHeader(string path, FileStream file)
+    internal static Header? ReadHeader(string path, FileStream file)
     {
         string title = "", plotName = "", flags = "";
         int? variableCount = null, points = null;
@@ -369,7 +374,7 @@ public static partial class NgspiceRawReader
         }
     }
 
-    private static Plot PlotOf(Header header, List<IVectorStorage> storages, string? sweep, double savedFrom)
+    internal static Plot PlotOf(Header header, List<IVectorStorage> storages, string? sweep, double savedFrom)
     {
         var name = header.PlotName.ToLowerInvariant();
         var kind = name switch

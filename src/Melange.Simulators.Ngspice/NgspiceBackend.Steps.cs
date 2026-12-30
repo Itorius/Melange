@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text;
 using System.Threading.Channels;
 using Melange.Core.Diagnostics;
+using Melange.Results.Ngspice;
 using Melange.Simulation;
 using Melange.Simulation.Process;
 
@@ -40,8 +41,15 @@ public sealed partial class NgspiceBackend
             var hasStarted = 0;
             var isTimedOut = false;
             Exception? failure = null;
+            var (sweep, savedFrom) = AxisOf(request.Netlist.Text.ReplaceLineEndings("\n").Split('\n'));
+            var live = new NgspiceLiveSteps(step => StepFile(step, ".raw"), steps.ParametersOf, sweep, savedFrom, request.Options.LiveMaxBytes);
+            var parts = new double[steps.Count];
             var work = Task.Run(async () =>
             {
+                using var ended = new CancellationTokenSource();
+                var following = request.Options.LiveResults
+                    ? LiveFollower.FollowAsync(live, Folder.File(RawFileName), request, events.Writer, _ => ProgressWithParts(), ended.Token)
+                    : Task.CompletedTask;
                 try
                 {
                     await Parallel.ForEachAsync(
@@ -49,8 +57,11 @@ public sealed partial class NgspiceBackend
                         new ParallelOptions { MaxDegreeOfParallelism = StepsAtOnce, CancellationToken = stop.Token },
                         async (step, _) =>
                         {
-                            results[step] = await RunStepAsync(step).ConfigureAwait(false);
-                            events.Writer.TryWrite(new SimulationEvent.Progress((double)results.Count / steps.Count, string.Create(CultureInfo.InvariantCulture, $"{results.Count} of {steps.Count} runs")));
+                            live.Start(step);
+                            var result = await RunStepAsync(step).ConfigureAwait(false);
+                            live.End(step);
+                            results[step] = result;
+                            events.Writer.TryWrite(Progress());
                         }).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
@@ -63,6 +74,9 @@ public sealed partial class NgspiceBackend
                 }
                 finally
                 {
+                    // Nothing may read the files of the steps or report live data once the run is over.
+                    await ended.CancelAsync().ConfigureAwait(false);
+                    await following.ConfigureAwait(false);
                     events.Writer.TryComplete();
                 }
             }, CancellationToken.None);
@@ -132,6 +146,26 @@ public sealed partial class NgspiceBackend
                 failed.Count > 0 ? new RunOutcome(RunStatus.Failed, results[failed[0]].ExitCode, time, FailureOf(steps, failed, results)) :
                 new RunOutcome(RunStatus.Succeeded, 0, time);
             yield return Complete(outcome, new ResultFiles(netlist, File.Exists(log) ? log : null, File.Exists(raw) ? [raw] : []), startedAt);
+
+            SimulationEvent.Progress ProgressWithParts()
+            {
+                if (request.Options.Extent is { } extent)
+                {
+                    foreach (var (step, plot) in live.Unfinished)
+                    {
+                        Volatile.Write(ref parts[step], (extent with { Steps = 1 }).FractionOf(plot) ?? 0);
+                    }
+                }
+
+                return Progress();
+            }
+
+            // The steps that ended, and what the others have done.
+            SimulationEvent.Progress Progress()
+            {
+                var done = Enumerable.Range(0, steps.Count).Sum(s => results.ContainsKey(s) ? 1 : Volatile.Read(ref parts[s]));
+                return new SimulationEvent.Progress(done / steps.Count, string.Create(CultureInfo.InvariantCulture, $"{results.Count} of {steps.Count} runs"));
+            }
 
             async Task<StepResult> RunStepAsync(int step)
             {

@@ -71,11 +71,11 @@ public sealed class NgspiceRunTests : IDisposable
         return await RunAsync(new SimulationProfile("p", analysis) { Measurements = [.. measurements] }, timeout);
     }
 
-    private async Task<RunResult> RunAsync(SimulationProfile profile, TimeSpan? timeout = null, Func<SimulationEvent, ValueTask>? onEvent = null, CancellationToken? cancellationToken = null)
+    private async Task<RunResult> RunAsync(SimulationProfile profile, TimeSpan? timeout = null, Func<SimulationEvent, ValueTask>? onEvent = null, CancellationToken? cancellationToken = null, bool isLive = false)
     {
         var installation = await InstallationAsync();
         return await new SimulationService(new NetlistService(LibraryCatalog.CreateBasic()))
-            .RunAsync(Session(profile), "p", _backend, installation, new SimulationRunOptions(timeout ?? TimeSpan.FromMinutes(1)), onEvent, cancellationToken ?? TestContext.Current.CancellationToken);
+            .RunAsync(Session(profile), "p", _backend, installation, new SimulationRunOptions(timeout ?? TimeSpan.FromMinutes(1)) { LiveResults = isLive }, onEvent, cancellationToken ?? TestContext.Current.CancellationToken);
     }
 
     private async Task<Dataset> ResultsAsync(SimulationAnalysis analysis, params Measurement[] measurements)
@@ -409,6 +409,66 @@ public sealed class NgspiceRunTests : IDisposable
         Assert.Equal([1, 1, 2, 2, 3, 3, 1, 1, 2, 2, 3, 3], plot.Steps.Select(s => s.Parameters["V1"]));
         Assert.Equal([1000, 1000, 1000, 1000, 1000, 1000, 3000, 3000, 3000, 3000, 3000, 3000], plot.Steps.Select(s => s.Parameters["R"]));
         Assert.All(plot.Steps, s => Assert.Equal(s.Parameters["V1"] * s.Parameters["R"] / (1000 + s.Parameters["R"]), plot.Find("V(b)")![s.Start], 1e-9));
+    }
+
+    public static TheoryData<string, SimulationProfile> LongRuns => new()
+    {
+        { "transient", new SimulationProfile("p", new Tran(new Time(2), Start: new Time(0.5), MaxStep: new Time(1e-6))) },
+        { "steps", new SimulationProfile("p", new Tran(new Time(0.5), MaxStep: new Time(1e-6))) { Sweeps = [ParameterSweep.List(SweepTargetKind.Parameter, "R", [1e3, 2e3, 3e3, 4e3, 5e3, 6e3])] } },
+        { "AC", new SimulationProfile("p", new Ac(AcSweepType.Decade, 400_000, new Frequency(1), new Frequency(1e6))) },
+    };
+
+    /// <summary>Whether ngspice writes its raw file as it goes is only known from the real program; the numbers go to the test output.</summary>
+    [Theory]
+    [MemberData(nameof(LongRuns), DisableDiscoveryEnumeration = true)]
+    public async Task Results_can_be_followed_while_ngspice_works(string name, SimulationProfile profile)
+    {
+        Part("voltage", "V1", "in", "0", ("value", "SINE(0 1 1k)"), ("ac", "1"));
+        Part("resistor", "R1", "in", "Out", ("value", "{R}"));
+        Part("capacitor", "C1", "Out", "0", ("value", "100n"));
+        Directive(".param R=1k");
+        var plots = new List<Plot>();
+        var fractions = new List<double>();
+        using var data = Results(await RunAsync(profile, isLive: true, onEvent: e =>
+        {
+            if (e is SimulationEvent.LiveData live)
+            {
+                plots.Add(live.Plot);
+                TestContext.Current.TestOutputHelper?.WriteLine($"{name}: {live.Plot.PointCount} points, {live.Plot.SettledCount} settled, x {live.XRange}");
+            }
+            else if (e is SimulationEvent.Progress { Fraction: { } fraction })
+            {
+                fractions.Add(fraction);
+            }
+
+            return ValueTask.CompletedTask;
+        }));
+
+        Assert.True(plots.Count > 1, $"Live results arrived {plots.Count} times.");
+        Assert.All(fractions, f => Assert.InRange(f, 0, 1));
+        Assert.Equal(fractions.Order(), fractions);
+        Assert.Contains(fractions, f => f is > 0 and < 1);
+        var final = data.Plots[0];
+        Assert.All(plots.Zip(plots.Skip(1)), p => Assert.True(p.Second.PointCount > p.First.PointCount));
+        foreach (var plot in plots)
+        {
+            Assert.Equal((final.Name, final.Kind, final.IsLogScale), (plot.Name, plot.Kind, plot.IsLogScale));
+            Assert.Equal(final.Vectors.Select(v => v.Name), plot.Vectors.Select(v => v.Name));
+            foreach (var step in plot.Steps)
+            {
+                var whole = final.Steps[step.Index];
+                Assert.Equal(whole.Parameters, step.Parameters);
+                Assert.True(step.Count <= whole.Count);
+                Assert.Equal(final.Scale!.ToArray(whole.Start, step.Count), plot.Scale!.ToArray(step.Start, step.Count));
+                Assert.Equal(final.Find("V(Out)")!.ToArray(whole.Start, step.Count), plot.Find("V(Out)")!.ToArray(step.Start, step.Count));
+            }
+        }
+
+        // What is said to be settled is still there in the next plot.
+        foreach (var (before, after) in plots.Zip(plots.Skip(1)))
+        {
+            Assert.Equal(before.Scale!.ToArray(0, before.SettledCount), after.Scale!.ToArray(0, before.SettledCount));
+        }
     }
 
     [Theory]

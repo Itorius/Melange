@@ -65,10 +65,8 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
         // Someone who opens a raw file by itself has its netlist next to it, when Melange made it.
         var source = new[] { files.Netlist, Path.ChangeExtension(raw, ".cir") }.FirstOrDefault(File.Exists);
         var netlist = source is null ? [] : File.ReadAllLines(source);
-        var sweep = netlist.Select(l => SweepLine().Match(l)).FirstOrDefault(m => m.Success)?.Groups[1].Value;
+        var (sweep, savedFrom) = AxisOf(netlist);
         var steps = StepsOf(string.Join('\n', netlist));
-        var savedFrom = netlist.Where(l => l.StartsWith(".tran", StringComparison.OrdinalIgnoreCase))
-            .Select(l => AnalysisDirective.Parse(l, out _, out _)).OfType<Tran>().FirstOrDefault()?.Start?.Value ?? 0;
         var dataset = NgspiceRawReader.Open(raw, sweep, steps is null ? null : steps.ParametersOf, savedFrom);
         var measurements = netlist
             .Where(l => l.StartsWith(NgspiceDialect.MeasurementComment, StringComparison.Ordinal))
@@ -93,6 +91,11 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
             throw;
         }
     }
+
+    /// <summary>What the raw file does not say about its x axis: what a DC sweep swept, and from which time a transient was saved.</summary>
+    private static (string? Sweep, double SavedFrom) AxisOf(IReadOnlyCollection<string> netlist) =>
+        (netlist.Select(l => SweepLine().Match(l)).FirstOrDefault(m => m.Success)?.Groups[1].Value,
+        netlist.Where(l => l.StartsWith(".tran", StringComparison.OrdinalIgnoreCase)).Select(l => AnalysisDirective.Parse(l, out _, out _)).OfType<Tran>().FirstOrDefault()?.Start?.Value ?? 0);
 
     /// <summary>The steps of a netlist, which someone may have changed since.</summary>
     private static NgspiceSteps? StepsOf(string netlist)
@@ -199,6 +202,8 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
             var events = Channel.CreateUnbounded<SimulationEvent>(new UnboundedChannelOptions { SingleReader = true });
             var process = Task.Run(async () =>
             {
+                using var ended = new CancellationTokenSource();
+                var following = request.Options.LiveResults ? FollowAsync(raw, events.Writer, ended.Token) : Task.CompletedTask;
                 try
                 {
                     return await ProcessRunner.RunAsync(
@@ -212,6 +217,9 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
                 }
                 finally
                 {
+                    // Nothing may read the raw file or report live data once the run is over.
+                    await ended.CancelAsync().ConfigureAwait(false);
+                    await following.ConfigureAwait(false);
                     events.Writer.TryComplete();
                 }
             }, CancellationToken.None);
@@ -271,6 +279,15 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
                 _ => new RunOutcome(RunStatus.Failed, result.ExitCode, result.Duration, diagnostics.FirstOrDefault(d => d.IsError)?.Message ?? $"ngspice exited with code {result.ExitCode} and wrote no results."),
             };
             yield return Complete(outcome, new ResultFiles(netlist, logText is null ? null : log, File.Exists(raw) ? [raw] : []), startedAt);
+        }
+
+        /// <summary>Reports what ngspice has written so far, until <paramref name="ended"/>.</summary>
+        private Task FollowAsync(string raw, ChannelWriter<SimulationEvent> events, CancellationToken ended)
+        {
+            var (sweep, savedFrom) = AxisOf(request.Netlist.Text.ReplaceLineEndings("\n").Split('\n'));
+            return LiveFollower.FollowAsync(
+                new NgspiceLiveReader(raw, sweep, savedFrom, request.Options.LiveMaxBytes), raw, request, events,
+                plot => new SimulationEvent.Progress(request.Options.Extent?.FractionOf(plot), null), ended);
         }
 
         private SimulationEvent.Completed Complete(RunOutcome outcome, ResultFiles files, DateTimeOffset startedAt)

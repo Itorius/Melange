@@ -62,17 +62,24 @@ project.
   samples too, but the next plot may have others in their place, or fewer.
 - Every look gives an immutable `Plot`. `PlotViewModel.Grow` swaps it in and keeps traces,
   expressions, zoom and cursors. Min/max pyramids continue from the previous ones.
+- `NgspiceLiveReader` does the same for ngspice, which never changes a row it wrote: every complete row is
+  settled. The rows end where the header's point count says once that is filled in, because another plot
+  can follow. `NgspiceLiveSteps` makes one plot of the steps of a run, several of which are simulated at
+  the same time; only the points up to the first unfinished step are settled.
+- `LiveFollower` (Melange.Simulation) looks for new results and reports them, for both simulators. How often is a
+  setting (250 ms unless changed).
 - The x axis covers the whole expected run from the start (`RunExtent`), so the curve fills it.
 - Spectrum and measurements wait for the end. More than 20 steps are redrawn at most once a second.
 - When the run ends, the final raw file replaces the live plot and takes over its state.
-- Following stops at 512 MB of results, with a line in the log; the run itself goes on.
+- Following stops at 512 MB of results (a setting) or when the memory is full, with a line in the log;
+  the run itself goes on.
 - A cancelled or failed run keeps what it wrote, marked "Unfinished". The raw reader opens such files
   by counting rows when the header has no point count.
 - Settings > "Plot results while a simulation runs" turns it off. The CLI does not follow runs.
 
 That LTspice writes the file continuously is taken from its padded headers and third-party
 documentation. The integration test `Results_can_be_followed_while_LTspice_works` checks it against an
-installed LTspice.
+installed LTspice, and `Results_can_be_followed_while_ngspice_works` an installed ngspice (seen with 42 and 47).
 
 ## Decimation for plotting
 

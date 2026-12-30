@@ -79,6 +79,8 @@ public sealed class SettingsStoreTests : IDisposable
               "version": 1,
               "theme": "light",
               "uiScale": 7,
+              "plotInterval": 0,
+              "plotLimit": 99999999,
               "window": { "x": 0, "y": 0, "width": 3, "height": 2, "isMaximized": false },
               "recentFiles": ["a.raw", "", "a.raw", "b.raw"],
               "futureSetting": 42
@@ -90,6 +92,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Null(result.Warning);
         Assert.Equal(ThemePreference.Light, result.Settings.Theme);
         Assert.Equal(UserSettings.MaxUiScale, result.Settings.UiScale);
+        Assert.Equal((UserSettings.MinPlotInterval, UserSettings.MaxPlotLimit), (result.Settings.PlotInterval, result.Settings.PlotLimit));
         Assert.Null(result.Settings.Window);
         Assert.Equal(["a.raw", "b.raw"], result.Settings.RecentFiles);
     }

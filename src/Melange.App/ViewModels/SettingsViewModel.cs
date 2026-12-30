@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Melange.App.Commands;
@@ -47,6 +48,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         Theme = settings?.Current.Theme ?? ThemePreference.System;
         UiScale = settings?.Current.UiScale ?? 1.0;
         PlotDuringRuns = settings?.Current.PlotDuringRuns ?? true;
+        PlotInterval = Text(settings?.Current.PlotInterval ?? UserSettings.DefaultPlotInterval);
+        PlotLimit = Text(settings?.Current.PlotLimit ?? UserSettings.DefaultPlotLimit);
         _all = [.. registry.All.Select(c => new ShortcutRowViewModel(c, this))];
         Shortcuts = [.. _all];
         registry.Changed += (_, _) => Refresh();
@@ -189,6 +192,39 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial bool PlotDuringRuns { get; set; } = true;
 
     partial void OnPlotDuringRunsChanged(bool value) => _settings?.Update(s => s.PlotDuringRuns = value);
+
+    /// <summary>How often the plot looks for new results, in milliseconds, as typed. What is no number becomes the default.</summary>
+    [ObservableProperty]
+    public partial string PlotInterval { get; set; }
+
+    partial void OnPlotIntervalChanged(string value)
+    {
+        var number = Number(value, UserSettings.DefaultPlotInterval, UserSettings.MinPlotInterval, UserSettings.MaxPlotInterval);
+        PlotInterval = Text(number);
+        _settings?.Update(s => s.PlotInterval = number);
+    }
+
+    /// <summary>After how many megabytes of results the plot stops following a run, as typed. What is no number becomes the default.</summary>
+    [ObservableProperty]
+    public partial string PlotLimit { get; set; }
+
+    partial void OnPlotLimitChanged(string value)
+    {
+        var number = Number(value, UserSettings.DefaultPlotLimit, UserSettings.MinPlotLimit, UserSettings.MaxPlotLimit);
+        PlotLimit = Text(number);
+        _settings?.Update(s => s.PlotLimit = number);
+    }
+
+    public static string PlotIntervalHint { get; } = $"{UserSettings.MinPlotInterval} to {UserSettings.MaxPlotInterval} ms, {UserSettings.DefaultPlotInterval} unless changed";
+
+    public static string PlotLimitHint { get; } = $"{UserSettings.MinPlotLimit} to {UserSettings.MaxPlotLimit} MB, {UserSettings.DefaultPlotLimit} unless changed";
+
+    private static int Number(string? text, int otherwise, int min, int max) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number)
+            ? (int)Math.Clamp(Math.Round(number), min, max)
+            : otherwise;
+
+    private static string Text(int number) => number.ToString(CultureInfo.InvariantCulture);
 
     partial void OnThemeChanged(ThemePreference value) => _settings?.Update(s => s.Theme = value);
 
