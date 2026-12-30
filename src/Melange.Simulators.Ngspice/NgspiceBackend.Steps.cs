@@ -114,7 +114,7 @@ public sealed partial class NgspiceBackend
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 problem ??= $"The results of the steps could not be put together: {e.Message}";
-                Delete(raw);
+                NgspiceFiles.Delete(raw);
             }
 
             // The log of a run that went well says the same for every step; the file has all of it.
@@ -196,7 +196,7 @@ public sealed partial class NgspiceBackend
                         }
                     },
                     stop.Token).ConfigureAwait(false);
-                var text = File.Exists(StepFile(step, ".log")) ? File.ReadAllText(StepFile(step, ".log")) : null;
+                var text = NgspiceFiles.ReadText(StepFile(step, ".log"));
                 if (result.TimedOut)
                 {
                     await TimeOutAsync().ConfigureAwait(false);
@@ -234,7 +234,7 @@ public sealed partial class NgspiceBackend
                     }
 
                     // Now, so that they do not take the space twice.
-                    Delete(StepFile(step, ".raw"));
+                    NgspiceFiles.Delete(StepFile(step, ".raw"));
                 }
             }
 
@@ -254,11 +254,11 @@ public sealed partial class NgspiceBackend
 
             for (var step = 0; step < steps.Count; step++)
             {
-                Delete(StepFile(step, ".raw"));
-                Delete(StepFile(step, ".log"));
+                NgspiceFiles.Delete(StepFile(step, ".raw"));
+                NgspiceFiles.Delete(StepFile(step, ".log"));
                 if (results.GetValueOrDefault(step)?.Status != StepStatus.Failed)
                 {
-                    Delete(StepFile(step, ".cir"));
+                    NgspiceFiles.Delete(StepFile(step, ".cir"));
                 }
             }
         }
@@ -289,17 +289,5 @@ public sealed partial class NgspiceBackend
         }
 
         private static IEnumerable<string> LinesOf(string? log) => (log ?? "").ReplaceLineEndings("\n").Split('\n').Where(l => l.Trim().Length > 0);
-
-        private static void Delete(string file)
-        {
-            try
-            {
-                File.Delete(file);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                // A virus scanner may still look at it; it only takes some space.
-            }
-        }
     }
 }

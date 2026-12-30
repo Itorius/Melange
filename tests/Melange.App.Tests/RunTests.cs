@@ -102,7 +102,7 @@ public sealed class RunTests : IDisposable
         window.Close();
     });
 
-    /// <summary>With the installed ngspice, found as in the app. Never run in CI.</summary>
+    /// <summary>With the installed ngspice, found as in the app.</summary>
     [Fact]
     [Trait("Requires", "ngspice")]
     public Task A_project_set_to_ngspice_runs_on_it() => Headless.RunAsync(async () =>

@@ -27,7 +27,7 @@ Melange.slnx
 ├─ tests/
 │  ├─ Melange.<Project>.Tests      One per project above, except Formats.LTspice
 │  ├─ Melange.Architecture.Tests   Dependency rules, theme rules
-│  ├─ Melange.Simulation.IntegrationTests   Run a real LTspice or ngspice; not run in CI
+│  ├─ Melange.Simulation.IntegrationTests   Run a real LTspice or ngspice; CI has only ngspice
 │  ├─ Shared/                      Test helpers used by several projects
 │  └─ fixtures/                    Files written by real simulators
 ├─ benchmarks/                     BenchmarkDotNet, run by hand

@@ -12,7 +12,7 @@ using Melange.Simulators.Ngspice;
 
 namespace Melange.Simulation.IntegrationTests;
 
-/// <summary>Runs the installed ngspice and compares with circuit theory. Skipped where ngspice is not installed; never run in CI.</summary>
+/// <summary>Runs the installed ngspice and compares with circuit theory. Skipped where ngspice is not installed.</summary>
 [Trait("Requires", "ngspice")]
 public sealed class NgspiceRunTests : IDisposable
 {

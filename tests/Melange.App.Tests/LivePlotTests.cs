@@ -235,7 +235,7 @@ public sealed class LivePlotTests : IDisposable
         window.Close();
     });
 
-    /// <summary>With the installed ngspice. Never run in CI.</summary>
+    /// <summary>With the installed ngspice.</summary>
     [Fact]
     [Trait("Requires", "ngspice")]
     public Task The_plot_grows_while_ngspice_works() => Headless.RunAsync(async () =>
