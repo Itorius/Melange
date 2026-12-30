@@ -155,7 +155,9 @@ public sealed partial record SourceWaveform(WaveformKind Kind, ImmutableList<str
     /// The waveform over a time that shows its shape (two periods of a pulse, three of a sine), or null with the reason
     /// in <paramref name="problem"/>: something is missing, or has a value only the simulation knows.
     /// </summary>
-    public WaveformSamples? Sample(out string? problem)
+    /// <param name="problem">Why there are no samples; null when there are.</param>
+    /// <param name="evaluate">Gives the value of an expression of parameters, or null when it has none before the simulation.</param>
+    public WaveformSamples? Sample(out string? problem, Func<string, double?>? evaluate = null)
     {
         problem = null;
         var numbers = new double?[Math.Max(Arguments.Count, FieldsOf(Kind, null).Count)];
@@ -171,6 +173,12 @@ public sealed partial record SourceWaveform(WaveformKind Kind, ImmutableList<str
             {
                 problem = $"'{text}' is not a number.";
                 return null;
+            }
+
+            if (value.IsExpression && evaluate?.Invoke(value.Expression!) is { } worked)
+            {
+                numbers[i] = worked;
+                continue;
             }
 
             if (value.IsExpression)

@@ -140,6 +140,22 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     /// <summary>The sheet shown, with the blocks it was opened through: "Main" or "Main / X2".</summary>
     public string SheetTitle => CanGoUp ? PathText : Sheet?.Name ?? "";
 
+    private (SchematicDocument Document, BlockPath Path, ParameterScope Scope)? _parameters;
+
+    /// <summary>The parameters that values on the shown sheet can use.</summary>
+    public ParameterScope Parameters
+    {
+        get
+        {
+            if (_parameters is not { } known || !ReferenceEquals(known.Document, Session.Schematic) || !known.Path.Equals(Path))
+            {
+                _parameters = known = (Session.Schematic, Path, ParameterScope.Of(Session.Schematic, Path));
+            }
+
+            return known.Scope;
+        }
+    }
+
     /// <summary>Shows a sheet, seen through the current blocks if they lead to it, else through the first ones that do.</summary>
     public void ShowSheet(ObjectId id)
     {

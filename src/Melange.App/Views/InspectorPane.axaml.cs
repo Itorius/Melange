@@ -84,7 +84,8 @@ public sealed partial class InspectorPane : UserControl
 
     private void OnParameterKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && e.Source is not Button && CommitOf(e.Source) is { } commit)
+        // Enter takes a suggestion first.
+        if (e.Key == Key.Enter && e.Source is not Button && !(e.Source is TextBox box && CompletionBehavior.IsOpen(box)) && CommitOf(e.Source) is { } commit)
         {
             commit();
             e.Handled = true;

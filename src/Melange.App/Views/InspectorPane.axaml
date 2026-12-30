@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
              xmlns:mc="using:Melange.Controls"
+             xmlns:views="using:Melange.App.Views"
              x:Class="Melange.App.Views.InspectorPane"
              x:DataType="vm:InspectorViewModel">
   <Grid Margin="10">
@@ -29,7 +30,7 @@
                 <Grid ColumnDefinitions="2*,Auto,3*,Auto">
                   <TextBox Classes="parameterName" Text="{Binding Name}" PlaceholderText="Name" AutomationProperties.Name="Name" />
                   <TextBlock Grid.Column="1" Text="=" Classes="muted" Margin="6,0" VerticalAlignment="Center" />
-                  <TextBox Grid.Column="2" Classes="parameterValue" Text="{Binding Value}" PlaceholderText="Value" AutomationProperties.Name="Value" />
+                  <TextBox Grid.Column="2" Classes="parameterValue" views:Complete.With="{Binding Complete}" Text="{Binding Value}" PlaceholderText="Value" AutomationProperties.Name="Value" />
                   <Button Grid.Column="3" Classes="icon deleteParameter" Margin="4,0,0,0" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete the parameter" AutomationProperties.Name="Delete the parameter">
                     <mc:Icon Data="{StaticResource Icon.Trash}" />
                   </Button>
@@ -106,7 +107,7 @@
                           ToolTip.Tip="Edit the waveform" AutomationProperties.Name="Edit the waveform">
                     <mc:Icon Data="{StaticResource Icon.Activity}" />
                   </Button>
-                  <TextBox Classes="parameter" Text="{Binding Text}" />
+                  <TextBox Classes="parameter" views:Complete.With="{Binding Complete}" Text="{Binding Text}" />
                 </DockPanel>
                 <AutoCompleteBox Classes="parameter" Text="{Binding Text}" ItemsSource="{Binding ModelChoices}"
                                  FilterMode="ContainsOrdinal" MinimumPrefixLength="0" IsVisible="{Binding IsModel}" />

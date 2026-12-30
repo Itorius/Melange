@@ -128,6 +128,83 @@ public sealed class DefinitionTests
         Assert.Null(told);
     }
 
+    [Theory]
+    [InlineData("Rl|", "{Rload}", "{Rload}")]
+    [InlineData("{2*rl|}", "Rload", "{2*Rload}")]
+    [InlineData("PULSE(0 lo| 1m)", "{Rload}", "PULSE(0 {Rload} 1m)")]
+    [InlineData("{sq|", "sqrt(", "{sqrt(")]
+    [InlineData("{a} vh|", "{Vhigh}", "{a} {Vhigh}")]
+    [InlineData("4k|", null, "")]
+    [InlineData("4k7r|", null, "")]
+    [InlineData("1.r|", null, "")]
+    [InlineData("{Rload|}", null, "")]
+    [InlineData("SINE|(0 1 1k)", null, "")]
+    [InlineData("|", null, "")]
+    public void Values_suggest_parameters(string typed, string? item, string expected)
+    {
+        var caret = typed.IndexOf('|', StringComparison.Ordinal);
+        var text = typed.Remove(caret, 1);
+        var completion = Completion.OfParameters(text, caret, ["Rload", "Vhigh"]);
+        Assert.Equal(item is null ? [] : [item], completion.Items);
+        if (item is not null)
+        {
+            Assert.Equal(expected, completion.Apply(text, item).Text);
+        }
+    }
+
+    [Fact]
+    public void All_parameters_are_listed_on_request() =>
+        Assert.Equal(["{Rload}", "{Vhigh}"], Completion.OfParameters("", 0, ["Rload", "Vhigh"], all: true).Items);
+
+    [Fact]
+    public Task Values_use_parameters_in_the_inspector_and_the_waveform_editor() => Headless.RunAsync(() =>
+    {
+        var window = new MainWindow { Width = 1300, Height = 800 };
+        window.DataContext = new MainWindowViewModel(new SimulatorRegistry([]), new StorageFileDialogs(window));
+        window.Show();
+        window.Workbench!.Show(WorkbenchIds.Inspector);
+        var editor = window.Editor;
+        var sheet = editor.Sheet!.Id;
+        editor.Apply(new SetSheetParameter(sheet, null, new("rload", "4k7")));
+        editor.Apply(new SetSheetParameter(sheet, null, new("vhigh", "{rload/1k}")));
+        ComponentInstance Part(string kind, string name, string value, int x) =>
+            new(ObjectId.NewId(), ComponentRef.Parse($"melange-basic:{kind}"), name, new GridPoint(x, 0)) { Properties = PropertyBag.Create(("value", value)) };
+        var (r, v) = (Part("resistor", "R1", "1k", 0), Part("voltage", "V1", "PULSE(0 {vhigh} 0 1u 1u 0.5m 1m)", 200));
+        editor.Apply(new AddObjects(sheet, [r, v]));
+        editor.Selection = new HashSet<ObjectId> { r.Id };
+        window.Settle();
+
+        // Enter takes the suggestion, and the next one applies the value.
+        var pane = window.GetVisualDescendants().OfType<InspectorPane>().Single();
+        pane.FocusFirstField();
+        window.TypeKeys("rl");
+        window.Settle();
+        var box = (TextBox)window.FocusManager!.GetFocusedElement()!;
+        Assert.Equal(["{rload}"], CompletionBehavior.ItemsOf(box));
+        Screenshots.Save((WriteableBitmap)window.CaptureRenderedFrame()!, "parameter-completion");
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Assert.Equal("{rload}", box.Text);
+        Assert.Equal("1k", editor.Sheet!.Get<ComponentInstance>(r.Id).Properties["value"]);
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Assert.Equal("{rload}", editor.Sheet!.Get<ComponentInstance>(r.Id).Properties["value"]);
+        Assert.StartsWith("= 4.7", window.Inspector.Parameters.Single(p => p.Name == "value").Interpreted, StringComparison.Ordinal);
+
+        editor.Selection = new HashSet<ObjectId> { v.Id };
+        window.Settle();
+        window.Inspector.Parameters.Single(p => p.IsWaveform).EditWaveformCommand.Execute(null);
+        window.Settle();
+        var waveform = window.Inspector.Waveform;
+        Assert.Null(waveform.Message);
+        Assert.Equal(4.7, waveform.Traces.Single().YExtent(new(0, 1)).Max, 9);
+        Assert.Equal("= 4.7 V", waveform.Fields[1].Interpreted);
+        Assert.Equal(["{vhigh}"], waveform.Fields[1].Complete!("vh", 2, false).Items);
+        Screenshots.Save((WriteableBitmap)window.CaptureRenderedFrame()!, "waveform-parameter");
+        waveform.Fields[1].Text = "{unknown}";
+        Assert.NotNull(waveform.Message);
+        Assert.True(waveform.CanApply);
+        window.Close();
+    });
+
     [Fact]
     public Task They_are_edited_in_the_window() => Headless.RunAsync(() =>
     {

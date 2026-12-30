@@ -121,6 +121,10 @@ Neither is text on the schematic.
   is selected.
 - A **model** (`ProjectModel`), a `.model` or a `.subckt`, belongs to the project and every sheet can use it. It stays SPICE
   text. The Library pane lists them under *Project models*, and the Inspector offers them for the `model` of a part.
+- Values that use parameters are worked out before a run, for the Inspector and the preview of a waveform: `ParameterScope` has
+  the parameters that the shown sheet can use, as the block it was opened through sets them, and `ScalarExpression` the
+  arithmetic that every simulator reads the same way. The simulator still gets the expression as it is written, and what
+  Melange cannot work out is shown as an expression. Value fields suggest the parameters while typing.
 - `MoveDefinitions` takes such lines out of directives: when an older project is opened, when an LTspice schematic is imported,
   and when someone places a directive with them. The circuit stays the same. A line that cannot move without changing it stays a
   directive, which still works: a second definition of a name, a function, and a model on a sheet used as a block that uses the

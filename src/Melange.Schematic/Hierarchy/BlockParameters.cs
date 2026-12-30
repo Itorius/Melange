@@ -80,6 +80,24 @@ public static partial class BlockParameters
         return (parameters.ToImmutable(), string.Join('\n', kept));
     }
 
+    /// <summary>Everything the <c>.param</c> lines of a directive define, except those inside a <c>.subckt</c>.</summary>
+    internal static IEnumerable<(string Name, string Value)> In(string text)
+    {
+        var depth = 0;
+        foreach (var line in LogicalLines(text))
+        {
+            var card = line.TrimStart();
+            depth += card.StartsWith(".subckt", StringComparison.OrdinalIgnoreCase) ? 1 : card.StartsWith(".ends", StringComparison.OrdinalIgnoreCase) ? -1 : 0;
+            if (depth == 0 && Param().Match(line.Split(';')[0]) is { Success: true } match)
+            {
+                foreach (var assignment in Assignments(match.Groups["list"].Value))
+                {
+                    yield return assignment;
+                }
+            }
+        }
+    }
+
     /// <summary>Lines with their <c>+</c> continuation lines attached.</summary>
     internal static List<string> LogicalLines(string text)
     {

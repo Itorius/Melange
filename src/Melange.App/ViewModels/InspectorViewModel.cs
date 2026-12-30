@@ -19,10 +19,14 @@ public sealed partial class ParameterRowViewModel : ObservableObject
 {
     private readonly Action<string, string?> _commit;
     private readonly Action<ParameterRowViewModel>? _editWaveform;
+    private readonly Func<string, double?>? _evaluate;
     private string _committed;
 
-    public ParameterRowViewModel(ParameterDefinition parameter, string? value, IReadOnlyList<string> modelChoices, Action<string, string?> commit, Action<ParameterRowViewModel>? editWaveform = null)
+    public ParameterRowViewModel(ParameterDefinition parameter, string? value, IReadOnlyList<string> modelChoices, Action<string, string?> commit, Action<ParameterRowViewModel>? editWaveform = null,
+        Func<string, double?>? evaluate = null, Func<string, int, bool, Completion>? complete = null)
     {
+        _evaluate = evaluate;
+        Complete = parameter.Kind is ParameterKind.Number or ParameterKind.SourceValue ? complete : null;
         Parameter = parameter;
         _commit = commit;
         _editWaveform = editWaveform;
@@ -48,6 +52,9 @@ public sealed partial class ParameterRowViewModel : ObservableObject
 
     /// <summary>Whether the value can be edited as a waveform: it is what a source puts out.</summary>
     public bool IsWaveform => _editWaveform is not null && Parameter.Kind == ParameterKind.SourceValue;
+
+    /// <summary>Suggests parameters while typing; null for a value that is no number.</summary>
+    public Func<string, int, bool, Completion>? Complete { get; }
 
     /// <summary>Opens the waveform editor on the value.</summary>
     [RelayCommand]
@@ -75,10 +82,16 @@ public sealed partial class ParameterRowViewModel : ObservableObject
         _commit(Parameter.Name, text.Length == 0 ? null : text);
     }
 
-    partial void OnTextChanged(string value) => (Interpreted, HasError) = Interpret(Parameter, value);
+    partial void OnTextChanged(string value) => Interpret();
+
+    /// <summary>Reads the value again, after the parameters it uses may have changed.</summary>
+    internal void Interpret() => (Interpreted, HasError) = Interpret(Parameter, Text, _evaluate);
 
     /// <summary>How a typed value reads, and whether it is invalid.</summary>
-    public static (string Text, bool Error) Interpret(ParameterDefinition parameter, string? text)
+    /// <param name="parameter">What the value is for.</param>
+    /// <param name="text">The value.</param>
+    /// <param name="evaluate">Gives the value of an expression of parameters, or null when it has none before the simulation.</param>
+    public static (string Text, bool Error) Interpret(ParameterDefinition parameter, string? text, Func<string, double?>? evaluate = null)
     {
         ArgumentNullException.ThrowIfNull(parameter);
         var value = (text ?? "").Trim();
@@ -100,7 +113,7 @@ public sealed partial class ParameterRowViewModel : ObservableObject
 
                 if (number.IsExpression)
                 {
-                    return ("Expression", false);
+                    return (evaluate?.Invoke(number.Expression!) is { } worked ? $"= {EngineeringNotation.FormatDisplay(worked, parameter.Unit)}" : "Expression", false);
                 }
 
                 var shown = $"= {EngineeringNotation.FormatDisplay(number.Number, parameter.Unit)}";
@@ -207,9 +220,17 @@ public sealed partial class InspectorViewModel : ObservableObject
     {
         if (SheetParameters is not [.., { Parameter: null }])
         {
-            SheetParameters.Add(new SheetParameterRowViewModel(null, ChangeSheetParameter));
+            SheetParameters.Add(NewRow(null));
         }
     }
+
+    private SheetParameterRowViewModel NewRow(SheetParameter? parameter) =>
+        new(parameter, ChangeSheetParameter, (text, of) => _editor.Parameters.Evaluate(text, of), (text, caret, all, of) =>
+            Completion.OfParameters(text, caret, [.. _editor.Parameters.Names.Where(n => !n.Equals(of, StringComparison.OrdinalIgnoreCase))], all, isExpression: true));
+
+    private double? Evaluate(string expression) => _editor.Parameters.Evaluate(expression);
+
+    private Completion CompleteValue(string text, int caret, bool all) => Completion.OfParameters(text, caret, _editor.Parameters.Names, all);
 
     private void ChangeSheetParameter(SheetParameterRowViewModel row, SheetParameter? parameter)
     {
@@ -238,7 +259,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         {
             if (i == SheetParameters.Count)
             {
-                SheetParameters.Add(new SheetParameterRowViewModel(parameters[i], ChangeSheetParameter));
+                SheetParameters.Add(NewRow(parameters[i]));
             }
             else if (SheetParameters[i].Parameter != parameters[i])
             {
@@ -249,6 +270,11 @@ public sealed partial class InspectorViewModel : ObservableObject
         while (SheetParameters.Count > parameters.Count && SheetParameters[parameters.Count].Parameter is not null)
         {
             SheetParameters.RemoveAt(parameters.Count);
+        }
+
+        foreach (var row in SheetParameters)
+        {
+            row.Interpret();
         }
     }
 
@@ -502,6 +528,11 @@ public sealed partial class InspectorViewModel : ObservableObject
         var definition = component is null ? null : _editor.Catalog.Find(component.Definition.ToString());
         if (ReferenceEquals(component, _shown) && (ReferenceEquals(definition, _shownDefinition) || !IsBlock) && ReferenceEquals(_editor.Models, _shownModels))
         {
+            foreach (var row in Parameters)
+            {
+                row.Interpret();
+            }
+
             return;
         }
 
@@ -532,7 +563,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         {
             component.Properties.TryGetValue(parameter.Name, out var value);
             var choices = string.Equals(parameter.Name, "model", StringComparison.OrdinalIgnoreCase) ? models : [];
-            Parameters.Add(new ParameterRowViewModel(parameter, value, choices, (name, text) => SetParameter(component.Id, name, text), EditWaveform));
+            Parameters.Add(new ParameterRowViewModel(parameter, value, choices, (name, text) => SetParameter(component.Id, name, text), EditWaveform, Evaluate, CompleteValue));
         }
 
         NotifyComponent();
@@ -551,7 +582,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         {
             row.Text = text;
             row.Commit();
-        });
+        }, Evaluate, CompleteValue);
 
     private void SetParameter(ObjectId id, string name, string? value)
     {

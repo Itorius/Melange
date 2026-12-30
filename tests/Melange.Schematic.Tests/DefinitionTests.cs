@@ -1,6 +1,7 @@
 using Melange.Core;
 using Melange.Core.Geometry;
 using Melange.Schematic.Editing;
+using Melange.Schematic.Hierarchy;
 
 namespace Melange.Schematic.Tests;
 
@@ -142,6 +143,30 @@ public class DefinitionTests
         var moved = new MoveDefinitions().Apply(document);
 
         Assert.Equal(!moves, moved.GetSheet(block.Id).Directives.Any());
+    }
+
+    [Fact]
+    public void Values_are_worked_out_as_the_sheet_is_seen()
+    {
+        var block = Sheet("Block", ".param twice={R*2}\n.param f(x)={x}") with { Parameters = [new("R", "1k"), new("C", "1M"), new("both", "{R+top}")] };
+        var main = Sheet("Main") with { Parameters = [new("top", "10"), new("Rset", "{top*5}"), new("loop", "{pool}"), new("pool", "{loop}")] };
+        var part = new ComponentInstance(ObjectId.NewId(), ComponentRef.ForSheet(block.Id), "X1", GridPoint.Origin) { Properties = PropertyBag.Create(("R", "{Rset}")) };
+        var document = Document(main.With(part), block);
+
+        var top = ParameterScope.Of(document, BlockPath.Root);
+        Assert.Equal(["top", "Rset", "loop", "pool"], top.Names);
+        Assert.Equal(50, top.Evaluate("{Rset}"));
+        Assert.Null(top.Evaluate("loop"));
+        Assert.Null(top.Evaluate("Rset", of: "Rset"));
+        Assert.Null(top.Evaluate("R"));
+
+        var inside = ParameterScope.Of(document, BlockPath.Root.Enter(part.Id));
+        Assert.Equal("R", inside.Names[0]);
+        Assert.Contains("top", inside.Names);
+        Assert.Equal(50, inside.Evaluate("R")); // what the block gives, not the 1k of the sheet
+        Assert.Equal(100, inside.Evaluate("twice"));
+        Assert.Equal(60, inside.Evaluate("both"));
+        Assert.Equal(1e6, inside.Evaluate("C"));
     }
 
     [Fact]

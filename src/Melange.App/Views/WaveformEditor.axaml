@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
              xmlns:mc="using:Melange.Controls"
+             xmlns:views="using:Melange.App.Views"
              xmlns:plot="using:Melange.Controls.Plotting"
              x:Class="Melange.App.Views.WaveformEditor"
              x:DataType="vm:WaveformViewModel"
@@ -38,7 +39,7 @@
           </StackPanel>
           <StackPanel Spacing="2">
             <TextBlock Classes="muted" Text="SPICE text" />
-            <TextBox x:Name="WaveformText" Text="{Binding Text}" FontFamily="{DynamicResource MelangeMonoFont}" />
+            <TextBox x:Name="WaveformText" views:Complete.With="{Binding Complete}" Text="{Binding Text}" FontFamily="{DynamicResource MelangeMonoFont}" />
           </StackPanel>
         </DockPanel>
 
@@ -67,7 +68,7 @@
                     <DataTemplate x:DataType="vm:WaveformFieldViewModel">
                       <StackPanel Spacing="2" ToolTip.Tip="{Binding Description}">
                         <TextBlock Classes="muted" Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
-                        <TextBox Text="{Binding Text}" AutomationProperties.Name="{Binding Label}" />
+                        <TextBox views:Complete.With="{Binding Complete}" Text="{Binding Text}" AutomationProperties.Name="{Binding Label}" />
                         <TextBlock Classes="muted" FontSize="11" Text="{Binding Interpreted}" TextWrapping="Wrap" Classes.error="{Binding HasError}" />
                       </StackPanel>
                     </DataTemplate>
@@ -82,8 +83,8 @@
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:WaveformPointViewModel">
                         <Grid ColumnDefinitions="*,*,36" ColumnSpacing="6" Margin="0,0,0,4">
-                          <TextBox Text="{Binding Time.Text}" ToolTip.Tip="{Binding Time.Interpreted}" AutomationProperties.Name="Time" />
-                          <TextBox Grid.Column="1" Text="{Binding Value.Text}" ToolTip.Tip="{Binding Value.Interpreted}" AutomationProperties.Name="Value" />
+                          <TextBox views:Complete.With="{Binding Time.Complete}" Text="{Binding Time.Text}" ToolTip.Tip="{Binding Time.Interpreted}" AutomationProperties.Name="Time" />
+                          <TextBox Grid.Column="1" views:Complete.With="{Binding Value.Complete}" Text="{Binding Value.Text}" ToolTip.Tip="{Binding Value.Interpreted}" AutomationProperties.Name="Value" />
                           <Button Grid.Column="2" Classes="icon" ToolTip.Tip="Remove the point" AutomationProperties.Name="Remove the point"
                                   Command="{Binding $parent[UserControl].((vm:WaveformViewModel)DataContext).RemovePointCommand}" CommandParameter="{Binding}">
                             <mc:Icon Data="{StaticResource Icon.Trash}" />

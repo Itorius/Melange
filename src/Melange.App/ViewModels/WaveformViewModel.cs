@@ -16,12 +16,15 @@ namespace Melange.App.ViewModels;
 public sealed partial class WaveformFieldViewModel : ObservableObject
 {
     private readonly Action _changed;
+    private readonly Func<string, double?>? _evaluate;
 
-    public WaveformFieldViewModel(ParameterDefinition definition, string text, Action changed)
+    public WaveformFieldViewModel(ParameterDefinition definition, string text, Action changed, Func<string, double?>? evaluate = null, Func<string, int, bool, Completion>? complete = null)
     {
         Definition = definition;
         _changed = changed;
-        (Interpreted, HasError) = ParameterRowViewModel.Interpret(definition, text);
+        _evaluate = evaluate;
+        Complete = complete;
+        (Interpreted, HasError) = ParameterRowViewModel.Interpret(definition, text, evaluate);
         Text = text;
     }
 
@@ -30,6 +33,9 @@ public sealed partial class WaveformFieldViewModel : ObservableObject
     public string Label => Definition.Unit is { } unit ? $"{Definition.Name} ({unit.Symbol})" : Definition.Name;
 
     public string Description => Definition.Description;
+
+    /// <summary>Suggests parameters while typing.</summary>
+    public Func<string, int, bool, Completion>? Complete { get; }
 
     [ObservableProperty]
     public partial string Text { get; set; } = "";
@@ -42,7 +48,7 @@ public sealed partial class WaveformFieldViewModel : ObservableObject
 
     partial void OnTextChanged(string value)
     {
-        (Interpreted, HasError) = ParameterRowViewModel.Interpret(Definition, value);
+        (Interpreted, HasError) = ParameterRowViewModel.Interpret(Definition, value, _evaluate);
         _changed();
     }
 }
@@ -66,6 +72,7 @@ public sealed partial class WaveformViewModel : ObservableObject
 {
     private readonly Dictionary<WaveformKind, ImmutableList<string>> _remembered = [];
     private Action<string>? _apply;
+    private Func<string, double?>? _evaluate;
     private SourceWaveform? _waveform;
     private Unit? _unit;
     private string _original = "";
@@ -106,6 +113,9 @@ public sealed partial class WaveformViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(ApplyCommand))]
     public partial bool CanApply { get; private set; }
 
+    [ObservableProperty]
+    public partial Func<string, int, bool, Completion>? Complete { get; private set; }
+
     /// <summary>The unit of the values: V or A.</summary>
     public string ValueUnit => _unit?.Symbol ?? "";
 
@@ -121,9 +131,14 @@ public sealed partial class WaveformViewModel : ObservableObject
     /// <param name="parameter">The parameter, for its unit and its default.</param>
     /// <param name="text">The value; empty for the default.</param>
     /// <param name="apply">Called with the new text when it is applied.</param>
-    public void Open(string part, ParameterDefinition parameter, string? text, Action<string> apply)
+    /// <param name="evaluate">Gives the value of an expression of parameters, for the preview.</param>
+    /// <param name="complete">Suggests parameters while typing.</param>
+    public void Open(string part, ParameterDefinition parameter, string? text, Action<string> apply, Func<string, double?>? evaluate = null, Func<string, int, bool, Completion>? complete = null)
     {
         ArgumentNullException.ThrowIfNull(parameter);
+        _evaluate = evaluate;
+        Complete = complete;
+        Fields.Clear(); // those of the part before have its parameters
         _apply = apply;
         _unit = parameter.Unit;
         _remembered.Clear();
@@ -250,7 +265,7 @@ public sealed partial class WaveformViewModel : ObservableObject
             Fields.Clear();
             foreach (var definition in definitions)
             {
-                Fields.Add(new WaveformFieldViewModel(definition, "", TakeFields));
+                Fields.Add(new WaveformFieldViewModel(definition, "", TakeFields, _evaluate, Complete));
             }
         }
 
@@ -275,8 +290,8 @@ public sealed partial class WaveformViewModel : ObservableObject
     }
 
     private void AddRow(string time, string value) => Points.Add(new WaveformPointViewModel(
-        new WaveformFieldViewModel(new("Time", Unit: Unit.Second, Required: true), time, TakeFields),
-        new WaveformFieldViewModel(new("Value", Unit: _unit, Required: true), value, TakeFields)));
+        new WaveformFieldViewModel(new("Time", Unit: Unit.Second, Required: true), time, TakeFields, _evaluate, Complete),
+        new WaveformFieldViewModel(new("Value", Unit: _unit, Required: true), value, TakeFields, _evaluate, Complete)));
 
     private void Refresh()
     {
@@ -289,7 +304,7 @@ public sealed partial class WaveformViewModel : ObservableObject
             return;
         }
 
-        var samples = _waveform.Sample(out var problem);
+        var samples = _waveform.Sample(out var problem, _evaluate);
         Traces = samples is null ? [] : [Trace(samples)];
         Message = problem;
         CanApply = samples is not null
