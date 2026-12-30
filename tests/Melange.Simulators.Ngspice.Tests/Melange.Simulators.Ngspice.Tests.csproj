@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Melange.Simulators.Ngspice\Melange.Simulators.Ngspice.csproj" />
+  </ItemGroup>
+
+</Project>

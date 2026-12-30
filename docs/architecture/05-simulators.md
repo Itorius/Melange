@@ -1,13 +1,14 @@
 # 05 Simulator adapters
 
-LTspice is the only simulator Melange drives today. The parts that would be the same for another one are kept apart from it.
+Melange drives LTspice and ngspice. What is the same for both is kept apart from them. The app still runs everything in LTspice; ngspice
+is chosen on the command line (`--simulator ngspice`) or by an AI agent.
 
 ## Abstraction
 
 ```csharp
 public interface ISimulatorBackend
 {
-    string Id { get; }                            // "ltspice"
+    string Id { get; }                            // "ltspice", "ngspice"
     string DisplayName { get; }
     INetlistDialect Dialect { get; }
 
@@ -64,13 +65,26 @@ into a progress fraction.
   ([03](03-schematic-model.md#component-library-sources)).
 - **Results:** the raw file ([06](06-results.md)). The values of `.meas` and `.step` come from the log.
 
+### ngspice
+
+- **Command:** batch mode, `ngspice -b -r netlist.raw -o netlist.log netlist.cir`. A `.spiceinit` in the run folder asks for binary
+  results and LTspice compatibility (`ngbehavior=ltpsa`), and keeps the user's own start-up file out of the run. Checked with
+  ngspice 42 and 47 on Linux, and with the Windows version of 47 under Wine.
+- **Detection** (`NgspiceLocator`): the given location, then `PATH`, then the usual places. On Windows it is `ngspice_con.exe`, since
+  `ngspice.exe` opens a window.
+- **Errors** in the log are put on the parts they name (`NgspiceLog`).
+- **Not yet:** sweeps and tolerance runs, choosing ngspice in the app, live results. Parts from LTspice's library may use features that
+  ngspice does not have.
+
+ngspice also exists as a shared library that reports data while it runs, but it has global state, and a fatal error takes its process
+down. So it would run in a worker process, never in the UI's.
+
 ### Adding a simulator
 
 Implement `ISimulatorBackend` with a dialect and a reader for its result files, and register it in the app and the CLI. A new project
 `Melange.Simulators.<Name>` keeps it apart; the dependency rules allow it already.
 
-ngspice and QSPICE are planned. ngspice also exists as a shared library that reports data while it runs, but it has global state, and a
-fatal error takes its process down. So it would run in a worker process, never in the UI's.
+QSPICE is planned.
 
 ## Provisioning
 

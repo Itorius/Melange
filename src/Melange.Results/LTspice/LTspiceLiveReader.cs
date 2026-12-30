@@ -105,8 +105,8 @@ public sealed class LTspiceLiveReader(string path, long maxBytes = LTspiceLiveRe
         _header = header;
         _columns = [.. header.Variables.Select((_, i) => header.TypeOf(i) switch
         {
-            LTspiceRawReader.ElementType.Single => (Column)new Column<float>(v => v, null),
-            LTspiceRawReader.ElementType.Double => i == 0 && header.Kind == AnalysisKind.Transient ? new Column<double>(Math.Abs, null) : new Column<double>(v => v, null),
+            RawElement.Single => (Column)new Column<float>(v => v, null),
+            RawElement.Double => i == 0 && header.Kind == AnalysisKind.Transient ? new Column<double>(Math.Abs, null) : new Column<double>(v => v, null),
             _ => new Column<Complex>(v => v.Real, v => v),
         })];
         return true;
@@ -249,7 +249,7 @@ public sealed class LTspiceLiveReader(string path, long maxBytes = LTspiceLiveRe
         for (var c = 0; c < header.Variables.Count; c++)
         {
             yield return offset;
-            offset += LTspiceRawReader.SizeOf(header.TypeOf(c));
+            offset += RawStorage.SizeOf(header.TypeOf(c));
         }
     }
 

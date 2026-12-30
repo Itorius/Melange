@@ -1,0 +1,8 @@
+* Divider
+V1 in 0 10
+R1 in out 1k
+R2 out 0 {R}
+.param R=3k
+.op
+* measured by Melange: .meas OP vout FIND V(out)
+.end

@@ -1,0 +1,303 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Melange.Analysis;
+using Melange.Core.Diagnostics;
+using Melange.Core.Units;
+using Melange.Library;
+using Melange.Netlist;
+using static Melange.Netlist.NetlistNames;
+
+namespace Melange.Simulators.Ngspice;
+
+/// <summary>
+/// Writes ngspice netlists (<c>.cir</c>), to run with <c>ngbehavior=ltpsa</c>. What ngspice cannot do is an error on the part,
+/// the directive or the profile; nothing is dropped silently. Melange takes the measurements itself: ngspice's own
+/// <c>.meas</c> does not run when it writes a raw file, so the netlist has them as comments for <see cref="NgspiceBackend.OpenResults"/>.
+/// Checked with ngspice 42 and 47.
+/// </summary>
+public sealed partial class NgspiceDialect : INetlistDialect
+{
+    public const string DialectId = "ngspice";
+
+    /// <summary>Starts the comment lines that define the measurements.</summary>
+    internal const string MeasurementComment = "* measured by Melange: ";
+
+    /// <summary>The points of a transient when the profile does not say how fine it has to be.</summary>
+    private const int DefaultPoints = 1000;
+
+    private const int SavesPerLine = 8;
+
+    public string Id => DialectId;
+
+    public IEnumerable<Diagnostic> Validate(NetlistDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return Validate(document, Read(document));
+    }
+
+    private static IEnumerable<Diagnostic> Validate(NetlistDocument document, Dictionary<RawDirective, NgspiceDirective> directives)
+    {
+        var profile = document.Profile;
+        var diagnostics = new List<Diagnostic>();
+        switch (profile.Analysis)
+        {
+            case null or OperatingPoint or Ac { Sweep: not AcSweepType.List } or Tran { Startup: false }:
+                break;
+            case Tran:
+                diagnostics.Add(Diagnostic.Error(NgspiceCodes.UnsupportedAnalysis, "ngspice cannot ramp up the supplies at the start of a transient (startup)."));
+                break;
+            case Ac or Noise { Sweep: AcSweepType.List }:
+                diagnostics.Add(Diagnostic.Error(NgspiceCodes.UnsupportedAnalysis, "ngspice cannot run a list of frequencies; use a sweep by decade, by octave or linear."));
+                break;
+            case DcSweep dc:
+                if (!(FindElement(document, dc.Source) is { } swept ? IsSource(swept) : dc.IsTemperature))
+                {
+                    diagnostics.Add(Diagnostic.Error(NgspiceCodes.UnknownSweepSource, $"The DC sweep source {dc.Source} is not a voltage or current source in this circuit, or temp for the temperature."));
+                }
+
+                break;
+            case Noise noise:
+                if (FindElement(document, noise.Source) is not { } input || !IsSource(input))
+                {
+                    diagnostics.Add(Diagnostic.Error(NgspiceCodes.UnknownNoiseSource, $"The noise input {noise.Source} is not a voltage or current source in this circuit."));
+                }
+
+                if (Noise.Nets(noise.Output) is not null && MapVector(document, noise.Output) is null)
+                {
+                    diagnostics.Add(Diagnostic.Error(NgspiceCodes.UnknownNoiseOutput, $"The noise output {noise.Output} does not name a net of this circuit."));
+                }
+
+                break;
+            case var other:
+                diagnostics.Add(Diagnostic.Error(NgspiceCodes.UnsupportedAnalysis, $"ngspice netlists cannot express {other.GetType().Name}."));
+                break;
+        }
+
+        if (!profile.Sweeps.IsEmpty || profile.Tolerance is not null)
+        {
+            diagnostics.Add(Diagnostic.Error(NgspiceCodes.UnsupportedSweep, $"Melange cannot run {(profile.Sweeps.IsEmpty ? "tolerance runs" : "sweeps")} in ngspice yet. Use LTspice for this profile."));
+        }
+
+        diagnostics.AddRange(profile.Options.Keys
+            .Where(o => !NgspiceOptions.IsKnown(o) && !NgspiceOptions.IsDropped(o))
+            .Select(o => Diagnostic.Warning(NgspiceCodes.UnknownOption, NgspiceOptions.UnknownMessage(o))));
+        diagnostics.AddRange(Elements(document).Select(NgspiceElements.Problem).OfType<Diagnostic>());
+        diagnostics.AddRange(NgspiceModels.Validate(document));
+        diagnostics.AddRange(directives.Values.SelectMany(d => d.Diagnostics));
+
+        var signals = new NgspiceSignals(document);
+        foreach (var save in SavesOf(document, directives).Where(s => profile.Analysis is not Noise && signals.Find(s) is null))
+        {
+            diagnostics.Add(Diagnostic.Warning(NgspiceCodes.UnknownSave, $"The saved vector {save} does not name a node of this circuit or a current ngspice can give."));
+        }
+
+        foreach (var measurement in MeasurementsOf(document, directives))
+        {
+            foreach (var vector in MeasurementCards.Vectors(measurement).Where(v => profile.Analysis is Noise ? MapResult(document, v) is null : signals.Find(v) is null))
+            {
+                diagnostics.Add(Diagnostic.Warning(NgspiceCodes.UnknownMeasureVector, $"Measurement {measurement.Name} uses {vector}, which {(profile.Analysis is Noise ? "is not V(onoise), V(inoise) or a part, such as V(R1)" : "does not name a node of this circuit or a current ngspice can give")}."));
+            }
+        }
+
+        return diagnostics;
+    }
+
+    public NetlistArtifact Write(NetlistDocument document, NetlistWriteOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var directives = Read(document);
+        var diagnostics = new DiagnosticCollector();
+        diagnostics.AddRange(Validate(document, directives));
+
+        var analysis = document.Profile.Analysis;
+        var measurements = MeasurementsOf(document, directives).ToList();
+        var signals = new NgspiceSignals(document);
+        var saved = SavesOf(document, directives).ToList();
+        var toSave = saved.Count == 0 || analysis is Noise
+            ? null
+            : saved.Concat(measurements.SelectMany(MeasurementCards.Vectors)).Select(signals.Find).OfType<NgspiceSignal>().ToList();
+        var ammeters = toSave?.SelectMany(s => s.Ammeters).ToHashSet();
+        var noiseInput = analysis is Noise noise ? FindElement(document, noise.Source) : null;
+
+        var text = new NetlistTextBuilder();
+        text.Line("* " + OneLine(document.Title));
+        WriteElements(document.Elements);
+        foreach (var subcircuit in document.Subcircuits)
+        {
+            text.Line(string.Join(' ', [".subckt", subcircuit.Name, .. subcircuit.Ports])
+                + (subcircuit.Parameters.IsEmpty ? "" : " params: " + string.Join(' ', subcircuit.Parameters.Select(p => $"{p.Name}={p.Default}"))));
+            WriteElements(subcircuit.Elements);
+            foreach (var directive in subcircuit.RawDirectives)
+            {
+                text.Line(directives[directive].Text, directive.Origin);
+            }
+
+            text.Line($".ends {subcircuit.Name}");
+        }
+
+        if (!document.GlobalNodes.IsEmpty)
+        {
+            text.Line(".global " + string.Join(' ', document.GlobalNodes));
+        }
+
+        foreach (var line in NgspiceModels.Lines(document))
+        {
+            text.Line(line);
+        }
+
+        if (AnalysisLine(document, analysis) is { } analysisLine)
+        {
+            text.Line(analysisLine);
+        }
+
+        foreach (var card in measurements.Select(m => MeasurementCards.Write(document, m)).OfType<string>())
+        {
+            text.Line(MeasurementComment + card);
+        }
+
+        foreach (var (name, value) in document.Profile.Options.Where(o => NgspiceOptions.IsKnown(o.Key)))
+        {
+            text.Line($".options {name}={value}");
+        }
+
+        foreach (var vectors in (toSave ?? []).SelectMany(s => s.Vectors).Distinct().Chunk(SavesPerLine))
+        {
+            text.Line(".save " + string.Join(' ', vectors));
+        }
+
+        foreach (var directive in document.RawDirectives)
+        {
+            text.Line(directives[directive].Text, directive.Origin);
+        }
+
+        text.Line(".end");
+        return new NetlistArtifact(text.Text, ".cir", document.SourceMap.WithLines(text.Origins), diagnostics.ToList());
+
+        void WriteElements(IEnumerable<NetlistElement> elements)
+        {
+            foreach (var element in elements)
+            {
+                WriteElement(element);
+            }
+        }
+
+        void WriteElement(NetlistElement element)
+        {
+            var problem = NgspiceElements.Problem(element);
+            var adapted = NgspiceElements.Adapt(element);
+            var resistance = NgspiceElements.SplitResistance(adapted);
+            var line = (resistance?.Element ?? adapted).Definition.Render(element.Origin.Object, element.Name, element.Nodes, (resistance?.Element ?? adapted).Properties, DialectId);
+            diagnostics.AddRange(line.Diagnostics.Where(d => d.Code == LibraryCodes.UnusedParameter));
+            if (line.Text is null || problem is not null)
+            {
+                // Never drop a part silently: mark the gap in the text and make the artifact an error.
+                text.Line($"* {element.Name} not written: {problem?.Message ?? string.Join(" ", line.Diagnostics.Select(d => d.Message))}".ReplaceLineEndings(" "), element.Origin);
+                if (problem is null)
+                {
+                    diagnostics.Add(Diagnostic.Error(NgspiceCodes.ElementNotWritten, $"{element.Designator} could not be written to the netlist.").For(element.Origin.Object));
+                }
+
+                return;
+            }
+
+            // The line is the name, the nodes, and the rest.
+            var words = line.Text.Split(' ');
+            var extra = new List<string>();
+            if (analysis is not Noise)
+            {
+                foreach (var (i, kind) in NgspiceSignals.AmmetersOf(element.Definition.SpicePrefix).Index())
+                {
+                    // The word after the nodes is a model or a value.
+                    if (i + 2 < words.Length && element.Nodes.Contains(words[i + 1]) && ammeters?.Contains((element.Origin.Object, kind)) != false)
+                    {
+                        var node = NgspiceSignals.AmmeterNode(kind, element.Name);
+                        extra.Add($"{NgspiceSignals.AmmeterName(kind, element.Name)} {words[i + 1]} {node} 0");
+                        words[i + 1] = node;
+                    }
+                }
+            }
+
+            if (resistance is { Resistance.Length: > 0 } series)
+            {
+                // LTspice's series resistance makes no noise.
+                var node = $"melange_rser_{element.Name}";
+                extra.Add($"Rmelange_rser_{element.Name} {node} {words[2]} {series.Resistance} noisy=0");
+                words[2] = node;
+            }
+
+            var statement = string.Join(' ', words);
+            text.Line(element == noiseInput && !HasAc().IsMatch(string.Join(" ", words.Skip(3))) ? statement + " AC 1" : statement, element.Origin);
+            foreach (var added in extra)
+            {
+                text.Line(added, element.Origin);
+            }
+        }
+    }
+
+    private static IEnumerable<NetlistElement> Elements(NetlistDocument document) =>
+        document.Elements.Concat(document.Subcircuits.SelectMany(s => s.Elements));
+
+    private static Dictionary<RawDirective, NgspiceDirective> Read(NetlistDocument document) =>
+        document.RawDirectives.Concat(document.Subcircuits.SelectMany(s => s.RawDirectives)).Distinct().ToDictionary(d => d, d => NgspiceDirective.Read(d, document.Profile));
+
+    private static IEnumerable<string> SavesOf(NetlistDocument document, Dictionary<RawDirective, NgspiceDirective> directives) =>
+        document.Profile.Saves.Concat(directives.Values.SelectMany(d => d.Saves));
+
+    private static IEnumerable<Measurement> MeasurementsOf(NetlistDocument document, Dictionary<RawDirective, NgspiceDirective> directives) =>
+        document.Profile.Measurements.Concat(directives.Values.SelectMany(d => d.Measurements));
+
+    private static bool IsSource(NetlistElement element) => element.Definition.SpicePrefix.ToUpperInvariant() is "V" or "I";
+
+    private static string? AnalysisLine(NetlistDocument document, SimulationAnalysis? analysis) => analysis switch
+    {
+        OperatingPoint => ".op",
+        DcSweep dc => $".dc {FindElement(document, dc.Source)?.Name ?? dc.Source} {Spice(dc.Start)} {Spice(dc.Stop)} {Spice(dc.Increment)}",
+        Ac ac => $".ac {Frequencies(ac.Sweep, ac.Points, ac.Start, ac.Stop)}",
+
+        // The 1 at the end asks for what each part adds.
+        Noise noise => $".noise {MapVector(document, noise.Output) ?? noise.Output} {FindElement(document, noise.Source)?.Name ?? noise.Source} {Frequencies(noise.Sweep, noise.Points, noise.Start, noise.Stop)} 1",
+        Tran tran => TranLine(tran),
+        _ => null,
+    };
+
+    /// <summary><c>.tran &lt;tstep&gt; &lt;tstop&gt; [&lt;tstart&gt; [&lt;tmax&gt;]] [uic]</c>; unlike LTspice, ngspice needs a step above 0.</summary>
+    private static string TranLine(Tran tran)
+    {
+        var step = tran.Step?.Value ?? tran.MaxStep?.Value ?? ((tran.Stop.Value - (tran.Start?.Value ?? 0)) / DefaultPoints);
+        List<string> parts = [".tran", Spice(step), Spice(tran.Stop.Value)];
+        if (tran.Start is not null || tran.MaxStep is not null)
+        {
+            parts.Add(Spice(tran.Start?.Value ?? 0));
+        }
+
+        if (tran.MaxStep is { } maxStep)
+        {
+            parts.Add(Spice(maxStep.Value));
+        }
+
+        if (tran.UseInitialConditions)
+        {
+            parts.Add("uic");
+        }
+
+        return string.Join(' ', parts);
+    }
+
+    private static string Frequencies(AcSweepType sweep, int points, Frequency start, Frequency stop)
+    {
+        var type = sweep switch
+        {
+            AcSweepType.Decade => "dec",
+            AcSweepType.Octave => "oct",
+            _ => "lin",
+        };
+        return $"{type} {points.ToString(CultureInfo.InvariantCulture)} {Spice(start.Value)} {Spice(stop.Value)}";
+    }
+
+    private static string Spice(double value) => EngineeringNotation.FormatSpice(value);
+
+    private static string OneLine(string text) => text.ReplaceLineEndings(" ");
+
+    [GeneratedRegex(@"\bAC\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex HasAc();
+}

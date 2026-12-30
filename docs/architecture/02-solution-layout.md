@@ -13,7 +13,8 @@ Melange.slnx
 │  ├─ Melange.Simulation           Backend abstraction, process transport, run folders, download of installers
 │  ├─ Melange.Formats.LTspice      Reads and writes LTspice files (.asy, .asc), reads its component databases
 │  ├─ Melange.Simulators.LTspice   LTspice backend: detection, dialect, log, library source
-│  ├─ Melange.Results              Dataset model, LTspice raw and log readers, decimation, expressions,
+│  ├─ Melange.Simulators.Ngspice   ngspice backend: detection, dialect, log, measurements
+│  ├─ Melange.Results              Dataset model, readers for LTspice and ngspice, decimation, expressions,
 │  │                               spectra, measurements, CSV
 │  ├─ Melange.IO                   Project, sheet and symbol files, migrations
 │  ├─ Melange.IO.Import            Import of LTspice .asc
@@ -26,7 +27,7 @@ Melange.slnx
 ├─ tests/
 │  ├─ Melange.<Project>.Tests      One per project above, except Formats.LTspice
 │  ├─ Melange.Architecture.Tests   Dependency rules, theme rules
-│  ├─ Melange.Simulation.IntegrationTests   Run a real LTspice; not run in CI
+│  ├─ Melange.Simulation.IntegrationTests   Run a real LTspice or ngspice; not run in CI
 │  ├─ Shared/                      Test helpers used by several projects
 │  └─ fixtures/                    Files written by real simulators
 ├─ benchmarks/                     BenchmarkDotNet, run by hand
@@ -48,13 +49,14 @@ flowchart BT
     Results --> Core
     Simulation --> Netlist & Results
     Backends[Simulators.LTspice] --> Simulation & Library & FormatsLT
+    Ngspice[Simulators.Ngspice] --> Simulation & Library
     IO --> Schematic & Library & Analysis
     FormatsLT[Formats.LTspice] --> Core
     Import --> IO & FormatsLT
     Controls --> Schematic & Library & Results
     Application --> Simulation & IO & Import
-    App --> Controls & Application & Backends
-    Cli --> Application & Backends
+    App --> Controls & Application & Backends & Ngspice
+    Cli --> Application & Backends & Ngspice
     Mcp --> Application
     Mcp --> Controls
     Cli --> Mcp

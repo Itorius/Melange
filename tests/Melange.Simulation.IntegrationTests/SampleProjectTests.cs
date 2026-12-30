@@ -9,6 +9,7 @@ using Melange.Results.Measurements;
 using Melange.Results.Spectra;
 using Melange.Simulators.LTspice;
 using Melange.Simulators.LTspice.Library;
+using Melange.Simulators.Ngspice;
 
 namespace Melange.Simulation.IntegrationTests;
 
@@ -141,6 +142,21 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
         await RunAllAsync(session, "imported");
     }
 
+    /// <summary>Every profile ngspice can run: those without sweeps and tolerances, in projects of built-in parts.</summary>
+    [Theory]
+    [Trait("Requires", "ngspice")]
+    [MemberData(nameof(BasicProjects))]
+    public async Task Profiles_without_sweeps_run_in_ngspice(string name)
+    {
+        var session = Open(name);
+        session.Save(Path.Combine(_folder, name + ".mproj"));
+        var backend = new NgspiceBackend();
+        var installation = (await backend.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
+        Assert.SkipWhen(installation is null, "ngspice is not installed.");
+        output.WriteLine($"ngspice {installation!.Version}: {installation.Executable}");
+        await RunAllAsync(session, name, backend, installation, LibraryCatalog.CreateBasic(), session.Profiles.Where(p => p.Sweeps.IsEmpty && p.Tolerance is null));
+    }
+
     private async Task RunAllAsync(DocumentSession session, string name)
     {
         var backend = new LTspiceBackend();
@@ -149,11 +165,16 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
         Assert.SkipWhen(library is null, "LTspice or its library is not installed.");
         var catalog = LibraryCatalog.CreateBasic();
         catalog.Add(library!);
+        await RunAllAsync(session, name, backend, installation!, catalog, session.Profiles);
+    }
+
+    private async Task RunAllAsync(DocumentSession session, string name, ISimulatorBackend backend, SimulatorInstallation installation, LibraryCatalog catalog, IEnumerable<SimulationProfile> profiles)
+    {
         var simulation = new SimulationService(new NetlistService(catalog));
 
-        foreach (var profile in session.Profiles)
+        foreach (var profile in profiles.ToList())
         {
-            var result = await simulation.RunAsync(session, profile.Name, backend, installation!, new SimulationRunOptions(TimeSpan.FromMinutes(2)), cancellationToken: TestContext.Current.CancellationToken);
+            var result = await simulation.RunAsync(session, profile.Name, backend, installation, new SimulationRunOptions(TimeSpan.FromMinutes(2)), cancellationToken: TestContext.Current.CancellationToken);
             using var dataset = result.Dataset;
             output.WriteLine($"{name} / {profile.Name}: {result.Outcome.Status} in {result.Outcome.Duration.TotalSeconds:0.00} s, {dataset?.Plots[0].PointCount} points, {dataset?.Plots[0].Steps.Count} steps");
             foreach (var diagnostic in result.Diagnostics)

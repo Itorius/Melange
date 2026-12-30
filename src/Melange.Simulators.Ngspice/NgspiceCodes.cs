@@ -1,0 +1,24 @@
+namespace Melange.Simulators.Ngspice;
+
+/// <summary>Diagnostic codes of the ngspice backend.</summary>
+public static class NgspiceCodes
+{
+    public const string UnsupportedAnalysis = "ngspice.unsupported-analysis";
+    public const string UnsupportedSweep = "ngspice.unsupported-sweep";
+    public const string UnsupportedPart = "ngspice.unsupported-part";
+    public const string UnsupportedWaveform = "ngspice.unsupported-waveform";
+    public const string UnsupportedDirective = "ngspice.unsupported-directive";
+    public const string UnknownSweepSource = "ngspice.unknown-sweep-source";
+    public const string UnknownNoiseSource = "ngspice.unknown-noise-source";
+    public const string UnknownNoiseOutput = "ngspice.unknown-noise-output";
+    public const string UnknownSave = "ngspice.unknown-save";
+    public const string UnknownMeasureVector = "ngspice.unknown-measure-vector";
+    public const string UnknownOption = "ngspice.unknown-option";
+    public const string MissingModel = "ngspice.missing-model";
+    public const string DirectiveConflict = "ngspice.directive-conflict";
+    public const string RunsCommands = "ngspice.runs-commands";
+    public const string ElementNotWritten = "ngspice.element-not-written";
+
+    /// <summary>A message ngspice wrote to its log.</summary>
+    public const string SimulatorMessage = "ngspice.error";
+}

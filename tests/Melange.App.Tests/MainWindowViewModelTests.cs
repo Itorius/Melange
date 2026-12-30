@@ -32,6 +32,19 @@ public sealed class MainWindowViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task An_ngspice_raw_file_opens_without_a_project()
+    {
+        var vm = NewViewModel();
+
+        await vm.OpenAsync(Fixtures.Ngspice("tran.raw"));
+
+        Assert.Null(vm.ErrorMessage);
+        var plot = Assert.Single(Assert.Single(_opened).Plots);
+        Assert.Equal(AnalysisKind.Transient, plot.Kind);
+        Assert.Contains(plot.Vectors, v => v.Name == "V(out)");
+    }
+
+    [Fact]
     public async Task A_file_that_is_not_a_result_shows_an_error_and_keeps_the_open_one()
     {
         var vm = NewViewModel();

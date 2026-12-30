@@ -1,0 +1,7 @@
+* RC low-pass
+C1 out 0 1u
+R1 in out 1k
+V1 in 0 PULSE(0 1 0 1n 1n 5m 10m) AC 1
+.tran 1u 5m
+.save v(out) v(in)
+.end

@@ -25,7 +25,7 @@ ResultVector
 
 ## Raw-file readers
 
-`LTspiceRawReader` reads the raw files of LTspice, the only format so far:
+`LTspiceRawReader` reads the raw files of LTspice:
 
 - The header is UTF-16LE in current versions and 8-bit text in older ones.
 - A transient run has float64 for the time and float32 for the rest, unless the `double` flag is set. AC results are complex float64.
@@ -33,8 +33,16 @@ ResultVector
 - Time values may carry the sign bit as a marker, so the absolute value is used.
 - Steps are found where the scale starts again, and get their `.step` values from the log (`LTspiceLogReader`).
 
-The format is only loosely documented and changes between versions. So the tests read small files that LTspice wrote
-(`tests/fixtures/ltspice`) and check the values.
+`NgspiceRawReader` reads those of ngspice, binary and text:
+
+- One file can hold several plots, such as the spectrum and the totals of a noise analysis.
+- All values are float64, and the text is 8 bit.
+- Vectors get the names LTspice gives them (`V(out)`, `I(R1)`), so expressions and cross-probing work the same. What Melange added to
+  the netlist for its own use, and ngspice's internal nodes, are left out.
+- The point count is missing when a run was stopped. Then the complete rows are counted.
+
+The formats are only loosely documented and change between versions. So the tests read small files that the simulators
+wrote (`tests/fixtures/ltspice`, `tests/fixtures/ngspice`) and check the values.
 
 `ISimulatorBackend.CanReadResults` looks at the start of a file, so raw files can also be opened or dropped on the window without a
 project.

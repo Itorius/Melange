@@ -1,0 +1,13 @@
+* Blocks
+R1 melange_i_R1 0 1k
+Vmelange_i_R1 b melange_i_R1 0
+V1 a 0 1
+X1 a b Filter
+.subckt Filter in out
+C1 melange_i_C1 0 1u
+Vmelange_i_C1 out melange_i_C1 0
+R1 melange_i_R1 out 1k
+Vmelange_i_R1 in melange_i_R1 0
+.ends Filter
+.tran 5u 5m
+.end

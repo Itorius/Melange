@@ -1,0 +1,172 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Melange.Core.Diagnostics;
+using Melange.Netlist;
+using Melange.Simulation;
+
+namespace Melange.Simulators.Ngspice;
+
+/// <summary>
+/// Reads what ngspice writes to its log. It names a netlist line by its number, or by its text with the names of parts written
+/// out (<c>r.x1.r1</c>), and messages differ between versions. Checked with ngspice 42 and 47.
+/// </summary>
+public static partial class NgspiceLog
+{
+    /// <summary>The level of one line.</summary>
+    public static LogLevel LevelOf(string line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        return ErrorLine().IsMatch(line) ? LogLevel.Error : WarningLine().IsMatch(line) ? LogLevel.Warning : LogLevel.Info;
+    }
+
+    /// <summary>The errors and warnings of a run, each once, on the objects that caused them.</summary>
+    /// <param name="logText">The log.</param>
+    /// <param name="netlistFileName">The netlist's file name, for locations.</param>
+    /// <param name="sourceMap">What produced the netlist's lines and names.</param>
+    /// <param name="succeeded">Whether the run gave results: then the attempts at finding an operating point that failed do not matter.</param>
+    public static IReadOnlyList<Diagnostic> Diagnostics(string logText, string netlistFileName, SourceMap sourceMap, bool succeeded)
+    {
+        ArgumentNullException.ThrowIfNull(logText);
+        ArgumentNullException.ThrowIfNull(sourceMap);
+        var lines = logText.ReplaceLineEndings("\n").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        var found = new List<Diagnostic>();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (Block().Match(lines[i]) is { Success: true } block)
+            {
+                // The line as ngspice reads it, then what is wrong with it.
+                var message = lines.Skip(i + 1).TakeWhile(l => !EndOfBlock().IsMatch(l)).ToList();
+                i += message.Count;
+                var number = LineNumber(block);
+                Add(Diagnostic.Error, Sentence(message.Count > 1 ? message.Skip(1) : message), number, message.FirstOrDefault());
+            }
+            else if (NetlistLine().Match(lines[i]) is { Success: true } netlistLine)
+            {
+                if (i + 1 < lines.Count && !NetlistLine().IsMatch(lines[i + 1]))
+                {
+                    i++;
+
+                    // It follows from the error before it.
+                    if (!lines[i].StartsWith("Cannot compute substitute", StringComparison.OrdinalIgnoreCase) || found.Count == 0)
+                    {
+                        Add(Diagnostic.Error, lines[i], LineNumber(netlistLine), null);
+                    }
+                }
+            }
+            else if (UnknownSubcircuit().Match(lines[i]) is { Success: true } unknown)
+            {
+                Add(Diagnostic.Error, $"there is no subcircuit {unknown.Groups["text"].Value.Split(' ')[^1]}", null, unknown.Groups["text"].Value);
+            }
+            else if (SingularMatrix().Match(lines[i]) is { Success: true } singular)
+            {
+                if (!succeeded)
+                {
+                    AddSingular(singular.Groups["node"].Value);
+                }
+            }
+            else if (MemoryNeeded().Match(lines[i]) is { Success: true } memory)
+            {
+                // Only on Windows, before the run. The lines after it say how it got there.
+                Add(Diagnostic.Error, $"the results need {memory.Groups["size"].Value} of memory, more than there is. Use a larger time step or a shorter time, or save fewer signals.", null, null);
+            }
+            else if (lines[i].StartsWith("doAnalyses:", StringComparison.OrdinalIgnoreCase))
+            {
+                Add(Diagnostic.Error, lines[i]["doAnalyses:".Length..].Trim(), null, null);
+            }
+            else if (LevelOf(lines[i]) == LogLevel.Warning && !Harmless().IsMatch(lines[i]))
+            {
+                Add(Diagnostic.Warning, WarningStart().Replace(lines[i], ""), null, null);
+            }
+            else if (LevelOf(lines[i]) == LogLevel.Error && !Consequence().IsMatch(lines[i]))
+            {
+                Add(Diagnostic.Error, lines[i], null, null);
+            }
+        }
+
+        return found;
+
+        void AddSingular(string node)
+        {
+            const string What = "found no solution. Is there a path to ground, or are voltage sources or inductors in parallel?";
+            if (node.EndsWith("#branch", StringComparison.OrdinalIgnoreCase))
+            {
+                Add(Diagnostic.Error, What, null, node[..^"#branch".Length]);
+                return;
+            }
+
+            var name = sourceMap.NodeOf(node.Replace('.', SourceMap.PathSeparator))?.DisplayName ?? node;
+            Add(Diagnostic.Error, $"{What} Check the net {name}.", null, null);
+        }
+
+        void Add(Func<string, string, Diagnostic> create, string message, int? line, string? text)
+        {
+            var element = text is null ? null : ElementOf(text, sourceMap);
+            var part = element?.Component ?? (line is { } n ? sourceMap.OriginOfLine(n)?.Object : null);
+            var diagnostic = create(NgspiceCodes.SimulatorMessage, $"ngspice: {message}{(element is null ? "" : $" ({element.DisplayName})")}");
+            if (found.Exists(d => d.Message == diagnostic.Message))
+            {
+                return;
+            }
+
+            diagnostic = line is { } number ? diagnostic.At(new SourceLocation(netlistFileName, number, 1)) : diagnostic;
+            found.Add(part is { } id ? diagnostic.For(id) : diagnostic);
+        }
+    }
+
+    /// <summary>The part a line is about: <c>r.x1.r1 in 0 1k</c> is R1 in X1, and what Melange added for a part is about that part.</summary>
+    private static ElementInfo? ElementOf(string text, SourceMap sourceMap)
+    {
+        var path = text.Split([' ', '\t'], 2)[0].Split('.');
+        if (path.Length > 2 && path[0].Length == 1)
+        {
+            path = path[1..];
+        }
+
+        path[^1] = Added().Replace(path[^1], "");
+        return sourceMap.ElementOf(string.Join(SourceMap.PathSeparator, path));
+    }
+
+    private static int? LineNumber(Match match) =>
+        int.TryParse(match.Groups["line"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
+
+    private static string Sentence(IEnumerable<string> lines) => string.Join("; ", lines);
+
+    [GeneratedRegex(@"^(fatal\b|error\b|doAnalyses:|Netlist line no\.|could not find a valid modelname|.*\bsimulation\(s\) aborted|.*\binterrupted due to error)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ErrorLine();
+
+    [GeneratedRegex(@"^warning\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WarningLine();
+
+    [GeneratedRegex(@"^warning\s*[:,]\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WarningStart();
+
+    // "Error on line 3 or its substitute:", or "Error on line:" for a line of a block in ngspice 42.
+    [GeneratedRegex(@"^Error on line\s*(?<line>\d+)?.*:$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Block();
+
+    [GeneratedRegex(@"^(Simulation interrupted|Error\b|Warning\b|Note:)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex EndOfBlock();
+
+    // ngspice 47 counts lines of its own too, but its "internal" number is the one of the file.
+    [GeneratedRegex(@"^(Netlist line no\. (?<line>\d+)|Error in netlist line no\. \d+, new internal line no\. (?<line>\d+)):$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NetlistLine();
+
+    [GeneratedRegex(@"^Error: unknown subckt: (?<text>.+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UnknownSubcircuit();
+
+    [GeneratedRegex(@"^Warning: singular matrix:\s*check node (?<node>\S+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SingularMatrix();
+
+    [GeneratedRegex(@"^Error: memory required \((?<size>[^)]+)\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex MemoryNeeded();
+
+    // Steps on the way to an operating point, and what every waveform without a DC value gives. A model that cannot be found is an error of its own.
+    [GeneratedRegex(@"stepping failed|no DC value|can't find model|has no value, DC 0 assumed", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Harmless();
+
+    [GeneratedRegex(@"^(fatal error|error: fatal error in ngspice)|simulation\(s\) aborted|interrupted due to error", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Consequence();
+
+    [GeneratedRegex(@"\A[vr]melange_[a-z]+_", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Added();
+}

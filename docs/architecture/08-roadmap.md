@@ -6,6 +6,7 @@
 |---|---|
 | Schematic editor | Drawing, undo, blocks, parts from `melange-basic`, the installed LTspice and SPICE model files ([03](03-schematic-model.md)) |
 | Simulation | Operating point, DC, AC, transient and noise on LTspice; sweeps, measurements, tolerance runs ([04](04-netlisting.md)) |
+| ngspice | Single runs and measurements from the command line, and opening its raw files ([05](05-simulators.md#ngspice)) |
 | Results | Waveforms, also while a run goes on; cursors, expressions, Bode plots, spectra, noise, comparing runs, cross-probing ([06](06-results.md)) |
 | Optimizer | Finds part values for a goal ([13](13-optimizer.md)) |
 | Import and export | LTspice schematics, SPICE models, pictures, CSV ([07](07-file-formats.md)) |
@@ -17,7 +18,7 @@
 
 Without dates, and in no fixed order:
 
-- **ngspice**: dialect, backend, a reader for its raw files, sweeps as several runs, live results.
+- **ngspice**: sweeps and tolerance runs as several runs, choosing it in the app, live results.
 - **LTspice on Linux** through Wine, and installing LTspice on macOS and Linux from the settings.
 - **QSPICE** backend, on Windows.
 - **Packages for macOS and Linux**, and a signed Windows installer.
@@ -30,12 +31,12 @@ Without dates, and in no fixed order:
 |---|---|
 | Units / geometry / expressions | xUnit, with property-based tests (FsCheck) where useful, such as units that are written and read back |
 | Nets and checks | Small programmatic schematics, assert nets |
-| Netlisting | **Golden files**: `tests/Melange.Netlist.Tests/golden/<case>/ltspice.net`; a test fails on any difference, and `MELANGE_UPDATE_GOLDENS=1` writes them anew |
-| Raw / log readers | **Fixture files** of tiny circuits that LTspice wrote, committed to the repository, with expected values |
+| Netlisting | **Golden files**: `tests/Melange.Netlist.Tests/golden/<case>/ltspice.net` and `ngspice.cir`; a test fails on any difference, and `MELANGE_UPDATE_GOLDENS=1` writes them anew |
+| Raw / log readers | **Fixture files** of tiny circuits that LTspice and ngspice wrote, committed to the repository, with expected values |
 | LTspice formats | `.asy`/`.asc`/`cmp` parser tests on small hand-written fixtures. No vendor library files are committed |
 | Serialization | Round trips, saving again gives the same bytes, migrations |
 | Installing LTspice | Allowed addresses and the check of the hash, with fake downloads |
-| Simulator integration | Run a real LTspice, marked `[Trait("Requires", "ltspice")]`. Not in CI, which has no LTspice |
+| Simulator integration | Run a real LTspice or ngspice, marked `[Trait("Requires", "ltspice")]` or `"ngspice"`. Not in CI, which has neither |
 | UI | View-model tests; Avalonia.Headless for the canvas, its tools and whole walks through the app |
 | Architecture | Dependency rules from [02](02-solution-layout.md) and theme rules from [11](11-design-system.md) |
 | MCP | The tools called through an MCP client; golden file of the tool schemas |

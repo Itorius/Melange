@@ -1,0 +1,164 @@
+using System.Numerics;
+using Melange.Analysis;
+using Melange.Results;
+using Melange.Results.Expressions;
+using Melange.Results.Measurements;
+
+namespace Melange.Simulators.Ngspice;
+
+/// <summary>
+/// Takes measurements from results, as LTspice's <c>.meas</c> defines them: averages are over the axis, between samples a signal
+/// is a straight line, and AC values are in dB with a phase. What cannot be measured, such as a crossing that does not happen,
+/// has no value.
+/// </summary>
+internal static class NgspiceMeasurements
+{
+    /// <summary>How far outside the results a point may be, as a part of their range: rounding, not a mistake.</summary>
+    private const double Rounding = 1e-9;
+
+    public static IEnumerable<MeasuredValue> Evaluate(Plot plot, IEnumerable<Measurement> measurements) =>
+        measurements.SelectMany(m => plot.Steps.Select(s => Evaluate(plot, m, s) with { Step = plot.IsStepped ? s.Index : null }));
+
+    private static MeasuredValue Evaluate(Plot plot, Measurement measurement, StepRange step)
+    {
+        var failed = new MeasuredValue(measurement.Name, null, null);
+        switch (measurement)
+        {
+            case RangeMeasurement range when Signal.Read(plot, range.Vector, step)?.Between(range.From, range.To) is { } part:
+                return Value(range.Statistic switch
+                {
+                    RangeStatistic.Average => part.Average,
+                    RangeStatistic.Rms => part.Rms,
+                    RangeStatistic.Min => part.Y.MinBy(part.Size),
+                    RangeStatistic.Max => part.Y.MaxBy(part.Size),
+                    RangeStatistic.PeakToPeak => part.Y.Max(part.Size) - part.Y.Min(part.Size),
+                    _ when plot.Kind == AnalysisKind.Noise => Math.Sqrt(NoiseSummary.Power(part.X, [.. part.Y.Select(y => y.Real)])),
+                    _ => part.Integral,
+                }, null);
+            case ValueAtMeasurement { At: null } at when Signal.Read(plot, at.Vector, step) is { Y.Length: > 0 } signal:
+                return Value(signal.Y[0], null);
+            case ValueAtMeasurement { At: { } point } at when Signal.Read(plot, at.Vector, step)?.At(point) is { } value:
+                return Value(value, point);
+            case ValueWhenMeasurement found when Signal.Read(plot, found.When.Vector, step)?.Find(found.When) is { } x && Signal.Read(plot, found.Vector, step)?.At(x) is { } value:
+                return Value(value, x);
+            case IntervalMeasurement interval when Signal.Read(plot, interval.Trigger.Vector, step)?.Find(interval.Trigger) is { } from && Signal.Read(plot, interval.Target.Vector, step)?.Find(interval.Target) is { } to:
+                return failed with { Value = to - from };
+            default:
+                return failed;
+        }
+
+        MeasuredValue Value(Complex value, double? at)
+        {
+            if (!Complex.IsFinite(value) || (plot.IsComplex && value == Complex.Zero))
+            {
+                return failed with { At = at };
+            }
+
+            return plot.IsComplex
+                ? new MeasuredValue(measurement.Name, null, 20 * Math.Log10(value.Magnitude), at, value.Phase * 180 / Math.PI)
+                : new MeasuredValue(measurement.Name, null, value.Real, at);
+        }
+    }
+
+    /// <summary>A signal along a rising axis.</summary>
+    private sealed record Signal(double[] X, Complex[] Y, bool IsComplex)
+    {
+        public static Signal? Read(Plot plot, string name, StepRange step)
+        {
+            var vector = plot.Find(name) ?? (TraceExpression.TryParse(name, plot, out var expression, out _) ? expression!.Vector : null);
+            if (vector is null || step.Count == 0)
+            {
+                return null;
+            }
+
+            var y = new Complex[step.Count];
+            vector.ReadComplex(step.Start, y);
+            var x = plot.Scale?.ToArray(step.Start, step.Count) ?? new double[step.Count];
+            if (x[0] > x[^1])
+            {
+                Array.Reverse(x);
+                Array.Reverse(y);
+            }
+
+            return new Signal(x, y, plot.IsComplex);
+        }
+
+        /// <summary>What sorts values and crosses a level: the magnitude of a complex value.</summary>
+        public double Size(Complex value) => IsComplex ? value.Magnitude : value.Real;
+
+        public Complex Integral => Sum((a, b) => (a + b) / 2);
+
+        public Complex Average => X[^1] > X[0] ? Integral / (X[^1] - X[0]) : Y[^1];
+
+        public double Rms => X[^1] > X[0]
+            ? Math.Sqrt(Sum((a, b) => ((a * Complex.Conjugate(a)) + (((a * Complex.Conjugate(b)) + (b * Complex.Conjugate(a))) / 2) + (b * Complex.Conjugate(b))) / 3).Real / (X[^1] - X[0]))
+            : Y[^1].Magnitude;
+
+        private Complex Sum(Func<Complex, Complex, Complex> mean)
+        {
+            var sum = Complex.Zero;
+            for (var i = 1; i < X.Length; i++)
+            {
+                sum += mean(Y[i - 1], Y[i]) * (X[i] - X[i - 1]);
+            }
+
+            return sum;
+        }
+
+        public Complex? At(double x)
+        {
+            var slack = (X[^1] - X[0]) * Rounding;
+            if (!(x >= X[0] - slack && x <= X[^1] + slack))
+            {
+                return null;
+            }
+
+            var after = Array.BinarySearch(X, x);
+            if (after >= 0)
+            {
+                return Y[after];
+            }
+
+            after = ~after;
+            return after == 0 ? Y[0] : after == X.Length ? Y[^1] : Y[after - 1] + ((Y[after] - Y[after - 1]) * ((x - X[after - 1]) / (X[after] - X[after - 1])));
+        }
+
+        /// <summary>The part between two points, which are mostly between samples; null when there is none.</summary>
+        public Signal? Between(double? from, double? to)
+        {
+            var low = Math.Max(from ?? X[0], X[0]);
+            var high = Math.Min(to ?? X[^1], X[^1]);
+            if (!(low <= high) || At(low) is not { } first || At(high) is not { } last)
+            {
+                return null;
+            }
+
+            var inside = Enumerable.Range(0, X.Length).Where(i => X[i] > low && X[i] < high).ToList();
+            return new Signal([low, .. inside.Select(i => X[i]), high], [first, .. inside.Select(i => Y[i]), last], IsComplex);
+        }
+
+        /// <summary>Where the signal crosses a level.</summary>
+        public double? Find(Crossing crossing)
+        {
+            double? last = null;
+            var count = 0;
+            for (var i = 1; i < X.Length; i++)
+            {
+                double a = Size(Y[i - 1]) - crossing.Level, b = Size(Y[i]) - crossing.Level;
+                var isCrossed = (crossing.Edge != CrossingEdge.Fall && a < 0 && b >= 0) || (crossing.Edge != CrossingEdge.Rise && a > 0 && b <= 0);
+                if (!isCrossed)
+                {
+                    continue;
+                }
+
+                last = X[i - 1] + ((X[i] - X[i - 1]) * (a / (a - b)));
+                if (++count == crossing.Occurrence)
+                {
+                    return last;
+                }
+            }
+
+            return crossing.Occurrence is null ? last : null;
+        }
+    }
+}

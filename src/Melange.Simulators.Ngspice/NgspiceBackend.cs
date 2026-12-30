@@ -1,0 +1,256 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Channels;
+using Melange.Analysis;
+using Melange.Netlist;
+using Melange.Results;
+using Melange.Results.Ngspice;
+using Melange.Simulation;
+using Melange.Simulation.Process;
+
+namespace Melange.Simulators.Ngspice;
+
+/// <summary>
+/// Runs ngspice in batch mode in the run folder: <c>ngspice -b -r netlist.raw -o netlist.log netlist.cir</c>. A
+/// <c>.spiceinit</c> next to the netlist, which ngspice reads instead of the user's, asks for binary results and for the syntax
+/// of LTspice and PSpice, so a run does not depend on the machine. Netlists with ngspice commands are refused, see
+/// <see cref="NgspiceSafety"/>. Checked with ngspice 42 and 47.
+/// </summary>
+public sealed partial class NgspiceBackend(HostEnvironment host, string? configuredPath = null) : ISimulatorBackend
+{
+    public const string SimulatorId = "ngspice";
+    public const string NetlistFileName = "netlist.cir";
+    public const string RawFileName = "netlist.raw";
+    public const string LogFileName = "netlist.log";
+
+    private const string StartupFileName = ".spiceinit";
+
+    // "s" of ltpsa is for PSpice; "a" applies it to the whole netlist and not only to included files.
+    private const string Startup = "* Written by Melange for this run.\nset filetype=binary\nset ngbehavior=ltpsa\n";
+
+    private static readonly TimeSpan VersionTimeout = TimeSpan.FromSeconds(10);
+
+    public NgspiceBackend()
+        : this(HostEnvironment.Current)
+    {
+    }
+
+    public string Id => SimulatorId;
+
+    public string DisplayName => "ngspice";
+
+    public INetlistDialect Dialect { get; } = new NgspiceDialect();
+
+    public async Task<IReadOnlyList<SimulatorInstallation>> DetectAsync(CancellationToken cancellationToken = default)
+    {
+        var found = NgspiceLocator.Find(host, configuredPath);
+        return await Task.WhenAll(found.Select(async i => i with { Version = await VersionOfAsync(i.Executable, cancellationToken).ConfigureAwait(false) ?? i.Version })).ConfigureAwait(false);
+    }
+
+    public ISimulationRun CreateRun(SimulationRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return new Run(request);
+    }
+
+    public bool CanReadResults(string path) => NgspiceRawReader.CanRead(path);
+
+    /// <summary>The raw file, with the measurements the netlist asks for.</summary>
+    public Dataset OpenResults(ResultFiles files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        var raw = files.Raw.Count > 0 ? files.Raw[0] : throw new RawFormatException("The run wrote no results.");
+
+        // Someone who opens a raw file by itself has its netlist next to it, when Melange made it.
+        var source = new[] { files.Netlist, Path.ChangeExtension(raw, ".cir") }.FirstOrDefault(File.Exists);
+        var netlist = source is null ? [] : File.ReadAllLines(source);
+        var sweep = netlist.Select(l => SweepLine().Match(l)).FirstOrDefault(m => m.Success)?.Groups[1].Value;
+        var dataset = NgspiceRawReader.Open(raw, sweep);
+        var measurements = netlist
+            .Where(l => l.StartsWith(NgspiceDialect.MeasurementComment, StringComparison.Ordinal))
+            .Select(l => MeasurementDirective.Parse(l[NgspiceDialect.MeasurementComment.Length..]))
+            .OfType<Measurement>()
+            .ToList();
+        if (measurements.Count == 0)
+        {
+            return dataset;
+        }
+
+        try
+        {
+            return new Dataset(dataset.Path, dataset.Title, dataset.Plots, () => dataset.DataReads, dataset)
+            {
+                Measurements = [.. NgspiceMeasurements.Evaluate(dataset.Plots[0], measurements)],
+            };
+        }
+        catch
+        {
+            dataset.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>The number in <c>** ngspice-47 : Circuit level simulation program</c>; null when the program does not say.</summary>
+    private static async Task<string?> VersionOfAsync(string executable, CancellationToken cancellationToken)
+    {
+        string? version = null;
+        try
+        {
+            await ProcessRunner.RunAsync(executable, ["--version"], Path.GetTempPath(), line =>
+            {
+                version ??= VersionLine().Match(line.Text) is { Success: true } match ? match.Groups[1].Value : null;
+                return ValueTask.CompletedTask;
+            }, VersionTimeout, null, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            // A program that does not start is found all the same; running it says what is wrong.
+        }
+
+        return version;
+    }
+
+    [GeneratedRegex(@"\bngspice-(\S+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex VersionLine();
+
+    [GeneratedRegex(@"^\.dc\s+(\S+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SweepLine();
+
+    private sealed class Run(SimulationRequest request) : ISimulationRun
+    {
+        private readonly CancellationTokenSource _stop = new();
+        private Task? _process;
+        private int _started;
+
+        public RunFolder Folder => request.Folder;
+
+        /// <summary>Stops the simulator if it is still running and waits for it.</summary>
+        public async ValueTask DisposeAsync()
+        {
+            await _stop.CancelAsync().ConfigureAwait(false);
+            if (_process is not null)
+            {
+                await _process.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+
+            _stop.Dispose();
+        }
+
+        public async IAsyncEnumerable<SimulationEvent> RunAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Exchange(ref _started, 1) != 0)
+            {
+                throw new InvalidOperationException("A run can only be started once.");
+            }
+
+            var netlist = Folder.File(NetlistFileName);
+            var log = Folder.File(LogFileName);
+            var raw = Folder.File(RawFileName);
+            var startedAt = DateTimeOffset.Now;
+
+            // The caller's token and disposal (or leaving the loop early) both stop the simulator.
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stop.Token);
+
+            // Outputs of an earlier run in a reused folder must not count as this run's.
+            foreach (var stale in new[] { raw, log }.Where(File.Exists))
+            {
+                File.Delete(stale);
+            }
+
+            File.WriteAllText(netlist, request.Netlist.Text, new UTF8Encoding(false));
+            File.WriteAllText(Folder.File(StartupFileName), Startup, new UTF8Encoding(false));
+            var refusal = request.Netlist.HasErrors ? "The netlist has errors; it was not simulated."
+                : NgspiceSafety.Problem(request.Netlist.Text) is { } problem ? $"The netlist {problem}. Melange does not run it."
+                : NgspiceSafety.ProblemInFiles(request.Netlist.Text, Folder.Path);
+            if (refusal is not null)
+            {
+                yield return Complete(new RunOutcome(RunStatus.Failed, null, TimeSpan.Zero, refusal), new ResultFiles(netlist, null, []), startedAt);
+                yield break;
+            }
+
+            // Output and the start event arrive on the runner's threads; a channel puts them in order.
+            var events = Channel.CreateUnbounded<SimulationEvent>(new UnboundedChannelOptions { SingleReader = true });
+            var process = Task.Run(async () =>
+            {
+                try
+                {
+                    return await ProcessRunner.RunAsync(
+                        request.Installation.Executable,
+                        ["-b", "-r", RawFileName, "-o", LogFileName, NetlistFileName],
+                        Folder.Path,
+                        line => events.Writer.WriteAsync(new SimulationEvent.LogLine(line.Text, NgspiceLog.LevelOf(line.Text)), CancellationToken.None),
+                        request.Options.Timeout,
+                        pid => events.Writer.TryWrite(new SimulationEvent.Started(DateTimeOffset.Now, pid)),
+                        linked.Token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    events.Writer.TryComplete();
+                }
+            }, CancellationToken.None);
+            _process = process;
+
+            ProcessResult? result = null;
+            Exception? failure = null;
+            try
+            {
+                await foreach (var item in events.Reader.ReadAllAsync(CancellationToken.None).ConfigureAwait(false))
+                {
+                    yield return item;
+                }
+
+                try
+                {
+                    result = await process.ConfigureAwait(false);
+                }
+                catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException)
+                {
+                    // For example the program was removed since it was detected.
+                    failure = e;
+                }
+            }
+            finally
+            {
+                // Leaving early (break, exception, disposal) must not leave ngspice running.
+                if (result is null && failure is null)
+                {
+                    await linked.CancelAsync().ConfigureAwait(false);
+                    await ((Task)process).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                }
+            }
+
+            var logText = File.Exists(log) ? File.ReadAllText(log) : null;
+            var lines = (logText ?? "").ReplaceLineEndings("\n").Split('\n').Where(l => l.Trim().Length > 0).ToList();
+            var finished = result is { ExitCode: 0, TimedOut: false, Cancelled: false } && File.Exists(raw) && !lines.Exists(l => NgspiceLog.LevelOf(l) == LogLevel.Error);
+            foreach (var line in lines)
+            {
+                yield return new SimulationEvent.LogLine(line, NgspiceLog.LevelOf(line));
+            }
+
+            // A run that was stopped says nothing about the circuit.
+            var isStopped = result is { TimedOut: true } or { Cancelled: true };
+            var diagnostics = logText is null ? [] : NgspiceLog.Diagnostics(logText, NetlistFileName, request.Netlist.SourceMap, finished || isStopped);
+            foreach (var diagnostic in diagnostics)
+            {
+                yield return new SimulationEvent.DiagnosticRaised(diagnostic);
+            }
+
+            var outcome = result switch
+            {
+                null => new RunOutcome(RunStatus.Failed, null, DateTimeOffset.Now - startedAt, $"ngspice could not be started: {failure?.Message}"),
+                { TimedOut: true } => new RunOutcome(RunStatus.TimedOut, null, result.Duration, $"ngspice did not finish within {request.Options.Timeout}."),
+                { Cancelled: true } => new RunOutcome(RunStatus.Cancelled, null, result.Duration, "The run was cancelled."),
+                _ when finished => new RunOutcome(RunStatus.Succeeded, 0, result.Duration),
+                _ => new RunOutcome(RunStatus.Failed, result.ExitCode, result.Duration, diagnostics.FirstOrDefault(d => d.IsError)?.Message ?? $"ngspice exited with code {result.ExitCode} and wrote no results."),
+            };
+            yield return Complete(outcome, new ResultFiles(netlist, logText is null ? null : log, File.Exists(raw) ? [raw] : []), startedAt);
+        }
+
+        private SimulationEvent.Completed Complete(RunOutcome outcome, ResultFiles files, DateTimeOffset startedAt)
+        {
+            Folder.WriteRunInfo(request, startedAt, outcome, files);
+            return new SimulationEvent.Completed(outcome, files);
+        }
+    }
+}

@@ -5,6 +5,7 @@ using Melange.Library;
 using Melange.Schematic;
 using Melange.Schematic.Hierarchy;
 using Melange.Simulators.LTspice;
+using Melange.Simulators.Ngspice;
 
 namespace Melange.Netlist.Tests;
 
@@ -20,6 +21,14 @@ public class BlockTests
         var artifact = new LTspiceDialect().Write(elaborated.Document);
         Assert.Empty(artifact.Diagnostics);
         return artifact.Text;
+    }
+
+    private static void Verify(string caseName, ElaborationResult elaborated)
+    {
+        Golden.Verify(caseName, "ltspice.net", Netlist(elaborated));
+        var ngspice = new NgspiceDialect().Write(elaborated.Document);
+        Assert.Empty(ngspice.Diagnostics);
+        Golden.Verify(caseName, "ngspice.cir", ngspice.Text);
     }
 
     private static IReadOnlyList<Diagnostic> Check(params Circuit[] circuits) =>
@@ -69,7 +78,7 @@ public class BlockTests
         top.Label("b", 360, 0);
         Load(top, "R1", 360, 0);
 
-        Golden.Verify("block-one", "ltspice.net", Netlist(Elaborate(top, filter)));
+        Verify("block-one", Elaborate(top, filter));
     }
 
     [Fact]
@@ -83,7 +92,7 @@ public class BlockTests
         top.Label("out", 520, 0);
         Load(top, "R1", 520, 0);
 
-        Golden.Verify("block-twice", "ltspice.net", Netlist(Elaborate(filter, top)));
+        Verify("block-twice", Elaborate(filter, top));
     }
 
     [Fact]
@@ -109,7 +118,7 @@ public class BlockTests
 
         // V1's net has a local and a global name; the global one is used, since every sheet has to agree.
         Assert.Contains(result.Diagnostics, d => d.Code == Melange.Schematic.Connectivity.NetExtractor.MultipleNamesCode);
-        Golden.Verify("block-nested", "ltspice.net", Netlist(result with { Diagnostics = [.. result.Diagnostics.Where(d => d.Code != Melange.Schematic.Connectivity.NetExtractor.MultipleNamesCode)] }));
+        Verify("block-nested", result with { Diagnostics = [.. result.Diagnostics.Where(d => d.Code != Melange.Schematic.Connectivity.NetExtractor.MultipleNamesCode)] });
     }
 
     [Fact]
@@ -125,7 +134,7 @@ public class BlockTests
         top.Directive(".param k=3");
         Load(top, "R1", 520, 0);
 
-        Golden.Verify("block-parameters", "ltspice.net", Netlist(Elaborate(top, filter)));
+        Verify("block-parameters", Elaborate(top, filter));
     }
 
     [Fact]

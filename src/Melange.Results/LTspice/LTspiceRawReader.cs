@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.IO.MemoryMappedFiles;
-using System.Runtime.CompilerServices;
 using System.Numerics;
 using System.Text;
+using Melange.Results.Ngspice;
 
 namespace Melange.Results.LTspice;
 
@@ -43,7 +43,7 @@ public static class LTspiceRawReader
             var text = read - skip > 1 && buffer[skip + 1] == 0
                 ? Encoding.Unicode.GetString(buffer, skip, (read - skip) & ~1)
                 : Encoding.ASCII.GetString(buffer, 0, read);
-            return text.StartsWith("Title:", StringComparison.Ordinal);
+            return text.StartsWith("Title:", StringComparison.Ordinal) && !NgspiceRawReader.CanRead(path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -72,18 +72,11 @@ public static class LTspiceRawReader
         public bool CanHaveSteps => Flags.Contains("stepped") || Kind == AnalysisKind.Transient;
 
         /// <summary>How the values of a column are stored: the scale is float64, the rest float32 unless all are <c>double</c>; AC is complex.</summary>
-        public ElementType TypeOf(int column) => IsComplex ? ElementType.Complex : column == 0 || Flags.Contains("double") ? ElementType.Double : ElementType.Single;
+        public RawElement TypeOf(int column) => IsComplex ? RawElement.Complex : column == 0 || Flags.Contains("double") ? RawElement.Double : RawElement.Single;
 
         /// <summary>The bytes of one value of every variable.</summary>
-        public int RowSize => Enumerable.Range(0, Variables.Count).Sum(c => SizeOf(TypeOf(c)));
+        public int RowSize => Enumerable.Range(0, Variables.Count).Sum(c => RawStorage.SizeOf(TypeOf(c)));
     }
-
-    internal static int SizeOf(ElementType type) => type switch
-    {
-        ElementType.Single => 4,
-        ElementType.Double => 8,
-        _ => 16,
-    };
 
     internal static Header ReadHeader(string path)
     {
@@ -187,7 +180,7 @@ public static class LTspiceRawReader
     private static Dataset OpenBinary(string path, Header header)
     {
         var columns = header.Variables.Count;
-        var widths = Enumerable.Range(0, columns).Select(c => SizeOf(header.TypeOf(c))).ToArray();
+        var widths = Enumerable.Range(0, columns).Select(c => RawStorage.SizeOf(header.TypeOf(c))).ToArray();
         var rowSize = header.RowSize;
         var stopped = header.Points == 0 && !header.IsFastAccess && rowSize > 0;
         if (stopped)
@@ -380,138 +373,5 @@ public static class LTspiceRawReader
         }
 
         return [.. starts.Select((start, index) => new StepRange(index, start, (index + 1 < starts.Count ? starts[index + 1] : points) - start, new Dictionary<string, double>()))];
-    }
-
-    internal enum ElementType
-    {
-        Single,
-        Double,
-        Complex,
-    }
-
-    /// <summary>
-    /// One column of a memory-mapped binary file: value i is at <c>first + i * stride</c>. Bulk reads
-    /// go through the mapped pointer, which is much faster than the accessor's per-value reads.
-    /// </summary>
-    private sealed class MappedStorage(MemoryMappedViewAccessor? accessor, int length, ElementType element, long first, long stride, long[] reads, bool absolute) : IVectorStorage
-    {
-        public int Length => length;
-
-        public bool IsComplex => element == ElementType.Complex;
-
-        public double GetReal(int index) => GetComplex(index).Real;
-
-        public Complex GetComplex(int index)
-        {
-            ArgumentOutOfRangeException.ThrowIfNegative(index);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, length);
-            Interlocked.Increment(ref reads[0]);
-            var at = first + (index * stride);
-            var value = element switch
-            {
-                ElementType.Single => new Complex(accessor!.ReadSingle(at), 0),
-                ElementType.Double => new Complex(accessor!.ReadDouble(at), 0),
-                _ => new Complex(accessor!.ReadDouble(at), accessor.ReadDouble(at + 8)),
-            };
-            return absolute ? new Complex(Math.Abs(value.Real), 0) : value;
-        }
-
-        public unsafe void ReadReal(int start, Span<double> destination)
-        {
-            CheckRange(start, destination.Length);
-            if (destination.IsEmpty)
-            {
-                return;
-            }
-
-            Interlocked.Add(ref reads[0], destination.Length);
-            var handle = accessor!.SafeMemoryMappedViewHandle;
-            byte* pointer = null;
-            handle.AcquirePointer(ref pointer);
-            try
-            {
-                var at = pointer + accessor.PointerOffset + first + (start * stride);
-                for (var i = 0; i < destination.Length; i++, at += stride)
-                {
-                    var value = element == ElementType.Single ? Unsafe.ReadUnaligned<float>(at) : Unsafe.ReadUnaligned<double>(at);
-                    destination[i] = absolute ? Math.Abs(value) : value;
-                }
-            }
-            finally
-            {
-                handle.ReleasePointer();
-            }
-        }
-
-        public unsafe void ReadComplex(int start, Span<Complex> destination)
-        {
-            if (element != ElementType.Complex)
-            {
-                IVectorStorage.ReadComplexByValue(this, start, destination);
-                return;
-            }
-
-            CheckRange(start, destination.Length);
-            if (destination.IsEmpty)
-            {
-                return;
-            }
-
-            Interlocked.Add(ref reads[0], destination.Length);
-            var handle = accessor!.SafeMemoryMappedViewHandle;
-            byte* pointer = null;
-            handle.AcquirePointer(ref pointer);
-            try
-            {
-                var at = pointer + accessor.PointerOffset + first + (start * stride);
-                for (var i = 0; i < destination.Length; i++, at += stride)
-                {
-                    destination[i] = new Complex(Unsafe.ReadUnaligned<double>(at), Unsafe.ReadUnaligned<double>(at + 8));
-                }
-            }
-            finally
-            {
-                handle.ReleasePointer();
-            }
-        }
-
-        private void CheckRange(int start, int count)
-        {
-            ArgumentOutOfRangeException.ThrowIfNegative(start);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(start, length - count);
-        }
-    }
-
-    private sealed class ArrayStorage(Complex[] values, bool complex) : IVectorStorage
-    {
-        public int Length => values.Length;
-
-        public bool IsComplex => complex;
-
-        public double GetReal(int index) => values[index].Real;
-
-        public Complex GetComplex(int index) => values[index];
-
-        public void ReadReal(int start, Span<double> destination)
-        {
-            var source = values.AsSpan(start, destination.Length);
-            for (var i = 0; i < source.Length; i++)
-            {
-                destination[i] = source[i].Real;
-            }
-        }
-
-        public void ReadComplex(int start, Span<Complex> destination) => values.AsSpan(start, destination.Length).CopyTo(destination);
-    }
-
-    private sealed class Disposables(params IDisposable?[] items) : IDisposable
-    {
-        public void Dispose()
-        {
-            foreach (var item in items)
-            {
-                item?.Dispose();
-            }
-        }
     }
 }
