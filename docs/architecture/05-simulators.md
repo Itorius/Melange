@@ -48,7 +48,7 @@ The controller runs one simulation at a time for a project and knows when result
   simulator does not survive a crash of Melange.
 - Reading the log is the backend's job.
 
-With `SimulationRunOptions.LiveResults`, the backends look at the raw file every 250 ms while the simulator writes it and
+With `SimulationRunOptions.LiveResults`, the backends look at the raw file every `LiveInterval` (250 ms) while the simulator writes it and
 report the results so far, see [live data](06-results.md#live-data). `RunExtent` (what the run is going to cover) turns the last point
 into a progress fraction.
 

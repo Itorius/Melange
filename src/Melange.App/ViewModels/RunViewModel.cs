@@ -84,8 +84,8 @@ public sealed partial class RunViewModel : ObservableObject
     /// <summary>Raised on the UI thread just before a run begins, with what runs on what ("Transient on LTspice").</summary>
     public event EventHandler<string>? RunStarted;
 
-    /// <summary>Whether to show results while a run goes on, asked at the start of each; the window's setting.</summary>
-    public Func<bool>? FollowsRuns { get; set; }
+    /// <summary>Whether and how to show results while a run goes on, asked at the start of each; the window's settings.</summary>
+    public Func<SimulationRunOptions>? LiveOptions { get; set; }
 
     /// <summary>Raised on the UI thread a few times a second during a run, with its results so far.</summary>
     public event EventHandler<RunLiveEventArgs>? RunLive;
@@ -223,7 +223,7 @@ public sealed partial class RunViewModel : ObservableObject
         // The session may have been replaced by Save As; the run takes its snapshot now, before the first await.
         RunStarted?.Invoke(this, $"{profile} on {backend.DisplayName}");
         _liveProfile = profile;
-        var run = Runs.RunAsync(_editor.Session, profile, backend, installation, new SimulationRunOptions(timeout) { LiveResults = FollowsRuns?.Invoke() ?? true });
+        var run = Runs.RunAsync(_editor.Session, profile, backend, installation, (LiveOptions?.Invoke() ?? new SimulationRunOptions { LiveResults = true }) with { Timeout = timeout });
         SetStarting(false);
         RunResult result;
         try

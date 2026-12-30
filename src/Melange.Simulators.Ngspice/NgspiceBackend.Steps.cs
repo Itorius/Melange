@@ -42,13 +42,13 @@ public sealed partial class NgspiceBackend
             var isTimedOut = false;
             Exception? failure = null;
             var (sweep, savedFrom) = AxisOf(request.Netlist.Text.ReplaceLineEndings("\n").Split('\n'));
-            var live = new NgspiceLiveSteps(step => StepFile(step, ".raw"), steps.ParametersOf, sweep, savedFrom);
+            var live = new NgspiceLiveSteps(step => StepFile(step, ".raw"), steps.ParametersOf, sweep, savedFrom, request.Options.LiveMaxBytes);
             var parts = new double[steps.Count];
             var work = Task.Run(async () =>
             {
                 using var ended = new CancellationTokenSource();
                 var following = request.Options.LiveResults
-                    ? LiveFollower.FollowAsync(live, Folder.File(RawFileName), request, events.Writer, _ => ProgressWithParts(), NgspiceLiveReader.DefaultMaxBytes, ended.Token)
+                    ? LiveFollower.FollowAsync(live, Folder.File(RawFileName), request, events.Writer, _ => ProgressWithParts(), ended.Token)
                     : Task.CompletedTask;
                 try
                 {

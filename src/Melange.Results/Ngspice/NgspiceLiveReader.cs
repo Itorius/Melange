@@ -13,11 +13,8 @@ namespace Melange.Results.Ngspice;
 /// <param name="savedFrom">The time from which a transient is saved, as for <see cref="NgspiceRawReader.Open"/>.</param>
 /// <param name="maxBytes">Stop following after this much data (<see cref="IsFull"/>).</param>
 /// <param name="maxNewBytes">The most that is read in one look.</param>
-public sealed class NgspiceLiveReader(string path, string? sweep = null, double savedFrom = 0, long maxBytes = NgspiceLiveReader.DefaultMaxBytes, int maxNewBytes = 1 << 26) : ILiveResults
+public sealed class NgspiceLiveReader(string path, string? sweep = null, double savedFrom = 0, long maxBytes = ILiveResults.DefaultMaxBytes, int maxNewBytes = 1 << 26) : ILiveResults
 {
-    /// <summary>512 MB, about 10 million points of 6 vectors.</summary>
-    public const long DefaultMaxBytes = 512L << 20;
-
     // The values of each variable, real and imaginary parts after each other when complex. What was read only gets more.
     private double[][] _columns = [];
     private double[] _rows = [];

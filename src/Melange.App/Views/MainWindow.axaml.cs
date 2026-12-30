@@ -16,6 +16,7 @@ using Melange.Application;
 using Melange.Application.Models;
 using Melange.Application.Notifications;
 using Melange.Netlist;
+using Melange.Simulation;
 
 namespace Melange.App.Views;
 
@@ -465,7 +466,12 @@ public sealed partial class MainWindow : Window, ICommandHost
     {
         ArgumentNullException.ThrowIfNull(settings);
         _settings = settings;
-        Run.FollowsRuns = () => settings.Current.PlotDuringRuns;
+        Run.LiveOptions = () => new SimulationRunOptions
+        {
+            LiveResults = settings.Current.PlotDuringRuns,
+            LiveInterval = TimeSpan.FromMilliseconds(settings.Current.PlotInterval),
+            LiveMaxBytes = (long)settings.Current.PlotLimit << 20,
+        };
         SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings, FindInstallationAsync, ltspiceSetup, ngspiceSetup));
         SettingsPage.Updates = Updates;
         SettingsPage.Agents = Agents;

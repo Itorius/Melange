@@ -6,24 +6,21 @@ namespace Melange.Simulation;
 /// <summary>Reports the results of a run while the simulator writes them.</summary>
 public static class LiveFollower
 {
-    /// <summary>How often the results are looked at.</summary>
-    private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(250);
-
     /// <summary>Looks for new results until <paramref name="ended"/>, and reports them with how far the run is.</summary>
     /// <param name="results">What to look at.</param>
     /// <param name="path">The result file the run is going to leave.</param>
-    /// <param name="request">The run.</param>
+    /// <param name="request">The run, whose options say how often to look.</param>
     /// <param name="events">Where to report.</param>
     /// <param name="progress">How far the run is, by its plot so far.</param>
     /// <param name="ended">Cancelled when the simulator has ended.</param>
-    /// <param name="maxBytes">The limit of <paramref name="results"/>, for the message that it was reached.</param>
-    public static async Task FollowAsync(ILiveResults results, string path, SimulationRequest request, ChannelWriter<SimulationEvent> events, Func<Plot, SimulationEvent.Progress> progress, long maxBytes, CancellationToken ended)
+    public static async Task FollowAsync(ILiveResults results, string path, SimulationRequest request, ChannelWriter<SimulationEvent> events, Func<Plot, SimulationEvent.Progress> progress, CancellationToken ended)
     {
         ArgumentNullException.ThrowIfNull(results);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(events);
         ArgumentNullException.ThrowIfNull(progress);
-        using var timer = new PeriodicTimer(Interval);
+        var isOutOfMemory = false;
+        using var timer = new PeriodicTimer(request.Options.LiveInterval);
         try
         {
             while (!results.IsUnsupported && !results.IsFull && await timer.WaitForNextTickAsync(ended).ConfigureAwait(false))
@@ -39,11 +36,16 @@ public static class LiveFollower
         {
             return;
         }
+        catch (OutOfMemoryException)
+        {
+            // The limit can be set higher than what this computer has. The run needs nothing of this.
+            isOutOfMemory = true;
+        }
 
-        if (results.IsFull)
+        if (results.IsFull || isOutOfMemory)
         {
             events.TryWrite(new SimulationEvent.Progress(null, null));
-            events.TryWrite(new SimulationEvent.LogLine($"The plot stops following the run after {maxBytes >> 20} MB of results. All of them are shown when the run ends.", LogLevel.Info));
+            events.TryWrite(new SimulationEvent.LogLine($"The plot stops following the run {(isOutOfMemory ? "because the memory is full" : $"after {request.Options.LiveMaxBytes >> 20} MB of results")}. All of them are shown when the run ends.", LogLevel.Info));
         }
     }
 }

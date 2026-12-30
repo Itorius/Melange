@@ -20,6 +20,12 @@ public sealed record SimulationRunOptions(TimeSpan? Timeout = null, string? Snap
     /// <summary>Report results while the simulator works (<see cref="SimulationEvent.LiveData"/>), when it can be followed.</summary>
     public bool LiveResults { get; init; }
 
+    /// <summary>How often <see cref="LiveResults"/> are looked for.</summary>
+    public TimeSpan LiveInterval { get; init; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>After how many bytes of the result file <see cref="LiveResults"/> stop following the run.</summary>
+    public long LiveMaxBytes { get; init; } = ILiveResults.DefaultMaxBytes;
+
     /// <summary>What the run covers, for its progress; null when not known.</summary>
     public RunExtent? Extent { get; init; }
 }

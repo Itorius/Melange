@@ -22,6 +22,12 @@ public sealed class UserSettings
     public const int MaxRecentFiles = 10;
     public const double MinUiScale = 0.9;
     public const double MaxUiScale = 1.5;
+    public const int DefaultPlotInterval = 250;
+    public const int MinPlotInterval = 50;
+    public const int MaxPlotInterval = 10_000;
+    public const int DefaultPlotLimit = 512;
+    public const int MinPlotLimit = 16;
+    public const int MaxPlotLimit = 16_384;
 
     /// <summary>The file format version, for migrations.</summary>
     public int Version { get; set; } = CurrentVersion;
@@ -56,6 +62,12 @@ public sealed class UserSettings
 
     /// <summary>Plot a run's results while the simulator still works on it.</summary>
     public bool PlotDuringRuns { get; set; } = true;
+
+    /// <summary>How often the plot looks for new results during a run, in milliseconds.</summary>
+    public int PlotInterval { get; set; } = DefaultPlotInterval;
+
+    /// <summary>After how many megabytes of results the plot stops following a run, which it keeps in memory.</summary>
+    public int PlotLimit { get; set; } = DefaultPlotLimit;
 
     /// <summary>Let AI agents on this computer work in the open project.</summary>
     public bool ServesAgents { get; set; }
@@ -113,6 +125,8 @@ public sealed class UserSettings
         }
 
         UiScale = double.IsFinite(UiScale) ? Math.Clamp(UiScale, MinUiScale, MaxUiScale) : 1.0;
+        PlotInterval = Math.Clamp(PlotInterval, MinPlotInterval, MaxPlotInterval);
+        PlotLimit = Math.Clamp(PlotLimit, MinPlotLimit, MaxPlotLimit);
         if (Window is { } w && (!double.IsFinite(w.Width) || !double.IsFinite(w.Height) || w.Width < 100 || w.Height < 100))
         {
             Window = null;

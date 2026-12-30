@@ -13,6 +13,7 @@ using Melange.Controls.Plotting;
 using Melange.IO;
 using Melange.Netlist;
 using Melange.Results;
+using Melange.Simulation;
 using Melange.Simulators.Ngspice;
 
 namespace Melange.App.Tests;
@@ -315,7 +316,7 @@ public sealed class LivePlotTests : IDisposable
     {
         var backend = new FakeBackend { Live = [Ringing(400)], Results = _ => Ringing(Points) };
         var window = await WindowAsync(backend);
-        window.Run.FollowsRuns = () => false;
+        window.Run.LiveOptions = () => new SimulationRunOptions();
         var run = window.Run.RunCommand.ExecuteAsync(null);
         backend.Release();
         for (var i = 0; i < 10; i++)

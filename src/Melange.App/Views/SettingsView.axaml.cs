@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -54,6 +55,16 @@ public sealed partial class SettingsView : UserControl
         {
             (DataContext as SettingsViewModel)?.CloseCommand.Execute(null);
             e.Handled = true;
+        }
+    }
+
+    /// <summary>Shows the number that was kept. The binding does not when that is the one from before, as after typing nonsense.</summary>
+    private void OnNumberTyped(object? sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox box)
+        {
+            // After the binding has taken the text.
+            Dispatcher.UIThread.Post(() => BindingOperations.GetBindingExpressionBase(box, TextBox.TextProperty)?.UpdateTarget());
         }
     }
 

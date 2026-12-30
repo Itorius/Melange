@@ -286,8 +286,8 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
         {
             var (sweep, savedFrom) = AxisOf(request.Netlist.Text.ReplaceLineEndings("\n").Split('\n'));
             return LiveFollower.FollowAsync(
-                new NgspiceLiveReader(raw, sweep, savedFrom), raw, request, events,
-                plot => new SimulationEvent.Progress(request.Options.Extent?.FractionOf(plot), null), NgspiceLiveReader.DefaultMaxBytes, ended);
+                new NgspiceLiveReader(raw, sweep, savedFrom, request.Options.LiveMaxBytes), raw, request, events,
+                plot => new SimulationEvent.Progress(request.Options.Extent?.FractionOf(plot), null), ended);
         }
 
         private SimulationEvent.Completed Complete(RunOutcome outcome, ResultFiles files, DateTimeOffset startedAt)

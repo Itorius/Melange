@@ -13,7 +13,7 @@ namespace Melange.Results.Ngspice;
 /// <param name="savedFrom">The time from which a transient is saved.</param>
 /// <param name="maxBytes">Stop following after this much data of all steps together.</param>
 /// <remarks><see cref="Start"/> and <see cref="End"/> may be called on any thread, the rest on one.</remarks>
-public sealed class NgspiceLiveSteps(Func<int, string> path, Func<int, IReadOnlyDictionary<string, double>> parameters, string? sweep = null, double savedFrom = 0, long maxBytes = NgspiceLiveReader.DefaultMaxBytes) : ILiveResults
+public sealed class NgspiceLiveSteps(Func<int, string> path, Func<int, IReadOnlyDictionary<string, double>> parameters, string? sweep = null, double savedFrom = 0, long maxBytes = ILiveResults.DefaultMaxBytes) : ILiveResults
 {
     private readonly ConcurrentDictionary<int, bool> _ended = new();
     private readonly SortedDictionary<int, NgspiceLiveReader> _steps = [];

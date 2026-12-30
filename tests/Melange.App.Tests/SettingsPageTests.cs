@@ -145,6 +145,55 @@ public sealed class SettingsPageTests
     }
 
     [Theory]
+    [InlineData("1000", "1000", "2048", "2048")]
+    [InlineData("1", "50", "1", "16")]
+    [InlineData("1e9", "10000", "1e9", "16384")]
+    [InlineData("often", "250", "", "512")]
+    public Task How_the_plot_follows_a_run_can_be_set(string interval, string keptInterval, string limit, string keptLimit) => Headless.RunAsync(() =>
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"melange-{Guid.NewGuid():N}", "settings.json");
+        var window = new MainWindow { Width = 1100, Height = 760 };
+        window.UseSettings(new SettingsService(new SettingsStore(path)));
+        window.Show();
+        window.SettingsPage!.OpenSimulators();
+        window.Settle();
+        var (first, second) = (Box("PlotIntervalBox"), Box("PlotLimitBox"));
+        Assert.Equal(("250", "512"), (first.Text, second.Text));
+
+        first.Focus();
+        first.Text = interval;
+        second.Focus();
+        second.Text = limit;
+        first.Focus();
+        window.Settle();
+
+        Assert.Equal((keptInterval, keptLimit), (first.Text, second.Text));
+
+        // The same again, when what is kept does not change.
+        second.Focus();
+        second.Text = limit;
+        first.Focus();
+        first.Text = interval;
+        second.Focus();
+        window.Settle();
+
+        // The boxes show what is kept, and the next run uses it.
+        Assert.Equal((keptInterval, keptLimit), (first.Text, second.Text));
+        var kept = new SettingsService(new SettingsStore(path)).Current;
+        Assert.Equal((keptInterval, keptLimit), ($"{kept.PlotInterval}", $"{kept.PlotLimit}"));
+        var options = window.Run.LiveOptions!();
+        Assert.Equal((true, kept.PlotInterval, kept.PlotLimit), (options.LiveResults, (int)options.LiveInterval.TotalMilliseconds, (int)(options.LiveMaxBytes >> 20)));
+
+        window.SettingsPage.PlotDuringRuns = false;
+        window.Settle();
+        Assert.False(first.IsEffectivelyEnabled);
+        Assert.False(window.Run.LiveOptions!().LiveResults);
+        window.Close();
+
+        TextBox Box(string name) => window.GetVisualDescendants().OfType<TextBox>().Single(b => b.Name == name);
+    });
+
+    [Theory]
     [InlineData(3.0, 1.5)]
     [InlineData(0.5, 0.9)]
     public void The_interface_size_stays_in_range(double asked, double kept)

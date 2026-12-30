@@ -201,12 +201,12 @@ public sealed class LTspiceBackend(HostEnvironment host, string? configuredPath 
         /// <summary>Reports what LTspice has written so far, until <paramref name="ended"/>.</summary>
         private async Task FollowAsync(string raw, ChannelWriter<SimulationEvent> events, CancellationToken ended)
         {
-            var reader = new LTspiceLiveReader(raw)
+            var reader = new LTspiceLiveReader(raw, request.Options.LiveMaxBytes)
             {
                 // The tolerance runs are numbered; the values of other steps are only in the log, at the end.
                 StepParameters = request.Netlist.Tolerance is null ? null : i => new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase) { [ToleranceRuns.RunParameter] = i },
             };
-            await LiveFollower.FollowAsync(reader, raw, request, events, plot => new SimulationEvent.Progress(request.Options.Extent?.FractionOf(plot), null), LTspiceLiveReader.DefaultMaxBytes, ended).ConfigureAwait(false);
+            await LiveFollower.FollowAsync(reader, raw, request, events, plot => new SimulationEvent.Progress(request.Options.Extent?.FractionOf(plot), null), ended).ConfigureAwait(false);
         }
 
         private SimulationEvent.Completed Complete(RunOutcome outcome, ResultFiles files, DateTimeOffset startedAt)

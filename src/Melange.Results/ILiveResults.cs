@@ -4,6 +4,9 @@ namespace Melange.Results;
 /// <remarks>Not thread-safe, but the plots it gave stay as they are and can be read while it goes on.</remarks>
 public interface ILiveResults
 {
+    /// <summary>After how much of the result file following stops when nothing else is asked: 512 MB, 10 to 20 million points of 6 vectors.</summary>
+    const long DefaultMaxBytes = 512L << 20;
+
     /// <summary>What was read so far; null before the first two points.</summary>
     Plot? Plot { get; }
 

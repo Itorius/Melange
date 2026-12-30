@@ -66,11 +66,13 @@ project.
   settled. The rows end where the header's point count says once that is filled in, because another plot
   can follow. `NgspiceLiveSteps` makes one plot of the steps of a run, several of which are simulated at
   the same time; only the points up to the first unfinished step are settled.
-- `LiveFollower` (Melange.Simulation) looks every 250 ms and reports, for both simulators.
+- `LiveFollower` (Melange.Simulation) looks for new results and reports them, for both simulators. How often is a
+  setting (250 ms unless changed).
 - The x axis covers the whole expected run from the start (`RunExtent`), so the curve fills it.
 - Spectrum and measurements wait for the end. More than 20 steps are redrawn at most once a second.
 - When the run ends, the final raw file replaces the live plot and takes over its state.
-- Following stops at 512 MB of results, with a line in the log; the run itself goes on.
+- Following stops at 512 MB of results (a setting) or when the memory is full, with a line in the log;
+  the run itself goes on.
 - A cancelled or failed run keeps what it wrote, marked "Unfinished". The raw reader opens such files
   by counting rows when the header has no point count.
 - Settings > "Plot results while a simulation runs" turns it off. The CLI does not follow runs.

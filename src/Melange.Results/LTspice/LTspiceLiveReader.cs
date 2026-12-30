@@ -18,11 +18,8 @@ namespace Melange.Results.LTspice;
 /// <param name="maxBytes">Stop following after this much data (<see cref="IsFull"/>).</param>
 /// <param name="maxNewBytes">The most that is read in one look beyond what the last one saw.</param>
 /// <remarks>Not thread-safe, but the plots it returned stay as they are and can be read while it goes on.</remarks>
-public sealed class LTspiceLiveReader(string path, long maxBytes = LTspiceLiveReader.DefaultMaxBytes, int maxNewBytes = 1 << 26) : ILiveResults
+public sealed class LTspiceLiveReader(string path, long maxBytes = ILiveResults.DefaultMaxBytes, int maxNewBytes = 1 << 26) : ILiveResults
 {
-    /// <summary>512 MB, about 20 million points of 6 vectors.</summary>
-    public const long DefaultMaxBytes = 512L << 20;
-
     /// <summary>How many of the newest points LTspice may still write over, by its compression window.</summary>
     private const int Provisional = 1024;
 
