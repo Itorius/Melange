@@ -92,7 +92,7 @@ into a progress fraction.
     ngspice does not have, such as LTspice's logic gates and Schmitt triggers.
   - ngspice's own defaults for power MOSFETs are replaced by LTspice's, and `reltol` is set to 1e-4 (1e-5 with single diodes and
     transistors only) unless the profile sets it. With ngspice's 1e-3, diodes turn off late and some op-amps get a wrong operating point.
-  - Compared part by part with LTspice 26.2.1, nearly all standard models are within 5 %, and so are nine in ten of the parts that can
+  - Compared part by part with LTspice 26.2.1, nearly all standard models are within 5 %, and so are more than nine in ten of the parts that can
     be written. Of the others, most stop with an error of ngspice (*timestep too small*), and some differ, mainly fast amplifiers and
     comparators.
   - A warning says when a model has parameters that ngspice does not know, or noise that is not in the results.
