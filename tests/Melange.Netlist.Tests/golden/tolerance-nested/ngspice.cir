@@ -2,11 +2,15 @@
 R1 melange_i_R1 0 {(1meg)*(1+melange_tol_R1)}
 Vmelange_i_R1 a melange_i_R1 0
 V1 a 0 1
-X1 a Outer melange_tol_X1_R1={melange_tol_X1_X1_R1} melange_tol_X2_R1={melange_tol_X1_X2_R1}
-X2 a Outer melange_tol_X1_R1={melange_tol_X2_X1_R1} melange_tol_X2_R1={melange_tol_X2_X2_R1}
+X1 melange_ix_X1__p Outer melange_tol_X1_R1={melange_tol_X1_X1_R1} melange_tol_X2_R1={melange_tol_X1_X2_R1}
+Vmelange_ix_X1__p a melange_ix_X1__p 0
+X2 melange_ix_X2__p Outer melange_tol_X1_R1={melange_tol_X2_X1_R1} melange_tol_X2_R1={melange_tol_X2_X2_R1}
+Vmelange_ix_X2__p a melange_ix_X2__p 0
 .subckt Outer p params: melange_tol_X1_R1=0 melange_tol_X2_R1=0
-X1 p Inner R=2k melange_tol_R1={melange_tol_X1_R1}
-X2 p Inner melange_tol_R1={melange_tol_X2_R1}
+X1 melange_ix_X1__p Inner R=2k melange_tol_R1={melange_tol_X1_R1}
+Vmelange_ix_X1__p p melange_ix_X1__p 0
+X2 melange_ix_X2__p Inner melange_tol_R1={melange_tol_X2_R1}
+Vmelange_ix_X2__p p melange_ix_X2__p 0
 .ends Outer
 .subckt Inner p params: R=1k melange_tol_R1=0
 R1 melange_i_R1 0 {(R)*(1+melange_tol_R1)}

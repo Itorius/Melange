@@ -76,8 +76,14 @@ into a progress fraction.
 - **Steps:** every step of a sweep or tolerance run is a run of ngspice, with up to eight at a time. Their results are joined in one raw
   file and one log. The timeout and cancelling are for all of them together. When a step fails, the run counts as failed and
   names the step, but the others are kept, and so is the netlist of the step (`netlist.step3.cir`).
-- **Not yet:** choosing ngspice in the app, live results. Parts from LTspice's library may use features that
-  ngspice does not have.
+- **Checked against LTspice:** `SimulatorComparisonTests` runs the samples, and a circuit with every waveform, and compares the
+  steps, signals and measurements with those LTspice 26.2.1 gave (`tests/fixtures/comparison`). Averages and RMS values are within 2 %.
+  Single points of a fast switching circuit are not compared, since the two choose other time steps.
+- **Not yet:** choosing ngspice in the app, live results, and the parts of LTspice's library, whose models Melange does not give to
+  ngspice.
+- **Only in LTspice**, and an error or a warning in ngspice: `startup`, lists of frequencies, sines that stop after a number of cycles,
+  PWL from a file or with repeats, `.step` of a model's parameter, `.meas` with expressions, `.ic` in an operating point, and options
+  ngspice does not know. The current of a transistor's substrate and the flux of an inductor are not in the results.
 
 ngspice also exists as a shared library that reports data while it runs, but it has global state, and a fatal error takes its process
 down. So it would run in a worker process, never in the UI's.

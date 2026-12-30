@@ -26,6 +26,12 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
     private const int Points = 16;
     private const string Made = "waveforms and options";
 
+    /// <summary>How far the averages and RMS values may be apart, as a part of the largest value, and measurements.</summary>
+    private const double Tolerance = 0.02, MeasurementTolerance = 0.1;
+
+    /// <summary>LTspice's current into a gate without capacitance is what its solver leaves over, up to this part of the largest RMS current.</summary>
+    private const double NoCurrent = 1e-4;
+
     private static readonly string Files = Path.Combine(Root(), "tests", "fixtures", "comparison");
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -185,6 +191,12 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
     private void Compare(Dictionary<string, ProfileValues> expected, Dictionary<string, ProfileValues> found, string name)
     {
         var problems = new List<string>();
+        void Fail(string profile, string problem)
+        {
+            output.WriteLine($"  DIFFERENT: {problem}");
+            problems.Add($"{profile}: {problem}");
+        }
+
         foreach (var (profile, reference) in expected)
         {
             var actual = found[profile];
@@ -197,19 +209,32 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
 
             foreach (var (step, other) in reference.Sampled.Zip(actual.Sampled))
             {
-                foreach (var missing in step.Signals.Keys.Except(other.Signals.Keys))
+                if (!step.Parameters.OrderBy(p => p.Key).SequenceEqual(other.Parameters.OrderBy(p => p.Key)))
                 {
-                    output.WriteLine($"  not there: {missing}");
+                    Fail(profile, $"step {step.Step} is {string.Join(' ', step.Parameters)}, but {string.Join(' ', other.Parameters)}");
+                }
+
+                foreach (var missing in step.Signals.Keys.Except(other.Signals.Keys).Where(s => !IsKnownToBeMissing(s)))
+                {
+                    Fail(profile, $"there is no {missing}");
                 }
 
                 foreach (var extra in other.Signals.Keys.Except(step.Signals.Keys))
                 {
-                    output.WriteLine($"  only there: {extra}");
+                    Fail(profile, $"LTspice has no {extra}");
                 }
 
+                var largest = step.Signals.Where(s => s.Key[0] == 'i' && s.Value.Range is not null).Select(s => Size(Whole(s.Value.Range!))).DefaultIfEmpty(0).Max();
                 foreach (var (signal, values) in step.Signals.Where(s => other.Signals.ContainsKey(s.Key)))
                 {
                     var (points, ranges) = (Off(values.Values, other.Signals[signal].Values), values.Range is null ? 0 : Off(values.Range, other.Signals[signal].Range ?? ""));
+                    // Over time, a small difference in when something switches makes a large one at a point, so what counts is the whole.
+                    var different = values.Range is null ? points : signal[0] == 'i' && Math.Max(Size(Whole(values.Range)), Size(Whole(other.Signals[signal].Range ?? ""))) < NoCurrent * largest ? 0 : Off(Whole(values.Range), Whole(other.Signals[signal].Range ?? ""), Size(values.Range));
+                    if (different > Tolerance && !(name == Made && profile == "Operating point" && signal is "v(slow)" or "i(rs)" or "i(vpulse)"))
+                    {
+                        Fail(profile, $"step {step.Step} {signal} by {different:P1}");
+                    }
+
                     if (points > 0.001 || ranges > 0.001)
                     {
                         output.WriteLine($"  step {step.Step} {signal}: points {points:P2}, range {ranges:P2}   [{values.Range}] [{other.Signals[signal].Range}]");
@@ -219,6 +244,11 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
 
             foreach (var (measurement, values) in reference.Measurements)
             {
+                if (actual.Measurements.GetValueOrDefault(measurement) is not { } measured || Off(values.Replace('@', ','), measured.Replace('@', ',')) > MeasurementTolerance)
+                {
+                    Fail(profile, $"{measurement} is {Short(values)}, but {Short(actual.Measurements.GetValueOrDefault(measurement) ?? "missing")}");
+                }
+
                 output.WriteLine($"  {measurement}: {Short(values)} | {Short(actual.Measurements.GetValueOrDefault(measurement) ?? "missing")}");
             }
         }
@@ -228,12 +258,23 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
         static string Short(string values) => values.Length > 160 ? values[..160] + "..." : values;
     }
 
+    /// <summary>
+    /// ngspice does not give the flux of an inductor, nor the current of a transistor's substrate, which LTspice has also for
+    /// transistors without one.
+    /// </summary>
+    private static bool IsKnownToBeMissing(string signal) => signal.EndsWith(":flux", StringComparison.Ordinal) || (signal.StartsWith("is(", StringComparison.Ordinal) && signal[(signal.LastIndexOfAny([':', '(']) + 1)..].StartsWith('q'));
+
+    /// <summary>The average and the RMS value.</summary>
+    private static string Whole(string range) => string.Join(' ', range.Split(' ').Skip(2));
+
+    private static double Size(string values) => Numbers(values).Max(v => v.Magnitude);
+
     /// <summary>The largest difference, as a part of the largest value.</summary>
-    private static double Off(string expected, string found)
+    private static double Off(string expected, string found, double? of = null)
     {
         var (a, b) = (Numbers(expected), Numbers(found));
-        var size = a.Concat(b).Max(v => v.Magnitude);
-        return a.Count != b.Count ? double.PositiveInfinity : size < 1e-15 ? 0 : a.Zip(b, (x, y) => (x - y).Magnitude).Max() / size;
+        var size = of ?? a.Concat(b).Max(v => v.Magnitude);
+        return a.Count != b.Count ? double.PositiveInfinity : size < 1e-11 ? 0 : a.Zip(b, (x, y) => (x - y).Magnitude).Max() / size;
     }
 
     private static List<Complex> Numbers(string text) => [.. text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w =>

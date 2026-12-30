@@ -118,7 +118,10 @@ public sealed class NgspiceRawReaderTests : IDisposable
         var plot = Assert.Single(data.Plots);
 
         Assert.True(plot is { Kind: AnalysisKind.Noise, IsLogScale: true });
-        Assert.All(["V(onoise)", "V(inoise)", "V(r1)", "V(x1:r1)", "V(q1)", "V(q1.ic)", "V(rb)"], n => Assert.Equal("V/√Hz", plot.Find(n)?.Unit));
+        Assert.All(["V(onoise)", "V(inoise)", "V(r1)", "V(x1:r1)", "V(q1)", "V(q1.sic)", "V(rb)"], n => Assert.Equal("V/√Hz", plot.Find(n)?.Unit));
+
+        Assert.Null(plot.Find("V(r1.thermal)"));
+        Assert.Equal(plot.Find("V(onoise)")![0] / plot.Find("V(inoise)")![0], plot.Find("gain")![0], 1e-9);
 
         // What the parts add is all there is, each counted once.
         var summary = Assert.Single(NoiseSummary.Measure(plot));
@@ -145,6 +148,8 @@ public sealed class NgspiceRawReaderTests : IDisposable
     [InlineData("v(q1#base)", null)]
     [InlineData("v(x1.melange_i_r1)", null)]
     [InlineData("i(v1)", "I(v1)")]
+    [InlineData("i(v.x1.vmelange_ix_x2__in+)", "Ix(x1:x2:in+)")]
+    [InlineData("i(vmelange_ix_x_1__out__1)", "Ix(x_1:out__1)")]
     [InlineData("v1#branch", "I(v1)")]
     [InlineData("l.x1.l1#branch", "I(x1:l1)")]
     [InlineData("i(l.x1.x2.l1)", "I(x1:x2:l1)")]

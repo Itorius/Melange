@@ -340,7 +340,7 @@ public sealed class NgspiceRunTests : IDisposable
 
         using var data = Results(result);
         var plot = Assert.Single(data.Plots);
-        Assert.Equal([(1000, 0.5e-6), (1000, 1e-6), (1000, 1.5e-6), (2200, 0.5e-6), (2200, 1e-6), (2200, 1.5e-6)], plot.Steps.Select(s => (s.Parameters["R"], s.Parameters["C"])));
+        Assert.Equal([(1000, 0.5e-6), (2200, 0.5e-6), (1000, 1e-6), (2200, 1e-6), (1000, 1.5e-6), (2200, 1.5e-6)], plot.Steps.Select(s => (s.Parameters["R"], s.Parameters["C"])));
         foreach (var step in plot.Steps)
         {
             var tau = step.Parameters["R"] * step.Parameters["C"];
@@ -369,17 +369,58 @@ public sealed class NgspiceRunTests : IDisposable
 
         Directive(".step param R list 1k 3k");
 
-        // The one on the sheet comes after those of the profile, so it changes fastest.
+        // The one on the sheet comes after those of the profile, so it changes slowest.
         using var data = Results(await RunAsync(new SimulationProfile("p", new OperatingPoint())
         {
             Sweeps = [ParameterSweep.List(SweepTargetKind.Parameter, "unused", [1, 2]), ParameterSweep.Linear(SweepTargetKind.Source, "V1", 1, 3, 1)],
         }));
 
         var plot = data.Plots[0];
-        Assert.Equal("R", plot.Scale!.Name);
-        Assert.Equal([1000, 3000, 1000, 3000, 1000, 3000, 1000, 3000, 1000, 3000, 1000, 3000], plot.Scale.ToArray());
+        Assert.Equal("unused", plot.Scale!.Name);
+        Assert.Equal([1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2], plot.Scale.ToArray());
         Assert.Equal([1, 1, 2, 2, 3, 3, 1, 1, 2, 2, 3, 3], plot.Steps.Select(s => s.Parameters["V1"]));
+        Assert.Equal([1000, 1000, 1000, 1000, 1000, 1000, 3000, 3000, 3000, 3000, 3000, 3000], plot.Steps.Select(s => s.Parameters["R"]));
         Assert.All(plot.Steps, s => Assert.Equal(s.Parameters["V1"] * s.Parameters["R"] / (1000 + s.Parameters["R"]), plot.Find("V(b)")![s.Start], 1e-9));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Initial_voltages_count_where_a_current_is_measured(bool everything)
+    {
+        Part("resistor", "R1", "a", "0", ("value", "1k"));
+        Part("capacitor", "C1", "a", "0", ("value", "1u"));
+        Directive(".ic V(a)=2");
+
+        var profile = new SimulationProfile("p", new Tran(new Time(1e-3), UseInitialConditions: true));
+        using var data = Results(await RunAsync(everything ? profile : profile with { Saves = ["V(a)", "I(C1)"] }));
+
+        Assert.Equal(2, data.Plots[0].Find("V(a)")![0], 0.01);
+        Assert.Equal(-2e-3, data.Plots[0].Find("I(C1)")![1], 1e-4);
+    }
+
+    [Theory]
+    [InlineData]
+    [InlineData("I(X1:C2)", "Ix(X1:*)")]
+    public async Task Initial_voltages_and_pin_currents_reach_into_blocks(params string[] saves)
+    {
+        var block = new Sheet(ObjectId.NewId(), "Cell").With([
+            NewPart(ComponentRef.Parse("melange-basic:capacitor"), "C1", 0, 0, ("value", "1u")), NewPart(ComponentRef.Parse("melange-basic:ground"), "G1", 0, 64),
+            NewPart(ComponentRef.Parse("melange-basic:capacitor"), "C2", 200, 0, ("value", "1u")), NewPart(ComponentRef.Parse("melange-basic:ground"), "G2", 200, 64),
+            NewPart(ComponentRef.Parse("melange-basic:resistor"), "R2", 400, 0, ("value", "1k")), NewPart(ComponentRef.Parse("melange-basic:ground"), "G3", 400, 64),
+            new NetLabel(ObjectId.NewId(), new(200, 0), "mid"), new NetLabel(ObjectId.NewId(), new(400, 0), "mid"),
+            new Port(ObjectId.NewId(), new(0, 0), "top", PortDirection.Input),
+        ]);
+        _blocks.Add(block);
+        _objects.Add(NewPart(ComponentRef.ForSheet(block.Id), "X1", 5000, 0));
+        Net("a", 5000, 0);
+        Part("resistor", "R1", "a", "0", ("value", "1k"));
+        Directive(".ic V(a)=2 V(X1:mid)=3");
+
+        using var data = Results(await RunAsync(new SimulationProfile("p", new Tran(new Time(1e-3), UseInitialConditions: true)) { Saves = [.. saves] }));
+
+        Assert.Equal(-2e-3, data.Plots[0].Find("Ix(X1:top)")![1], 1e-4);
+        Assert.Equal(-3e-3, data.Plots[0].Find("I(X1:C2)")![1], 1e-4);
     }
 
     [Fact]

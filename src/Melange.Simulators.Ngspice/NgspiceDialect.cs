@@ -131,6 +131,10 @@ public sealed partial class NgspiceDialect : INetlistDialect
         var sweeps = diagnostics.HasErrors ? [] : SweepsOf(document, directives).ToList();
         var sweptSources = sweeps.Where(s => s.Kind == SweepTargetKind.Source).Select(s => FindElement(document, s.Target)).OfType<NetlistElement>().ToHashSet();
 
+        // Without an operating point first, a node starts at 0 V. An ammeter's node has to start where the user's net does.
+        var startsAtZero = analysis is Tran { UseInitialConditions: true };
+        var behind = new List<(ObjectId? Sheet, string Node, string Added)>();
+
         var text = new NetlistTextBuilder();
         text.Line("* " + OneLine(document.Title));
         WriteElements(document.Elements, null);
@@ -189,8 +193,45 @@ public sealed partial class NgspiceDialect : INetlistDialect
             text.Line(line);
         }
 
+        if (startsAtZero)
+        {
+            foreach (var (net, value) in document.RawDirectives.SelectMany(d => directives[d].InitialVoltages))
+            {
+                if (FindNode(document, net) is { } path && NodesBehind(path) is { Count: > 0 } added)
+                {
+                    text.Line(".ic " + string.Join(' ', added.Select(n => $"V({n})={value}")));
+                }
+            }
+        }
+
         text.Line(".end");
         return new NetlistArtifact(text.Text, ".cir", document.SourceMap.WithLines(text.Origins), diagnostics.ToList()) { Tolerance = document.Tolerance };
+
+        // The ammeters' nodes a net leads to, also inside blocks.
+        List<string> NodesBehind(string path)
+        {
+            var names = path.Split(SourceMap.PathSeparator);
+            ObjectId? sheet = null;
+            foreach (var name in names.SkipLast(1))
+            {
+                if (ElementsOf(sheet).FirstOrDefault(e => e.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.BlockSheet is not { } inside)
+                {
+                    return [];
+                }
+
+                sheet = inside;
+            }
+
+            return [.. From(sheet, names[^1], string.Concat(names.SkipLast(1).Select(n => n + ".")))];
+
+            IEnumerable<string> From(ObjectId? sheet, string node, string prefix) =>
+                behind.Where(b => b.Sheet == sheet && b.Node == node).Select(b => prefix + b.Added)
+                    .Concat(ElementsOf(sheet).Where(e => e.BlockSheet is not null).SelectMany(e =>
+                        document.Subcircuits.First(s => s.Sheet == e.BlockSheet).Ports.Where((_, i) => i < e.Nodes.Length && e.Nodes[i] == node).Distinct()
+                            .SelectMany(port => From(e.BlockSheet, port, $"{prefix}{e.Name}."))));
+
+            IEnumerable<NetlistElement> ElementsOf(ObjectId? sheet) => sheet is null ? document.Elements : document.Subcircuits.First(s => s.Sheet == sheet).Elements;
+        }
 
         void WriteElements(IEnumerable<NetlistElement> elements, ObjectId? sheet)
         {
@@ -224,13 +265,14 @@ public sealed partial class NgspiceDialect : INetlistDialect
             var extra = new List<string>();
             if (analysis is not Noise)
             {
-                foreach (var (i, kind) in NgspiceSignals.AmmetersOf(element.Definition.SpicePrefix).Index())
+                foreach (var (i, kind) in NgspiceSignals.AmmetersOf(element).Index())
                 {
                     // The word after the nodes is a model or a value.
-                    if (i + 2 < words.Length && element.Nodes.Contains(words[i + 1]) && ammeters?.Contains((element.Origin.Object, kind)) != false)
+                    if (kind is not null && i + 2 < words.Length && element.Nodes.Contains(words[i + 1]) && ammeters?.Contains((element.Origin.Object, kind)) != false)
                     {
                         var node = NgspiceSignals.AmmeterNode(kind, element.Name);
                         extra.Add($"{NgspiceSignals.AmmeterName(kind, element.Name)} {words[i + 1]} {node} 0");
+                        behind.Add((sheet, words[i + 1], node));
                         words[i + 1] = node;
                     }
                 }

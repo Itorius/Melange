@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.RegularExpressions;
 using Melange.Analysis;
 using Melange.Core.Diagnostics;
 using Melange.Netlist;
@@ -9,7 +10,7 @@ namespace Melange.Simulators.Ngspice;
 /// A sheet's directive as it goes into an ngspice netlist: line for line, with what Melange does itself (saving, measuring, stepping) and
 /// what ngspice must not see turned into comments.
 /// </summary>
-internal sealed record NgspiceDirective(string Text)
+internal sealed partial record NgspiceDirective(string Text)
 {
     public ImmutableArray<string> Saves { get; init; } = [];
 
@@ -19,8 +20,13 @@ internal sealed record NgspiceDirective(string Text)
 
     public ImmutableArray<Diagnostic> Diagnostics { get; init; } = [];
 
+    /// <summary>The voltages <c>.ic</c> sets: the net and what comes after the equals sign.</summary>
+    public ImmutableArray<(string Net, string Value)> InitialVoltages { get; init; } = [];
+
     private static readonly string[] AnalysisCards =
         [".op", ".dc", ".ac", ".tran", ".noise", ".tf", ".fra", ".sens", ".disto", ".pz", ".pss", ".sp", ".four"];
+
+    private static readonly string[] InitialCards = [".ic ", ".nodeset "];
 
     /// <summary>LTspice's own cards that say nothing about the circuit.</summary>
     private static readonly string[] Dropped = [".backanno"];
@@ -40,6 +46,7 @@ internal sealed record NgspiceDirective(string Text)
         var saves = ImmutableArray.CreateBuilder<string>();
         var measurements = ImmutableArray.CreateBuilder<Measurement>();
         var sweeps = ImmutableArray.CreateBuilder<ParameterSweep>();
+        var voltages = ImmutableArray.CreateBuilder<(string, string)>();
         var diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
         for (var i = 0; i < lines.Length;)
         {
@@ -54,11 +61,12 @@ internal sealed record NgspiceDirective(string Text)
             var line = string.Join(' ', card.Select((l, n) => n == 0 ? l.Trim() : l.Trim()[1..].Trim()));
             text.AddRange(!Keep(line) ? card.Select(Comment)
                 : line.StartsWith(".param", StringComparison.OrdinalIgnoreCase) && NgspiceTables.Expand(line) is var expanded && expanded != line ? [expanded]
+                : InitialCards.Any(c => line.StartsWith(c, StringComparison.OrdinalIgnoreCase)) && line.Contains(':', StringComparison.Ordinal) ? [WithNodePaths(line)]
                 : card);
             i += count;
         }
 
-        return new NgspiceDirective(string.Join('\n', text)) { Saves = saves.ToImmutable(), Measurements = measurements.ToImmutable(), Sweeps = sweeps.ToImmutable(), Diagnostics = diagnostics.ToImmutable() };
+        return new NgspiceDirective(string.Join('\n', text)) { Saves = saves.ToImmutable(), Measurements = measurements.ToImmutable(), Sweeps = sweeps.ToImmutable(), InitialVoltages = voltages.ToImmutable(), Diagnostics = diagnostics.ToImmutable() };
 
         bool Keep(string line)
         {
@@ -86,6 +94,14 @@ internal sealed record NgspiceDirective(string Text)
                     }
 
                     return false;
+                case ".ic":
+                    voltages.AddRange(Voltage().Matches(line).Select(m => (m.Groups["net"].Value.Trim(), m.Groups["value"].Value)));
+                    if (profile.Analysis is OperatingPoint)
+                    {
+                        Warn(NgspiceCodes.UnsupportedDirective, $"'{line}' has no effect here: ngspice sets initial voltages in a transient only.");
+                    }
+
+                    return true;
                 case ".save":
                     saves.AddRange(words.Skip(1).Where(w => w.Contains('(', StringComparison.Ordinal)));
                     return false;
@@ -120,6 +136,12 @@ internal sealed record NgspiceDirective(string Text)
 
         void Warn(string code, string message) => diagnostics.Add(Diagnostic.Warning(code, message).For(directive.Origin.Object));
     }
+
+    /// <summary>ngspice separates the names of blocks and what is in them with a point: <c>V(x1.out)</c>.</summary>
+    private static string WithNodePaths(string line) => Voltage().Replace(line, m => $"V({NgspiceSignals.NodePath(m.Groups["net"].Value)})={m.Groups["value"].Value}");
+
+    [GeneratedRegex(@"\bV\((?<net>[^()]+)\)\s*=\s*(?<value>\{[^{}]*\}|\S+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Voltage();
 
     private static string Comment(string line) => "* " + line;
 
