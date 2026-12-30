@@ -1,0 +1,18 @@
+* Blocks
+R1 melange_i_R1 0 1k
+Vmelange_i_R1 b melange_i_R1 0
+V1 a 0 1
+X1 a N001 Filter R=1meg
+X2 N001 b Filter gain={2*k}
+.subckt Filter in out params: R=1k gain=2
+C1 melange_i_C1 0 1u
+Vmelange_i_C1 out melange_i_C1 0
+R1 melange_i_R1 out {R}
+Vmelange_i_R1 in melange_i_R1 0
+.param tau={R*1u}
+.model D1 D
+.ends Filter
+.tran 5u 5m
+.param k=3
+.options reltol=1e-4
+.end

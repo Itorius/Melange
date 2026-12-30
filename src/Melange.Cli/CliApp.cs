@@ -14,6 +14,7 @@ using Melange.Schematic;
 using Melange.Simulation;
 using Melange.Simulators.LTspice;
 using Melange.Simulators.LTspice.Library;
+using Melange.Simulators.Ngspice;
 
 namespace Melange.Cli;
 
@@ -29,11 +30,11 @@ public static class CliApp
 
     private const string Help = """
         Usage:
-          melange netlist <project.mproj> [--profile <name>] [--dialect ltspice]
+          melange netlist <project.mproj> [--profile <name>] [--dialect ltspice|ngspice]
               Print the netlist for a simulation profile.
-          melange run <project.mproj> [--profile <name>] [--simulator ltspice] [--simulator-path <exe>] [--timeout <seconds>]
+          melange run <project.mproj> [--profile <name>] [--simulator ltspice|ngspice] [--simulator-path <exe>] [--timeout <seconds>]
               Run a profile and print a summary of the results.
-          melange optimize <project.mproj> [--profile <name>] [--save] [--simulator ltspice] [--simulator-path <exe>] [--timeout <seconds>]
+          melange optimize <project.mproj> [--profile <name>] [--save] [--simulator ltspice|ngspice] [--simulator-path <exe>] [--timeout <seconds>]
               Find the values that reach the goals of a profile's optimizer. --save puts them into the project.
           melange import <schematic.asc> [--output <folder>]
               Make a project from an LTspice schematic, in a new folder (default: next to it, with its name),
@@ -140,7 +141,19 @@ public static class CliApp
         return Usage;
     }
 
-    private static SimulatorRegistry Simulators(string? simulatorPath) => new([new LTspiceBackend(HostEnvironment.Current, simulatorPath)]);
+    /// <summary>Every simulator, LTspice first: it runs a project that does not say what to use.</summary>
+    /// <param name="simulatorPath">Where one of them is, from the command line.</param>
+    /// <param name="simulator">Which one that is; null to go by the name of the program.</param>
+    private static SimulatorRegistry Simulators(string? simulatorPath = null, string? simulator = null)
+    {
+        var isNgspice = simulator is null
+            ? Path.GetFileName(simulatorPath)?.Contains(NgspiceBackend.SimulatorId, StringComparison.OrdinalIgnoreCase) == true
+            : simulator.Equals(NgspiceBackend.SimulatorId, StringComparison.OrdinalIgnoreCase);
+        return new([
+            new LTspiceBackend(HostEnvironment.Current, isNgspice ? null : simulatorPath),
+            new NgspiceBackend(HostEnvironment.Current, isNgspice ? simulatorPath : null),
+        ]);
+    }
 
     private static NetlistService Netlists() => new(Catalog());
 
@@ -233,7 +246,7 @@ public static class CliApp
         }
 
         var profile = PickProfile(session, arguments.Option("profile"));
-        var backend = Backend(Simulators(null), arguments.Option("dialect"), session.Project.PreferredSimulator, "dialect");
+        var backend = Backend(Simulators(), arguments.Option("dialect"), session.Project.PreferredSimulator, "dialect");
 
         var result = Netlists().Netlist(session.Schematic, profile, backend.Dialect, $"{session.Project.Name} - {profile.Name}");
         WriteDiagnostics(result.Diagnostics, session.Schematic, error);
@@ -343,7 +356,8 @@ public static class CliApp
     /// <summary>The simulator to run on; null, and says so, when it is not installed.</summary>
     private static async Task<(ISimulatorBackend Backend, SimulatorInstallation Installation)?> LocateAsync(Arguments arguments, DocumentSession session, TextWriter error, CancellationToken cancellationToken)
     {
-        var backend = Backend(Simulators(arguments.Option("simulator-path")), arguments.Option("simulator"), session.Project.PreferredSimulator, "simulator");
+        var chosen = arguments.Option("simulator") ?? session.Project.PreferredSimulator ?? LTspiceBackend.SimulatorId;
+        var backend = Backend(Simulators(arguments.Option("simulator-path"), chosen), arguments.Option("simulator"), session.Project.PreferredSimulator, "simulator");
         var installation = (await backend.DetectAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault();
         if (installation is null)
         {
@@ -424,7 +438,7 @@ public static class CliApp
         Dataset? dataset;
         try
         {
-            dataset = ResultsService.Open(path, Simulators(null));
+            dataset = ResultsService.Open(path, Simulators());
         }
         catch (Exception e) when (e is RawFormatException or IOException or UnauthorizedAccessException)
         {

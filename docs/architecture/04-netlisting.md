@@ -95,7 +95,7 @@ A part inside a block gets its deviation through a parameter of the `.subckt`, s
 
 ## Dialects
 
-Each simulator package provides an `INetlistDialect`; `LTspiceDialect` is the only one so far:
+Each simulator package provides an `INetlistDialect`; there are `LTspiceDialect` and `NgspiceDialect`:
 
 ```csharp
 public interface INetlistDialect
@@ -116,8 +116,15 @@ What a dialect cannot express is an error or a warning. It is never dropped sile
 The LTspice dialect writes `.step` for sweeps, `.meas` for measurements and, unless the profile allows compressed waveforms,
 `.options plotwinsize=0`, because LTspice compresses them lossily by default.
 
-Other simulators differ in more than syntax, which is why sweeps and measurements are data in the profile and not text. ngspice, for
-example, has no `.step`: Melange would have to run the circuit once per value.
+Simulators differ in more than syntax, which is why sweeps and measurements are data in the profile and not text. The ngspice dialect:
+
+- **Sweeps and tolerance runs** are refused with an error for now, because ngspice has no `.step`.
+- **Measurements** are written as comments. `NgspiceMeasurements` works them out from the results, since ngspice's own `.meas` differs
+  from LTspice's.
+- **Currents** are read with a 0 V source in series with a part where ngspice cannot save them. These sources stay hidden.
+- **Sources** get a rewritten waveform where the two differ, such as relative times in a PWL list.
+- **Text from users** may not start other programs: `.control` blocks, `*#` lines and the models `d_process` and `d_cosim` are refused,
+  also in model files that the netlist includes.
 
 ## Name sanitization
 

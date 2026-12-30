@@ -1,0 +1,8 @@
+* Resistor divider
+R1 melange_i_R1 out 1k
+Vmelange_i_R1 in melange_i_R1 0
+R2 melange_i_R2 0 2k
+Vmelange_i_R2 out melange_i_R2 0
+V1 in 0 10
+.dc V1 0 10 500m
+.end

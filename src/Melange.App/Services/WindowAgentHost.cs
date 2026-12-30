@@ -33,7 +33,14 @@ internal sealed class WindowAgentHost(MainWindow window, SimulatorRegistry simul
     public Task<T> InvokeAsync<T>(Func<T> action) => Dispatcher.UIThread.InvokeAsync(action).GetTask();
 
     public Task<SimulatorInstallation?> LocateAsync(ISimulatorBackend backend, CancellationToken cancellationToken) =>
-        Dispatcher.UIThread.InvokeAsync(async () => (await window.LocateSimulator(cancellationToken).ConfigureAwait(true)).Installation);
+        Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            // The window knows the place from the settings, but only for its own simulator.
+            var choice = await window.LocateSimulator(cancellationToken).ConfigureAwait(true);
+            return choice.Backend.Id == backend.Id
+                ? choice.Installation
+                : (await backend.DetectAsync(cancellationToken).ConfigureAwait(true)).FirstOrDefault();
+        });
 
     public Task<RunResult> RunAsync(string profile, ISimulatorBackend backend, SimulatorInstallation installation, SimulationRunOptions options) =>
         Dispatcher.UIThread.InvokeAsync(() => window.Run.RunForAgentAsync(profile, backend, installation, options.Timeout));

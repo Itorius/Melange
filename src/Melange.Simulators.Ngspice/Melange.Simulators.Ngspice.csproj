@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Melange.Simulation\Melange.Simulation.csproj" />
+    <ProjectReference Include="..\Melange.Library\Melange.Library.csproj" />
+  </ItemGroup>
+
+</Project>

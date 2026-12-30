@@ -6,6 +6,7 @@ using Melange.Core.Diagnostics;
 using Melange.Core.Units;
 using Melange.Library;
 using Melange.Netlist;
+using static Melange.Netlist.NetlistNames;
 
 namespace Melange.Simulators.LTspice;
 
@@ -90,7 +91,7 @@ public sealed partial class LTspiceDialect : INetlistDialect
 
         foreach (var measurement in document.Profile.Measurements)
         {
-            foreach (var vector in Vectors(measurement).Where(v => MapResult(document, v) is null))
+            foreach (var vector in MeasurementCards.Vectors(measurement).Where(v => MapResult(document, v) is null))
             {
                 diagnostics.Add(Diagnostic.Warning(UnknownMeasureVectorCode, $"Measurement {measurement.Name} uses {vector}, which {(document.Profile.Analysis is Noise ? "is not V(onoise), V(inoise) or a part, such as V(R1)" : "does not name a node or element of this circuit")}."));
             }
@@ -214,7 +215,7 @@ public sealed partial class LTspiceDialect : INetlistDialect
 
     /// <summary>The measurements and options.</summary>
     private static IEnumerable<string> OutputLines(NetlistDocument document) =>
-        document.Profile.Measurements.Select(m => MeasureLine(document, m)).OfType<string>()
+        document.Profile.Measurements.Select(m => MeasurementCards.Write(document, m)).OfType<string>()
             .Concat(document.Profile.CompressWaveforms ? [] : [".options plotwinsize=0"])
             .Concat(document.Profile.Options.Where(o => document.Profile.CompressWaveforms || o.Key != "plotwinsize").Select(o => $".options {o.Key}={o.Value}"));
 
@@ -242,69 +243,6 @@ public sealed partial class LTspiceDialect : INetlistDialect
             .. prefixes.Overlaps(["M", "J"]) ? ["Id", "Ig", "Is"] : (string[])[],
         ];
         return levels.Select(level => ".save " + string.Join(' ', kinds.Select(k => $"{k}({level}*)")));
-    }
-
-    /// <summary>The element a user name refers to: its netlist name or its designator.</summary>
-    private static NetlistElement? FindElement(NetlistDocument document, string name) =>
-        document.Elements.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase))
-        ?? document.Elements.FirstOrDefault(e => string.Equals(e.Designator, name, StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>An element inside a block, by its path in netlist names or in the user's (<c>X1:R1</c>).</summary>
-    private static ElementInfo? FindInBlock(NetlistDocument document, string path) =>
-        document.SourceMap.ElementOf(path)
-        ?? document.SourceMap.Elements.Values.FirstOrDefault(e => string.Equals(e.DisplayName, path, StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>A node by its netlist name or the user's net name.</summary>
-    private static string? FindNode(NetlistDocument document, string name) =>
-        document.SourceMap.NodeOf(name)?.Node
-        ?? document.SourceMap.Nodes.Values.FirstOrDefault(n => string.Equals(n.DisplayName, name, StringComparison.OrdinalIgnoreCase))?.Node;
-
-    /// <summary>
-    /// Rewrites <c>V(net)</c>, <c>V(a,b)</c> and <c>I(element)</c> with netlist names; null when a
-    /// name is unknown. Other forms (wildcards, device currents such as <c>Ib(Q1)</c>) pass through.
-    /// </summary>
-    private static string? MapVector(NetlistDocument document, string vector)
-    {
-        var open = vector.IndexOf('(', StringComparison.Ordinal);
-        if (open <= 0 || !vector.EndsWith(')') || vector.Contains('*', StringComparison.Ordinal) || vector.Contains('?', StringComparison.Ordinal))
-        {
-            return vector;
-        }
-
-        var kind = vector[..open];
-        var arguments = vector[(open + 1)..^1].Split(',');
-        if (kind.Equals("V", StringComparison.OrdinalIgnoreCase))
-        {
-            var nodes = arguments.Select(a => FindNode(document, a.Trim())).ToList();
-            return nodes.Any(n => n is null) ? null : $"V({string.Join(',', nodes)})";
-        }
-
-        if (kind.Equals("I", StringComparison.OrdinalIgnoreCase) && arguments.Length == 1)
-        {
-            var name = arguments[0].Trim();
-            return FindElement(document, name)?.Name is { } element ? $"I({element})"
-                : FindInBlock(document, name) is { } inside ? $"I({inside.Element})"
-                : null;
-        }
-
-        return vector;
-    }
-
-    /// <summary>
-    /// A vector of the profile's results in netlist names. Noise results have the names of parts where others have those of
-    /// nets: <c>V(R1)</c> is what R1 adds to the output noise.
-    /// </summary>
-    private static string? MapResult(NetlistDocument document, string vector)
-    {
-        if (document.Profile.Analysis is not Noise || !vector.StartsWith("V(", StringComparison.OrdinalIgnoreCase) || !vector.EndsWith(')'))
-        {
-            return MapVector(document, vector);
-        }
-
-        var name = vector[2..^1].Trim();
-        return name.ToLowerInvariant() is "onoise" or "inoise" ? vector
-            : (FindElement(document, name)?.Name ?? FindInBlock(document, name)?.Element) is { } element ? $"V({element})"
-            : null;
     }
 
     private static string? AnalysisLine(NetlistDocument document, SimulationAnalysis? analysis) => analysis switch
@@ -395,68 +333,6 @@ public sealed partial class LTspiceDialect : INetlistDialect
 
         return string.Join(' ', parts);
     }
-
-    private static IEnumerable<string> Vectors(Measurement measurement) => measurement switch
-    {
-        RangeMeasurement range => [range.Vector],
-        ValueAtMeasurement at => [at.Vector],
-        ValueWhenMeasurement valueWhen => [valueWhen.Vector, valueWhen.When.Vector],
-        IntervalMeasurement interval => [interval.Trigger.Vector, interval.Target.Vector],
-        _ => [],
-    };
-
-    /// <summary>
-    /// <c>.meas &lt;analysis&gt; &lt;name&gt; ...</c> in LTspice's syntax, or null for a measurement or analysis it has
-    /// no form for.
-    /// </summary>
-    private static string? MeasureLine(NetlistDocument document, Measurement measurement)
-    {
-        var analysis = document.Profile.Analysis switch
-        {
-            OperatingPoint => "OP",
-            DcSweep => "DC",
-            Ac => "AC",
-            Tran => "TRAN",
-            Noise => "NOISE",
-            _ => null,
-        };
-        string Vector(string vector) => MapResult(document, vector) ?? vector;
-        string WhenText(Crossing crossing) =>
-            $"{Vector(crossing.Vector)}={Spice(crossing.Level)} {Edge(crossing.Edge)}={(crossing.Occurrence is { } n ? n.ToString(CultureInfo.InvariantCulture) : "LAST")}";
-
-        var body = measurement switch
-        {
-            RangeMeasurement range => $"{Statistic(range.Statistic)} {Vector(range.Vector)}"
-                + (range.From is { } from ? $" FROM={Spice(from)}" : "")
-                + (range.To is { } to ? $" TO={Spice(to)}" : ""),
-            ValueAtMeasurement at => $"FIND {Vector(at.Vector)}" + (at.At is { } point ? $" AT={Spice(point)}" : ""),
-            ValueWhenMeasurement valueWhen => $"FIND {Vector(valueWhen.Vector)} WHEN {WhenText(valueWhen.When)}",
-            IntervalMeasurement interval => $"TRIG {TrigTarg(interval.Trigger)} TARG {TrigTarg(interval.Target)}",
-            _ => null,
-        };
-        return analysis is null || body is null ? null : $".meas {analysis} {measurement.Name} {body}";
-
-        // TRIG and TARG take the level as VAL=, unlike WHEN.
-        string TrigTarg(Crossing crossing) =>
-            $"{Vector(crossing.Vector)} VAL={Spice(crossing.Level)} {Edge(crossing.Edge)}={(crossing.Occurrence is { } n ? n.ToString(CultureInfo.InvariantCulture) : "LAST")}";
-    }
-
-    private static string Statistic(RangeStatistic statistic) => statistic switch
-    {
-        RangeStatistic.Average => "AVG",
-        RangeStatistic.Rms => "RMS",
-        RangeStatistic.Min => "MIN",
-        RangeStatistic.Max => "MAX",
-        RangeStatistic.PeakToPeak => "PP",
-        _ => "INTEG",
-    };
-
-    private static string Edge(CrossingEdge edge) => edge switch
-    {
-        CrossingEdge.Rise => "RISE",
-        CrossingEdge.Fall => "FALL",
-        _ => "CROSS",
-    };
 
     private static string Frequencies(AcSweepType sweep, int points, Frequency start, Frequency stop, IEnumerable<Frequency> list)
     {

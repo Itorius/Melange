@@ -11,6 +11,7 @@
     <ProjectReference Include="..\Melange.Mcp\Melange.Mcp.csproj" />
     <!-- Composition root: registers the simulator backends; every use case goes through Application. -->
     <ProjectReference Include="..\Melange.Simulators.LTspice\Melange.Simulators.LTspice.csproj" />
+    <ProjectReference Include="..\Melange.Simulators.Ngspice\Melange.Simulators.Ngspice.csproj" />
   </ItemGroup>
 
 </Project>

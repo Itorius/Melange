@@ -11,7 +11,8 @@
 
 Draw a schematic, set up an analysis, run it and explore the results, all in one window. Melange has no simulation
 engine of its own: it runs [LTspice](https://www.analog.com/en/resources/design-tools-and-calculators/ltspice-simulator.html),
-which you install separately. Support for ngspice and QSPICE is planned.
+which you install separately. The [command line](#command-line) can also run [ngspice](https://ngspice.sourceforge.io);
+ngspice in the app and QSPICE are planned.
 
 > [!NOTE]
 > Melange is at an early stage and is developed on Windows. Expect rough edges, and please
@@ -26,7 +27,7 @@ which you install separately. Support for ngspice and QSPICE is planned.
 - **Results:** live plots while LTspice runs, cursors, expressions, spectrum and distortion, gain and phase margin, and
   earlier runs drawn over the current one. Click a wire or a part to plot its voltage or current.
 - **Optimizer:** finds part values that reach a goal, such as a cutoff frequency, from standard series if you like.
-- **LTspice files:** import and export `.asc` schematics, and open any LTspice `.raw` file.
+- **LTspice files:** import and export `.asc` schematics, and open any `.raw` file from LTspice or ngspice.
 - **Export:** schematics as PDF, SVG or PNG, plots as images or PDF, and data as CSV.
 - **AI agents:** an [MCP server](#ai-agents-mcp) lets an assistant such as Claude draw, simulate and measure.
 
@@ -38,7 +39,7 @@ Projects are plain JSON files that work well in git.
 |---|---|---|
 | **Windows 10 and 11 (x64)** | Installer | LTspice |
 | **macOS** | [From source](#build-from-source), untested | LTspice for Mac, untested |
-| **Linux** | [From source](#build-from-source) | Not yet: Melange does not run LTspice under Wine |
+| **Linux** | [From source](#build-from-source) | ngspice, from the command line. Melange does not run LTspice under Wine |
 
 1. Download `Melange-<version>-Setup.exe` from the [latest release](https://github.com/Itorius/Melange/releases/latest)
    and run it. It needs no administrator rights and includes .NET. The installer is not signed, so Windows may warn
@@ -92,7 +93,8 @@ dotnet run --project src/Melange.Cli -- netlist samples/rc-lowpass --profile Tra
 dotnet run --project src/Melange.Cli -- export samples/rc-lowpass --output rc.asc
 ```
 
-`run` and `optimize` need LTspice. `--help` lists every command and option.
+`run` and `optimize` use LTspice, or ngspice with `--simulator ngspice`, for profiles without sweeps and
+tolerances. `--help` lists every command and option.
 
 ## Build from source
 
@@ -104,7 +106,7 @@ cd Melange
 dotnet run --project src/Melange.App
 ```
 
-Run the tests with `dotnet test --solution Melange.slnx`. Those that need LTspice are skipped when it is not installed.
+Run the tests with `dotnet test --solution Melange.slnx`. Those that need LTspice or ngspice are skipped when it is not installed.
 
 - [Architecture](docs/architecture/README.md): how Melange is built, and the [roadmap](docs/architecture/08-roadmap.md)
 - [Installer and updates](docs/architecture/12-releases.md): how a release is made

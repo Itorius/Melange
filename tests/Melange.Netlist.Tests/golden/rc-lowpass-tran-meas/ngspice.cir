@@ -1,0 +1,19 @@
+* RC low-pass
+C1 melange_i_C1 0 1u
+Vmelange_i_C1 out melange_i_C1 0
+R1 melange_i_R1 out 1k
+Vmelange_i_R1 in melange_i_R1 0
+V1 in 0 PULSE(0 1 0 1n 1n 5m 10m) AC 1
+.tran 10u 10m
+* measured by Melange: .meas TRAN vavg AVG V(out) FROM=1m TO=5m
+* measured by Melange: .meas TRAN vpp PP V(out)
+* measured by Melange: .meas TRAN vrms RMS V(out) FROM=1m
+* measured by Melange: .meas TRAN vmin MIN V(out) TO=2m
+* measured by Melange: .meas TRAN vmax MAX V(out)
+* measured by Melange: .meas TRAN charge INTEG I(R1)
+* measured by Melange: .meas TRAN v1ms FIND V(out) AT=1m
+* measured by Melange: .meas TRAN vhalf FIND V(in) WHEN V(out)=500m RISE=1
+* measured by Melange: .meas TRAN vlast FIND V(out) WHEN V(in)=500m FALL=LAST
+* measured by Melange: .meas TRAN trise TRIG V(out) VAL=100m RISE=1 TARG V(out) VAL=900m RISE=1
+* measured by Melange: .meas TRAN tcross TRIG V(in) VAL=500m CROSS=2 TARG V(out) VAL=500m CROSS=2
+.end

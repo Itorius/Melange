@@ -19,6 +19,7 @@
     <Project Path="src/Melange.Schematic/Melange.Schematic.csproj" />
     <Project Path="src/Melange.Simulation/Melange.Simulation.csproj" />
     <Project Path="src/Melange.Simulators.LTspice/Melange.Simulators.LTspice.csproj" />
+    <Project Path="src/Melange.Simulators.Ngspice/Melange.Simulators.Ngspice.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Melange.Analysis.Tests/Melange.Analysis.Tests.csproj" />
@@ -38,5 +39,6 @@
     <Project Path="tests/Melange.Simulation.IntegrationTests/Melange.Simulation.IntegrationTests.csproj" />
     <Project Path="tests/Melange.Simulation.Tests/Melange.Simulation.Tests.csproj" />
     <Project Path="tests/Melange.Simulators.LTspice.Tests/Melange.Simulators.LTspice.Tests.csproj" />
+    <Project Path="tests/Melange.Simulators.Ngspice.Tests/Melange.Simulators.Ngspice.Tests.csproj" />
   </Folder>
 </Solution>

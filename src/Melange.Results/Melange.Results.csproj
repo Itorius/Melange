@@ -9,4 +9,8 @@
     <ProjectReference Include="..\Melange.Core\Melange.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Melange.Results.Tests" />
+  </ItemGroup>
+
 </Project>

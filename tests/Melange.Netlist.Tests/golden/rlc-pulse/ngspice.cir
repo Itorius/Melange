@@ -1,0 +1,10 @@
+* Series RLC
+C1 melange_i_C1 0 1u ic=0
+Vmelange_i_C1 out melange_i_C1 0
+L1 N001 out 100u
+R1 melange_i_R1 N001 10
+Vmelange_i_R1 in melange_i_R1 0
+V1 in 0 PULSE(0 5 0 10n 10n 50u 100u)
+.tran 100n 200u 0 100n uic
+.options reltol=1e-4
+.end

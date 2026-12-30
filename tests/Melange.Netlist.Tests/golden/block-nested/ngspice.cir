@@ -1,0 +1,20 @@
+* Blocks
+R1 melange_i_R1 0 1k
+Vmelange_i_R1 b melange_i_R1 0
+V1 VCC 0 1
+X1 VCC b Two_stages
+.subckt Two_stages in out
+R1 melange_i_R1 VCC 10k
+Vmelange_i_R1 out melange_i_R1 0
+X1 in N001 Filter
+X2 N001 out Filter
+.ends Two_stages
+.subckt Filter in out
+C1 melange_i_C1 0 1u
+Vmelange_i_C1 out melange_i_C1 0
+R1 melange_i_R1 out 1k
+Vmelange_i_R1 in melange_i_R1 0
+.ends Filter
+.global VCC
+.tran 5u 5m
+.end

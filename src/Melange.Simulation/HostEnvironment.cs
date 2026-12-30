@@ -42,7 +42,13 @@ public sealed record HostEnvironment(
         Folder(Environment.SpecialFolder.ProgramFilesX86),
         Folder(Environment.SpecialFolder.UserProfile),
         Folder(Environment.SpecialFolder.MyDocuments),
-        FileVersion);
+        FileVersion)
+    {
+        SearchPath = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+    };
+
+    /// <summary>The folders of PATH, where programs are looked for by name.</summary>
+    public IReadOnlyList<string> SearchPath { get; init; } = [];
 
     private static string? Folder(Environment.SpecialFolder folder) =>
         Environment.GetFolderPath(folder) is { Length: > 0 } path ? path : null;

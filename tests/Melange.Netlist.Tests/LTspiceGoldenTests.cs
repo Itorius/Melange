@@ -3,6 +3,7 @@ using Melange.Core.Units;
 using Melange.Library;
 using Melange.Schematic;
 using Melange.Simulators.LTspice;
+using Melange.Simulators.Ngspice;
 
 namespace Melange.Netlist.Tests;
 
@@ -20,6 +21,16 @@ public class LTspiceGoldenTests
         Assert.Empty(artifact.Diagnostics);
         Assert.Equal(".net", artifact.FileExtension);
         return artifact;
+    }
+
+    /// <summary>Compares the netlists for LTspice and ngspice, neither of which may have anything to complain about.</summary>
+    private static void Verify(string caseName, SchematicDocument schematic, SimulationProfile profile, string title)
+    {
+        Golden.Verify(caseName, "ltspice.net", Write(schematic, profile, title).Text);
+        var ngspice = new NgspiceDialect().Write(Elaborator.Elaborate(schematic, profile, title).Document);
+        Assert.Empty(ngspice.Diagnostics);
+        Assert.Equal(".cir", ngspice.FileExtension);
+        Golden.Verify(caseName, "ngspice.cir", ngspice.Text);
     }
 
     /// <summary>V1 (in to 0), R1 (in to out), R2 (out to 0).</summary>
@@ -59,7 +70,7 @@ public class LTspiceGoldenTests
         var (circuit, _, _, _) = Circuit.RcLowPass();
         var profile = new SimulationProfile("Transient", new Tran(new Time(5e-3), new Time(1e-6))) { Saves = ["V(out)", "V(in)"] };
 
-        Golden.Verify("rc-lowpass-tran", "ltspice.net", Write(circuit.Document(), profile, "RC low-pass").Text);
+        Verify("rc-lowpass-tran", circuit.Document(), profile, "RC low-pass");
     }
 
     [Fact]
@@ -68,7 +79,7 @@ public class LTspiceGoldenTests
         var (circuit, _, _, _) = Circuit.RcLowPass();
         var profile = new SimulationProfile("Bode", new Ac(AcSweepType.Decade, 100, new Frequency(1), new Frequency(1e6)));
 
-        Golden.Verify("rc-lowpass-ac", "ltspice.net", Write(circuit.Document(), profile, "RC low-pass").Text);
+        Verify("rc-lowpass-ac", circuit.Document(), profile, "RC low-pass");
     }
 
     [Fact]
@@ -143,13 +154,13 @@ public class LTspiceGoldenTests
             ],
         };
 
-        Golden.Verify("rc-lowpass-tran-meas", "ltspice.net", Write(circuit.Document(), profile, "RC low-pass").Text);
+        Verify("rc-lowpass-tran-meas", circuit.Document(), profile, "RC low-pass");
     }
 
     [Fact]
     public void Divider_operating_point()
     {
-        Golden.Verify("divider-op", "ltspice.net", Write(Divider().Document(), new SimulationProfile("Bias", new OperatingPoint()), "Resistor divider").Text);
+        Verify("divider-op", Divider().Document(), new SimulationProfile("Bias", new OperatingPoint()), "Resistor divider");
     }
 
     [Fact]
@@ -157,7 +168,7 @@ public class LTspiceGoldenTests
     {
         var profile = new SimulationProfile("Sweep", new DcSweep("V1", 0, 10, 0.5)) { CompressWaveforms = true };
 
-        Golden.Verify("divider-dc", "ltspice.net", Write(Divider().Document(), profile, "Resistor divider").Text);
+        Verify("divider-dc", Divider().Document(), profile, "Resistor divider");
     }
 
     [Fact]
@@ -166,7 +177,7 @@ public class LTspiceGoldenTests
         var profile = new SimulationProfile("Ring", new Tran(new Time(200e-6), Start: new Time(0), MaxStep: new Time(100e-9), UseInitialConditions: true))
             .WithOption("reltol", "1e-4");
 
-        Golden.Verify("rlc-pulse", "ltspice.net", Write(Rlc().Document(), profile, "Series RLC").Text);
+        Verify("rlc-pulse", Rlc().Document(), profile, "Series RLC");
     }
 
     [Fact]
@@ -321,7 +332,7 @@ public class LTspiceGoldenTests
         {
             Measurements = [new RangeMeasurement("total", RangeStatistic.Integral, "V(onoise)"), new RangeMeasurement("part", RangeStatistic.Integral, "V(r1)")],
         };
-        Golden.Verify("divider-noise", "ltspice.net", Write(Divider().Document(), profile, "Divider noise").Text);
+        Verify("divider-noise", Divider().Document(), profile, "Divider noise");
     }
 
     [Theory]

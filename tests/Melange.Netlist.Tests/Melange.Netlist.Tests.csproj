@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Melange.Netlist\Melange.Netlist.csproj" />
     <ProjectReference Include="..\..\src\Melange.Simulators.LTspice\Melange.Simulators.LTspice.csproj" />
+    <ProjectReference Include="..\..\src\Melange.Simulators.Ngspice\Melange.Simulators.Ngspice.csproj" />
   </ItemGroup>
 
 </Project>

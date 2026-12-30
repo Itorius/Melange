@@ -89,6 +89,26 @@ public class CliTests
     }
 
     [Fact]
+    public async Task Netlist_can_be_written_for_ngspice()
+    {
+        var (exit, text, err) = await Run("netlist", Repo.Path("samples", "rc-lowpass"), "--profile", "Transient", "--dialect", "ngspice");
+
+        Assert.Equal(CliApp.Success, exit);
+        Assert.Equal("", err);
+        Assert.Contains("\n.tran ", text, StringComparison.Ordinal);
+        Assert.Contains("\nVmelange_i_R1 in ", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Vectors_reads_the_raw_files_of_ngspice()
+    {
+        var (exit, text, _) = await Run("vectors", Repo.Path("tests", "fixtures", "ngspice", "tran.raw"), "--names", "V(out)", "--max-points", "2");
+
+        Assert.Equal(CliApp.Success, exit);
+        Assert.StartsWith("time\tV(out)\n", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Vectors_prints_sampled_columns_from_any_LTspice_raw_file()
     {
         var (exit, text, _) = await Run("vectors", Repo.Path("tests", "fixtures", "ltspice", "tran.raw"), "--names", "v(out)", "--max-points", "4");
@@ -138,12 +158,12 @@ public class CliTests
     {
         var folder = Repo.CopySample("rc-lowpass");
         var project = Path.Combine(folder, "rc-lowpass.mproj");
-        await File.WriteAllTextAsync(project, (await File.ReadAllTextAsync(project, TestContext.Current.CancellationToken)).Replace("\"simulator\": \"ltspice\"", "\"simulator\": \"ngspice\"", StringComparison.Ordinal), TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(project, (await File.ReadAllTextAsync(project, TestContext.Current.CancellationToken)).Replace("\"simulator\": \"ltspice\"", "\"simulator\": \"qspice\"", StringComparison.Ordinal), TestContext.Current.CancellationToken);
 
         var (exit, _, err) = await Run("netlist", folder, "--profile", "Transient");
 
         Assert.Equal(CliApp.Failure, exit);
-        Assert.Contains("ngspice", err, StringComparison.Ordinal);
+        Assert.Contains("qspice", err, StringComparison.Ordinal);
     }
 
     [Fact]

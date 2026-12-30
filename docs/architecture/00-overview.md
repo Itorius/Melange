@@ -10,8 +10,8 @@ One modern, consistent desktop application covering the whole SPICE loop:
 4. **View results** (waveforms, Bode plots, cursors, measurements, cross-probing back to the schematic).
 
 The value proposition is the *frontend*: a better editor and viewer than the
-simulators ship with. LTspice is the only simulator supported today. The design leaves room for others, so that the same
-circuit can run on several engines; ngspice and QSPICE are planned ([08](08-roadmap.md)).
+simulators ship with. The design lets the same circuit run on several engines. LTspice is supported
+everywhere, ngspice from the command line so far ([05](05-simulators.md#ngspice)), and QSPICE is planned ([08](08-roadmap.md)).
 
 No simulator is bundled. Melange uses the LTspice that is installed, its component library included, and can start its
 installer on Windows ([05](05-simulators.md#provisioning)).

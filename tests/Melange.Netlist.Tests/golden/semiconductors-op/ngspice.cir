@@ -1,0 +1,18 @@
+* Semiconductors
+D1 melange_i_D1 c1 D
+Vmelange_i_D1 vcc melange_i_D1 0
+M2 melange_id_M2 melange_ig_M2 melange_is_M2 melange_ib_M2 Mine l=1u w=10u
+Vmelange_id_M2 c1 melange_id_M2 0
+Vmelange_ig_M2 c1 melange_ig_M2 0
+Vmelange_is_M2 vcc melange_is_M2 0
+Vmelange_ib_M2 vcc melange_ib_M2 0
+Q1 melange_ic_Q1 melange_ib_Q1 melange_ie_Q1 NPN
+Vmelange_ic_Q1 c1 melange_ic_Q1 0
+Vmelange_ib_Q1 vcc melange_ib_Q1 0
+Vmelange_ie_Q1 0 melange_ie_Q1 0
+V1 vcc 0 5
+.model D D
+.model NPN NPN
+.op
+.model Mine PMOS(VTO=-1)
+.end

@@ -1,0 +1,13 @@
+* RC low-pass in a block
+V1 in 0 PULSE(0 1 0 1u 1u 5m 10m)
+X1 in out lp
+.subckt lp a b
+R1 melange_i_R1 b 1k
+Vmelange_i_R1 a melange_i_R1 0
+C1 b 0 1u
+.ends lp
+.tran 50u 1m
+* measured by Melange: .meas TRAN v1ms FIND V(out) AT=1m
+* measured by Melange: .meas TRAN trise TRIG V(out) VAL=100m RISE=1 TARG V(out) VAL=500m RISE=1
+* measured by Melange: .meas TRAN never FIND V(in) WHEN V(out)=2 RISE=1
+.end

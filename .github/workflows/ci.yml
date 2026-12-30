@@ -71,6 +71,7 @@ jobs:
           dotnet test --solution Melange.slnx --no-build --configuration Release \
             --results-directory TestResults \
             --filter-not-trait "Requires=ltspice" \
+            --filter-not-trait "Requires=ngspice" \
             --report-xunit-trx
 
       - name: Upload test results

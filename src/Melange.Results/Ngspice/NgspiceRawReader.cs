@@ -1,0 +1,481 @@
+using System.Globalization;
+using System.IO.MemoryMappedFiles;
+using System.Numerics;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Melange.Results.Ngspice;
+
+/// <summary>
+/// Reads ngspice's raw files, binary (<c>Binary:</c>, all float64) and text (<c>Values:</c>), real and complex. A file can hold
+/// several plots after each other. Vectors get the names LTspice uses, so the rest of Melange knows one set of names: node
+/// <c>x1.x2.out</c> is <c>V(x1:x2:out)</c>, and the current of <c>l.x1.l1</c> is <c>I(x1:l1)</c>. The 0 V sources with which Melange
+/// measures the currents of other parts (<c>vmelange_i_r1</c>) become the currents of those parts, and their nodes are left
+/// out, as are nodes inside devices (<c>q1#base</c>). Binary data is memory-mapped and read on demand; dispose the dataset to
+/// release the file. ngspice fills in the number of points when the run ends, so what a stopped run wrote is counted.
+/// Checked with ngspice 42 and 47.
+/// </summary>
+public static partial class NgspiceRawReader
+{
+    private const int MaxHeaderBytes = 1 << 24;
+    private const int ProbeBytes = 4096;
+
+    /// <summary>Starts the names of what Melange adds to a netlist for itself.</summary>
+    private const string AddedPrefix = "melange_";
+
+    /// <param name="path">The file.</param>
+    /// <param name="sweep">What a DC sweep swept (<c>V1</c>), which the file does not say; null when not known.</param>
+    public static Dataset Open(string path, string? sweep = null)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        MemoryMappedFile? map = null;
+        MemoryMappedViewAccessor? accessor = null;
+        try
+        {
+            var reads = new long[1];
+            var plots = new List<Plot>();
+            var title = "";
+            while (ReadHeader(path, file) is { } header)
+            {
+                title = plots.Count == 0 ? header.Title : title;
+                List<IVectorStorage> storages;
+                if (!header.IsBinary)
+                {
+                    storages = ReadText(path, file, header);
+                }
+                else
+                {
+                    var width = RawStorage.SizeOf(header.Element);
+                    var start = file.Position;
+                    var stopped = header.Points == 0;
+                    if (stopped)
+                    {
+                        header = header with { Points = CountRows(file, header, width) };
+                    }
+
+                    var length = (long)width * header.Variables.Count * header.Points;
+                    if (file.Length < start + length)
+                    {
+                        throw new RawFormatException($"{path} is cut short: {file.Length} bytes, expected at least {start + length}.");
+                    }
+
+                    if (length > 0 && accessor is null)
+                    {
+                        map = MemoryMappedFile.CreateFromFile(file, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: true);
+                        accessor = map.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
+                    }
+
+                    storages = [.. Enumerable.Range(0, header.Variables.Count).Select(c =>
+                        (IVectorStorage)new MappedStorage(accessor, header.Points, header.Element, start + (c * width), (long)width * header.Variables.Count, reads, absolute: false))];
+
+                    // Nothing follows the plot of a run that was stopped, except the start of a row.
+                    file.Position = stopped ? file.Length : start + length;
+                }
+
+                plots.Add(PlotOf(header, storages, sweep));
+            }
+
+            if (plots.Count == 0)
+            {
+                throw new RawFormatException($"{path} has no results.");
+            }
+
+            // The totals of a noise analysis follow from its densities, which come first.
+            if (plots.Exists(p => p is { Kind: AnalysisKind.Noise, Scale: not null }))
+            {
+                plots.RemoveAll(p => p is { Kind: AnalysisKind.Noise, Scale: null });
+            }
+
+            return new Dataset(path, title, plots, () => Interlocked.Read(ref reads[0]), new Disposables(accessor, map, file));
+        }
+        catch
+        {
+            accessor?.Dispose();
+            map?.Dispose();
+            file.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Whether the file starts like one ngspice wrote. LTspice's have lines of their own, or are not 8-bit text.</summary>
+    public static bool CanRead(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var buffer = new byte[ProbeBytes];
+            var text = Encoding.Latin1.GetString(buffer, 0, stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false));
+            if (!text.StartsWith("Title:", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            var end = text.IndexOf("\nVariables:", StringComparison.Ordinal);
+            var head = end < 0 ? text : text[..end];
+            return Command().Match(head) is { Success: true } command
+                ? command.Groups[1].Value.StartsWith("ngspice", StringComparison.OrdinalIgnoreCase)
+                : end >= 0 && !head.Contains("\nOffset:", StringComparison.Ordinal);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    private sealed record Header(string Title, string PlotName, bool IsComplex, IReadOnlyList<(string Name, string Type, bool IsLog)> Variables, int Points, bool IsBinary)
+    {
+        public RawElement Element => IsComplex ? RawElement.Complex : RawElement.Double;
+    }
+
+    /// <summary>Reads the header at the file's position and stops after it; null at the end of the file.</summary>
+    private static Header? ReadHeader(string path, FileStream file)
+    {
+        string title = "", plotName = "", flags = "";
+        int? variableCount = null, points = null;
+        var variables = new List<(string, string, bool)>();
+        var start = file.Position;
+        var any = false;
+        while (ReadLine(file) is { } line)
+        {
+            if (file.Position - start > MaxHeaderBytes)
+            {
+                throw new RawFormatException($"{path}: the header does not end.");
+            }
+
+            if (line.Length == 0)
+            {
+                continue;
+            }
+
+            if (!any && !line.StartsWith("Title:", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new RawFormatException($"{path}: '{(line.Length > 40 ? line[..40] : line)}' is not the start of a plot.");
+            }
+
+            any = true;
+            var colon = line.IndexOf(':', StringComparison.Ordinal);
+            var value = colon < 0 ? "" : line[(colon + 1)..].Trim();
+            switch (colon < 0 ? "" : line[..colon].ToLowerInvariant())
+            {
+                case "title":
+                    title = value;
+                    break;
+                case "plotname":
+                    plotName = value;
+                    break;
+                case "flags":
+                    flags = value.ToLowerInvariant();
+                    break;
+                case "no. variables":
+                    variableCount = Count(value, "No. Variables");
+                    break;
+                case "no. points":
+                    // Blank or 0 until the run ends.
+                    points = value.Length == 0 ? 0 : Count(value, "No. Points");
+                    break;
+                case "variables":
+                    ReadVariables();
+                    break;
+                case "binary" or "values":
+                    if (variables.Count == 0 || points is null)
+                    {
+                        throw new RawFormatException($"{path}: the header is not complete.");
+                    }
+
+                    return new Header(title, plotName, flags.Split(' ').Contains("complex"), variables, points.Value, line.StartsWith('B') || line.StartsWith('b'));
+            }
+        }
+
+        return any ? throw new RawFormatException($"{path}: no 'Binary:' or 'Values:' line found.") : null;
+
+        void ReadVariables()
+        {
+            for (var i = 0; i < variableCount; i++)
+            {
+                var words = ReadLine(file)?.Split(['\t', ' '], StringSplitOptions.RemoveEmptyEntries);
+                if (words is not { Length: >= 3 })
+                {
+                    throw new RawFormatException($"{path}: the variable list is missing or short.");
+                }
+
+                // The number, the name, the type, and settings such as grid=3, which is a logarithmic axis.
+                variables.Add((words[1], words[2], words.Skip(3).Contains("grid=3")));
+            }
+        }
+
+        int Count(string text, string name) =>
+            int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : throw new RawFormatException($"{path}: '{name}' is missing or invalid.");
+    }
+
+    /// <summary>The next line without its line break; null at the end of the file.</summary>
+    private static string? ReadLine(FileStream file)
+    {
+        var bytes = new List<byte>();
+        int next;
+        while ((next = file.ReadByte()) >= 0 && next != '\n')
+        {
+            bytes.Add((byte)next);
+            if (bytes.Count > MaxHeaderBytes)
+            {
+                throw new RawFormatException($"{file.Name}: a line does not end.");
+            }
+        }
+
+        return next < 0 && bytes.Count == 0 ? null : Encoding.Latin1.GetString([.. bytes]).TrimEnd('\r');
+    }
+
+    /// <summary>The complete rows up to the end of the file. Rows of zeros at the end are space that was not written yet.</summary>
+    private static int CountRows(FileStream file, Header header, int width)
+    {
+        var start = file.Position;
+        var row = new byte[width * header.Variables.Count];
+        var rows = (int)Math.Min((file.Length - start) / row.Length, int.MaxValue);
+        for (; rows > 0; rows--)
+        {
+            file.Position = start + ((rows - 1L) * row.Length);
+            file.ReadExactly(row);
+            if (row.AsSpan().ContainsAnyExcept((byte)0))
+            {
+                break;
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>Each point is its number and then a value per variable, <c>re,im</c> when complex.</summary>
+    private static List<IVectorStorage> ReadText(string path, FileStream file, Header header)
+    {
+        var columns = header.Variables.Select(_ => new List<Complex>()).ToList();
+        var words = new Queue<string>();
+        for (var p = 0; header.Points == 0 || p < header.Points; p++)
+        {
+            var at = file.Position;
+            if (Next() is not { } number)
+            {
+                break;
+            }
+
+            if (header.Points == 0 && number.StartsWith("Title:", StringComparison.OrdinalIgnoreCase))
+            {
+                file.Position = at;
+                break;
+            }
+
+            foreach (var column in columns)
+            {
+                column.Add(Value(Next() ?? throw new RawFormatException($"{path}: the values stop at point {p}.")));
+            }
+        }
+
+        return columns[0].Count < header.Points
+            ? throw new RawFormatException($"{path}: the values stop at point {columns[0].Count} of {header.Points}.")
+            : [.. columns.Select(c => new ArrayStorage([.. c], header.IsComplex))];
+
+        string? Next()
+        {
+            while (words.Count == 0)
+            {
+                if (ReadLine(file) is not { } line)
+                {
+                    return null;
+                }
+
+                foreach (var word in line.Split(['\t', ' '], StringSplitOptions.RemoveEmptyEntries))
+                {
+                    words.Enqueue(word);
+                }
+            }
+
+            return words.Dequeue();
+        }
+
+        Complex Value(string word)
+        {
+            var parts = word.Split(',');
+            var im = 0.0;
+            return parts.Length <= (header.IsComplex ? 2 : 1) && Number(parts[0], out var re) && (parts.Length == 1 || Number(parts[1], out im))
+                ? new Complex(re, im)
+                : throw new RawFormatException($"{path}: '{word}' is not a value.");
+        }
+
+        // C writes inf and nan its own way.
+        static bool Number(string text, out double number)
+        {
+            if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number))
+            {
+                return true;
+            }
+
+            number = text.TrimStart('-', '+').ToLowerInvariant() switch
+            {
+                "inf" => text[0] == '-' ? double.NegativeInfinity : double.PositiveInfinity,
+                "nan" => double.NaN,
+                _ => 0,
+            };
+            return !double.IsFinite(number);
+        }
+    }
+
+    private static Plot PlotOf(Header header, List<IVectorStorage> storages, string? sweep)
+    {
+        var name = header.PlotName.ToLowerInvariant();
+        var kind = name switch
+        {
+            _ when name.StartsWith("transient", StringComparison.Ordinal) => AnalysisKind.Transient,
+            _ when name.StartsWith("ac", StringComparison.Ordinal) => AnalysisKind.Ac,
+            _ when name.StartsWith("dc", StringComparison.Ordinal) => AnalysisKind.Dc,
+            _ when name.StartsWith("operating point", StringComparison.Ordinal) => AnalysisKind.OperatingPoint,
+            _ when name.StartsWith("noise", StringComparison.Ordinal) || name.StartsWith("integrated noise", StringComparison.Ordinal) => AnalysisKind.Noise,
+            _ when name.StartsWith("transfer function", StringComparison.Ordinal) => AnalysisKind.TransferFunction,
+            _ => AnalysisKind.Unknown,
+        };
+        var hasScale = kind is not (AnalysisKind.OperatingPoint or AnalysisKind.TransferFunction) && !name.StartsWith("integrated", StringComparison.Ordinal);
+        var parts = kind == AnalysisKind.Noise ? NoiseParts(header.Variables.Select(v => v.Name)) : [];
+        var vectors = new List<ResultVector>();
+        ResultVector? scale = null;
+        for (var i = 0; i < storages.Count; i++)
+        {
+            var (variable, type, _) = header.Variables[i];
+            if (i == 0 && hasScale)
+            {
+                scale = new ResultVector(ScaleName(variable, sweep), KindOf(type), storages[i]);
+            }
+            else if (kind == AnalysisKind.Noise)
+            {
+                vectors.Add(new ResultVector(NoiseName(variable, type, parts), VectorKind.Other, storages[i],
+                    (type.StartsWith("current", StringComparison.OrdinalIgnoreCase) ? "A" : "V") + (hasScale ? "/√Hz" : "")));
+            }
+            else if (NameOf(variable) is { } shown)
+            {
+                // A part with a branch current of its own can have an ammeter too; they agree.
+                if (!vectors.Exists(v => v.Name.Equals(shown, StringComparison.OrdinalIgnoreCase)))
+                {
+                    vectors.Add(new ResultVector(shown, KindOf(type), storages[i]));
+                }
+            }
+        }
+
+        return new Plot(header.PlotName, kind, scale, vectors, [new StepRange(0, 0, header.Points, new Dictionary<string, double>())], header.IsComplex, header.Variables[0].IsLog);
+    }
+
+    private static VectorKind KindOf(string type) => type.ToLowerInvariant() switch
+    {
+        "time" => VectorKind.Time,
+        "frequency" => VectorKind.Frequency,
+        "voltage" => VectorKind.Voltage,
+        "current" => VectorKind.Current,
+        _ => VectorKind.Other,
+    };
+
+    /// <summary>ngspice calls the axis of a DC sweep <c>v-sweep</c>, <c>i-sweep</c> or <c>temp-sweep</c>.</summary>
+    private static string ScaleName(string name, string? sweep)
+    {
+        var inner = Inner(name) ?? name;
+        return !inner.EndsWith("-sweep", StringComparison.OrdinalIgnoreCase) ? inner : sweep ?? inner;
+    }
+
+    /// <summary>The name to show for a node or a current; null for what is not part of the user's circuit.</summary>
+    internal static string? NameOf(string name)
+    {
+        if (name.EndsWith("#branch", StringComparison.OrdinalIgnoreCase))
+        {
+            return CurrentName(name[..^"#branch".Length]);
+        }
+
+        var inner = Inner(name);
+        if (inner is not null && name[0] is 'i' or 'I')
+        {
+            return Parameter().Match(inner) is { Success: true } device ? ParameterName(device) : CurrentName(inner);
+        }
+
+        if (Parameter().Match(inner ?? name) is { Success: true } match)
+        {
+            return ParameterName(match);
+        }
+
+        var node = inner ?? name;
+        return node.Contains('#', StringComparison.Ordinal) || node[(node.LastIndexOf('.') + 1)..].StartsWith(AddedPrefix, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : $"V({node.Replace('.', ':')})";
+    }
+
+    /// <summary><c>i(@r1[i])</c> is I(r1), and <c>i(@m1[id])</c> is Id(m1); other values keep ngspice's name.</summary>
+    private static string ParameterName(Match match)
+    {
+        var parameter = match.Groups["parameter"].Value.ToLowerInvariant();
+        return parameter is "i" or "current" ? $"I({DeviceName(match.Groups["device"].Value)})"
+            : parameter is "id" or "ig" or "is" or "ib" or "ic" or "ie" ? $"I{parameter[1]}({DeviceName(match.Groups["device"].Value)})"
+            : match.Value;
+    }
+
+    private static string? CurrentName(string device)
+    {
+        var path = DeviceName(device);
+        var last = path.LastIndexOf(':') + 1;
+        if (Ammeter().Match(path[last..]) is { Success: true } ammeter)
+        {
+            var kind = ammeter.Groups["kind"].Value.ToLowerInvariant();
+            return $"I{kind[1..]}({path[..last]}{ammeter.Groups["part"].Value})";
+        }
+
+        return path[last..].Contains(AddedPrefix, StringComparison.OrdinalIgnoreCase) ? null : $"I({path})";
+    }
+
+    /// <summary><c>r.x1.x2.r1</c>, a part inside blocks, is <c>x1:x2:r1</c>.</summary>
+    private static string DeviceName(string device)
+    {
+        var path = device.Split('.');
+        return string.Join(':', path.Length > 2 && path[0].Length == 1 && path[^1].StartsWith(path[0], StringComparison.OrdinalIgnoreCase) ? path.Skip(1) : path);
+    }
+
+    private static string? Inner(string name) =>
+        name.Length > 3 && name[1] == '(' && name[^1] == ')' && name[0] is 'v' or 'V' or 'i' or 'I' ? name[2..^1] : null;
+
+    private const string OutputNoise = "onoise_";
+    private const string Spectrum = "onoise_spectrum";
+
+    /// <summary>The parts in the results of a noise analysis: the names other names go on after, as <c>onoise_r1_thermal</c> does after <c>onoise_r1</c>.</summary>
+    private static List<string> NoiseParts(IEnumerable<string> names)
+    {
+        var all = names.Where(n => n.StartsWith(OutputNoise, StringComparison.OrdinalIgnoreCase) && !n.Equals(Spectrum, StringComparison.OrdinalIgnoreCase)).Select(n => n[OutputNoise.Length..]).ToList();
+        return [.. all.Where(n => all.Exists(o => o.StartsWith(n + "_", StringComparison.OrdinalIgnoreCase))).OrderByDescending(n => n.Length)];
+    }
+
+    /// <summary>
+    /// LTspice's names: <c>V(onoise)</c>, <c>V(inoise)</c> or <c>I(inoise)</c>, <c>V(q1)</c> for what a part adds, and <c>V(q1.rc)</c> for one
+    /// source inside it.
+    /// </summary>
+    private static string NoiseName(string name, string type, List<string> parts)
+    {
+        if (name.Equals(Spectrum, StringComparison.OrdinalIgnoreCase))
+        {
+            return "V(onoise)";
+        }
+
+        if (name.Equals("inoise_spectrum", StringComparison.OrdinalIgnoreCase))
+        {
+            return type.StartsWith("current", StringComparison.OrdinalIgnoreCase) ? "I(inoise)" : "V(inoise)";
+        }
+
+        if (!name.StartsWith(OutputNoise, StringComparison.OrdinalIgnoreCase))
+        {
+            return name;
+        }
+
+        var path = name[OutputNoise.Length..];
+        return parts.Contains(path) || parts.Find(p => path.StartsWith(p + "_", StringComparison.OrdinalIgnoreCase)) is not { } part
+            ? $"V({DeviceName(path)})"
+            : $"V({DeviceName(part)}.{path[(part.Length + 1)..]})";
+    }
+
+    [GeneratedRegex(@"^Command:\s*(.*)$", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex Command();
+
+    [GeneratedRegex(@"\A@(?<device>[^\[\]]+)\[(?<parameter>\w+)\]\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Parameter();
+
+    [GeneratedRegex(@"\Avmelange_(?<kind>i[a-z]?)_(?<part>.+)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Ammeter();
+}

@@ -1,0 +1,10 @@
+* Transistor
+I1 0 b 10u
+Q1 melange_ic_Q1 melange_ib_Q1 melange_ie_Q1 N
+Vmelange_ic_Q1 c melange_ic_Q1 0
+Vmelange_ib_Q1 b melange_ib_Q1 0
+Vmelange_ie_Q1 0 melange_ie_Q1 0
+VCE c 0 5
+.model N NPN(BF=100 RB=10)
+.dc VCE 5 1 -1
+.end
