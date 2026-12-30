@@ -2,12 +2,12 @@
   {
     "Name": "add_directive",
     "Title": "Add directive",
-    "Description": "Puts SPICE text on the sheet: .param, .model, .func, .ic, .nodeset, .global or .temp. Analyses, sweeps, measurements and options belong in a profile (upsert_profile). In SPICE text M is milli and Meg is mega.",
+    "Description": "Puts SPICE text on the sheet: .func, .ic, .nodeset, .global or .temp. Parameters and models are not text on the sheet: use set_parameter and set_model; .param and .model lines given here go there too. Analyses, sweeps, measurements and options belong in a profile (upsert_profile). In SPICE text M is milli and Meg is mega.",
     "InputSchema": {
       "type": "object",
       "properties": {
         "text": {
-          "description": "One directive per line, such as .param R=4.7k; a line that starts with + continues the one before.",
+          "description": "One directive per line, such as .ic V(out)=0; a line that starts with + continues the one before.",
           "type": "string"
         },
         "sheet": {
@@ -103,6 +103,25 @@
     },
     "ReadOnlyHint": null,
     "DestructiveHint": false
+  },
+  {
+    "Name": "delete_model",
+    "Title": "Delete model",
+    "Description": "Takes a model or subcircuit out of the project's library.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Its name, as get_project lists it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "ReadOnlyHint": null,
+    "DestructiveHint": true
   },
   {
     "Name": "delete_objects",
@@ -247,7 +266,7 @@
   {
     "Name": "get_project",
     "Title": "Get project",
-    "Description": "The open project: its sheets, simulation profiles, simulator and whether it has unsaved changes.",
+    "Description": "The open project: its sheets, simulation profiles, own models, simulator and whether it has unsaved changes.",
     "InputSchema": {
       "type": "object",
       "properties": {}
@@ -300,7 +319,7 @@
   {
     "Name": "get_sheet",
     "Title": "Get sheet",
-    "Description": "What is on a sheet: parts with their values, positions and pins (each with the net it is on), net labels, ports, SPICE directives and texts. Positions are in grid units; one grid step is 16 and y goes down.",
+    "Description": "What is on a sheet: parts with their values, positions and pins (each with the net it is on), net labels, ports, the sheet's parameters, SPICE directives and texts. Positions are in grid units; one grid step is 16 and y goes down.",
     "InputSchema": {
       "type": "object",
       "properties": {
@@ -888,6 +907,68 @@
     },
     "ReadOnlyHint": true,
     "DestructiveHint": null
+  },
+  {
+    "Name": "set_model",
+    "Title": "Set model",
+    "Description": "Adds a .model or .subckt to the project's library, or replaces the one with the same name. Every sheet can use it: name it in the model property of a part. get_project lists the models.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "The SPICE text of one model, such as .model QN NPN(IS=14f BF=250); lines that start with + continue the one before. In SPICE text M is milli and Meg is mega.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "ReadOnlyHint": null,
+    "DestructiveHint": false
+  },
+  {
+    "Name": "set_parameter",
+    "Title": "Set parameter",
+    "Description": "Gives a sheet a parameter, changes its value, or removes it. Part values, sweeps and other parameters use it by name, as {Rload*2}. When the sheet is a block, a parameter with a number for its value can be set per block. get_sheet lists the parameters.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The name, such as Rload.",
+          "type": "string"
+        },
+        "value": {
+          "description": "A number, such as 4k7, or an expression of other parameters. M and Meg are mega and m is milli, as in part values. Leave it out to remove the parameter.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "comment": {
+          "description": "What it is for. Left out, the one it has stays.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "sheet": {
+          "description": "The sheet's name or id; not needed when the project has one sheet.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "ReadOnlyHint": null,
+    "DestructiveHint": false
   },
   {
     "Name": "set_property",

@@ -131,7 +131,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
                 Elements = top.Elements,
                 Subcircuits = [.. order],
                 GlobalNodes = order.Count == 0 ? [] : [.. _connectivity.Nets.Where(n => n.IsGlobal).Select(n => _nodeNames[n.Key]).Order(StringComparer.OrdinalIgnoreCase)],
-                RawDirectives = [.. top.Directives, .. _wholeCircuit],
+                RawDirectives = [.. _schematic.Models.Select(m => new RawDirective(m.Text, new Origin(m.Id, default))), .. top.Directives, .. _wholeCircuit],
                 SourceMap = Map(top.Elements, subcircuits, ports),
             };
             if (tolerance is not null && !document.Elements.IsEmpty)
@@ -254,6 +254,24 @@ public sealed class Elaborator(IComponentCatalog catalog)
                 .ToList();
 
             var local = ImmutableArray.CreateBuilder<RawDirective>();
+            foreach (var (sheet, parameter) in sheets.SelectMany(s => s.Parameters.Select(p => (s, p))))
+            {
+                // In a block, those that are numbers are on the .subckt line.
+                if (!isBlock || parameter.Number is null)
+                {
+                    local.Add(new RawDirective(parameter.ToSpice(), new Origin(parameter.IdOn(sheet.Id), sheet.Id)));
+                }
+            }
+
+            if (!isBlock)
+            {
+                foreach (var group in sheets.SelectMany(s => s.Parameters.Select(p => (Sheet: s, Parameter: p))).GroupBy(p => p.Parameter.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+                {
+                    _diagnostics.Add(Diagnostic.Warning(NetlistCodes.DuplicateParameter,
+                        $"The parameter {group.Key} is defined on {string.Join(" and ", group.Select(p => p.Sheet.Name))}, which simulate together. Keep one of them.").For([.. group.Select(p => p.Parameter.IdOn(p.Sheet.Id))]));
+                }
+            }
+
             foreach (var (sheet, directive) in sheets.SelectMany(s => s.Directives.Select(d => (s, d))))
             {
                 foreach (var net in renamed.Where(n => directive.Text.Contains(n.Name, StringComparison.OrdinalIgnoreCase)))

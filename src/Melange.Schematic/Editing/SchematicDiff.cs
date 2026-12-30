@@ -13,7 +13,7 @@ public enum ChangeKind
 public readonly record struct ObjectChange(ObjectId SheetId, ObjectId ObjectId, ChangeKind Kind);
 
 /// <summary>
-/// A sheet that was added, removed, or changed in itself (renamed). Changes of the objects on
+/// A sheet that was added, removed, or changed in itself (its name or parameters). Changes of the objects on
 /// a sheet are reported as <see cref="ObjectChange"/>s, not here.
 /// </summary>
 public readonly record struct SheetChange(ObjectId SheetId, ChangeKind Kind);
@@ -23,7 +23,10 @@ public sealed record SchematicChanges(IReadOnlyList<SheetChange> Sheets, IReadOn
 {
     public static SchematicChanges None { get; } = new([], [], false);
 
-    public bool IsEmpty => Sheets.Count == 0 && Objects.Count == 0 && !SheetOrderChanged;
+    /// <summary>Whether the project's models differ.</summary>
+    public bool ModelsChanged { get; init; }
+
+    public bool IsEmpty => Sheets.Count == 0 && Objects.Count == 0 && !SheetOrderChanged && !ModelsChanged;
 }
 
 /// <summary>
@@ -54,7 +57,7 @@ public static class SchematicDiff
                 continue;
             }
 
-            if (old.Name != sheet.Name)
+            if (old.Name != sheet.Name || !(ReferenceEquals(old.Parameters, sheet.Parameters) || old.Parameters.SequenceEqual(sheet.Parameters)))
             {
                 sheetChanges.Add(new SheetChange(sheet.Id, ChangeKind.Changed));
             }
@@ -72,7 +75,10 @@ public static class SchematicDiff
         var orderChanged = !before.Sheets.Select(s => s.Id).Where(kept.Contains)
             .SequenceEqual(after.Sheets.Select(s => s.Id).Where(kept.Contains));
 
-        return new SchematicChanges(sheetChanges, changes, orderChanged);
+        return new SchematicChanges(sheetChanges, changes, orderChanged)
+        {
+            ModelsChanged = !ReferenceEquals(before.Models, after.Models) && !before.Models.SequenceEqual(after.Models),
+        };
     }
 
     /// <summary>

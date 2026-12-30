@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Melange.Core.Geometry;
@@ -20,9 +21,10 @@ public sealed record SheetReadResult(Sheet Sheet, PreservedJson Preserved, bool 
 public static class SheetSerializer
 {
     public const string Format = "melange.schematic";
-    public const int Version = 1;
+    public const int Version = 2;
 
-    private static readonly HashSet<string> RootKeys = ["format", "version", "id", "name", "components", "wires", "labels", "ports", "texts", "directives"];
+    private static readonly HashSet<string> RootKeys = ["format", "version", "id", "name", "parameters", "components", "wires", "labels", "ports", "texts", "directives"];
+    private static readonly HashSet<string> ParameterKeys = ["name", "value", "comment"];
     private static readonly HashSet<string> ComponentKeys = ["id", "definition", "designator", "position", "orientation", "properties"];
     private static readonly HashSet<string> WireKeys = ["id", "a", "b"];
     private static readonly HashSet<string> LabelKeys = ["id", "anchor", "name", "scope", "origin", "vertical"];
@@ -59,9 +61,30 @@ public static class SheetSerializer
         {
             writer.WriteStartObject();
             writer.WriteString("format", Format);
-            writer.WriteNumber("version", Version);
+
+            // Files without anything new stay readable for older versions, which would leave parameters out of the circuit.
+            writer.WriteNumber("version", sheet.Parameters.IsEmpty ? 1 : Version);
             writer.WriteString("id", sheet.Id.ToString());
             writer.WriteString("name", sheet.Name);
+            if (!sheet.Parameters.IsEmpty)
+            {
+                writer.WriteStartArray("parameters");
+                foreach (var parameter in sheet.Parameters)
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString("name", parameter.Name);
+                    writer.WriteString("value", parameter.Value);
+                    if (parameter.Comment is not null)
+                    {
+                        writer.WriteString("comment", parameter.Comment);
+                    }
+
+                    JsonFile.WritePreserved(writer, preserved.Get(ParameterKey(sheet.Id, parameter.Name)));
+                    writer.WriteEndObject();
+                }
+
+                writer.WriteEndArray();
+            }
 
             WriteArray(writer, "components", sheet.Components, preserved, (w, c) =>
             {
@@ -126,12 +149,14 @@ public static class SheetSerializer
     /// <summary>The <see cref="PreservedJson"/> key of a sheet file's own top-level properties.</summary>
     public static string RootKey(Melange.Core.ObjectId sheetId) => "sheet:" + sheetId;
 
+    private static string ParameterKey(Melange.Core.ObjectId sheetId, string name) => $"parameter:{sheetId}:{name.ToUpperInvariant()}";
+
     /// <summary>Reads a sheet; throws <see cref="InvalidFileException"/> when the file is malformed.</summary>
     public static SheetReadResult Read(string text, MigrationChain? migrations = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         var root = JsonFile.ParseObject(text);
-        var newer = FileHeader.CheckAndUpgrade(root, Format, Version, migrations ?? MigrationChain.None);
+        var newer = FileHeader.CheckAndUpgrade(root, Format, Version, migrations ?? MigrationChain.Default);
 
         try
         {
@@ -159,6 +184,24 @@ public static class SheetSerializer
 
             objects.Add(item);
             preserved = preserved.With(item.Id.ToString(), JsonFile.Unknown(json, known));
+        }
+
+        var parameters = ImmutableList.CreateBuilder<SheetParameter>();
+        foreach (var (json, path) in JsonFile.Objects(root, "parameters", "$"))
+        {
+            var parameter = new SheetParameter(JsonFile.RequireString(json, "name", path), JsonFile.RequireString(json, "value", path)) { Comment = JsonFile.OptionalString(json, "comment", path) };
+            if (parameter.Problem is { } problem)
+            {
+                throw new InvalidFileException(problem, path);
+            }
+
+            if (parameters.Exists(p => string.Equals(p.Name, parameter.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidFileException($"There are two parameters named '{parameter.Name}'.", $"{path}.name");
+            }
+
+            parameters.Add(parameter);
+            preserved = preserved.With(ParameterKey(sheetId, parameter.Name), JsonFile.Unknown(json, ParameterKeys));
         }
 
         foreach (var (json, path) in JsonFile.Objects(root, "components", "$"))
@@ -237,7 +280,7 @@ public static class SheetSerializer
             Add(new Directive(JsonFile.RequireId(json, path), JsonFile.RequirePoint(json, "anchor", path), JsonFile.RequireString(json, "text", path)), json, TextKeys, path);
         }
 
-        var sheet = new Sheet(sheetId, JsonFile.RequireString(root, "name", "$")).With(objects);
+        var sheet = new Sheet(sheetId, JsonFile.RequireString(root, "name", "$")) { Parameters = parameters.ToImmutable() }.With(objects);
         return new SheetReadResult(sheet, preserved, newer);
     }
 

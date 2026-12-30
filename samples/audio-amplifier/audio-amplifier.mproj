@@ -1,10 +1,11 @@
 {
   "format": "melange.project",
-  "version": 1,
+  "version": 2,
   "name": "audio-amplifier",
   "sheets": [
     "sheets/top.msch"
   ],
+  "models": "library/models.lib",
   "profiles": [
     {
       "name": "Distortion",

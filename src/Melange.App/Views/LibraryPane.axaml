@@ -1,4 +1,4 @@
-<!-- The Library pane: search, the matching parts by category, each with its library, a symbol preview, and Place. -->
+<!-- The Library pane: search, the matching parts by category, each with its library, a symbol preview, and Place; below them the models of the project. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
@@ -14,6 +14,34 @@
         <mc:Icon Data="{StaticResource Icon.FilePlus}" />
       </Button>
     </Grid>
+    <!-- Not in the list of parts: a model is what a part is given, not something to place. -->
+    <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" DataContext="{Binding Models}" x:DataType="vm:ProjectModelsViewModel">
+      <DockPanel>
+        <Button x:Name="AddModelButton" DockPanel.Dock="Right" Classes="icon" Command="{Binding AddCommand}" ToolTip.Tip="Add a model to the project" AutomationProperties.Name="Add a model to the project">
+          <mc:Icon Data="{StaticResource Icon.Plus}" />
+        </Button>
+        <TextBlock Text="Project models" FontWeight="SemiBold" VerticalAlignment="Center" />
+      </DockPanel>
+      <TextBlock Classes="muted" TextWrapping="Wrap" Text="Models added here are saved with the project, and every sheet can use them." IsVisible="{Binding IsEmpty}" />
+      <ScrollViewer MaxHeight="150">
+        <ItemsControl x:Name="ModelList" ItemsSource="{Binding Items}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ProjectModelItem">
+              <Grid ColumnDefinitions="*,Auto,Auto,Auto" Background="Transparent" ToolTip.Tip="{Binding Text}">
+                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="{Binding Kind}" Classes="muted" FontSize="11" VerticalAlignment="Center" Margin="6,0" />
+                <Button Grid.Column="2" Classes="icon editModel" Command="{Binding EditCommand}" ToolTip.Tip="Edit the model" AutomationProperties.Name="Edit the model">
+                  <mc:Icon Data="{StaticResource Icon.Pencil}" />
+                </Button>
+                <Button Grid.Column="3" Classes="icon deleteModel" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete the model" AutomationProperties.Name="Delete the model">
+                  <mc:Icon Data="{StaticResource Icon.Trash}" />
+                </Button>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </StackPanel>
     <Grid>
       <Grid.RowDefinitions>
         <RowDefinition Height="5*" MinHeight="80" />

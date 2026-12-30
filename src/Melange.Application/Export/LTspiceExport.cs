@@ -111,7 +111,9 @@ public static partial class LTspiceExport
                 _report.Add(Diagnostic.Info(SheetsCode, $"The {sheets.Length} top sheets are on one sheet, below each other, because LTspice has only one."));
             }
 
-            // Directives about the whole simulation can be on a sheet used as a block.
+            top.AddParameters();
+
+            // The project's models, and directives about the whole simulation, which can be on a sheet used as a block.
             var topIds = sheets.Select(s => s.Id).ToHashSet();
             var moved = document.RawDirectives.Where(d => !topIds.Contains(d.Origin.Sheet)).Select(d => d.Text);
             if (!document.GlobalNodes.IsEmpty)
@@ -152,6 +154,7 @@ public static partial class LTspiceExport
                 var sheet = project.Schematic.GetSheet(subcircuit.Sheet);
                 var writer = new SheetWriter(this, subcircuit.Elements, subcircuit.RawDirectives, l => NodeInBlock(sheet, l));
                 writer.Add(sheet, GridPoint.Origin);
+                writer.AddParameters();
                 var file = BlockName(subcircuit.Sheet);
                 _files.Add(new LTspiceExportFile(file + ".asc", AscWriter.Write(writer.ToSchematic())));
                 _files.Add(new LTspiceExportFile(file + ".asy", AsyWriter.Write(BlockSymbol(subcircuit))));
@@ -489,6 +492,7 @@ public static partial class LTspiceExport
         private readonly ImmutableArray<AscFlag>.Builder _flags = ImmutableArray.CreateBuilder<AscFlag>();
         private readonly ImmutableArray<AscSymbol>.Builder _parts = ImmutableArray.CreateBuilder<AscSymbol>();
         private readonly ImmutableArray<AscText>.Builder _texts = ImmutableArray.CreateBuilder<AscText>();
+        private readonly List<Sheet> _sheets = [];
         private GridRect? _bounds;
         private int? _nextLine;
 
@@ -500,6 +504,8 @@ public static partial class LTspiceExport
 
         public void Add(Sheet sheet, GridPoint offset)
         {
+            _sheets.Add(sheet);
+
             // The offset is where the sheet's top goes, so that it is clear of the one above.
             var points = sheet.Objects.Values.SelectMany(Points).ToList();
             if (offset != GridPoint.Origin && points.Count > 0)
@@ -553,6 +559,19 @@ public static partial class LTspiceExport
 
                         break;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Adds the parameters of the sheets as one text, because LTspice has them on the schematic. Those that a block's symbol
+        /// has are not among the directives.
+        /// </summary>
+        public void AddParameters()
+        {
+            var lines = _sheets.SelectMany(s => s.Parameters.Select(p => p.IdOn(s.Id))).SelectMany(id => _directives[id]).Select(d => d.Text).ToList();
+            if (lines.Count > 0)
+            {
+                AddBelow(string.Join('\n', lines), isDirective: true);
             }
         }
 

@@ -7,6 +7,7 @@ using Melange.Application.Optimization;
 using Melange.Application.Settings;
 using Melange.Core;
 using Melange.Core.Diagnostics;
+using Melange.IO;
 using Melange.Library.Sources;
 using Melange.Mcp;
 using Melange.Results;
@@ -538,7 +539,9 @@ public static class CliApp
         }
 
         var (session, diagnostics) = DocumentSession.Open(path);
-        WriteDiagnostics(diagnostics, session?.Schematic, error);
+
+        // Moving parameters and models off the sheets does not change the circuit, and what is said about it is for the app.
+        WriteDiagnostics(diagnostics.Where(d => d.Code != ProjectStore.MovedDefinitionsCode), session?.Schematic, error);
         return session;
     }
 
@@ -574,7 +577,7 @@ public static class CliApp
         {
             ComponentInstance c => c.Designator,
             { } item => item.Describe(),
-            null => id.ToString(),
+            null => schematic?.DescribeDefinition(id) ?? id.ToString(),
         };
 
     /// <summary>One positional argument, <c>--name value</c> options and flags.</summary>

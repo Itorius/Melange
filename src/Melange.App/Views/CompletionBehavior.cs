@@ -63,6 +63,8 @@ internal sealed class CompletionBehavior
     /// <summary>Gives a text box suggestions; the function gets the text, the caret and whether to list everything.</summary>
     public static void Attach(TextBox box, Func<string, int, bool, Completion> complete) => box.SetValue(InstanceProperty, new CompletionBehavior(box, complete));
 
+    public static bool IsAttached(TextBox box) => box.GetValue(InstanceProperty) is not null;
+
     /// <summary>Whether the box shows suggestions, which then get Enter and Esc.</summary>
     public static bool IsOpen(TextBox box) => box.GetValue(InstanceProperty)?._popup.IsOpen == true;
 

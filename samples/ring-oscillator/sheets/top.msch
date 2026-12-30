@@ -1,8 +1,14 @@
 {
   "format": "melange.schematic",
-  "version": 1,
+  "version": 2,
   "id": "01KEX000100000000000000001",
   "name": "top",
+  "parameters": [
+    {
+      "name": "Cl",
+      "value": "100f"
+    }
+  ],
   "components": [
     {
       "id": "01KEX000100000000000000002",
@@ -244,14 +250,6 @@
     }
   ],
   "directives": [
-    {
-      "id": "01KEX000100000000000000021",
-      "anchor": [
-        128,
-        176
-      ],
-      "text": ".param Cl=100f"
-    },
     {
       "id": "01KEX000100000000000000022",
       "anchor": [

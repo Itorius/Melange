@@ -165,13 +165,13 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
         _ => $"I({element.DisplayName})",
     };
 
-    /// <summary>The parameters the directives define, and those the parts use without one.</summary>
+    /// <summary>The parameters the sheets and directives define, and those the parts use without one.</summary>
     private List<string> Parameters()
     {
         var sheets = editor.Session.Schematic.Sheets;
         var defined = sheets.SelectMany(s => s.Directives).SelectMany(d => ParamLine().Matches(d.Text)).SelectMany(m => Name().Matches(m.Groups["list"].Value)).Select(m => m.Groups["name"].Value);
         var used = sheets.SelectMany(s => s.Components).SelectMany(c => c.Properties).SelectMany(p => Braced().Matches(p.Value)).Select(m => m.Groups["name"].Value);
-        return [.. defined.Concat(used).Distinct(StringComparer.OrdinalIgnoreCase).Order(NaturalComparer.Instance)];
+        return [.. sheets.SelectMany(s => s.Parameters).Select(p => p.Name).Concat(defined).Concat(used).Distinct(StringComparer.OrdinalIgnoreCase).Order(NaturalComparer.Instance)];
     }
 
     [GeneratedRegex(@"^\s*\.param\s+(?<list>.*(\n\+.*)*)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]

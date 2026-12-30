@@ -395,9 +395,10 @@
     </ItemsControl.ItemTemplate>
   </ItemsControl>
 
-  <!-- Overlays: the settings, the waveform editor, the command palette and the shortcut sheet. -->
+  <!-- Overlays: the settings, the waveform and model editors, the command palette and the shortcut sheet. -->
   <views:SettingsView x:Name="SettingsOverlay" />
   <views:WaveformEditor x:Name="WaveformOverlay" />
+  <views:ModelEditor x:Name="ModelOverlay" />
   <views:CommandPalette x:Name="Palette" />
   <views:ShortcutSheet x:Name="Sheet" />
   </Panel>

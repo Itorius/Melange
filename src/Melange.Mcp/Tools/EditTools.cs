@@ -27,6 +27,9 @@ internal sealed class EditTools(ToolContext context)
     /// </summary>
     private static readonly string[] AllowedDirectives = [".param", ".model", ".func", ".ic", ".nodeset", ".global", ".temp"];
 
+    /// <summary>What an agent may write inside a model; the rest could read or write files, or run commands.</summary>
+    private static readonly string[] ModelCards = [".model", ".subckt", ".ends", ".param", ".params", ".func"];
+
     [McpServerTool(Name = "place_component", Title = "Place component", Destructive = false, OpenWorld = false)]
     [Description("""
         Places a part. The answer has where its pins are and the net each is on.
@@ -243,9 +246,9 @@ internal sealed class EditTools(ToolContext context)
     });
 
     [McpServerTool(Name = "add_directive", Title = "Add directive", Destructive = false, OpenWorld = false)]
-    [Description("Puts SPICE text on the sheet: .param, .model, .func, .ic, .nodeset, .global or .temp. Analyses, sweeps, measurements and options belong in a profile (upsert_profile). In SPICE text M is milli and Meg is mega.")]
+    [Description("Puts SPICE text on the sheet: .func, .ic, .nodeset, .global or .temp. Parameters and models are not text on the sheet: use set_parameter and set_model; .param and .model lines given here go there too. Analyses, sweeps, measurements and options belong in a profile (upsert_profile). In SPICE text M is milli and Meg is mega.")]
     public Task<string> AddDirective(
-        [Description("One directive per line, such as .param R=4.7k; a line that starts with + continues the one before.")] string text,
+        [Description("One directive per line, such as .ic V(out)=0; a line that starts with + continues the one before.")] string text,
         [Description("The sheet's name or id; not needed when the project has one sheet.")] string? sheet = null) => context.EditAsync(view =>
     {
         var on = view.Sheet(sheet);
@@ -272,7 +275,88 @@ internal sealed class EditTools(ToolContext context)
         var bounds = BoundsOf(view, on);
         var anchor = bounds is { } b ? Snap(b.Min.X, b.Max.Y + (4 * Step) + (on.Directives.Count() * 2 * Step)) : GridPoint.Origin;
         var directive = new Directive(ObjectId.NewId(), anchor, string.Join('\n', lines));
-        return ("add directive", new SchematicChange(new AddObjects(on.Id, [directive])), _ => new { Id = directive.Id.ToString(), directive.Text });
+        var add = new AddObjects(on.Id, [directive]);
+        var moved = new MoveDefinitions([directive.Id], Replace: true).Move(add.Apply(view.Document));
+        return ("add directive", new SchematicChange(moved.IsEmpty ? add : new CompositeEdit(add.Label, [add, new MoveDefinitions([directive.Id], Replace: true)])), after =>
+        {
+            var placed = after.Document.GetSheet(on.Id).Find(directive.Id) as Directive;
+            return new { Id = placed?.Id.ToString(), placed?.Text, SetParameters = SchematicTools.Any(moved.Parameters), SetModels = SchematicTools.Any(moved.Models) };
+        });
+    });
+
+    [McpServerTool(Name = "set_parameter", Title = "Set parameter", Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Gives a sheet a parameter, changes its value, or removes it. Part values, sweeps and other parameters use it by name, as {Rload*2}. When the sheet is a block, a parameter with a number for its value can be set per block. get_sheet lists the parameters.")]
+    public Task<string> SetParameter(
+        [Description("The name, such as Rload.")] string name,
+        [Description("A number, such as 4k7, or an expression of other parameters. M and Meg are mega and m is milli, as in part values. Leave it out to remove the parameter.")] string? value = null,
+        [Description("What it is for. Left out, the one it has stays.")] string? comment = null,
+        [Description("The sheet's name or id; not needed when the project has one sheet.")] string? sheet = null) => context.EditAsync(view =>
+    {
+        var on = view.Sheet(sheet);
+        name = ToolContext.OneLine(name, "The name");
+        var known = on.FindParameter(name);
+        if (value is null)
+        {
+            return ($"delete parameter {name}", new SchematicChange(new SetSheetParameter(on.Id, name, null)), _ => new { Deleted = name, Sheet = on.Name });
+        }
+
+        value = ToolContext.OneLine(value, $"The value of {name}");
+        if (NamesFile(value))
+        {
+            throw new ToolException("A parameter from an agent cannot name a file.");
+        }
+
+        var parameter = new SheetParameter(known?.Name ?? name, value) { Comment = comment is null ? known?.Comment : ToolContext.OneLine(comment, "The comment") };
+        return ($"set {parameter.Name}", new SchematicChange(new SetSheetParameter(on.Id, known?.Name, parameter)), _ => new { parameter.Name, parameter.Value, parameter.Comment, Sheet = on.Name });
+    });
+
+    [McpServerTool(Name = "set_model", Title = "Set model", Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Adds a .model or .subckt to the project's library, or replaces the one with the same name. Every sheet can use it: name it in the model property of a part. get_project lists the models.")]
+    public Task<string> SetModel(
+        [Description("The SPICE text of one model, such as .model QN NPN(IS=14f BF=250); lines that start with + continue the one before. In SPICE text M is milli and Meg is mega.")] string text) => context.EditAsync(view =>
+    {
+        text = (text ?? "").ReplaceLineEndings("\n").Trim();
+        if (text.Any(c => char.IsControl(c) && c is not ('\n' or '\t')) || ProjectModel.Read(text, out var rest) is not [var model] || rest.Length > 0)
+        {
+            throw new ToolException("Give the text of one .model or one .subckt with its .ends, and nothing else.");
+        }
+
+        var lines = text.Split('\n').Select(l => l.Trim()).ToList();
+        if (lines.Find(l => l.StartsWith('.') && !ModelCards.Contains(l.Split([' ', '\t', '('], 2)[0].ToLowerInvariant())) is { } other)
+        {
+            throw new ToolException($"'{other.Split([' ', '\t'], 2)[0]}' cannot be in a model from an agent; it takes {string.Join(", ", ModelCards)}.");
+        }
+
+        if (NamesFile(string.Concat(lines.Select(l => l.TrimStart('+')))))
+        {
+            throw new ToolException("A model from an agent cannot name a file.");
+        }
+
+        var known = view.Document.Models.Find(m => m.IsSame(model));
+        if (known is not null)
+        {
+            _ = ProjectModel.Read(known.Text, out var kept);
+            if (kept.Length > 0)
+            {
+                throw new ToolException($"The user wrote other lines with {known.Name} in the models file, so only the user can change it.");
+            }
+        }
+
+        return ($"set model {model.Name}", new SchematicChange(new SetModel(known, model)), _ => new { model.Name, Kind = model.IsSubcircuit ? "subcircuit" : model.Type, Replaced = known is null ? (bool?)null : true });
+    });
+
+    [McpServerTool(Name = "delete_model", Title = "Delete model", Destructive = true, OpenWorld = false)]
+    [Description("Takes a model or subcircuit out of the project's library.")]
+    public Task<string> DeleteModel(
+        [Description("Its name, as get_project lists it.")] string name) => context.EditAsync(view =>
+    {
+        var found = view.Document.Models.Where(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (found.Count == 0)
+        {
+            throw new ToolException(view.Document.Models.IsEmpty ? "The project has no models of its own." : $"The project has no model '{name}'. It has: {string.Join(", ", view.Document.Models.Select(m => m.Name))}.");
+        }
+
+        return ($"delete model {found[0].Name}", new SchematicChange(new CompositeEdit($"Delete model {found[0].Name}", [.. found.Select(m => new SetModel(m, null))])), _ => new { Deleted = found[0].Name });
     });
 
     /// <summary>The parameter to set; refuses names the part does not have and values it does not take.</summary>

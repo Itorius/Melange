@@ -4,10 +4,10 @@ using Melange.Core;
 namespace Melange.Schematic;
 
 /// <summary>
-/// An immutable snapshot of a project's schematic: its sheets in order. Edits produce new
+/// An immutable snapshot of a project's schematic: its sheets in order, and the models they use. Edits produce new
 /// snapshots that share everything they did not change, so keeping old ones for undo and
 /// handing them to background work is cheap and safe. Two documents are equal when their
-/// sheets are equal and in the same order.
+/// sheets and models are equal and in the same order.
 /// </summary>
 public sealed record SchematicDocument
 {
@@ -15,8 +15,14 @@ public sealed record SchematicDocument
 
     public ImmutableList<Sheet> Sheets { get; init; } = [];
 
+    /// <summary>The project's own library of models, which every sheet can use; no two of a kind have the same name (ignoring case).</summary>
+    public ImmutableList<ProjectModel> Models { get; init; } = [];
+
     public bool Equals(SchematicDocument? other) =>
-        other is not null && (ReferenceEquals(this, other) || ReferenceEquals(Sheets, other.Sheets) || Sheets.SequenceEqual(other.Sheets));
+        other is not null &&
+        (ReferenceEquals(this, other) ||
+         ((ReferenceEquals(Sheets, other.Sheets) || Sheets.SequenceEqual(other.Sheets)) &&
+          (ReferenceEquals(Models, other.Models) || Models.SequenceEqual(other.Models))));
 
     public override int GetHashCode() => Sheets.Count;
 
@@ -26,6 +32,15 @@ public sealed record SchematicDocument
 
     /// <summary>The sheet holding <paramref name="objectId"/>, or null.</summary>
     public Sheet? FindSheetOf(ObjectId objectId) => Sheets.Find(s => s.Objects.ContainsKey(objectId));
+
+    /// <summary>The sheet that has the parameter <paramref name="id"/> stands for, or null.</summary>
+    public Sheet? FindSheetOfParameter(ObjectId id) => Sheets.Find(s => s.Parameters.Exists(p => p.IdOn(s.Id) == id));
+
+    /// <summary>What the id of a parameter or model stands for, such as <c>parameter R of Main</c>; null for another id.</summary>
+    public string? DescribeDefinition(ObjectId id) =>
+        FindSheetOfParameter(id) is { } sheet ? $"parameter {sheet.Parameters.Find(p => p.IdOn(sheet.Id) == id)!.Name} of {sheet.Name}"
+        : Models.Find(m => m.Id == id) is { } model ? $"{(model.IsSubcircuit ? "subcircuit" : "model")} {model.Name}"
+        : null;
 
     public SchematicDocument AddSheet(Sheet sheet)
     {

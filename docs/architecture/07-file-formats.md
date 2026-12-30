@@ -4,8 +4,9 @@
 
 | File | Extension | Content |
 |---|---|---|
-| Project | `.mproj` | List of sheets, simulation profiles and the active one, preferred simulator, plot layouts, named expressions, links to other result files |
-| Schematic sheet | `.msch` | One sheet: components, wires, labels, ports, texts, directives |
+| Project | `.mproj` | List of sheets, the models file, simulation profiles and the active one, preferred simulator, plot layouts, named expressions, links to other result files |
+| Schematic sheet | `.msch` | One sheet: parameters, components, wires, labels, ports, texts, directives |
+| Models | `library/models.lib` | The project's own `.model` and `.subckt` definitions, as plain SPICE text |
 | Symbol | `.msym` | Graphics + pins for one symbol. Used for `melange-basic`; a project has no symbols of its own yet |
 | Run data | `.melange/` folder | Runs and their results. Not for version control |
 
@@ -17,6 +18,8 @@ MyFilter/
   sheets/
     top.msch
     opamp_stage.msch
+  library/
+    models.lib             only when the project has models
   .melange/                not for version control
     runs/...
 ```
@@ -34,10 +37,13 @@ are in the user's own folder (`AppFolders.State`).
   Saving an unchanged document produces byte-identical output.
 - **Versioned**: every file has `"format": "melange.schematic"`, `"version": N`.
   Loading runs a chain of migrations `vN -> vN+1` on the JSON DOM before
-  deserializing. Every format is at version 1, so there are no migrations yet. A newer version than the
-  app knows is opened read-only with a warning.
+  deserializing. A newer version than the app knows is opened read-only with a warning.
+- Version 2 of the sheet has parameters, and version 2 of the project has models. A file without them is still written as
+  version 1. A Melange that knows only version 1 opens the others read-only, instead of simulating without them.
+- Parameters and models that a project has as directives move out of them when it is opened
+  ([03](03-schematic-model.md#parameters-and-models)). The files change with the next save.
 - Files are replaced only when all of them could be written.
-- Paths of sheets are relative to the project folder and cannot leave it. Result files elsewhere have full paths.
+- Paths of sheets and of the models file are relative to the project folder and cannot leave it. Result files elsewhere have full paths.
 - Unknown properties are preserved on round trip (extension data), so a file
   edited by a newer version is not silently stripped by an older one.
 
@@ -107,7 +113,9 @@ project; the `.asc` is only read. `Melange.IO.Import.AscImporter` does the mappi
   the symbol file has them; they are matched to the nets of the sheet by name, as LTspice does. Files are looked for next to
   the schematic, then next to the top one. A schematic that is missing or contains itself is reported and not followed.
 - What is set on a block (`SpiceLine` and so on, or the symbol's own values) becomes the block's parameters. LTspice does not
-  need them declared on the sheet; the import adds a `.param` line there. Analyses on such a sheet stay as comments.
+  need them declared on the sheet; the import adds them there. Analyses on such a sheet stay as comments.
+- `.param` lines become parameters of the sheet, and `.model` and `.subckt` texts the project's models
+  ([03](03-schematic-model.md#parameters-and-models)).
 - Each analysis becomes a profile, also one that was switched off (LTspice keeps those as
   comments). `.step` lines go to every profile and `.meas` lines to the profiles of their analysis,
   when a profile can hold them; otherwise they stay on the sheet as directives. An analysis
@@ -130,6 +138,7 @@ files it needs next to it. The project stays as it is. `Melange.Application.Expo
   netlist line has after its nodes. A prefix that a part has instead of its symbol's stays with it.
 - A sheet used as a block becomes a schematic and a symbol of type `BLOCK` with the same pins, `<name>-<block>.asc` and
   `.asy`. The block's parameters go on the symbol and its instances instead of a `.param` line, which would override them.
+- LTspice has no other place for parameters and models, so they become directives on the schematic.
 - The active profile becomes directives. Other profiles become comments, as LTspice keeps analyses that are switched off,
   so that importing the file gives the profiles back.
 - LTspice has one top sheet: several go below each other. Names of nets stay those of Melange's netlist, and a net

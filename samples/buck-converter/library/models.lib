@@ -1,0 +1,5 @@
+.model PSW PMOS(VTO=-3 KP=5 RD=10m CBD=300p)
+
+.model NSW NMOS(VTO=3 KP=10 RD=5m CBD=300p)
+
+.model DSW D(IS=1u N=1.05 RS=20m CJO=200p)

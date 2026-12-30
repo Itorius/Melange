@@ -1,8 +1,14 @@
 {
   "format": "melange.schematic",
-  "version": 1,
+  "version": 2,
   "id": "01KEX000080000000000000001",
   "name": "opamp",
+  "parameters": [
+    {
+      "name": "Cc",
+      "value": "2p"
+    }
+  ],
   "components": [
     {
       "id": "01KEX000080000000000000011",
@@ -612,30 +618,5 @@
       "text": "Two-stage CMOS op-amp; C1 is the Miller compensation capacitor"
     }
   ],
-  "directives": [
-    {
-      "id": "01KEX000080000000000000053",
-      "anchor": [
-        -64,
-        448
-      ],
-      "text": ".param Cc=2p"
-    },
-    {
-      "id": "01KEX000080000000000000054",
-      "anchor": [
-        -64,
-        472
-      ],
-      "text": ".model NM NMOS(VTO=0.5 KP=200u LAMBDA=0.05)"
-    },
-    {
-      "id": "01KEX000080000000000000055",
-      "anchor": [
-        -64,
-        496
-      ],
-      "text": ".model PM PMOS(VTO=-0.5 KP=60u LAMBDA=0.05)"
-    }
-  ]
+  "directives": []
 }
