@@ -15,7 +15,7 @@ namespace Melange.Simulators.Ngspice;
 /// Runs ngspice in batch mode in the run folder: <c>ngspice -b -r netlist.raw -o netlist.log netlist.cir</c>. A
 /// <c>.spiceinit</c> next to the netlist, which ngspice reads instead of the user's, asks for binary results and for the syntax
 /// of LTspice and PSpice, so a run does not depend on the machine. Netlists with ngspice commands are refused, see
-/// <see cref="NgspiceSafety"/>. Steps are runs of their own, see <see cref="NgspiceSteps"/>. Checked with ngspice 42 and 47.
+/// <see cref="NgspiceSafety"/>. Steps are runs of their own, see <see cref="NgspiceSteps"/>. Checked with ngspice 42, 45.2 and 47.
 /// </summary>
 public sealed partial class NgspiceBackend(HostEnvironment host, string? configuredPath = null) : ISimulatorBackend
 {
@@ -188,6 +188,11 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
                 yield break;
             }
 
+            if (NgspiceVersions.ProblemWith(request.Installation.Version, request.Netlist.Text) is { } wrong)
+            {
+                yield return new SimulationEvent.DiagnosticRaised(wrong);
+            }
+
             if (NgspiceSteps.Parse(request.Netlist.Text) is { } steps)
             {
                 await foreach (var item in RunStepsAsync(steps, linked, startedAt).ConfigureAwait(false))
@@ -254,7 +259,7 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
                 }
             }
 
-            var logText = File.Exists(log) ? File.ReadAllText(log) : null;
+            var logText = NgspiceFiles.ReadText(log);
             var lines = (logText ?? "").ReplaceLineEndings("\n").Split('\n').Where(l => l.Trim().Length > 0).ToList();
             var finished = result is { ExitCode: 0, TimedOut: false, Cancelled: false } && File.Exists(raw) && !lines.Exists(l => NgspiceLog.LevelOf(l) == LogLevel.Error);
             foreach (var line in lines)
