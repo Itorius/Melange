@@ -17,7 +17,7 @@ namespace Melange.Simulators.Ngspice;
 /// of LTspice and PSpice, so a run does not depend on the machine. Netlists with ngspice commands are refused, see
 /// <see cref="NgspiceSafety"/>. Steps are runs of their own, see <see cref="NgspiceSteps"/>. Checked with ngspice 42 and 47.
 /// </summary>
-public sealed partial class NgspiceBackend(HostEnvironment host, string? configuredPath = null) : ISimulatorBackend
+public sealed partial class NgspiceBackend(HostEnvironment host, string? configuredPath = null, Func<IModelLibrary?>? library = null) : ISimulatorBackend
 {
     public const string SimulatorId = "ngspice";
     public const string NetlistFileName = "netlist.cir";
@@ -40,7 +40,7 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
 
     public string DisplayName => "ngspice";
 
-    public INetlistDialect Dialect { get; } = new NgspiceDialect();
+    public INetlistDialect Dialect { get; } = new NgspiceDialect(library);
 
     public async Task<IReadOnlyList<SimulatorInstallation>> DetectAsync(CancellationToken cancellationToken = default)
     {

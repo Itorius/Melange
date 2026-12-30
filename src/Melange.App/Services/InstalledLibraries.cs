@@ -21,7 +21,7 @@ internal sealed class InstalledLibraries(MainWindow window, HostEnvironment host
 
     /// <summary>
     /// Looks for LTspice (off the UI thread) and, when its library folder is found or set in
-    /// <see cref="UserSettings.LTspiceLibraryFolder"/>, adds its symbols and standard models. Scan results are
+    /// <see cref="UserSettings.LTspiceLibraryFolder"/>, adds its symbols and models. Scan results are
     /// cached in the per-user state folder. Does nothing once the library was added. LTspice unpacks its library when it
     /// is first started, so right after an installation there may be none yet; call this again later.
     /// </summary>
@@ -40,6 +40,7 @@ internal sealed class InstalledLibraries(MainWindow window, HostEnvironment host
             if (source is not null)
             {
                 HasLTspice = _started = true;
+                KnownSimulators.LTspiceModels = new LTspiceModelLibrary(source.LibraryFolder);
                 await window.AddLibraryAsync(source, type => [.. source.ModelsOf(type).Select(m => m.Name)]).ConfigureAwait(true);
             }
             else if (!_started)

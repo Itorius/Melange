@@ -19,7 +19,6 @@ internal static partial class NgspiceElements
         var problem =
             definition.SpicePrefix.Equals("A", StringComparison.OrdinalIgnoreCase) ? (NgspiceCodes.UnsupportedPart, $"{element.Designator} is one of LTspice's own special functions; ngspice does not have it.") :
             definition.ModelPath is not null ? (NgspiceCodes.UnsupportedPart, $"The model of {element.Designator} is encrypted, so only LTspice can read it.") :
-            ModelReferences.FileOf(element) is { Length: > 0 } file ? (NgspiceCodes.UnsupportedPart, $"{element.Designator} needs {file} from LTspice's library, which ngspice does not have.") :
             SourceValue(element) is { } value ? (NgspiceCodes.UnsupportedWaveform, WaveformProblem(element, value)) :
             default;
         return problem.Item2 is { } message ? Diagnostic.Error(problem.Item1, message).For(element.Origin.Object) : null;

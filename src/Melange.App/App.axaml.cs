@@ -141,7 +141,7 @@ public sealed class App : Avalonia.Application
         var services = new ServiceCollection();
         services.AddSingleton(HostEnvironment.Current);
         services.AddSingleton<ISimulatorBackend>(sp => new LTspiceBackend(sp.GetRequiredService<HostEnvironment>()));
-        services.AddSingleton<ISimulatorBackend>(sp => new NgspiceBackend(sp.GetRequiredService<HostEnvironment>()));
+        services.AddSingleton<ISimulatorBackend>(sp => new NgspiceBackend(sp.GetRequiredService<HostEnvironment>(), null, KnownSimulators.LibraryModels));
         services.AddSingleton(_ => new SimulatorInstaller(SimulatorInstaller.CreateClient(), Path.Combine(AppFolders.State(), "downloads")));
         services.AddSingleton(sp => new SimulatorRegistry(sp.GetServices<ISimulatorBackend>()));
         services.AddSingleton(_ => new SettingsService(new SettingsStore(SettingsStore.DefaultPath())));

@@ -111,6 +111,9 @@ public static class CliApp
         }
     }
 
+    private static readonly Lazy<LTspiceModelLibrary?> InstalledModels = new(() =>
+        LTspiceLocator.Find(HostEnvironment.Current).FirstOrDefault()?.LibraryFolder is { } folder ? new LTspiceModelLibrary(folder) : null);
+
     private static readonly Dictionary<string, HashSet<string>> KnownOptions = new()
     {
         ["netlist"] = new(StringComparer.OrdinalIgnoreCase) { "profile", "dialect" },
@@ -151,9 +154,12 @@ public static class CliApp
             : simulator.Equals(NgspiceBackend.SimulatorId, StringComparison.OrdinalIgnoreCase);
         return new([
             new LTspiceBackend(HostEnvironment.Current, isNgspice ? null : simulatorPath),
-            new NgspiceBackend(HostEnvironment.Current, isNgspice ? simulatorPath : null),
+            new NgspiceBackend(HostEnvironment.Current, isNgspice ? simulatorPath : null, LTspiceModels),
         ]);
     }
+
+    /// <summary>The models of the installed LTspice, which ngspice can use too; null when it is not installed.</summary>
+    private static LTspiceModelLibrary? LTspiceModels() => InstalledModels.Value;
 
     private static NetlistService Netlists() => new(Catalog());
 
