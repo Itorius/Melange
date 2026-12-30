@@ -54,6 +54,19 @@ public class LTspiceModelTextTests
         Assert.Equal([".func limit(x) {x*2}", "B1 a b V=limit(V(c))"], Lines(".func limit(x) {x*2}", "B1 a b V=limit(V(c))"));
 
     [Fact]
+    public void Constants_are_numbers_and_what_nothing_defines_comes_from_the_part()
+    {
+        Assert.Equal(["C1 a b {1/(2*3.141592653589793*1k)}"], Lines("C1 a b {1/(2*pi*1k)}"));
+
+        var model = LTspiceModelText.Write(".subckt Part a b x=1\n.func f(y) {y*x}\nR1 a b {f(r1)}\n.ends\n");
+        Assert.Equal(["r1"], model.Needed);
+        Assert.Equal(".subckt Part a b params: x=1 r1=0", Assert.Single(model.Blocks).Text.Split('\n')[0]);
+    }
+
+    [Fact]
+    public void A_comment_with_a_hash_is_a_comment() => Assert.Null(LTspiceModelText.Write("*# made by someone\n.subckt Part a b\n*#\nR1 a b 1\n.ends\n").Problem);
+
+    [Fact]
     public void Names_with_signs_are_spelled_out()
     {
         Assert.Equal(["R1 nmelange_a_2b_ b 1k", "B1 c d V=V(nmelange_a_2b_)"], Lines("R1 a+ b 1k", "B1 c d V=V(a+)"));

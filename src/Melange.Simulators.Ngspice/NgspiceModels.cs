@@ -114,6 +114,12 @@ internal sealed partial class NgspiceModels
                 return;
             }
 
+            if (written.Needed.Except(GivenBy(element), StringComparer.OrdinalIgnoreCase).FirstOrDefault() is { } parameter)
+            {
+                Report(element, NgspiceCodes.UnsupportedPart, $"{element.Designator} does not give {parameter}, which its model {name} needs.");
+                return;
+            }
+
             if (written.Blocks.FirstOrDefault(b => added.TryGetValue(b.Name, out var other) && other != b.Text) is { } twice)
             {
                 Report(element, NgspiceCodes.UnsupportedPart, $"The model {name} of {element.Designator} and that of another part both have a {twice.Name}, but not the same one. ngspice cannot have both in one circuit.");
@@ -157,12 +163,16 @@ internal sealed partial class NgspiceModels
         FileLine().Matches(text.ReplaceLineEndings("\n")).Select(m => m.Groups["file"].Value.Trim().Trim('"', '\''));
 
     /// <summary>The subcircuit an <c>X</c> line names: the last word before its parameters.</summary>
-    private static string? SubcircuitOf(NetlistElement element)
-    {
-        var line = element.Definition.Render(element.Origin.Object, element.Name, element.Nodes, element.Properties, NgspiceDialect.DialectId).Text;
-        return line?.Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(1)
+    private static string? SubcircuitOf(NetlistElement element) =>
+        WordsOf(element).Skip(1)
             .TakeWhile(w => !w.Contains('=', StringComparison.Ordinal) && !w.Equals("params:", StringComparison.OrdinalIgnoreCase)).LastOrDefault();
-    }
+
+    /// <summary>The parameters its line sets.</summary>
+    private static IEnumerable<string> GivenBy(NetlistElement element) =>
+        WordsOf(element).Where(w => w.Contains('=', StringComparison.Ordinal)).Select(w => w.Split('=')[0]);
+
+    private static List<string> WordsOf(NetlistElement element) =>
+        LTspiceScope.Words(EqualsSign().Replace(element.Definition.Render(element.Origin.Object, element.Name, element.Nodes, element.Properties, NgspiceDialect.DialectId).Text ?? "", "="));
 
     private static bool IsDefault(ModelReference reference) =>
         Defaults.Any(d => Is(reference, d.Prefix) && d.Names.Contains(reference.Model, StringComparer.OrdinalIgnoreCase));
@@ -170,6 +180,9 @@ internal sealed partial class NgspiceModels
     private static bool Is(ModelReference reference, string prefix) => Is(reference.Element, prefix);
 
     private static bool Is(NetlistElement element, string prefix) => element.Definition.SpicePrefix.Equals(prefix, StringComparison.OrdinalIgnoreCase);
+
+    [GeneratedRegex(@"\s*=\s*", RegexOptions.CultureInvariant)]
+    private static partial Regex EqualsSign();
 
     [GeneratedRegex(@"^[ \t]*\.(lib|include|inc)[ \t]+(?<file>[^;\n]+)", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex FileLine();

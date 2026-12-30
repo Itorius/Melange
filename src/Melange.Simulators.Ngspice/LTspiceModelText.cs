@@ -15,7 +15,8 @@ internal sealed record NgspiceBlock(string Name, string Text);
 /// <param name="Problem">Why it cannot, to end the sentence "its model uses ...".</param>
 /// <param name="Ignored">Parameters that have an effect in LTspice and none in ngspice.</param>
 /// <param name="LeavesOutNoise">Whether it has noise that is not written.</param>
-internal sealed record NgspiceModel(ImmutableArray<NgspiceBlock> Blocks, string? Problem, ImmutableArray<string> Ignored, bool LeavesOutNoise);
+/// <param name="Needed">Parameters without a default, which a part has to give.</param>
+internal sealed record NgspiceModel(ImmutableArray<NgspiceBlock> Blocks, string? Problem, ImmutableArray<string> Ignored, bool LeavesOutNoise, ImmutableArray<string> Needed);
 
 /// <summary>
 /// Writes a <c>.subckt</c> or <c>.model</c> of LTspice's library for ngspice: extra parameters of resistors, capacitors, inductors and
@@ -45,6 +46,7 @@ internal sealed partial class LTspiceModelText
     private readonly StringBuilder _text = new();
     private readonly List<NgspiceBlock> _blocks = [];
     private readonly SortedSet<string> _ignored = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SortedSet<string> _needed = new(StringComparer.OrdinalIgnoreCase);
     private bool _leavesOutNoise;
 
     private LTspiceScope _scope = null!;
@@ -58,20 +60,17 @@ internal sealed partial class LTspiceModelText
     public static NgspiceModel Write(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (NgspiceSafety.Problem(text) is not null)
-        {
-            return new NgspiceModel([], "commands that can start programs", [], false);
-        }
-
         var writer = new LTspiceModelText();
         try
         {
             writer.Write(LTspiceScope.Read(text));
-            return new NgspiceModel([.. writer._blocks], null, [.. writer._ignored], writer._leavesOutNoise);
+            return writer._blocks.Exists(b => NgspiceSafety.Problem(b.Text) is not null)
+                ? new NgspiceModel([], "commands that can start programs", [], false, [])
+                : new NgspiceModel([.. writer._blocks], null, [.. writer._ignored], writer._leavesOutNoise, [.. writer._needed]);
         }
         catch (UnsupportedModelException e)
         {
-            return new NgspiceModel([], e.Message, [], false);
+            return new NgspiceModel([], e.Message, [], false, []);
         }
     }
 
@@ -112,10 +111,8 @@ internal sealed partial class LTspiceModelText
             }
         }
 
-        if (scope.Header is not null)
-        {
-            Line(Header(scope.Header));
-        }
+        var header = scope.Header is null ? null : Header(scope.Header);
+        var start = _text.Length;
 
         foreach (var item in scope.Content)
         {
@@ -142,8 +139,20 @@ internal sealed partial class LTspiceModelText
             }
         }
 
-        if (scope.Header is not null)
+        if (header is not null)
         {
+            // LTspice takes parameters that the header does not name; ngspice wants them there.
+            var undefined = _expression.Undefined;
+            if (undefined.Count > 0)
+            {
+                header += (header.Contains(" params:", StringComparison.Ordinal) ? "" : " params:") + string.Concat(undefined.Select(u => $" {u}=0"));
+                if (scope.Parent?.Parent is null)
+                {
+                    _needed.UnionWith(undefined);
+                }
+            }
+
+            _text.Insert(start, header + "\n");
             Line(".ends");
         }
 
@@ -200,7 +209,8 @@ internal sealed partial class LTspiceModelText
                     throw new UnsupportedModelException("a .func that cannot be read");
                 }
 
-                Line($".func {function.Groups["name"].Value}({function.Groups["arguments"].Value}) {{{_expression.Translate(Bare(function.Groups["body"].Value))}}}");
+                var arguments = function.Groups["arguments"].Value;
+                Line($".func {function.Groups["name"].Value}({arguments}) {{{_expression.Within(arguments.Split(',', StringSplitOptions.TrimEntries)).Translate(Bare(function.Groups["body"].Value))}}}");
                 break;
             case ".ic" or ".nodeset":
                 Line(VoltageOf().Replace(statement, m => $"V({Node(m.Groups[1].Value.Trim())})"));

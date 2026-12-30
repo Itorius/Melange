@@ -28,6 +28,18 @@ internal sealed partial class LTspiceExpression
         ["i"] = 0, ["id"] = 0, ["ig"] = 1, ["is"] = 2, ["ic"] = 0, ["ib"] = 1, ["ie"] = 2,
     };
 
+    /// <summary>LTspice's constants, which ngspice does not have in a parameter.</summary>
+    private static readonly Dictionary<string, string> Constants = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["pi"] = "3.141592653589793", ["e"] = "2.718281828459045", ["k"] = "1.380649e-23", ["q"] = "1.602176634e-19",
+    };
+
+    /// <summary>Names that mean something without being defined.</summary>
+    private static readonly HashSet<string> BuiltIn = new(StringComparer.OrdinalIgnoreCase) { "time", "temper", "hertz", "freq", "omega", "x" };
+
+    /// <summary>The names used that nothing defines: a part that uses the model has to give them.</summary>
+    public SortedSet<string> Undefined { get; private init; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The names the model gives a meaning of its own: they hide what LTspice has under that name.</summary>
     public required IReadOnlySet<string> Own { get; init; }
 
@@ -36,6 +48,10 @@ internal sealed partial class LTspiceExpression
 
     /// <summary>The source whose current is the one into a pin of a part.</summary>
     public required Func<string, int, string> Current { get; init; }
+
+    /// <summary>For the body of a function, whose arguments are names of its own.</summary>
+    public LTspiceExpression Within(IEnumerable<string> arguments) =>
+        new() { Own = Own.Union(arguments).ToHashSet(StringComparer.OrdinalIgnoreCase), Node = Node, Current = Current, Undefined = Undefined };
 
     public string Translate(string text)
     {
@@ -64,7 +80,7 @@ internal sealed partial class LTspiceExpression
                 }
                 else
                 {
-                    result.Append(name.Value.Equals("temp", StringComparison.OrdinalIgnoreCase) && !Own.Contains(name.Value) ? "temper" : name.Value);
+                    result.Append(Word(name.Value));
                 }
             }
             else
@@ -78,6 +94,27 @@ internal sealed partial class LTspiceExpression
 
     /// <summary>Lines between points: <c>table(x, x1, y1, ...)</c>.</summary>
     public string Table(string x, IReadOnlyList<string> points) => NgspiceTables.Expand($"table({Translate(x)},{string.Join(',', points.Select(Translate))})");
+
+    private string Word(string name)
+    {
+        if (Own.Contains(name) || BuiltIn.Contains(name))
+        {
+            return name;
+        }
+
+        if (name.Equals("temp", StringComparison.OrdinalIgnoreCase))
+        {
+            return "temper";
+        }
+
+        if (Constants.TryGetValue(name, out var constant))
+        {
+            return constant;
+        }
+
+        Undefined.Add(name);
+        return name;
+    }
 
     private static int Symbol(string text, int at, StringBuilder result)
     {

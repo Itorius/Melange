@@ -87,7 +87,7 @@ internal sealed partial class LTspiceScope(LTspiceScope? parent, string? header)
 
             if (line[0] == '+' && statements.Count > 0)
             {
-                statements[^1].Append(' ').Append(line.AsSpan(1).Trim());
+                statements[^1].Append(' ').Append(Continuation().Replace(line, ""));
             }
             else
             {
@@ -132,6 +132,9 @@ internal sealed partial class LTspiceScope(LTspiceScope? parent, string? header)
 
         return words;
     }
+
+    [GeneratedRegex(@"^\+(\s+\+(?=\s))*\s*", RegexOptions.CultureInvariant)]
+    private static partial Regex Continuation();
 
     // An equals sign that is not part of a comparison.
     [GeneratedRegex(@"\s*(?<![<>!=])=(?!=)\s*", RegexOptions.CultureInvariant)]
