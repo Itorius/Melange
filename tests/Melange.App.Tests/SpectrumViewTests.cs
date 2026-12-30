@@ -59,6 +59,19 @@ public sealed class SpectrumViewTests : IDisposable
         while (window.Results.SelectedPlot!.Loaded != loaded || window.Results.SelectedPlot.Measured != measured);
     }
 
+    /// <summary>Waits until a plot has loaded and measured. Switching starts several loads, and the first can end after the last.</summary>
+    private static async Task SettleAsync(PlotViewModel plot)
+    {
+        Task loaded, measured;
+        do
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+            await (loaded = plot.Loaded);
+            await (measured = plot.Measured);
+        }
+        while (!plot.CanGrow || plot.Loaded != loaded || plot.Measured != measured);
+    }
+
     [Fact]
     public Task A_run_switches_to_its_spectrum_and_a_rerun_stays_there() => Headless.RunAsync(async () =>
     {
@@ -147,7 +160,7 @@ public sealed class SpectrumViewTests : IDisposable
     });
 
     [Fact]
-    public async Task Expressions_are_worked_out_before_the_transform()
+    public Task Expressions_are_worked_out_before_the_transform() => Headless.RunAsync(async () =>
     {
         var waveform = new PlotViewModel(Amplifier(), new PyramidCache());
         waveform.ExpressionText = "V(out)-V(in)*10";
@@ -155,22 +168,21 @@ public sealed class SpectrumViewTests : IDisposable
         PlotViewModel? spectrum = null;
         waveform.Replaced += (_, other) => spectrum = other;
         waveform.IsSpectrum = true;
-        await spectrum!.Loaded;
-        await spectrum.Measured;
+        await SettleAsync(spectrum!);
 
         // The fundamental cancels, which it would not do in decibels.
-        Assert.Equal(["V(out)-V(in)*10"], spectrum.Expressions);
+        Assert.Equal(["V(out)-V(in)*10"], spectrum!.Expressions);
         Assert.Equal("3kHz", Assert.Single(spectrum.DistortionRows).Fundamental);
 
         spectrum.ExpressionText = "V(in)*2";
         spectrum.SubmitExpressionCommand.Execute(null);
-        await spectrum.Loaded;
+        await SettleAsync(spectrum);
         var level = spectrum.Find("V(in)*2")!.Vector;
         Assert.Equal(20 * Math.Log10(0.2 / Math.Sqrt(2)), level.ToArray().Max(), 1e-3);
 
         spectrum.IsSpectrum = false;
         Assert.Equal(["V(out)-V(in)*10", "V(in)*2"], waveform.Expressions);
-    }
+    });
 
     [Fact]
     public async Task A_range_without_results_is_reported()
