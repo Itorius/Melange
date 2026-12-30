@@ -25,6 +25,23 @@ internal sealed class SimulationTools(ToolContext context)
         return AgentJson.Write(new { Simulators = list });
     }
 
+    [McpServerTool(Name = "set_simulator", Title = "Set simulator", Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Picks the simulator the project runs on, by its id from list_simulators. The schematic stays as it is.")]
+    public Task<string> SetSimulator([Description("The simulator's id, such as ltspice or ngspice.")] string simulator)
+    {
+        var backend = context.Backend(simulator);
+        return context.Host.InvokeAsync(() =>
+        {
+            if (context.Session.Project.IsReadOnly)
+            {
+                throw new ToolException("The project was made by a newer version of Melange and cannot be changed.");
+            }
+
+            context.Session.SetSimulator(backend.Id);
+            return AgentJson.Write(new { Simulator = backend.Id });
+        });
+    }
+
     [McpServerTool(Name = "run_simulation", Title = "Run simulation", Destructive = false, OpenWorld = false)]
     [Description("Runs a profile and waits for it. The answer says how it went, with errors tied to parts, and what the result has to read. If it takes longer than waitSeconds it goes on: follow it with get_run_status. One simulation runs at a time.")]
     public async Task<string> RunSimulation(

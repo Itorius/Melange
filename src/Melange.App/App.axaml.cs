@@ -62,10 +62,16 @@ public sealed class App : Avalonia.Application
 
             var window = new MainWindow(registry);
             var host = services.GetRequiredService<HostEnvironment>();
-            var setup = new LTspiceSetupViewModel(
+            var installer = services.GetRequiredService<SimulatorInstaller>();
+            var setup = new SimulatorSetupViewModel(
+                "LTspice", LTspiceDownloads.Page, "Download it from Analog Devices, install it and come back.",
                 LTspiceDownloads.For(host.Os, RuntimeInformation.OSArchitecture),
-                services.GetRequiredService<SimulatorInstaller>().InstallAsync);
-            window.UseSettings(settings, setup);
+                installer.InstallAsync);
+            var ngspiceSetup = new SimulatorSetupViewModel(
+                "ngspice", NgspiceDownloads.Page, "Install it with your package manager, or from its download page, and come back.",
+                NgspiceDownloads.For(host.Os, RuntimeInformation.OSArchitecture),
+                installer.InstallAsync);
+            window.UseSettings(settings, setup, ngspiceSetup);
             WindowPlacements.Restore(window, settings.Current.Window);
             var viewModel = ActivatorUtilities.CreateInstance<MainWindowViewModel>(services, new StorageFileDialogs(window));
             window.DataContext = viewModel;
@@ -103,13 +109,14 @@ public sealed class App : Avalonia.Application
                     ? "Simulations run on it, and its parts are in the Library pane."
                     : "Start LTspice once so that it unpacks its parts. Melange lists them when you come back.");
             };
+            ngspiceSetup.Installed += (_, _) => viewModel.Notifications.Success("ngspice is installed", "Projects run on it when it is picked in their Simulation pane.");
             // LTspice may have been installed, or started for the first time, while another window was in front.
             window.Activated += (_, _) =>
             {
                 _ = libraries.AddAsync();
                 if (window.SettingsPage.IsOpen)
                 {
-                    _ = window.SettingsPage.RefreshLTspiceAsync();
+                    _ = window.SettingsPage.RefreshSimulatorsAsync();
                 }
             };
             desktop.Exit += (_, _) =>

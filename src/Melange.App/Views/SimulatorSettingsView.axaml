@@ -1,0 +1,40 @@
+<!-- One simulator in the settings: where it is, and installing it, shown while it is not found and while it is being installed. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Melange.App.ViewModels"
+             xmlns:mc="using:Melange.Controls"
+             x:Class="Melange.App.Views.SimulatorSettingsView"
+             x:DataType="vm:SimulatorSettingsViewModel">
+  <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4">
+    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+    <TextBox Grid.Column="1" x:Name="PathBox" Text="{Binding Executable, UpdateSourceTrigger=LostFocus}" PlaceholderText="Found where it is installed" />
+    <TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="{Binding Description}" />
+    <StackPanel Grid.Row="2" Grid.Column="1" Spacing="2" Margin="0,8,0,0">
+      <DockPanel>
+        <mc:Icon DockPanel.Dock="Left" Data="{StaticResource Icon.TriangleExclamationPoint}" Width="14" Height="14" Margin="0,2,6,0"
+                 VerticalAlignment="Top" Foreground="{DynamicResource MelangeWarningBrush}" IsVisible="{Binding HasProblem}" />
+        <TextBlock x:Name="StatusText" Text="{Binding Status}" TextWrapping="Wrap" />
+      </DockPanel>
+      <SelectableTextBlock x:Name="LocationText" Classes="mono" Text="{Binding Location}" TextWrapping="Wrap"
+                           IsVisible="{Binding Location, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    </StackPanel>
+    <StackPanel Grid.Row="3" Grid.Column="1" Spacing="8" DataContext="{Binding Setup}" x:DataType="vm:SimulatorSetupViewModel">
+      <StackPanel Spacing="8" IsVisible="{Binding IsOffered, FallbackValue=False}">
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Explanation}" />
+        <WrapPanel IsVisible="{Binding !IsBusy}">
+          <Button x:Name="Install" Classes="accent" Margin="0,0,8,0" Content="{Binding InstallText}" Command="{Binding InstallCommand}" IsVisible="{Binding HasDownload}" />
+          <Button x:Name="DownloadPage" Content="Open the download page" Command="{Binding ShowPageCommand}" />
+        </WrapPanel>
+        <WrapPanel IsVisible="{Binding IsBusy}">
+          <ProgressBar Width="160" MinWidth="0" Height="4" MinHeight="4" Margin="0,0,12,0" VerticalAlignment="Center" Minimum="0" Maximum="100"
+                       Value="{Binding Percent}" IsIndeterminate="{Binding IsIndeterminate}" />
+          <TextBlock x:Name="InstallStatusText" Text="{Binding Status}" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <Button x:Name="CancelInstall" Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding CanCancel}" />
+        </WrapPanel>
+      </StackPanel>
+      <TextBlock x:Name="InstallOutcome" TextWrapping="Wrap" Text="{Binding Outcome}"
+                 IsVisible="{Binding Outcome, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"
+                 Foreground="{DynamicResource MelangeWarningBrush}" />
+    </StackPanel>
+  </Grid>
+</UserControl>

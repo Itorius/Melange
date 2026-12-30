@@ -3,9 +3,11 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Melange.Analysis;
+using Melange.App.Services;
 using Melange.Application;
 using Melange.Core.Units;
 using Melange.Schematic;
+using Melange.Simulators.LTspice;
 
 namespace Melange.App.ViewModels;
 
@@ -29,6 +31,12 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
         editor.PropertyChanged += (_, e) =>
         {
             // The editor refreshes on every session change, on the UI thread; Sheet is set on each.
+            if (e.PropertyName == nameof(SchematicEditorViewModel.Simulator))
+            {
+                OnPropertyChanged(nameof(SimulatorName));
+                OnPropertyChanged(nameof(CanCompress));
+            }
+
             if (e.PropertyName is nameof(SchematicEditorViewModel.Sheet) or nameof(SchematicEditorViewModel.Session) or nameof(SchematicEditorViewModel.CanUndo))
             {
                 Refresh();
@@ -66,6 +74,25 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
             Refresh();
         }
     }
+
+    /// <summary>The simulators to pick from.</summary>
+    public static IReadOnlyList<string> SimulatorNames { get; } = [.. KnownSimulators.All.Select(s => s.DisplayName)];
+
+    /// <summary>The simulator the project runs on. Picking it is not an undo step.</summary>
+    public string SimulatorName
+    {
+        get => _editor.Simulator.DisplayName;
+        set
+        {
+            if (KnownSimulators.All.FirstOrDefault(s => s.DisplayName == value) is { } picked && picked.Id != _editor.Simulator.Id)
+            {
+                Session.SetSimulator(picked.Id);
+            }
+        }
+    }
+
+    /// <summary>Whether to ask if waveforms may be compressed: only LTspice does that.</summary>
+    public bool CanCompress => _editor.Simulator.Id == LTspiceBackend.SimulatorId;
 
     public bool HasProfile => _shown is not null;
 

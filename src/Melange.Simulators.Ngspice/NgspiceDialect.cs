@@ -31,6 +31,14 @@ public sealed partial class NgspiceDialect : INetlistDialect
 
     public string Id => DialectId;
 
+    public bool ChecksParts => true;
+
+    public IEnumerable<Diagnostic> CheckParts(NetlistDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return Elements(document).Select(NgspiceElements.Problem).OfType<Diagnostic>().Concat(NgspiceModels.Validate(document));
+    }
+
     public IEnumerable<Diagnostic> Validate(NetlistDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);

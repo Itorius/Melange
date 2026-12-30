@@ -71,6 +71,12 @@
       </Button>
     </Grid>
 
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <TextBlock DockPanel.Dock="Left" Text="Run on" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <ComboBox x:Name="SimulatorPicker" ItemsSource="{x:Static vm:SimulationPaneViewModel.SimulatorNames}" SelectedItem="{Binding SimulatorName}"
+                HorizontalAlignment="Stretch" ToolTip.Tip="The simulator this project runs on" />
+    </DockPanel>
+
     <!-- What Run will do, whichever tab is open. -->
     <TextBlock DockPanel.Dock="Top" x:Name="SummaryText" Text="{Binding Summary}" Classes="muted" TextWrapping="Wrap" Margin="0,0,0,6" IsVisible="{Binding HasProfile}" />
 
@@ -111,7 +117,7 @@
                 </ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
             </ItemsControl>
-            <ContentControl Content="{Binding Compress}" ContentTemplate="{StaticResource FieldTemplate}" />
+            <ContentControl x:Name="CompressField" Content="{Binding Compress}" IsVisible="{Binding CanCompress}" ContentTemplate="{StaticResource FieldTemplate}" />
           </StackPanel>
 
           </StackPanel>

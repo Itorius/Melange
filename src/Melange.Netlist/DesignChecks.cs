@@ -1,3 +1,4 @@
+using Melange.Analysis;
 using Melange.Core;
 using Melange.Core.Diagnostics;
 using Melange.Library;
@@ -16,7 +17,8 @@ public sealed record CheckResult(IReadOnlyList<Diagnostic> Diagnostics, Connecti
 
 /// <summary>
 /// The schematic checks run on every change (the Problems pane): unconnected pins, no ground, duplicate
-/// designators, missing required values, unknown parts, missing symbols and blocks (<see cref="BlockChecks"/>). Each problem names the objects
+/// designators, missing required values, unknown parts, missing symbols, blocks (<see cref="BlockChecks"/>) and
+/// parts the simulator cannot run. Each problem names the objects
 /// it is about, so the pane can select them.
 /// </summary>
 public static class DesignChecks
@@ -30,7 +32,8 @@ public static class DesignChecks
     /// <param name="document">The schematic.</param>
     /// <param name="catalog">Component definitions.</param>
     /// <param name="hasSymbol">Whether a part has a symbol to draw; null skips the missing-symbol check.</param>
-    public static CheckResult Run(SchematicDocument document, IComponentCatalog catalog, Func<string, bool>? hasSymbol = null)
+    /// <param name="dialect">What the simulator that runs it takes; null to leave out what is particular to one.</param>
+    public static CheckResult Run(SchematicDocument document, IComponentCatalog catalog, Func<string, bool>? hasSymbol = null, INetlistDialect? dialect = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(catalog);
@@ -92,6 +95,11 @@ public static class DesignChecks
             {
                 diagnostics.Add(Diagnostic.Warning(MissingSymbol, $"{component.Designator}: no symbol for {reference}; it is drawn as a box.").For(component.Id));
             }
+        }
+
+        if (dialect is { ChecksParts: true })
+        {
+            diagnostics.AddRange(dialect.CheckParts(new Elaborator(catalog).Elaborate(document, new SimulationProfile("check", new OperatingPoint()), "check", dialect).Document));
         }
 
         return new CheckResult(diagnostics, connectivity);

@@ -1,7 +1,8 @@
 # 05 Simulator adapters
 
-Melange drives LTspice and ngspice. What is the same for both is kept apart from them. The app still runs everything in LTspice; ngspice
-is chosen on the command line (`--simulator ngspice`) or by an AI agent.
+Melange drives LTspice and ngspice. What is the same for both is kept apart from them. A project says which one it runs
+on, LTspice when it says nothing. It is picked in the Simulation setup pane or by an AI agent (`set_simulator`), and is not an undo step;
+the command line can use another one for a run (`--simulator ngspice`). The schematic is the same for both.
 
 ## Abstraction
 
@@ -79,7 +80,8 @@ into a progress fraction.
 - **Checked against LTspice:** `SimulatorComparisonTests` runs the samples, and a circuit with every waveform, and compares the
   steps, signals and measurements with those LTspice 26.2.1 gave (`tests/fixtures/comparison`). Averages and RMS values are within 2 %.
   Single points of a fast switching circuit are not compared, since the two choose other time steps.
-- **Not yet:** choosing ngspice in the app, live results, and the parts of LTspice's library, whose models Melange does not give to
+- **Before a run**, the problems list already names the parts ngspice cannot run (`INetlistDialect.CheckParts`) when the project runs on it.
+- **Not yet:** live results, and the parts of LTspice's library, whose models Melange does not give to
   ngspice.
 - **Only in LTspice**, and an error or a warning in ngspice: `startup`, lists of frequencies, sines that stop after a number of cycles,
   PWL from a file or with repeats, `.step` of a model's parameter, `.meas` with expressions, `.ic` in an operating point, and options
@@ -90,28 +92,30 @@ down. So it would run in a worker process, never in the UI's.
 
 ### Adding a simulator
 
-Implement `ISimulatorBackend` with a dialect and a reader for its result files, and register it in the app and the CLI. A new project
+Implement `ISimulatorBackend` with a dialect and a reader for its result files, and add it to `KnownSimulators` and the services of the app, and to the CLI. A new project
 `Melange.Simulators.<Name>` keeps it apart; the dependency rules allow it already.
 
 QSPICE is planned.
 
 ## Provisioning
 
-Melange bundles no simulator. While LTspice is not found, *Settings > Simulators* offers to install it, and so does the message when
-Run does not find it. **This works on Windows (x64).**
+Melange bundles no simulator. While LTspice or ngspice is not found, *Settings > Simulators* offers to install it, and the message when
+Run does not find the simulator leads there. **This works on Windows (x64).**
 
 - `SimulatorInstaller` downloads the installer named in `LTspiceDownloads`, only over HTTPS and only from analog.com, checks its
   pinned SHA-256, and opens it with `msiexec /i`. A download that fails the check is never run.
 - The user goes through the vendor's installer and accepts its licence there. Melange never accepts it for them.
 - LTspice is looked for again when the installer closes. LTspice unpacks its library itself, so its parts are added when Melange's
   window is next activated after that, without a restart (`InstalledLibraries`).
-- The version and its hash are in the code, so a newer LTspice is offered after a Melange update.
-- macOS gets a link to the download page. The package is replaced under one address, so it has no
+- ngspice comes as a `.7z` archive from its project at sourceforge.net (`NgspiceDownloads`), checked the same way and unpacked to
+  `%LOCALAPPDATA%\Programs\Spice64`, with its licences. A folder that is there already is left alone.
+- The version and its hash are in the code, so a newer simulator is offered after a Melange update.
+- macOS gets a link to LTspice's download page. The package is replaced under one address, so it has no
   hash to pin, and it is signed with the Developer ID of a person, not of Analog Devices (seen with
   26.2.1), so the signature does not say that the package is theirs.
-- Linux gets the link too, and so does Windows on Arm, which the installer refuses.
+- Linux gets the link too (ngspice is in the package managers of both), and so does Windows on Arm, which the installer refuses.
 
-An LTspice installed in another place can be entered in the settings.
+An LTspice or ngspice installed in another place can be entered in the settings.
 
 ## Run folders
 

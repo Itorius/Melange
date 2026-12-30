@@ -6,6 +6,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Unpacks the .7z archives some simulators come in. -->
+    <PackageReference Include="SharpCompress" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Melange.Netlist\Melange.Netlist.csproj" />
     <ProjectReference Include="..\Melange.Results\Melange.Results.csproj" />
   </ItemGroup>

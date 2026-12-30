@@ -6,11 +6,11 @@
 |---|---|
 | Schematic editor | Drawing, undo, blocks, parts from `melange-basic`, the installed LTspice and SPICE model files ([03](03-schematic-model.md)) |
 | Simulation | Operating point, DC, AC, transient and noise on LTspice; sweeps, measurements, tolerance runs ([04](04-netlisting.md)) |
-| ngspice | Every analysis, sweeps, measurements and tolerance runs from the command line, and opening its raw files ([05](05-simulators.md#ngspice)) |
+| ngspice | Every analysis, sweeps, measurements and tolerance runs, picked for each project, and opening its raw files ([05](05-simulators.md#ngspice)) |
 | Results | Waveforms, also while a run goes on; cursors, expressions, Bode plots, spectra, noise, comparing runs, cross-probing ([06](06-results.md)) |
 | Optimizer | Finds part values for a goal ([13](13-optimizer.md)) |
 | Import and export | LTspice schematics, SPICE models, pictures, CSV ([07](07-file-formats.md)) |
-| Installing LTspice | From the settings, on Windows x64 ([05](05-simulators.md#provisioning)) |
+| Installing LTspice and ngspice | From the settings, on Windows x64 ([05](05-simulators.md#provisioning)) |
 | Automation | Command line and MCP server ([10](10-automation-mcp.md)) |
 | Releases | Installer and updates for Windows ([12](12-releases.md)) |
 
@@ -18,7 +18,7 @@
 
 Without dates, and in no fixed order:
 
-- **ngspice**: choosing it in the app, live results.
+- **ngspice**: live results, and the parts of LTspice's library.
 - **LTspice on Linux** through Wine, and installing LTspice on macOS and Linux from the settings.
 - **QSPICE** backend, on Windows.
 - **Packages for macOS and Linux**, and a signed Windows installer.
@@ -35,7 +35,7 @@ Without dates, and in no fixed order:
 | Raw / log readers | **Fixture files** of tiny circuits that LTspice and ngspice wrote, committed to the repository, with expected values |
 | LTspice formats | `.asy`/`.asc`/`cmp` parser tests on small hand-written fixtures. No vendor library files are committed |
 | Serialization | Round trips, saving again gives the same bytes, migrations |
-| Installing LTspice | Allowed addresses and the check of the hash, with fake downloads |
+| Installing simulators | Allowed addresses and the check of the hash, with fake downloads |
 | Simulator integration | Run a real LTspice or ngspice, marked `[Trait("Requires", "ltspice")]` or `"ngspice"`. Not in CI, which has neither |
 | UI | View-model tests; Avalonia.Headless for the canvas, its tools and whole walks through the app |
 | Architecture | Dependency rules from [02](02-solution-layout.md) and theme rules from [11](11-design-system.md) |

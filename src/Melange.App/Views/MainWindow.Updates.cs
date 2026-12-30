@@ -60,9 +60,9 @@ public sealed partial class MainWindow
         }
 
         // Its end would go unnoticed.
-        if (SettingsPage.LTspiceSetup?.IsBusy == true)
+        if (SettingsPage.Simulators.FirstOrDefault(s => s.Setup?.IsBusy == true) is { } installing)
         {
-            ViewModel?.Notifications.Warning("LTspice is still being installed", "Finish or cancel that first, then restart to update Melange.");
+            ViewModel?.Notifications.Warning($"{installing.Name} is still being installed", "Finish or cancel that first, then restart to update Melange.");
             return;
         }
 

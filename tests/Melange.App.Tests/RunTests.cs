@@ -10,6 +10,7 @@ using Melange.Application;
 using Melange.Application.Notifications;
 using Melange.Schematic.Editing;
 using Melange.Simulation;
+using Melange.Simulators.Ngspice;
 
 namespace Melange.App.Tests;
 
@@ -98,6 +99,28 @@ public sealed class RunTests : IDisposable
         Assert.Equal("Transient cancelled", notifications.History[0].Title);
         Assert.True(window.Run.RunCommand.CanExecute(null));
         Assert.Contains(RunHistory.List(window.Editor.Session.Folder!), r => r.Info.Status == RunStatus.Succeeded);
+        window.Close();
+    });
+
+    /// <summary>With the installed ngspice, found as in the app. Never run in CI.</summary>
+    [Fact]
+    [Trait("Requires", "ngspice")]
+    public Task A_project_set_to_ngspice_runs_on_it() => Headless.RunAsync(async () =>
+    {
+        Assert.SkipWhen((await new NgspiceBackend().DetectAsync(TestContext.Current.CancellationToken)).Count == 0, "ngspice is not installed.");
+        var window = new MainWindow { Width = 1200, Height = 760 };
+        window.DataContext = new MainWindowViewModel(new SimulatorRegistry([]), new StorageFileDialogs(window));
+        window.Show();
+        var (session, _) = RcProject.Create(_folder);
+        Assert.Null(await window.OpenProjectAsync(session.Path!));
+        window.Simulation.SimulatorName = "ngspice";
+
+        await window.Run.RunCommand.ExecuteAsync(null);
+        window.Settle();
+
+        var run = Assert.Single(RunHistory.List(_folder));
+        Assert.Equal((RunStatus.Succeeded, "ngspice"), (run.Info.Status, run.Info.SimulatorId));
+        Assert.NotNull(window.Results.Current);
         window.Close();
     });
 

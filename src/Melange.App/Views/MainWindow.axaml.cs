@@ -16,7 +16,6 @@ using Melange.Application;
 using Melange.Application.Models;
 using Melange.Application.Notifications;
 using Melange.Netlist;
-using Melange.Simulators.LTspice;
 
 namespace Melange.App.Views;
 
@@ -50,7 +49,8 @@ public sealed partial class MainWindow : Window, ICommandHost
         WaveformOverlay.DataContext = Inspector.Waveform;
         Simulation = new SimulationPaneViewModel(Editor);
         TitleProfilePicker.DataContext = Simulation;
-        LocateSimulator = FindLTspiceAsync;
+        FindSimulator = FindSimulatorAsync;
+        LocateSimulator = token => FindSimulator(Editor.Simulator.Id, token);
         Run = new RunViewModel(Editor, new RunController(new SimulationService(new NetlistService(Editor.Library))), ct => LocateSimulator(ct))
         {
             SaveProject = SaveProjectAsync,
@@ -361,7 +361,10 @@ public sealed partial class MainWindow : Window, ICommandHost
     /// <summary>The Log pane: the simulator's output.</summary>
     public LogPaneViewModel Log { get; }
 
-    /// <summary>Finds the simulator Run uses; LTspice, where the settings say or where it is installed.</summary>
+    /// <summary>Finds the simulator with an id, where the settings say or where it is installed.</summary>
+    public Func<string, CancellationToken, Task<SimulatorChoice>> FindSimulator { get; set; }
+
+    /// <summary>Finds the simulator Run uses: the project's.</summary>
     public Func<CancellationToken, Task<SimulatorChoice>> LocateSimulator { get; set; }
 
     /// <summary>The Problems pane.</summary>
@@ -456,22 +459,22 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     /// <summary>
     /// Saves the settings page's choices to <paramref name="settings"/> and applies its interface size. The page offers
-    /// to install LTspice with <paramref name="ltspiceSetup"/>.
+    /// to install LTspice with <paramref name="ltspiceSetup"/> and ngspice with <paramref name="ngspiceSetup"/>.
     /// </summary>
-    public void UseSettings(SettingsService settings, LTspiceSetupViewModel? ltspiceSetup = null)
+    public void UseSettings(SettingsService settings, SimulatorSetupViewModel? ltspiceSetup = null, SimulatorSetupViewModel? ngspiceSetup = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         _settings = settings;
         Run.FollowsRuns = () => settings.Current.PlotDuringRuns;
-        SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings, FindInstallationAsync, ltspiceSetup));
+        SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings, FindInstallationAsync, ltspiceSetup, ngspiceSetup));
         SettingsPage.Updates = Updates;
         SettingsPage.Agents = Agents;
         SettingsPage.Models.AddFiles = PickModelsAsync;
         SettingsPage.Models.AddFolder = PickModelFolderAsync;
         SettingsPage.Models.RemoveLibrary = RemoveModelsAsync;
-        if (ltspiceSetup is not null)
+        foreach (var setup in new[] { ltspiceSetup, ngspiceSetup }.OfType<SimulatorSetupViewModel>())
         {
-            ltspiceSetup.OpenPage = page => Launcher.LaunchUriAsync(page);
+            setup.OpenPage = page => Launcher.LaunchUriAsync(page);
         }
 
         ApplyScale();
@@ -479,17 +482,16 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     private SettingsService? _settings;
 
-    /// <summary>The installation Run would use, for the settings page.</summary>
-    private async Task<Melange.Simulation.SimulatorInstallation?> FindInstallationAsync(CancellationToken cancellationToken) =>
-        (await LocateSimulator(cancellationToken).ConfigureAwait(false)).Installation;
+    /// <summary>The installation of a simulator Run would use, for the settings page.</summary>
+    private async Task<Melange.Simulation.SimulatorInstallation?> FindInstallationAsync(string simulator, CancellationToken cancellationToken) =>
+        (await FindSimulator(simulator, cancellationToken).ConfigureAwait(false)).Installation;
 
-    private Task<SimulatorChoice> FindLTspiceAsync(CancellationToken cancellationToken)
+    private Task<SimulatorChoice> FindSimulatorAsync(string simulator, CancellationToken cancellationToken)
     {
-        var configured = _settings?.Current.LTspiceExecutable;
+        var backend = KnownSimulators.Create(simulator, _settings?.Current);
         return Task.Run(
             async () =>
             {
-                var backend = new LTspiceBackend(Melange.Simulation.HostEnvironment.Current, configured);
                 var found = await backend.DetectAsync(cancellationToken).ConfigureAwait(false);
                 return new SimulatorChoice(backend, found.FirstOrDefault());
             },
@@ -533,7 +535,7 @@ public sealed partial class MainWindow : Window, ICommandHost
     /// <summary>The netlist a run's profile gives with the circuit as it is now; null when the profile is gone.</summary>
     private NetlistArtifact? NetlistOf(RunRecord run) =>
         Editor.Session.FindProfile(run.Profile) is { } profile
-            ? new NetlistService(Editor.Library).Netlist(Editor.Session.Schematic, profile, new LTspiceDialect(), Editor.ProjectName).Artifact
+            ? new NetlistService(Editor.Library).Netlist(Editor.Session.Schematic, profile, KnownSimulators.Of(run.Info.SimulatorId).Dialect, Editor.ProjectName).Artifact
             : null;
 
     private void UpdateResultsText()

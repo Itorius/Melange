@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Melange.App.Services;
 using Melange.Application;
 using Melange.Controls.Schematic;
 using Melange.Controls.Schematic.Tools;
@@ -10,7 +11,7 @@ using Melange.Netlist;
 using Melange.Schematic;
 using Melange.Schematic.Editing;
 using Melange.Schematic.Hierarchy;
-using Melange.Simulators.LTspice;
+using Melange.Simulation;
 
 namespace Melange.App.ViewModels;
 
@@ -232,6 +233,9 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     [ObservableProperty]
     public partial SchematicTool? Tool { get; set; }
 
+    /// <summary>What the project runs on.</summary>
+    internal ISimulatorBackend Simulator => KnownSimulators.Of(Session.Project.PreferredSimulator);
+
     /// <summary>The live checks of the current document (Problems pane), with its connectivity.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProblemMarks))]
@@ -330,7 +334,7 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     public void ApplyRename(SchematicEdit edit)
     {
         ArgumentNullException.ThrowIfNull(edit);
-        Apply(() => NameChange.For(edit, Session.Schematic, Library, new LTspiceDialect()));
+        Apply(() => NameChange.For(edit, Session.Schematic, Library, Simulator.Dialect));
     }
 
     private void Apply(Func<ProjectEdit> edit)
@@ -480,7 +484,8 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
             Sheets = tabs;
         }
 
-        Checks = DesignChecks.Run(document, Library, reference => Library.FindSymbol(reference) is not null);
+        Checks = DesignChecks.Run(document, Library, reference => Library.FindSymbol(reference) is not null, Simulator.Dialect);
+        OnPropertyChanged(nameof(Simulator));
         UpdateHighlight();
         OnPropertyChanged(nameof(CanUndo));
         OnPropertyChanged(nameof(CanRedo));

@@ -166,7 +166,7 @@ public sealed class UpdatesTests
         var window = Window(updater);
         var installer = new TaskCompletionSource<InstallResult>();
         var download = LTspiceDownloads.For(Melange.Simulation.HostOs.Windows, System.Runtime.InteropServices.Architecture.X64);
-        var setup = new LTspiceSetupViewModel(download, (_, _, _) => installer.Task);
+        var setup = new SimulatorSetupViewModel("LTspice", LTspiceDownloads.Page, "", download, (_, _, _) => installer.Task);
         window.UseSettings(new SettingsService(new SettingsStore(Path.Combine(Path.GetTempPath(), $"melange-{Guid.NewGuid():N}", "settings.json"))), setup);
         window.Show();
         var installing = setup.InstallCommand.ExecuteAsync(null);

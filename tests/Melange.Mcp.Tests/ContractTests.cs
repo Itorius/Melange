@@ -262,4 +262,14 @@ public class ContractTests
 
         return Path.Combine(folder, "tests", "Melange.Mcp.Tests", "golden", name);
     }
+
+    [Fact]
+    public async Task The_simulator_of_the_project_can_be_picked_by_its_id()
+    {
+        await using var agent = await Agent.StartAsync();
+        var id = (await agent.Call("list_simulators")).GetProperty("simulators")[0].GetProperty("id").GetString();
+
+        Assert.Equal(id, (await agent.Call("set_simulator", new { simulator = id })).GetProperty("simulator").GetString());
+        await agent.Fails("set_simulator", new { simulator = "none-such" });
+    }
 }

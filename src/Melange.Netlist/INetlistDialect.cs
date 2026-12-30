@@ -35,6 +35,12 @@ public interface INetlistDialect
     /// </summary>
     IEnumerable<Diagnostic> Validate(NetlistDocument document);
 
+    /// <summary>Whether <see cref="CheckParts"/> can find anything; making its document takes time.</summary>
+    bool ChecksParts => false;
+
+    /// <summary>The parts of the document that the simulator cannot run, whatever the profile. <see cref="Write"/> reports them too.</summary>
+    IEnumerable<Diagnostic> CheckParts(NetlistDocument document) => [];
+
     /// <summary>
     /// Writes the netlist. The artifact's diagnostics include <see cref="Validate"/>'s, so there is
     /// no need to call both. When it has errors, the text is for inspection only: do not simulate it.

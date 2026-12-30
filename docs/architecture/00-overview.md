@@ -10,11 +10,11 @@ One modern, consistent desktop application covering the whole SPICE loop:
 4. **View results** (waveforms, Bode plots, cursors, measurements, cross-probing back to the schematic).
 
 The value proposition is the *frontend*: a better editor and viewer than the
-simulators ship with. The design lets the same circuit run on several engines. LTspice is supported
-everywhere, ngspice from the command line so far ([05](05-simulators.md#ngspice)), and QSPICE is planned ([08](08-roadmap.md)).
+simulators ship with. The design lets the same circuit run on several engines. LTspice and
+ngspice are supported ([05](05-simulators.md)), and QSPICE is planned ([08](08-roadmap.md)).
 
-No simulator is bundled. Melange uses the LTspice that is installed, its component library included, and can start its
-installer on Windows ([05](05-simulators.md#provisioning)).
+No simulator is bundled. Melange uses the LTspice that is installed, its component library included, and on Windows can start its
+installer or unpack ngspice ([05](05-simulators.md#provisioning)).
 
 ## Non-goals (for now)
 
@@ -108,7 +108,7 @@ sequenceDiagram
 | UI | Avalonia 12, MVVM with CommunityToolkit.Mvvm |
 | Heavy canvases | Custom Avalonia controls drawing directly via Skia (schematic, plots) |
 | Serialization | System.Text.Json |
-| LTspice | External process in batch mode, on Windows and macOS |
+| LTspice, ngspice | External processes in batch mode |
 | AI agents | MCP server on the official C# SDK |
 | Installer and updates | Velopack, for Windows ([12](12-releases.md)) |
 | Tests | xUnit, golden files, Avalonia.Headless for view tests |
@@ -121,4 +121,5 @@ The code is cross-platform, and all tests that need no simulator also run on Lin
 |---|---|---|---|
 | Editor and results view | Yes | Yes, from source | Yes, from source |
 | Runs LTspice | Yes | Finds and starts it, but this has not been tested | Not yet: Wine support is planned |
+| Runs ngspice | Yes | Yes, but this has not been tested | Yes |
 | Installer and updates | Yes (x64) | Planned | Planned |

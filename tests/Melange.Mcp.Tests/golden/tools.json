@@ -930,6 +930,25 @@
     "DestructiveHint": false
   },
   {
+    "Name": "set_simulator",
+    "Title": "Set simulator",
+    "Description": "Picks the simulator the project runs on, by its id from list_simulators. The schematic stays as it is.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "simulator": {
+          "description": "The simulator's id, such as ltspice or ngspice.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "simulator"
+      ]
+    },
+    "ReadOnlyHint": null,
+    "DestructiveHint": false
+  },
+  {
     "Name": "upsert_profile",
     "Title": "Make or change profile",
     "Description": "Makes a simulation profile, or changes the one with that name: what is left out stays as it is.\nEverything is written as SPICE directives, in which M is milli and Meg is mega.",

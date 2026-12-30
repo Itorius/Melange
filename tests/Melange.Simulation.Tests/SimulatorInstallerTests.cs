@@ -153,4 +153,59 @@ public sealed class SimulatorInstallerTests : IDisposable
         Assert.Empty(_runs);
         Assert.Empty(_folder.GetFiles());
     }
+
+    // Spice64/README and Spice64/bin/ngspice_con.exe, with a word of text in each.
+    private static readonly byte[] Archive = Convert.FromBase64String(
+        "N3q8ryccAAQWT+/HnQAAAAAAAAAiAAAAAAAAAPL3n1ABAAtub3Rlc3Byb2dyYW0AAACBMweuD87ysgwHyEN/QbH6/duItu9skp+Z4mN8Wi62TBEKHgDOXDcpevbj5VgFKsWLzUS7Iqhkn0DsC9wrVbI6WhLAlQeH0HewGnxYLgNpB2c1Ce3JLJZimaRSAvHkDJzY2lmqd9ZIdmpnw93Ic5wfZ38bz05LgGDXalUCf15/DV1pnWVCtTl9IAAAFwYQAQmAjQAHCwEAASMDAQEFXQAQAAAMgO4KAbi9mr0AAA==");
+
+    private Task<InstallResult> InstallArchive(string programs, IProgress<InstallProgress>? progress = null, string folder = "Spice64", byte[]? content = null)
+    {
+        var bytes = content ?? Archive;
+        var http = new HttpClient(new Server(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) }));
+        var download = new SimulatorDownload("fake", "Fake", "Fake Inc.", "1.2", new Uri("https://files.example.com/fake.7z"), "example.com", bytes.Length, Convert.ToHexString(SHA256.HashData(bytes))) { ArchiveFolder = folder };
+        return new SimulatorInstaller(http, _folder.FullName, (_, _) => throw new InvalidOperationException("Nothing may be run."), programs).InstallAsync(download, progress, Token);
+    }
+
+    [Fact]
+    public async Task An_archive_is_unpacked_to_the_programs_and_nothing_is_run()
+    {
+        var programs = Path.Combine(_folder.FullName, "Programs");
+        var reports = new Reports();
+
+        var result = await InstallArchive(programs, reports);
+
+        Assert.Equal(new InstallResult(InstallStatus.Finished), result);
+        Assert.Equal("program", await System.IO.File.ReadAllTextAsync(Path.Combine(programs, "Spice64", "bin", "ngspice_con.exe"), Token));
+        Assert.Equal(["Spice64"], Directory.EnumerateFileSystemEntries(programs).Select(Path.GetFileName));
+        Assert.Empty(_folder.GetFiles());
+        Assert.Equal([InstallStage.Downloading, InstallStage.Checking, InstallStage.Unpacking], reports.All.Select(r => r.Stage).Distinct());
+    }
+
+    [Fact]
+    public async Task A_folder_that_is_there_already_is_left_alone()
+    {
+        var programs = Path.Combine(_folder.FullName, "Programs");
+        var own = Path.Combine(Directory.CreateDirectory(Path.Combine(programs, "Spice64")).FullName, "own.txt");
+        await System.IO.File.WriteAllTextAsync(own, "mine", Token);
+
+        var result = await InstallArchive(programs);
+
+        Assert.Equal(InstallStatus.Failed, result.Status);
+        Assert.Contains("already", result.Message, StringComparison.Ordinal);
+        Assert.Equal([own], Directory.EnumerateFiles(programs, "*", SearchOption.AllDirectories));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_archive_that_is_not_as_expected_leaves_nothing_behind(bool isBroken)
+    {
+        var programs = Path.Combine(_folder.FullName, "Programs");
+
+        var result = await InstallArchive(programs, folder: isBroken ? "Spice64" : "Other", content: isBroken ? Content : null);
+
+        Assert.Equal(InstallStatus.Failed, result.Status);
+        Assert.NotNull(result.Message);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(programs));
+    }
 }

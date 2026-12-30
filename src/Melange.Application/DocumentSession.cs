@@ -181,6 +181,13 @@ public sealed class DocumentSession
             : throw new EditException($"There is no profile named '{name}'."));
     }
 
+    /// <summary>Picks the simulator the project runs on, by its id. Not an undo step; saved with the project.</summary>
+    public void SetSimulator(string id)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ChangeProject(p => string.Equals(p.PreferredSimulator, id, StringComparison.OrdinalIgnoreCase) ? p : p with { PreferredSimulator = id });
+    }
+
     /// <summary>How a profile's results were last plotted; null when they have not been.</summary>
     public PlotLayout? PlotLayoutOf(string profileName) =>
         Project.FindProfile(profileName) is { } profile ? Project.PlotLayouts.GetValueOrDefault(profile.Name) : null;
