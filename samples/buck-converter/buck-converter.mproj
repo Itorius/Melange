@@ -21,7 +21,6 @@
       "saves": [
         "V(out)",
         "I(L1)",
-        "I(ILOAD)",
         "I(ILOAD)"
       ],
       "measurements": [
@@ -40,13 +39,6 @@
             "edge": "rise",
             "occurrence": 1
           }
-        },
-        {
-          "name": "dip",
-          "type": "min",
-          "vector": "V(out)",
-          "from": "3m",
-          "to": "4m"
         },
         {
           "name": "dip",
@@ -168,7 +160,6 @@
       "vectors": [
         "V(out)",
         "I(L1)",
-        "I(ILOAD)",
         "I(ILOAD)"
       ]
     },
