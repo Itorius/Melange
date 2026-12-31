@@ -266,7 +266,7 @@ internal sealed partial class LTspiceModelText
     private void WriteModel(LTspiceModel model)
     {
         // Its parts are written as sources, which only those in the same text can be.
-        if (IsIdeal(model) || (model.Type == "SW" && !IsHysteresis(model)))
+        if (IsIdeal(model) || model.Type == "VSWITCH" || (model.Type == "SW" && !IsHysteresis(model)))
         {
             if (_scope.Header is null && !_scope.Content.Exists(c => c is LTspiceScope))
             {
@@ -282,7 +282,7 @@ internal sealed partial class LTspiceModelText
             "VDMOS" => Known["VDMOS"],
             "NPN" or "PNP" => Known["BJT"],
             "NJF" or "PJF" => Known["JFET"],
-            "NMOS" or "PMOS" or "SW" or "CSW" or "VSWITCH" or "ISWITCH" or "RES" or "R" or "CAP" or "C" or "IND" or "L" or "LTRA" or "URC" => null,
+            "NMOS" or "PMOS" or "SW" or "CSW" or "ISWITCH" or "RES" or "R" or "CAP" or "C" or "IND" or "L" or "LTRA" or "URC" => null,
             _ => throw new UnsupportedModelException($"a model of the type {model.Type}"),
         };
         var level = Resolved(model, "level") is { } given ? TermOf(given).Number : 1;
@@ -829,6 +829,8 @@ internal sealed partial class LTspiceModelText
 
     private void WriteSwitch(string name, List<string> words)
     {
+        // The nodes may also be written in pairs, as (a,b).
+        words = [words[0], .. words.Skip(1).SelectMany(w => w.StartsWith('(') || w.EndsWith(')') ? w.Split(['(', ',', ')'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [w])];
         var nodes = Nodes(words, 4);
         var model = words.Count > 5 ? _scope.FindModel(words[5], 'S') : null;
         if (model is null)
@@ -836,7 +838,8 @@ internal sealed partial class LTspiceModelText
             throw new UnsupportedModelException($"the switch {words[0]} without its model");
         }
 
-        if (model.Type is not "SW" || IsHysteresis(model))
+        var isPSpice = model.Type == "VSWITCH";
+        if (!isPSpice && (model.Type is not "SW" || IsHysteresis(model)))
         {
             Line($"{name} {string.Join(' ', nodes)} {string.Join(' ', words.Skip(5))}");
             return;
@@ -847,7 +850,7 @@ internal sealed partial class LTspiceModelText
             throw new UnsupportedModelException($"the kind of switch {words[0]} is");
         }
 
-        if (model.Parameters.FirstOrDefault(p => p.Name is not ("vt" or "vh" or "ron" or "roff" or "level" or "vser" or "lser" or "ilimit" or "epsilon" or "oneway") && !Ratings.Contains(p.Name)) is { Name: { } other })
+        if (model.Parameters.FirstOrDefault(p => p.Name is not ("vt" or "vh" or "von" or "voff" or "ron" or "roff" or "level" or "vser" or "lser" or "ilimit" or "epsilon" or "oneway") && !Ratings.Contains(p.Name)) is { Name: { } other })
         {
             throw new UnsupportedModelException($"'{other}' of the switch {words[0]}");
         }
@@ -855,6 +858,14 @@ internal sealed partial class LTspiceModelText
         Term Get(string parameter, double otherwise) => model[parameter] is { } given ? TermOf(given) : otherwise;
         Term? Maybe(string parameter) => model[parameter] is { } given && TermOf(given) is { IsZero: false } value ? value : null;
         var (ron, roff, vt, vh) = (Get("ron", 1), Get("roff", 1 / LTspiceFormula.Gmin), Get("vt", 0), Get("vh", 0));
+        if (isPSpice)
+        {
+            // PSpice's switch has the smooth curve between two voltages, in either order.
+            roff = Get("roff", 1e6);
+            vt = (Get("von", 1) + Get("voff", 0)) / 2;
+            vh = (Get("voff", 0) - Get("von", 1)) / 2;
+        }
+
         var (limit, vser) = (Maybe("ilimit"), Get("vser", 0));
         var on = Term.Call("ln", Math.Log, ron);
         var off = Term.Call("ln", Math.Log, roff);
@@ -898,7 +909,7 @@ internal sealed partial class LTspiceModelText
                 throw new UnsupportedModelException($"the kind of switch {words[0]} is");
             }
 
-            if (width > 0)
+            if (width > 0 && !isPSpice)
             {
                 throw new UnsupportedModelException("a switch with both a hysteresis and a current limit");
             }
@@ -915,7 +926,7 @@ internal sealed partial class LTspiceModelText
 
             // With a voltage of its own, a smooth switch conducts one way.
             var u = v + vser;
-            current = width < 0 && !vser.IsZero ? new Term(null, $"({u}<0?{g}:{(Term)1 / roff})") * u : g * u;
+            current = width != 0 && !vser.IsZero ? new Term(null, $"({u}<0?{g}:{(Term)1 / roff})") * u : g * u;
             if (limit is { } most)
             {
                 current = new Term(null, $"max(min({current},{most}),{(Term)0 - most})");
@@ -1007,7 +1018,7 @@ internal sealed partial class LTspiceModelText
             case "OTA":
                 WriteTransconductance(name, words);
                 break;
-            case "SCHMITT" or "BUF" or "AND" or "OR" or "XOR":
+            case "SCHMITT" or "SRFLOP" or "DFLOP" or "BUF" or "AND" or "OR" or "XOR":
                 WriteLogic(name, words);
                 break;
             case "VARISTOR":
@@ -1019,7 +1030,50 @@ internal sealed partial class LTspiceModelText
     }
 
     /// <summary>
-    /// LTspice's Schmitt trigger and gates: a state of 0 or 1, and the outputs that follow it, pin 7 and the inverted pin 6, both
+    /// The state of a flip-flop, as the voltage of a capacitor that keeps itself at 0 or 1. An SRFLOP is set by the first pin and
+    /// reset by the second, which wins. A DFLOP takes its first pin when the third one rises; the fourth sets it and the fifth resets
+    /// it, and while both are high it stays as it is.
+    /// </summary>
+    /// <param name="state">What its nodes' names begin with.</param>
+    /// <param name="isClocked">Whether it is a DFLOP.</param>
+    /// <param name="input">The condition that a pin is high, or null for one that is not connected.</param>
+    /// <param name="isSet">Whether it starts high.</param>
+    /// <param name="settle">The time constant of a change, in seconds.</param>
+    private void WriteFlipFlop(string state, bool isClocked, Func<int, string?> input, bool isSet, double settle)
+    {
+        void Store(string node, string target) => Line(
+            $"B{node} 0 {node} I=0.001*(({target})-V({node}))\nC{node} {node} 0 {(Term)(settle / 1000)}\n.ic V({node})={(isSet ? 1 : 0)}");
+        static string Kept(string node) => $"(V({node})>0.5?1:0)";
+
+        var output = state + "_in";
+        if (!isClocked)
+        {
+            Store(output, $"{input(1) ?? "(0>1)"}?0:({input(0) ?? "(0>1)"}?1:{Kept(output)})");
+            return;
+        }
+
+        // The first stage follows the data while the clock is low, the second follows the first one while it is high. The clock comes
+        // a little later than the data, because LTspice takes data that change together with it.
+        string Forced(string node, string otherwise)
+        {
+            var (preset, clear) = (input(3), input(4));
+            return (preset, clear) switch
+            {
+                (null, null) => otherwise,
+                (null, _) => $"{clear}?0:({otherwise})",
+                (_, null) => $"{preset}?1:({otherwise})",
+                _ => $"{preset}?({clear}?{Kept(node)}:1):({clear}?0:({otherwise}))",
+            };
+        }
+
+        var (first, clock) = (state + "_data", state + "_clock");
+        Line($"B{clock}_now {clock}_now 0 V={(input(2) is { } rises ? $"{rises}?1:0" : "0")}\nR{clock} {clock}_now {clock} 1k noisy=0\nC{clock} {clock} 0 {(Term)(settle * 3 / 1000)}");
+        Store(first, Forced(first, $"V({clock})>0.5?{Kept(first)}:{(input(0) is { } data ? $"({data}?1:0)" : "1")}"));
+        Store(output, Forced(output, $"V({clock})>0.5?{Kept(first)}:{Kept(output)}"));
+    }
+
+    /// <summary>
+    /// LTspice's Schmitt trigger, gates and flip-flops: a state of 0 or 1, and the outputs that follow it, pin 7 and the inverted pin 6, both
     /// against pin 8. Pins on the node of pin 8 count as not connected.
     /// </summary>
     private void WriteLogic(string name, List<string> words)
@@ -1027,7 +1081,8 @@ internal sealed partial class LTspiceModelText
         var nodes = Nodes(words, 8);
         var type = words[9].ToUpperInvariant();
         var extras = Extras(words, words.Skip(10), "vt", "vh", "ref", "vhigh", "vlow", "rout", "rhigh", "rlow", "trise", "tfall", "tau", "cout", "td", "ic");
-        if (extras.ContainsKey("ic"))
+        var isFlipFlop = type is "SRFLOP" or "DFLOP";
+        if (extras.ContainsKey("ic") && !isFlipFlop)
         {
             // The state in which it starts, until the inputs are looked at.
             _ignored.Add("ic");
@@ -1049,6 +1104,13 @@ internal sealed partial class LTspiceModelText
             var width = Get("vh", threshold.Number is { } t ? Math.Abs(t) * 0.05 : new Term(null, $"(0.05*abs({threshold}))"));
             WriteComparator(state + "_in", nodes[0], nodes[1], threshold, width);
         }
+        else if (isFlipFlop)
+        {
+            var level = Get("ref", middle);
+            var start = extras.ContainsKey("ic") ? Get("ic", 0) - middle : 0;
+            var isSet = start.Number is { } s ? s > 0 : throw new UnsupportedModelException($"an 'ic' that is not a number for the part {words[0]}");
+            WriteFlipFlop(state, type == "DFLOP", pin => nodes[pin] == common ? null : $"({new Term(null, Voltage(nodes[pin], common)) - level}>=0)", isSet, settle);
+        }
         else
         {
             // Null for an input that is not connected.
@@ -1067,14 +1129,15 @@ internal sealed partial class LTspiceModelText
 
         if (Maybe("td") is { } delay)
         {
-            // It has to stay in the new state for that long: a ramp for each state, which starts anew when the state ends.
+            // It has to stay in the new state for that long: a capacitor for each state that charges through a
+            // resistor, and starts anew when the state ends.
             foreach (var (ramp, isHigh) in new[] { ("up", ">"), ("down", "<") })
             {
                 var v = $"V({state}_{ramp})";
-                Line($"B{state}_{ramp} 0 {state}_{ramp} I=(V({state}_in){isHigh}0.5?{(Term)1e-9 / delay}*tanh(20*(1.5-{v})):-{v})\nC{state}_{ramp} {state}_{ramp} 0 1n");
+                Line($"B{state}_{ramp} 0 {state}_{ramp} I=(V({state}_in){isHigh}0.5?{(Term)1e-9 / delay}*(1-{v}):-{v})\nC{state}_{ramp} {state}_{ramp} 0 1n");
             }
 
-            WriteComparator(state + "_late", state + "_up", state + "_down", 0, 0.999);
+            WriteComparator(state + "_late", state + "_up", state + "_down", 0, 1 - Math.Exp(-1));
         }
 
         Line($"B{state}_out {state}_out 0 V=V({state}_{(Maybe("td") is null ? "in" : "late")})\nR{state} {state}_out {state} 1k noisy=0\nC{state} {state} 0 {Term.Of(settle / 1e3)}");
@@ -1117,7 +1180,9 @@ internal sealed partial class LTspiceModelText
                 var swing = Term.Call("abs", Math.Abs, high - low);
                 var g = (up + down) * (Capacitance * 10) / (up * down);
                 var wanted = (target - v) * g;
-                var current = $"max(min({wanted},{swing * Capacitance / up}),{(Term)0 - (swing * Capacitance / down)})";
+
+                // Without the limits in the operating point, where they would leave the voltage open.
+                var current = $"(time>0?max(min({wanted},{swing * Capacitance / up}),{(Term)0 - (swing * Capacitance / down)}):{wanted})";
                 Line($"C{Added}{id} {node} {to8} {Capacitance.ToString(CultureInfo.InvariantCulture)}");
                 Line($"B{Added}{id} {to8} {node} I={(Conductance(null) is { } load ? $"{current}-{v * load}" : current)}");
                 return;
@@ -1158,6 +1223,7 @@ internal sealed partial class LTspiceModelText
         var v = Voltage(nodes[6], nodes[7]);
         var g = (Term)1 / (extras.TryGetValue("rclamp", out var clamp) ? TermOf(clamp) : 1);
         Line($"B{Added}{name} {nodes[6]} {nodes[7]} I={g * new Term(null, $"(max({v}-{limit},0)-max(-{v}-{limit},0))")}");
+        Line($"R{Added}gmin_{name} {nodes[6]} {nodes[7]} 1e12 noisy=0");
         if (IsGiven(extras, "rout"))
         {
             Line($"R{Added}rout_{name} {nodes[6]} {nodes[7]} {Value(extras["rout"])} noisy=0");

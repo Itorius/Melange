@@ -18,7 +18,6 @@
 
 Without dates, and in no fixed order:
 
-- **ngspice**: the parts of LTspice's library with flip-flops.
 - **LTspice on Linux** through Wine, and installing LTspice on macOS and Linux from the settings.
 - **QSPICE** backend, on Windows.
 - **Packages for macOS and Linux**, and a signed Windows installer.

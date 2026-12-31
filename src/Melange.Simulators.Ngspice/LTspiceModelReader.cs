@@ -183,8 +183,22 @@ internal sealed partial record LTspiceModel(string Name, string? Like, string Ty
             depth += c is '(' or '{' ? 1 : c is ')' or '}' ? -1 : 0;
             return c == ',' && depth == 0 ? ' ' : c;
         }));
+        // The equals sign may be left out before a number.
+        var words = new List<string>();
+        foreach (var word in LTspiceScope.Words(plain))
+        {
+            if (words.Count > 0 && Bare().IsMatch(words[^1]) && Number().IsMatch(word))
+            {
+                words[^1] += "=" + word;
+            }
+            else
+            {
+                words.Add(word);
+            }
+        }
+
         return new LTspiceModel(match.Groups["name"].Value, match.Groups["like"] is { Success: true } like ? like.Value : null, match.Groups["type"].Value.ToUpperInvariant(),
-            [.. LTspiceScope.Words(plain).Select(w => w.IndexOf('=', StringComparison.Ordinal) is > 0 and var equals ? (w[..equals].ToLowerInvariant(), (string?)w[(equals + 1)..]) : (w.ToLowerInvariant(), null))]);
+            [.. words.Select(w => w.IndexOf('=', StringComparison.Ordinal) is > 0 and var equals ? (w[..equals].ToLowerInvariant(), (string?)w[(equals + 1)..]) : (w.ToLowerInvariant(), null))]);
     }
 
     /// <summary>What the parts that use it start with.</summary>
@@ -193,6 +207,7 @@ internal sealed partial record LTspiceModel(string Name, string? Like, string Ty
         "NPN" or "PNP" => 'Q',
         "VDMOS" or "NMOS" or "PMOS" => 'M',
         "NJF" or "PJF" => 'J',
+        "VSWITCH" => 'S',
         _ => Type[0],
     };
 
@@ -203,4 +218,10 @@ internal sealed partial record LTspiceModel(string Name, string? Like, string Ty
 
     [GeneratedRegex(@"^\.model\s+(?<name>[^\s(]+)\s+(ako:(?<like>\S+)\s+)?(?<type>[A-Za-z]\w*)(?<parameters>.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Statement();
+
+    [GeneratedRegex(@"^[a-z_]\w*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Bare();
+
+    [GeneratedRegex(@"^[+-]?\.?\d\S*$", RegexOptions.CultureInvariant)]
+    private static partial Regex Number();
 }

@@ -150,7 +150,7 @@ public class LTspiceModelTextTests
         Assert.Contains($"Bmelange_state_A1_in melange_state_A1_in 0 V={value}", Lines($"A1 a 0 b 0 0 0 c 0 {gate}"));
 
     [Theory]
-    [InlineData("A1 a 0 0 0 0 0 b 0 DFLOP", "LTspice's special function DFLOP")]
+    [InlineData("A1 a 0 0 0 0 0 b 0 SAMPLEHOLD", "LTspice's special function SAMPLEHOLD")]
     [InlineData("A1 a 0 0 0 0 0 b 0 SCHMITT vh=-1", "a Schmitt trigger with a negative hysteresis")]
     [InlineData("A1 a 0 0 0 0 0 b 0 AND tau=1u trise=1u", "both tau and trise for the part A1")]
     [InlineData("L1 a b Flux=1m*x", "a nonlinear inductor (L1)")]

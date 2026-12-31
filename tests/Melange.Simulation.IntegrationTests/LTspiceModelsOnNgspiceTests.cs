@@ -65,7 +65,9 @@ public sealed class LTspiceModelsOnNgspiceTests : IDisposable
     public async Task Idealized_parts_have_the_curves_they_have_in_LTspice()
     {
         const string Source = """
-            .subckt Curves in diode limited load gm ota smooth level2 even oneway product table
+            .subckt Curves in diode limited load gm ota smooth level2 even oneway product pspice table
+            S4 one pspice (in,0) S4
+            .model S4 VSWITCH(Ron=1 Roff=100k Von=.6 Voff=-.1)
             D1 in diode DD
             D2 in limited DL
             D3 in even DE
@@ -88,7 +90,7 @@ public sealed class LTspiceModelsOnNgspiceTests : IDisposable
             .ends
 
             """;
-        string[] outputs = ["diode", "limited", "load", "gm", "ota", "smooth", "level2", "even", "oneway", "product"];
+        string[] outputs = ["diode", "limited", "load", "gm", "ota", "smooth", "level2", "even", "oneway", "product", "pspice"];
         Write("sub/curves.lib", Source);
         Write("sym/Curves.asy", $"Version 4\nSymbolType CELL\nSYMATTR Prefix X\nSYMATTR Value Curves\nSYMATTR ModelFile curves.lib\n{string.Concat(((string[])["in", .. outputs, "table"]).Select((p, i) => $"PIN {i * 16} 0 NONE 0\nPINATTR PinName {p}\nPINATTR SpiceOrder {i + 1}\n"))}");
         _catalog.Add(new LTspiceLibrarySource(Path.Combine(_folder, "lib")));
@@ -116,6 +118,7 @@ public sealed class LTspiceModelsOnNgspiceTests : IDisposable
         Assert.Equal(0.1 + (0.15 / 2), Current("even"), 1e-6);
         Assert.Equal(0.267, Current("oneway"), 5e-4);
         Assert.Equal(1e-3 * 0.2 * 0.25, Math.Abs(Current("product")), 1e-9);
+        Assert.Equal(1 / 316.2, Current("pspice"), 1e-6);
         Assert.Equal(1e-3, Current("smooth"), 1e-6);
         Assert.Equal(1e-3 * Math.Exp(Math.Log(1e6) / 4), Current("level2"), 1e-5);
         Assert.Equal(0.5 + 1 + 0.2 + (0.1 * (1 - Math.Exp(-0.5))), plot.Find("V(table)")![0], 1e-6);
@@ -176,6 +179,51 @@ public sealed class LTspiceModelsOnNgspiceTests : IDisposable
         Check("xor", 2, 0.632);
         Check("clamp", 0.5, 1.3);
         Check("clamp", 3, 1.7);
+    }
+
+    /// <summary>When the outputs change was measured in LTspice 26.2.1.</summary>
+    [Fact]
+    public async Task Flip_flops_keep_their_state_as_in_LTspice()
+    {
+        const string Source = """
+            .subckt FlipFlops set reset clock latch half cleared started
+            A1 set reset 0 0 0 0 latch 0 SRFLOP trise=10n
+            A2 other 0 clock 0 0 other half 0 DFLOP trise=10n
+            A3 0 0 clock 0 reset 0 cleared 0 DFLOP trise=10n
+            A4 0 reset 0 0 0 0 started 0 SRFLOP ic=1
+            .ends
+
+            """;
+        string[] pins = ["set", "reset", "clock", "latch", "half", "cleared", "started"];
+        Write("sub/flops.lib", Source);
+        Write("sym/FlipFlops.asy", $"Version 4\nSymbolType CELL\nSYMATTR Prefix X\nSYMATTR Value FlipFlops\nSYMATTR ModelFile flops.lib\n{string.Concat(pins.Select((p, i) => $"PIN {i * 16} 0 NONE 0\nPINATTR PinName {p}\nPINATTR SpiceOrder {i + 1}\n"))}");
+        _catalog.Add(new LTspiceLibrarySource(Path.Combine(_folder, "lib")));
+        var library = new LTspiceModelLibrary(Path.Combine(_folder, "lib"));
+        Voltage("set", "PULSE(0 1 1u 1n 1n 5u 50u)");
+        Voltage("reset", "PULSE(0 1 3u 1n 1n 1u 50u)");
+        Voltage("clock", "PULSE(0 1 .5u 1n 1n 1u 2u)");
+        Part("ltspice:FlipFlops", "X1", pins);
+        for (var i = 3; i < pins.Length; i++)
+        {
+            Part("melange-basic:resistor", $"R{i}", [pins[i], "0"], ("value", "1G"));
+        }
+
+        using var data = await RunAsync(new NgspiceBackend(HostEnvironment.Current, null, () => library), new Tran(new Time(9e-6), MaxStep: new Time(5e-9)));
+
+        var plot = data.Plots[0];
+        var time = plot.Scale!.ToArray(0, plot.Scale.Length);
+        void Check(string net, params (double At, double Expected)[] points) => Assert.All(points, p =>
+            Assert.Equal(p.Expected, plot.Find($"V({net})")![Array.FindIndex(time, t => t >= p.At * 1e-6)], 0.01));
+
+        // The reset wins, and the input that is still high sets it again.
+        Check("latch", (0.9, 0), (2, 1), (3.5, 0), (4.5, 1), (8, 1));
+
+        // Each rising edge changes it once.
+        Check("half", (0.4, 0), (1, 1), (2.4, 1), (3, 0), (5, 1), (7, 0));
+
+        // An end of the clear is no edge of the clock.
+        Check("cleared", (0.4, 0), (1, 1), (2.9, 1), (3.1, 0), (4.4, 0), (4.6, 1));
+        Check("started", (0.1, 1), (2.9, 1), (3.1, 0), (8, 0));
     }
 
     /// <summary>The same circuit on both, with models of the installed LTspice.</summary>

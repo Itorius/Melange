@@ -33,7 +33,7 @@ public sealed class LTspiceModelsInNgspiceTests : IDisposable
         File("sub/amp.lib", ".subckt Amp a b\nR1 a c 1k noiseless\nD1 c b DL\n.ends\n.model DL D(Is=1p)\n.subckt Hidden a b\nR1 a b 1\n.ends\n");
         File("sub/other.lib", ".subckt Amp a b\nD1 a b DL\n.ends\n.model DL D(Is=2p)\n");
         File("sub/same.lib", ".subckt Same a b\nD1 a b DL\n.ends\n.model DL D(Is=1p)\n");
-        File("sub/gate.lib", ".subckt Gate a b\nA1 a 0 0 0 0 0 b 0 DFLOP\n.ends\n");
+        File("sub/gate.lib", ".subckt Gate a b\nA1 a 0 0 0 0 0 b 0 SAMPLEHOLD\n.ends\n");
         File("sub/secret.sub", "* LTspice Encrypted File\n*\n* Begin:\n  12 34 56 78\n* End 1 2\n");
         File("sub/loose.lib", ".subckt Loose a b\nR1 a b 42\n.ends\n");
         _library = new LTspiceModelLibrary(_folder);
@@ -131,7 +131,7 @@ public sealed class LTspiceModelsInNgspiceTests : IDisposable
 
     [Theory]
     [InlineData("Secret", "encrypted")]
-    [InlineData("Gate", "DFLOP")]
+    [InlineData("Gate", "SAMPLEHOLD")]
     [InlineData("Gone", "does not have")]
     public void Parts_that_cannot_work_say_why(string name, string reason)
     {
