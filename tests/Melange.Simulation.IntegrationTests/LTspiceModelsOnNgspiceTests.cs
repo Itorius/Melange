@@ -1,0 +1,149 @@
+using Melange.Analysis;
+using Melange.Application;
+using Melange.Core;
+using Melange.IO;
+using Melange.Library.Sources;
+using Melange.Results;
+using Melange.Schematic;
+using Melange.Simulators.LTspice;
+using Melange.Simulators.LTspice.Library;
+using Melange.Simulators.Ngspice;
+
+namespace Melange.Simulation.IntegrationTests;
+
+/// <summary>LTspice's models in the installed ngspice. Skipped where ngspice, or the LTspice a test needs, is not installed.</summary>
+[Trait("Requires", "ngspice")]
+public sealed class LTspiceModelsOnNgspiceTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "melange-integration", Guid.NewGuid().ToString("N"));
+    private readonly LibraryCatalog _catalog = LibraryCatalog.CreateBasic();
+    private readonly List<SheetObject> _objects = [];
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_folder))
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+    }
+
+    /// <summary>A part with a label on each pin.</summary>
+    private void Part(string reference, string designator, string[] nets, params (string, string)[] properties)
+    {
+        var part = new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse(reference), designator, new(_objects.Count * 1000, 0)) { Properties = PropertyBag.Create(properties) };
+        _objects.Add(part);
+        foreach (var (pin, net) in _catalog.Find(reference)!.Pins.Zip(nets))
+        {
+            _objects.Add(new NetLabel(ObjectId.NewId(), part.Position + pin.Position, net));
+        }
+    }
+
+    private void Voltage(string net, string value) => Part("melange-basic:voltage", "V" + net, [net, "0"], ("value", value));
+
+    private async Task<Dataset> RunAsync(ISimulatorBackend backend, SimulationAnalysis analysis)
+    {
+        var installation = (await backend.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
+        Assert.SkipWhen(installation is null, $"{backend.DisplayName} is not installed.");
+        var sheet = new Sheet(ObjectId.NewId(), "Main").With(_objects);
+        var session = DocumentSession.New(new Project("models") { Schematic = SchematicDocument.Empty.AddSheet(sheet), Profiles = [new SimulationProfile("Run", analysis)] });
+        session.Save(Path.Combine(_folder, backend.Id, "models.mproj"));
+        var result = await new SimulationService(new NetlistService(_catalog)).RunAsync(session, "Run", backend, installation!, new SimulationRunOptions(TimeSpan.FromMinutes(2)), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(result.Outcome.Succeeded, $"{result.Outcome.Message}\n{string.Join('\n', result.Diagnostics)}\n{result.Netlist.Artifact.Text}");
+        return result.Dataset!;
+    }
+
+    private void Write(string name, string text)
+    {
+        var path = Path.Combine(_folder, "lib", name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
+    }
+
+    /// <summary>Models made for this test. The curves were measured in LTspice 26.2.1.</summary>
+    [Fact]
+    public async Task Idealized_parts_have_the_curves_they_have_in_LTspice()
+    {
+        const string Source = """
+            .subckt Curves in diode limited load gm ota smooth level2 even table
+            D1 in diode DD
+            D2 in limited DL
+            D3 in even DE
+            I1 in load 1m load
+            G1 0 gm in 0 1m dir=1 vto=.1
+            A1 0 in 0 0 0 0 ota 0 OTA g=1m iout=100u vhigh=1e308 vlow=-1e308
+            S1 one smooth in 0 SM
+            S2 one level2 in 0 S2
+            V1 one 0 1
+            B1 table 0 V=table(V(in),0,0,.5,1,1,3)+limit(V(in),1,2)+uplim(V(in),.3,.1)
+            .model DD D(Ron=1 Roff=1T Vfwd=.2 epsilon=.1)
+            .model DL D(Ron=1 Roff=1T Vfwd=.2 ilimit=10m)
+            .model DE D(Ron=2 Roff=1 Vfwd=.1)
+            .model SM SW(Ron=1 Roff=1Meg Vt=.25 Vh=-.1)
+            .model S2 SW(level=2 Ron=1 Roff=1Meg Vt=.15 Vh=-.1)
+            .ends
+
+            """;
+        string[] outputs = ["diode", "limited", "load", "gm", "ota", "smooth", "level2", "even"];
+        Write("sub/curves.lib", Source);
+        Write("sym/Curves.asy", $"Version 4\nSymbolType CELL\nSYMATTR Prefix X\nSYMATTR Value Curves\nSYMATTR ModelFile curves.lib\n{string.Concat(((string[])["in", .. outputs, "table"]).Select((p, i) => $"PIN {i * 16} 0 NONE 0\nPINATTR PinName {p}\nPINATTR SpiceOrder {i + 1}\n"))}");
+        _catalog.Add(new LTspiceLibrarySource(Path.Combine(_folder, "lib")));
+        var library = new LTspiceModelLibrary(Path.Combine(_folder, "lib"));
+        Voltage("in", "0.25");
+        Part("ltspice:Curves", "X1", ["in", .. outputs, "table"]);
+
+        Part("melange-basic:resistor", "R1", ["table", "0"], ("value", "1k"));
+
+        // Every output is held at 0 V, so what flows in there is the current of the part.
+        foreach (var output in outputs)
+        {
+            Voltage(output, "0");
+        }
+
+        using var data = await RunAsync(new NgspiceBackend(HostEnvironment.Current, null, () => library), new OperatingPoint());
+
+        var plot = data.Plots[0];
+        double Current(string output) => plot.Find($"I(V{output})")![0];
+        Assert.Equal(0.05 * 0.05 / 0.2, Current("diode"), 1e-6);
+        Assert.Equal(0.01 * Math.Tanh(0.05 / 0.01), Current("limited"), 1e-6);
+        Assert.Equal(1e-3 * 0.75, Current("load"), 1e-8);
+        Assert.Equal(1e-3 * 0.15 * 0.15, Current("gm"), 1e-9);
+        Assert.Equal(1e-4 * Math.Tanh(2.5), Math.Abs(Current("ota")), 1e-8);
+        Assert.Equal(0.1 + (0.15 / 2), Current("even"), 1e-6);
+        Assert.Equal(1e-3, Current("smooth"), 1e-6);
+        Assert.Equal(1e-3 * Math.Exp(Math.Log(1e6) / 4), Current("level2"), 1e-5);
+        Assert.Equal(0.5 + 1 + 0.2 + (0.1 * (1 - Math.Exp(-0.5))), plot.Find("V(table)")![0], 1e-6);
+    }
+
+    /// <summary>The same circuit on both, with models of the installed LTspice.</summary>
+    [Fact]
+    [Trait("Requires", "ltspice")]
+    public async Task Stock_parts_give_what_they_give_in_LTspice()
+    {
+        var ltspice = new LTspiceBackend();
+        var folder = (await ltspice.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault()?.LibraryFolder;
+        Assert.SkipWhen(folder is null, "LTspice or its library is not installed.");
+        _catalog.Add(new LTspiceLibrarySource(folder!));
+        var library = new LTspiceModelLibrary(folder!);
+        Voltage("vcc", "10");
+        Voltage("s", "0");
+        Part("melange-basic:resistor", "R1", ["s", "d"], ("value", "1k"));
+        Part("melange-basic:diode", "D1", ["d", "0"], ("model", "1N4148"));
+        Part("melange-basic:resistor", "R2", ["s", "b"], ("value", "10k"));
+        Part("melange-basic:resistor", "R3", ["vcc", "c"], ("value", "1k"));
+        Part("ltspice:npn", "Q1", ["c", "b", "0"], ("value", "2N3904"));
+
+        var analysis = new DcSweep("Vs", 0, 5, 0.1);
+        using var expected = await RunAsync(ltspice, analysis);
+        using var found = await RunAsync(new NgspiceBackend(HostEnvironment.Current, null, () => library), analysis);
+
+        foreach (var signal in new[] { "V(d)", "V(b)", "V(c)" })
+        {
+            var (a, b) = (expected.Plots[0].Find(signal)!, found.Plots[0].Find(signal)!);
+            Assert.Equal(a.Length, b.Length);
+            for (var i = 0; i < a.Length; i++)
+            {
+                Assert.Equal(a[i], b[i], 0.02);
+            }
+        }
+    }
+}

@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
-using Melange.Formats.LTspice;
 using Melange.Formats.LTspice.Models;
 using Melange.Library;
 using Melange.Library.Sources;
@@ -150,35 +149,6 @@ public sealed class ImportedModels : ILibrarySource
     }
 
     private static IReadOnlyList<PartInfo> InOrder(Content content) => [.. content.Parts.OrderBy(p => p.Category == BuildingBlocks ? 1 : 0)];
-
-    private static ModelLibrary ReadLibrary(string path) => ModelLibraryReader.Read(LTspiceText.Decode(File.ReadAllBytes(path)), path);
-
-    /// <summary>The files that a model file includes, also through others, as far as they are there; and the names of those that are not.</summary>
-    private static (IReadOnlyList<ModelLibrary> Included, IReadOnlyList<string> Missing) IncludedBy(string path, ModelLibrary library)
-    {
-        var files = new List<(string Path, ModelLibrary Library)> { (path, library) };
-        var missing = new List<string>();
-        for (var i = 0; i < files.Count; i++)
-        {
-            foreach (var include in files[i].Library.Includes)
-            {
-                // Paths are relative to the file they are in, as in LTspice. Absolute ones are of the maker's computer, and one to
-                // a server would make Windows sign in there.
-                var relative = include.Replace('\\', '/');
-                var file = relative.StartsWith('/') || Path.IsPathRooted(relative) ? null : Path.GetFullPath(relative, Path.GetDirectoryName(files[i].Path)!);
-                if (file is null || !File.Exists(file))
-                {
-                    missing.Add(include);
-                }
-                else if (!files.Exists(f => f.Path.Equals(file, StringComparison.OrdinalIgnoreCase)))
-                {
-                    files.Add((file, ReadLibrary(file)));
-                }
-            }
-        }
-
-        return ([.. files.Skip(1).Select(f => f.Library)], [.. missing.Distinct(StringComparer.OrdinalIgnoreCase)]);
-    }
 
     private ModelPart? Find(string name)
     {
@@ -337,8 +307,8 @@ public sealed class ImportedModels : ILibrarySource
 
         public static Content Read(ModelFile file)
         {
-            var library = ReadLibrary(file.Path);
-            var (included, missing) = IncludedBy(file.Path, library);
+            var library = ModelExtract.ReadLibrary(file.Path);
+            var (included, missing) = ModelExtract.IncludedBy(file.Path, library);
             return new Content(library, file, included, missing);
         }
 

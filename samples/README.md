@@ -5,8 +5,8 @@ documents; to work on the files here, use *File > Open* on the `.mproj` file. Ea
 simulation profiles, and the plots already chosen, so a run shows something at once. Pick a profile next to the run
 button and press F5.
 
-They run in LTspice, and from the command line also in ngspice, except `current-sink`. Only `current-sink` uses parts from LTspice's library; the others use Melange's own
-parts and can be opened and edited without LTspice.
+They run in LTspice and in ngspice. Only `current-sink` needs LTspice to be installed, also to run in ngspice, because it uses parts from its library; the
+others use Melange's own parts.
 
 | Example | The circuit | What it shows |
 |---|---|---|

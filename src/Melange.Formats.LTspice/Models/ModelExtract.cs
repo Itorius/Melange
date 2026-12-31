@@ -1,7 +1,6 @@
 using System.Text;
-using Melange.Formats.LTspice.Models;
 
-namespace Melange.Application.Models;
+namespace Melange.Formats.LTspice.Models;
 
 /// <summary>
 /// Takes one part out of a model file, with everything it refers to. LTspice stops at a subcircuit that is defined twice,
@@ -10,7 +9,7 @@ namespace Melange.Application.Models;
 /// only it sees them. (Checked with LTspice 26.2.1.)
 /// </summary>
 /// <param name="libraries">The file and those it includes; the first definition of a name counts.</param>
-internal sealed class ModelExtract(IReadOnlyList<ModelLibrary> libraries)
+public sealed class ModelExtract(IReadOnlyList<ModelLibrary> libraries)
 {
     private static readonly char[] Separators = [' ', '\t', '\n', ',', '(', ')', '{', '}', '[', ']', '=', '"', '\''];
     private static readonly char[] Operators = ['+', '-', '*', '/', '<', '>', '?', ':', '&', '|', '!', '^', '~'];
@@ -67,6 +66,38 @@ internal sealed class ModelExtract(IReadOnlyList<ModelLibrary> libraries)
     {
         var own = _definitions.Value[name].Find(d => !d.IsSubcircuit)!;
         return string.Join('\n', Needed(own, name).Append(own.Text));
+    }
+
+    /// <summary>Reads a model file. Throws <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> when it cannot be read.</summary>
+    public static ModelLibrary ReadLibrary(string path) => ModelLibraryReader.Read(LTspiceText.Decode(File.ReadAllBytes(path)), path);
+
+    /// <summary>The files that a model file includes, also through others, as far as they are there; and the names of those that are not.</summary>
+    public static (IReadOnlyList<ModelLibrary> Included, IReadOnlyList<string> Missing) IncludedBy(string path, ModelLibrary library)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(library);
+        var files = new List<(string Path, ModelLibrary Library)> { (path, library) };
+        var missing = new List<string>();
+        for (var i = 0; i < files.Count; i++)
+        {
+            foreach (var include in files[i].Library.Includes)
+            {
+                // Paths are relative to the file they are in, as in LTspice. Absolute ones are of the maker's computer, and one to
+                // a server would make Windows sign in there.
+                var relative = include.Replace('\\', '/');
+                var file = relative.StartsWith('/') || Path.IsPathRooted(relative) ? null : Path.GetFullPath(relative, Path.GetDirectoryName(files[i].Path)!);
+                if (file is null || !File.Exists(file))
+                {
+                    missing.Add(include);
+                }
+                else if (!files.Exists(f => f.Path.Equals(file, StringComparison.OrdinalIgnoreCase)))
+                {
+                    files.Add((file, ReadLibrary(file)));
+                }
+            }
+        }
+
+        return ([.. files.Skip(1).Select(f => f.Library)], [.. missing.Distinct(StringComparer.OrdinalIgnoreCase)]);
     }
 
     /// <summary>A subcircuit with definitions added before its <c>.ends</c>, which is the last line of its text.</summary>
