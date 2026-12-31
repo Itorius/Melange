@@ -95,6 +95,44 @@ public sealed class LTspiceProfileTests : IDisposable
         Assert.Equal(Resistances, plot.Steps.Select(s => s.Parameters.Single(p => p.Key.Equals("Rv", StringComparison.OrdinalIgnoreCase)).Value));
     }
 
+    /// <summary>LTspice refuses <c>.step</c> with one value, so these run without it.</summary>
+    [Theory]
+    [InlineData(SweepTargetKind.Parameter, "Rv", 3e3, 0.2835, "")]
+    [InlineData(SweepTargetKind.Source, "temp", 85, 0.6321, "temp = 85")]
+    public async Task A_sweep_with_one_value_runs(SweepTargetKind kind, string target, double value, double expected, string logged)
+    {
+        var alone = ParameterSweep.List(kind, target, [value]);
+        var extra = ParameterSweep.List(SweepTargetKind.Parameter, "extra", [1, 2]);
+        SimulationProfile Profile(string name, params ParameterSweep[] sweeps) => new(name, new Tran(new Time(2e-3), null, null, new Time(1e-6)))
+        {
+            Sweeps = [.. sweeps],
+            Measurements = [new ValueAtMeasurement("v", "V(out)", 1e-3)],
+        };
+        var session = Project(Profile("Alone", alone), Profile("With another", alone, extra));
+
+        var (single, log) = await RunAsync(session, "Alone");
+        Assert.Equal(expected, Assert.Single(log.Measurements).Value!.Value, 0.001);
+        Assert.Contains(logged, File.ReadAllText(single.Files!.Log!), StringComparison.Ordinal);
+
+        var (result, stepped) = await RunAsync(session, "With another");
+        Assert.Equal(2, result.Dataset!.Plots[0].Steps.Count);
+        Assert.All(stepped.Measurements, m => Assert.Equal(expected, m.Value!.Value, 0.001));
+    }
+
+    [Fact]
+    public async Task A_source_sweep_with_one_value_runs()
+    {
+        var session = Project(new SimulationProfile("OP", new OperatingPoint())
+        {
+            Sweeps = [ParameterSweep.List(SweepTargetKind.Source, "V1", [5])],
+            Measurements = [new ValueAtMeasurement("v", "V(out)")],
+        });
+
+        var (_, log) = await RunAsync(session, "OP");
+
+        Assert.Equal(5, Assert.Single(log.Measurements).Value!.Value, 0.001);
+    }
+
     [Fact]
     public async Task The_optimizer_finds_values_for_a_cutoff()
     {

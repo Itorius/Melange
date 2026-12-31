@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using Melange.Core.Diagnostics;
 using Melange.Core.Units;
 using Melange.Library;
@@ -8,7 +7,7 @@ using Melange.Netlist;
 namespace Melange.Simulators.Ngspice;
 
 /// <summary>What is different about a part's line in ngspice.</summary>
-internal static partial class NgspiceElements
+internal static class NgspiceElements
 {
     /// <summary>Why ngspice cannot simulate a part; null when it can.</summary>
     public static Diagnostic? Problem(NetlistElement element)
@@ -34,19 +33,6 @@ internal static partial class NgspiceElements
         return parameter is not null && SourceValue(element) is { } value && SourceWaveform.Parse(value) is { Kind: WaveformKind.Points } points && points.Arguments.Any(IsRelative)
             ? With(element, parameter.Name, Absolute(points).ToString())
             : element;
-    }
-
-    /// <summary>The line of a source with another DC value; its waveform, for a transient, and its AC value stay.</summary>
-    public static string WithDcValue(string line, string value)
-    {
-        var words = line.Split(' ', 4);
-        var rest = words.Length < 4 ? "" : words[3].Trim();
-        if (DcWord().Match(rest) is { Success: true } word)
-        {
-            rest = rest[word.Length..];
-        }
-
-        return string.Join(' ', [.. words.Take(3), "DC", value, .. DcNumber().Replace(rest, "", 1).Trim() is { Length: > 0 } others ? [others] : Array.Empty<string>()]);
     }
 
     private static string? SourceValue(NetlistElement element) =>
@@ -88,11 +74,4 @@ internal static partial class NgspiceElements
         properties[parameter] = value;
         return element with { Properties = properties };
     }
-
-    [GeneratedRegex(@"\ADC\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex DcWord();
-
-    // An expression in braces, or a word that is neither a waveform nor "AC".
-    [GeneratedRegex(@"\A(\{[^{}]*\}|(?!(AC|PULSE|SINE?|EXP|SFFM|PWL|AM)\b)[^\s(){}]+(?!\S|\s*\())", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex DcNumber();
 }

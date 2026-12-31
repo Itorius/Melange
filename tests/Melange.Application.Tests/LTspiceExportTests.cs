@@ -141,6 +141,36 @@ public sealed class LTspiceExportTests : IDisposable
     }
 
     [Fact]
+    public void Sweeps_with_one_value_become_that_value()
+    {
+        var sheet = new Sheet(ObjectId.NewId(), "Main").With(
+        [
+            Part("melange-basic:voltage", "V1", 0, 0, ("value", "10"), ("ac", "1")),
+            Part("melange-basic:resistor", "R1", 160, 0, ("value", "{Rload}")),
+            new Directive(ObjectId.NewId(), new GridPoint(0, 200), ".param Rload=2k"),
+        ]);
+        var project = Project(sheet) with
+        {
+            Profiles =
+            [
+                new SimulationProfile("OP", new OperatingPoint())
+                {
+                    Sweeps = [ParameterSweep.List(SweepTargetKind.Parameter, "Rload", [3e3]), ParameterSweep.List(SweepTargetKind.Source, "V1", [5]), ParameterSweep.List(SweepTargetKind.Source, "temp", [85])],
+                },
+            ],
+        };
+
+        var export = Export(project);
+
+        var text = Files(export)["export.asc"];
+        Assert.Contains("!.param Rload=3k", text, StringComparison.Ordinal);
+        Assert.Contains("!.temp 85", text, StringComparison.Ordinal);
+        Assert.Contains("SYMATTR Value 5\nSYMATTR Value2 AC 1", text.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.DoesNotContain(".step", text, StringComparison.Ordinal);
+        Assert.Equal(3, export.Report.Count(d => d.Code == LTspiceExport.ValueCode));
+    }
+
+    [Fact]
     public void Profiles_become_directives_and_comments_that_import_reads_back()
     {
         var (session, _) = RcProject.Create(_folder);

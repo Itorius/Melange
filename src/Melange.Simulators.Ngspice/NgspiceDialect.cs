@@ -337,7 +337,7 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
             var statement = string.Join(' ', words) + tolerances.PassedBy(element, sheet);
             if (sheet is null && sweptSources.Contains(element))
             {
-                statement = NgspiceElements.WithDcValue(statement, $"{{{SourceParameter(element)}}}");
+                statement = SourceLine.WithDcValue(statement, $"{{{SourceParameter(element)}}}");
             }
 
             text.Line(element == noiseInput && !HasAc().IsMatch(string.Join(" ", words.Skip(3))) ? statement + " AC 1" : statement, element.Origin);
