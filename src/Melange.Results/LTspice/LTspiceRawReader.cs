@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.MemoryMappedFiles;
 using System.Numerics;
 using System.Text;
+using System.Text.RegularExpressions;
 using Melange.Results.Ngspice;
 
 namespace Melange.Results.LTspice;
@@ -20,7 +21,7 @@ namespace Melange.Results.LTspice;
 /// ends, so a file that says it has none but holds data is of a run that was stopped: its complete rows are read.
 /// <see cref="LTspiceLiveReader"/> follows a file while it is being written.
 /// </summary>
-public static class LTspiceRawReader
+public static partial class LTspiceRawReader
 {
     private const int MaxHeaderBytes = 1 << 20;
 
@@ -337,12 +338,16 @@ public static class LTspiceRawReader
         var noAxis = kind is AnalysisKind.OperatingPoint or AnalysisKind.TransferFunction;
         var parameterAxis = noAxis && stepped && vectors.Count > 0 && header.Variables[0].Type.Equals("param", StringComparison.OrdinalIgnoreCase);
         var scale = vectors.Count == 0 || (noAxis && !parameterAxis) ? null : vectors[0];
-        var results = scale is null ? vectors : vectors.Skip(1).ToList();
+        var results = (scale is null ? vectors : vectors.Skip(1)).Where(v => !Added().IsMatch(v.Name)).ToList();
         IReadOnlyList<StepRange> steps = parameterAxis
             ? [.. Enumerable.Range(0, points).Select(i => new StepRange(i, i, 1, new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase) { [scale!.Name] = scale[i] }))]
             : (scale is null ? null : findSteps(scale)) ?? [new StepRange(0, 0, points, new Dictionary<string, double>())];
         return new Plot(header.PlotName, kind, scale, results, steps, header.IsComplex, header.Flags.Contains("log"), settled);
     }
+
+    /// <summary>The nodes and parts Melange adds for the parasitics of a resistor, such as <c>V(x1:melange_lser_r1)</c>.</summary>
+    [GeneratedRegex(@"\A\w+\((?:[^()]*:)?(?:V\(|[LC])?melange_[lc](?:ser|par)_[^()]*\)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Added();
 
     /// <summary>
     /// A vector of a noise analysis: a density, whatever type the file gives it. <c>V(onoise)</c> and what a part adds to it

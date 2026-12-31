@@ -1,0 +1,90 @@
+{
+  "format": "melange.project",
+  "version": 3,
+  "name": "imported-part",
+  "sheets": [
+    "sheets/top.msch"
+  ],
+  "parts": [
+    "library/parts/demo-opamp.mpart"
+  ],
+  "profiles": [
+    {
+      "name": "Frequency response",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 100,
+        "start": "10",
+        "stop": "100k"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "peak",
+          "type": "max",
+          "vector": "V(out)"
+        },
+        {
+          "name": "gain_1kHz",
+          "type": "find",
+          "vector": "V(out)",
+          "at": "1k"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Clipping",
+      "analysis": {
+        "type": "tran",
+        "stop": "20m",
+        "start": "16m",
+        "maxStep": "5u"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "A",
+          "spacing": "list",
+          "values": [
+            "1",
+            "4",
+            "8"
+          ]
+        }
+      ],
+      "measurements": [
+        {
+          "name": "out_pp",
+          "type": "pp",
+          "vector": "V(out)"
+        }
+      ],
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Frequency response",
+  "plotLayouts": {
+    "Clipping": {
+      "vectors": [
+        "V(out)"
+      ]
+    },
+    "Frequency response": {
+      "vectors": [
+        "gain"
+      ],
+      "logX": true
+    }
+  },
+  "expressions": [
+    {
+      "name": "gain",
+      "formula": "V(out)/V(in)"
+    }
+  ],
+  "simulator": "ltspice"
+}

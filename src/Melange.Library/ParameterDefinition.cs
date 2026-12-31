@@ -40,6 +40,15 @@ public sealed partial record ParameterDefinition(
     /// <summary>False for a parameter that Melange itself uses, so that no dialect writes it on the part's line (its tolerance, or the file with its model).</summary>
     public bool IsWritten { get; init; } = true;
 
+    /// <summary>For display: a name in words, such as <c>Series resistance</c> for <c>rser</c>; null when <see cref="Name"/> is shown.</summary>
+    public string? DisplayName { get; init; }
+
+    /// <summary>The name to show inside a sentence: <c>series resistance</c>, but <c>AC magnitude</c>.</summary>
+    public string NameInText => DisplayName is not { Length: > 1 } name ? Name : char.IsUpper(name[1]) ? name : char.ToLowerInvariant(name[0]) + name[1..];
+
+    /// <summary>For display: the heading that this parameter and the ones after it with the same go under; null for none.</summary>
+    public string? Group { get; init; }
+
     /// <summary>
     /// Whether a number may also be an equation or a set of settings, as LTspice has for resistors, capacitors and
     /// inductors: <c>R=V(a)*2</c>, <c>Q=1n*x</c>, <c>Hc=16 Bs=.44 Br=.10</c>. Those are written as typed.

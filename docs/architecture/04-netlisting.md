@@ -95,6 +95,19 @@ R1 in out {(1k)*(1+melange_tol_R1)}
 
 A part inside a block gets its deviation through a parameter of the `.subckt`, so every use of the block varies on its own.
 
+### Parasitics
+
+Resistors, capacitors and inductors can have a series resistance and inductance and a parallel resistance and capacitance (`Parasitics`).
+Those in series are inside, those in parallel are across the whole part.
+
+- **LTspice** has them for capacitors and inductors, on the part's own line (`C1 out 0 1u Rser=10m Lser=1n`). It has none for resistors, so
+  those become parts of their own, `Lmelange_lser_R1` and `Cmelange_cpar_R1`. An `.asc` export leaves those out and says so.
+- **ngspice** has none, so all of them become parts of their own. Its parasitic resistances make no noise, as LTspice's.
+- The part keeps its name, and an inductor its first node, so a coupling (`K1 L1 L2 0.9`) is between the inductances.
+- `I(C1)` and `I(L1)` in ngspice are the whole current into the part. `I(R1)` is the current through the resistance, without that of `cpar`.
+- Nodes and parts that Melange adds are not in the results. Tolerances only move the part's value.
+- An empty field or a 0 is none. Only LTspice's inductors differ: they have 1 mΩ in series unless `rser` is given.
+
 ## Dialects
 
 Each simulator package provides an `INetlistDialect`; there are `LTspiceDialect` and `NgspiceDialect`:

@@ -171,6 +171,18 @@ public sealed class NgspiceRawReaderTests : IDisposable
         Assert.Equal([1, 2, 3], data.Plots[0].Find("V(a)")!.ToArray());
     }
 
+    [Theory]
+    [InlineData("i(l1)", "i(vmelange_i_l1)", 2)]
+    [InlineData("i(vmelange_i_l1)", "i(l1)", 1)]
+    public void The_current_into_a_part_counts_and_not_that_of_its_inductance_alone(string first, string second, double expected)
+    {
+        using var data = Write(Header("1", $"\t0\t{first}\tcurrent\n\t1\t{second}\tcurrent\n", 2, "Operating Point", "Values") + "0\t1\n\t2\n\n");
+
+        var vector = Assert.Single(data.Plots[0].Vectors);
+        Assert.Equal("I(l1)", vector.Name);
+        Assert.Equal(expected, vector[0]);
+    }
+
     [Fact]
     public void A_file_can_have_several_plots()
     {

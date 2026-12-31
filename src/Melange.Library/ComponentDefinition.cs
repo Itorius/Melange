@@ -219,7 +219,7 @@ public sealed partial class ComponentDefinition
             {
                 if (parameter.Required)
                 {
-                    diagnostics.Add(Diagnostic.Error(LibraryCodes.MissingParameter, $"{designator} needs a value for '{parameter.Name}'.").For(instanceId));
+                    diagnostics.Add(Diagnostic.Error(LibraryCodes.MissingParameter, $"{designator} needs a value for '{parameter.NameInText}'.").For(instanceId));
                 }
 
                 continue;
@@ -227,19 +227,19 @@ public sealed partial class ComponentDefinition
 
             if (!TryNormalize(parameter, value, out var spice, out var problem))
             {
-                diagnostics.Add(Diagnostic.Error(LibraryCodes.InvalidParameter, $"{designator}: '{value}' is not a valid {parameter.Name}: {problem}").For(instanceId));
+                diagnostics.Add(Diagnostic.Error(LibraryCodes.InvalidParameter, $"{designator}: '{value}' is not a valid {parameter.NameInText}: {problem}").For(instanceId));
                 continue;
             }
 
             if (problem is not null)
             {
-                diagnostics.Add(Diagnostic.Warning(LibraryCodes.SuspiciousParameter, $"{designator}: {parameter.Name} '{value}': {problem}").For(instanceId));
+                diagnostics.Add(Diagnostic.Warning(LibraryCodes.SuspiciousParameter, $"{designator}: {parameter.NameInText} '{value}': {problem}").For(instanceId));
             }
 
             if (parameter.IsWritten && !template.Names.Contains(parameter.Name) && properties.ContainsKey(parameter.Name))
             {
                 var where = dialect is null ? "the default netlist" : $"{dialect} netlists";
-                diagnostics.Add(Diagnostic.Warning(LibraryCodes.UnusedParameter, $"{designator}: {parameter.Name} is not supported in {where} and is ignored.").For(instanceId));
+                diagnostics.Add(Diagnostic.Warning(LibraryCodes.UnusedParameter, $"{designator}: {parameter.NameInText} is not supported in {where} and is ignored.").For(instanceId));
             }
 
             values[parameter.Name] = spice;

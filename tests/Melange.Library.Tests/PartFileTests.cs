@@ -13,7 +13,7 @@ public class PartFileTests
         "models", "vendor/a.lib/LM1", "X",
         [new("IN", new GridPoint(0, 0)), new("OUT", new GridPoint(96, 0))],
         [
-            new("gain", ParameterKind.Number, Unit.Ohm, Required: true, Default: "1k", Description: "Gain") { AllowsEquation = true },
+            new("gain", ParameterKind.Number, Unit.Ohm, Required: true, Default: "1k", Description: "Gain") { DisplayName = "Voltage gain", AllowsEquation = true },
             new("tol", ParameterKind.Text) { IsWritten = false, Inherited = "5" },
         ],
         "{name} {nodes} LM1{?gain: gain={gain}}")

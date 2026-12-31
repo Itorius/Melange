@@ -1,0 +1,295 @@
+{
+  "format": "melange.schematic",
+  "version": 1,
+  "id": "01KEX001300000000000000001",
+  "name": "top",
+  "components": [
+    {
+      "id": "01KEX001300000000000000002",
+      "definition": "melange-basic:voltage",
+      "designator": "V1",
+      "position": [
+        0,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "ac": "1",
+        "value": "0"
+      }
+    },
+    {
+      "id": "01KEX001300000000000000003",
+      "definition": "melange-basic:capacitor",
+      "designator": "C1",
+      "position": [
+        144,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "100n"
+      }
+    },
+    {
+      "id": "01KEX001300000000000000004",
+      "definition": "melange-basic:capacitor",
+      "designator": "C2",
+      "position": [
+        288,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "cpar": "1p",
+        "lser": "1n",
+        "rser": "20m",
+        "value": "100n"
+      }
+    },
+    {
+      "id": "01KEX001300000000000000005",
+      "definition": "melange-basic:capacitor",
+      "designator": "C3",
+      "position": [
+        432,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "cpar": "10p",
+        "lser": "10n",
+        "rpar": "1M",
+        "rser": "500m",
+        "value": "10u"
+      }
+    },
+    {
+      "id": "01KEX001300000000000000006",
+      "definition": "melange-basic:inductor",
+      "designator": "L1",
+      "position": [
+        576,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "cpar": "10p",
+        "rpar": "20k",
+        "rser": "50m",
+        "value": "10u"
+      }
+    },
+    {
+      "id": "01KEX001300000000000000007",
+      "definition": "melange-basic:voltage",
+      "designator": "V2",
+      "position": [
+        768,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "ac": "1",
+        "value": "0"
+      }
+    },
+    {
+      "id": "01KEX001300000000000000008",
+      "definition": "melange-basic:resistor",
+      "designator": "R1",
+      "position": [
+        912,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "cpar": "500f",
+        "lser": "5n",
+        "value": "1k"
+      }
+    },
+    {
+      "id": "01KEX001300000000000000009",
+      "definition": "melange-basic:ground",
+      "designator": "G1",
+      "position": [
+        0,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX001300000000000000010",
+      "definition": "melange-basic:ground",
+      "designator": "G2",
+      "position": [
+        144,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX001300000000000000011",
+      "definition": "melange-basic:ground",
+      "designator": "G3",
+      "position": [
+        288,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX001300000000000000012",
+      "definition": "melange-basic:ground",
+      "designator": "G4",
+      "position": [
+        432,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX001300000000000000013",
+      "definition": "melange-basic:ground",
+      "designator": "G5",
+      "position": [
+        576,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX001300000000000000014",
+      "definition": "melange-basic:ground",
+      "designator": "G6",
+      "position": [
+        768,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX001300000000000000015",
+      "definition": "melange-basic:ground",
+      "designator": "G7",
+      "position": [
+        912,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "01KEX001300000000000000016",
+      "a": [
+        0,
+        0
+      ],
+      "b": [
+        144,
+        0
+      ]
+    },
+    {
+      "id": "01KEX001300000000000000017",
+      "a": [
+        144,
+        0
+      ],
+      "b": [
+        288,
+        0
+      ]
+    },
+    {
+      "id": "01KEX001300000000000000018",
+      "a": [
+        288,
+        0
+      ],
+      "b": [
+        432,
+        0
+      ]
+    },
+    {
+      "id": "01KEX001300000000000000019",
+      "a": [
+        432,
+        0
+      ],
+      "b": [
+        576,
+        0
+      ]
+    },
+    {
+      "id": "01KEX001300000000000000020",
+      "a": [
+        768,
+        0
+      ],
+      "b": [
+        912,
+        0
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "id": "01KEX001300000000000000021",
+      "anchor": [
+        64,
+        0
+      ],
+      "name": "in",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX001300000000000000022",
+      "anchor": [
+        832,
+        0
+      ],
+      "name": "r",
+      "scope": "sheet"
+    }
+  ],
+  "ports": [],
+  "texts": [
+    {
+      "id": "01KEX001300000000000000023",
+      "anchor": [
+        0,
+        -120
+      ],
+      "text": "Real passives: the impedance of parts with parasitics. Select one to see them in the Inspector"
+    },
+    {
+      "id": "01KEX001300000000000000024",
+      "anchor": [
+        0,
+        -96
+      ],
+      "text": "C1 is ideal. C2 is the same capacitor with a series resistance and inductance: above its resonance it is an inductor"
+    },
+    {
+      "id": "01KEX001300000000000000025",
+      "anchor": [
+        0,
+        -72
+      ],
+      "text": "C3 is an electrolytic capacitor. L1 has a winding resistance and capacitance, and core losses"
+    }
+  ],
+  "directives": []
+}

@@ -363,7 +363,7 @@ public sealed class AscImporterTests
         Reported(AscImporter.UnreadableLineCode, "R45");
         Reported(AscImporter.UnknownSymbolCode, @"Opamps\LT1001, which is not in the LTspice library");
         Reported(AscImporter.UnknownSymbolCode, "own.asy next to the schematic");
-        Reported(AscImporter.ValueCode, "R1: 'abc' is not a valid value");
+        Reported(AscImporter.ValueCode, "R1: 'abc' is not a valid resistance");
         Reported(AscImporter.AttributeCode, "Prefix (7)");
         Reported(AscImporter.AppearanceCode, "2 drawn shapes were left out");
         Reported(AscImporter.AppearanceCode, "1 label showing a simulated value was left out");

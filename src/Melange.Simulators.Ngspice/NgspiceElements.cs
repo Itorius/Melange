@@ -10,8 +10,6 @@ namespace Melange.Simulators.Ngspice;
 /// <summary>What is different about a part's line in ngspice.</summary>
 internal static partial class NgspiceElements
 {
-    private const string SeriesResistance = "rser";
-
     /// <summary>Why ngspice cannot simulate a part; null when it can.</summary>
     public static Diagnostic? Problem(NetlistElement element)
     {
@@ -36,17 +34,6 @@ internal static partial class NgspiceElements
         return parameter is not null && SourceValue(element) is { } value && SourceWaveform.Parse(value) is { Kind: WaveformKind.Points } points && points.Arguments.Any(IsRelative)
             ? With(element, parameter.Name, Absolute(points).ToString())
             : element;
-    }
-
-    /// <summary>The series resistance of an inductor, which ngspice's has not, and the part without it; null when it has none.</summary>
-    public static (NetlistElement Element, string Resistance)? SplitResistance(NetlistElement element)
-    {
-        if (!element.Definition.SpicePrefix.Equals("L", StringComparison.OrdinalIgnoreCase) || element.Definition.ValueOf(SeriesResistance, element.Properties) is not { } value)
-        {
-            return null;
-        }
-
-        return (With(element, SeriesResistance, null), IsZero(value) ? "" : element.Definition.SpiceText(SeriesResistance, value));
     }
 
     /// <summary>The line of a source with another DC value; its waveform, for a transient, and its AC value stay.</summary>
@@ -95,14 +82,10 @@ internal static partial class NgspiceElements
 
     private static bool IsZero(string value) => EngineeringNotation.TryParse(value, out var parsed, out _) && !parsed.IsExpression && parsed.Number == 0;
 
-    private static NetlistElement With(NetlistElement element, string parameter, string? value)
+    private static NetlistElement With(NetlistElement element, string parameter, string value)
     {
         var properties = element.Properties.Where(p => !p.Key.Equals(parameter, StringComparison.OrdinalIgnoreCase)).ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
-        if (value is not null)
-        {
-            properties[parameter] = value;
-        }
-
+        properties[parameter] = value;
         return element with { Properties = properties };
     }
 

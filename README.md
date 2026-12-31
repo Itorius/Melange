@@ -82,7 +82,7 @@ Melange has an installer for Windows. On macOS and Linux, [build it from source]
 2. Pick a simulation next to the run button, such as *Bode*, and press <kbd>F5</kbd>.
 3. Press <kbd>B</kbd> and click a wire to plot its voltage, or a part to plot its current.
 
-There are [ten examples](samples/README.md), which between them show every kind of analysis. *Help > Keyboard shortcuts*
+There are [thirteen examples](samples/README.md), which between them show every kind of analysis. *Help > Keyboard shortcuts*
 lists the keys, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> finds any command.
 
 ## AI agents (MCP)

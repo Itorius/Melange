@@ -39,9 +39,12 @@ public sealed partial class ParameterRowViewModel : ObservableObject
 
     public string Name => Parameter.Name;
 
-    public string Label => Parameter.Unit is { } unit ? $"{Parameter.Name} ({unit.Symbol})" : Parameter.Name;
+    public string Label => (Parameter.DisplayName ?? Parameter.Name) + (Parameter.Unit is { } unit ? $" ({unit.Symbol})" : "");
 
     public string Description => Parameter.Description ?? "";
+
+    /// <summary>The heading above the row, for the first one of a group; null for none.</summary>
+    public string? Heading { get; init; }
 
     /// <summary>Models to pick from, for a <c>model</c> parameter; empty otherwise.</summary>
     public IReadOnlyList<string> ModelChoices { get; }
@@ -557,14 +560,18 @@ public sealed partial class InspectorViewModel : ObservableObject
         if (definition?.WithPrefix is not null && component.Properties.ContainsKey(ComponentDefinition.PrefixProperty))
         {
             // Rare enough to show only for a part that has it.
-            parameters = [new(ComponentDefinition.PrefixProperty, ParameterKind.Text, Default: definition.SpicePrefix, Description: "SPICE prefix of this part, instead of its symbol's"), .. parameters];
+            parameters = [new(ComponentDefinition.PrefixProperty, ParameterKind.Text, Default: definition.SpicePrefix, Description: "SPICE prefix of this part, instead of its symbol's") { DisplayName = "SPICE prefix" }, .. parameters];
         }
 
         foreach (var parameter in parameters)
         {
             component.Properties.TryGetValue(parameter.Name, out var value);
             var choices = string.Equals(parameter.Name, "model", StringComparison.OrdinalIgnoreCase) ? models : [];
-            Parameters.Add(new ParameterRowViewModel(parameter, value, choices, (name, text) => SetParameter(component.Id, name, text), EditWaveform, Evaluate, CompleteValue));
+            var isFirst = Parameters.Count == 0 || Parameters[^1].Parameter.Group != parameter.Group;
+            Parameters.Add(new ParameterRowViewModel(parameter, value, choices, (name, text) => SetParameter(component.Id, name, text, parameter.NameInText), EditWaveform, Evaluate, CompleteValue)
+            {
+                Heading = isFirst ? parameter.Group : null,
+            });
         }
 
         NotifyComponent();
@@ -585,11 +592,11 @@ public sealed partial class InspectorViewModel : ObservableObject
             row.Commit();
         }, Evaluate, CompleteValue);
 
-    private void SetParameter(ObjectId id, string name, string? value)
+    private void SetParameter(ObjectId id, string name, string? value, string nameInText)
     {
         if (_editor.Sheet is { } sheet)
         {
-            _editor.Apply(new SetProperty(sheet.Id, id, name, value));
+            _editor.Apply(new SetProperty(sheet.Id, id, name, value) { NameInText = nameInText });
         }
     }
 }

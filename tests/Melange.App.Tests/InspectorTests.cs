@@ -244,7 +244,7 @@ public sealed class InspectorTests
         value.Commit();
 
         Assert.Equal("2M", editor.Sheet!.Get<ComponentInstance>(part.Id).Properties["value"]);
-        Assert.Equal("Set value", editor.Session.UndoLabel);
+        Assert.Equal("Set resistance", editor.Session.UndoLabel);
 
         inspector.Designator = "Rload";
         inspector.CommitDesignator();
@@ -361,6 +361,25 @@ public sealed class InspectorTests
     }
 
     [Fact]
+    public Task Parasitics_are_under_a_heading_with_names_in_words() => Headless.RunAsync(() =>
+    {
+        var (editor, inspector, part) = WithPart("capacitor", ("value", "1u"));
+        var row = inspector.Parameters.Single(p => p.Name == "rser");
+        row.Text = "10m";
+        row.Commit();
+        Assert.Equal("10m", editor.Sheet!.Get<ComponentInstance>(part.Id).Properties["rser"]);
+        Assert.Equal(["Capacitance (F)", "Initial voltage (V)", "Tolerance (%)", "Series resistance (Ω)", "Series inductance (H)", "Parallel resistance (Ω)", "Parallel capacitance (F)"], inspector.Parameters.Select(p => p.Label));
+
+        Assert.Equal(["value", "ic", "tol", "rser", "lser", "rpar", "cpar"], inspector.Parameters.Select(p => p.Name));
+        Assert.Equal("rser", Assert.Single(inspector.Parameters, p => p.Heading == "Parasitics").Name);
+        Assert.All(inspector.Parameters.Where(p => p.Name != "rser"), p => Assert.Null(p.Heading));
+
+        var window = new Window { Content = new InspectorPane { DataContext = inspector }, Width = 300, Height = 620 };
+        window.Show();
+        Screenshots.Save((WriteableBitmap)window.CaptureRenderedFrame()!, "inspector-parasitics");
+    });
+
+    [Fact]
     public Task E_focuses_the_inspector_and_enter_applies() => Headless.RunAsync(() =>
     {
         var window = new MainWindow { Width = 1280, Height = 800 };
@@ -388,7 +407,7 @@ public sealed class InspectorTests
         window.Settle();
 
         Assert.Equal("10n", editor.Sheet!.Get<ComponentInstance>(part.Id).Properties["value"]);
-        Assert.Equal("Set value", editor.Session.UndoLabel);
+        Assert.Equal("Set capacitance", editor.Session.UndoLabel);
         window.Close();
     });
 }
