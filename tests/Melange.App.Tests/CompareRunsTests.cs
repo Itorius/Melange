@@ -434,6 +434,58 @@ public sealed class CompareRunsTests : IDisposable
     });
 
     [Fact]
+    public Task All_runs_are_deleted_with_one_button() => Headless.RunAsync(async () =>
+    {
+        var window = Window();
+        var asked = new List<int>();
+        var answer = false;
+        window.History.ConfirmDelete = runs =>
+        {
+            asked.Add(runs.Count);
+            return Task.FromResult(answer);
+        };
+        var (session, _) = RcProject.Create(_folder);
+        Assert.Null(await window.OpenProjectAsync(session.Path!));
+        window.Commands.Execute(Commands.AppCommands.ShowProject);
+        window.Settle();
+        var button = window.Named<Avalonia.Controls.Button>("DeleteAllButton");
+        Assert.False(button.IsEffectivelyVisible);
+        for (var i = 0; i < 3; i++)
+        {
+            await RunAsync(window);
+        }
+
+        window.Settle();
+        Assert.True(button.IsEffectivelyVisible);
+        using (var frame = (WriteableBitmap)window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(frame, "delete-all-runs");
+        }
+
+        async Task ClickAsync()
+        {
+            var at = button.TranslatePoint(new Avalonia.Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(at, Avalonia.Input.MouseButton.Left);
+            window.MouseUp(at, Avalonia.Input.MouseButton.Left);
+            // There is no plot to wait for once all runs are gone.
+            await (window.Project.DeleteAllCommand.ExecutionTask ?? Task.CompletedTask);
+            window.Settle();
+        }
+
+        await ClickAsync();
+        Assert.Equal(3, window.History.Runs.Count);
+        Assert.All(_runs, r => Assert.True(Directory.Exists(r)));
+
+        answer = true;
+        await ClickAsync();
+        Assert.Equal([3, 3], asked);
+        Assert.Empty(window.History.Runs);
+        Assert.All(_runs, r => Assert.False(Directory.Exists(r)));
+        Assert.False(button.IsEffectivelyVisible);
+        window.Close();
+    });
+
+    [Fact]
     public Task A_result_file_can_be_kept_in_the_project() => Headless.RunAsync(async () =>
     {
         var window = Window();
