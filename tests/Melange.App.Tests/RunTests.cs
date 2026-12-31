@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Media.Imaging;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -121,6 +122,11 @@ public sealed class RunTests : IDisposable
         var run = Assert.Single(RunHistory.List(_folder));
         Assert.Equal((RunStatus.Succeeded, "ngspice"), (run.Info.Status, run.Info.SimulatorId));
         Assert.NotNull(window.Results.Current);
+        Assert.EndsWith(" s on ngspice", window.Run.LastRunText, StringComparison.Ordinal);
+        await window.History.RefreshAsync();
+        window.Settle();
+        using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
+        Screenshots.Save(frame, "run-on-ngspice");
         window.Close();
     });
 

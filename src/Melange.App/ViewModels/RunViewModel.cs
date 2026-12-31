@@ -96,7 +96,7 @@ public sealed partial class RunViewModel : ObservableObject
     /// <summary>Raised on the UI thread when a run ends; its results are closed afterwards unless a handler keeps them.</summary>
     public event EventHandler<RunFinishedEventArgs>? RunFinished;
 
-    /// <summary>How the last run of the open project went, for the status bar, such as "Transient finished in 0.4 s".</summary>
+    /// <summary>How the last run of the open project went, for the status bar, such as "Transient finished in 0.4 s on LTspice".</summary>
     [ObservableProperty]
     public partial string LastRunText { get; private set; } = NoRunText;
 
@@ -235,7 +235,7 @@ public sealed partial class RunViewModel : ObservableObject
             _liveProfile = null;
         }
 
-        Tell(profile, result);
+        Tell(profile, backend.DisplayName, result);
         var finished = new RunFinishedEventArgs(profile, result);
         try
         {
@@ -329,7 +329,7 @@ public sealed partial class RunViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(IsRunning))]
     private void Cancel() => Runs.Cancel();
 
-    private void Tell(string profile, RunResult result)
+    private void Tell(string profile, string simulator, RunResult result)
     {
         var outcome = result.Outcome;
         switch (outcome.Status)
@@ -337,7 +337,7 @@ public sealed partial class RunViewModel : ObservableObject
             case RunStatus.Succeeded:
                 var warnings = result.Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Warning);
                 // Its results are on screen; the status bar is enough.
-                LastRunText = $"{profile} finished in {outcome.Duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s{(warnings > 0 ? $", {warnings} warning{(warnings == 1 ? "" : "s")}" : "")}";
+                LastRunText = $"{profile} finished in {outcome.Duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s on {simulator}{(warnings > 0 ? $", {warnings} warning{(warnings == 1 ? "" : "s")}" : "")}";
                 break;
             case RunStatus.Cancelled:
                 LastRunText = $"{profile} cancelled";

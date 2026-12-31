@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Melange.App.Services;
 using Melange.Application;
 using Melange.Simulation;
 
@@ -14,8 +15,11 @@ public sealed partial class RunItemViewModel(RunRecord record, string changes, R
 
     public string Profile => Record.Profile;
 
-    /// <summary>The simulator and its version, such as "ltspice 24.1.9".</summary>
-    public string Simulator => Record.Info.SimulatorVersion is { } version ? $"{Record.Info.SimulatorId} {version}" : Record.Info.SimulatorId;
+    /// <summary>The simulator and its version, such as "LTspice 24.1.9".</summary>
+    public string Simulator => Record.Info.SimulatorVersion is { } version ? $"{SimulatorName} {version}" : SimulatorName;
+
+    /// <summary>The simulator, such as "LTspice"; empty when the run does not say.</summary>
+    public string SimulatorName => KnownSimulators.NameOf(Record.Info.SimulatorId);
 
     public string Started => Record.Info.Started.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
 

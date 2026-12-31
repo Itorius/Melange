@@ -110,7 +110,7 @@ public sealed partial class LogPaneViewModel : ObservableObject
         }
 
         _live = false;
-        Title = $"{value.Profile}, {value.Started}";
+        Title = value.SimulatorName.Length > 0 ? $"{value.Profile} on {value.SimulatorName}, {value.Started}" : $"{value.Profile}, {value.Started}";
         Lines.Clear();
         foreach (var line in ReadLog(value.Record))
         {

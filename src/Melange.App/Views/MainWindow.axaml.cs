@@ -63,6 +63,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         ModelOverlay.DataContext = LibraryPane.Models;
         Simulation = new SimulationPaneViewModel(Editor);
         TitleProfilePicker.DataContext = Simulation;
+        TitleSimulatorPicker.DataContext = Simulation;
         FindSimulator = FindSimulatorAsync;
         LocateSimulator = token => FindSimulator(Editor.Simulator.Id, token);
         Run = new RunViewModel(Editor, new RunController(new SimulationService(new NetlistService(Editor.Library))), ct => LocateSimulator(ct))
@@ -629,6 +630,16 @@ public sealed partial class MainWindow : Window, ICommandHost
         TitleBarGrid.ColumnDefinitions[5].Width = new GridLength(layout.RightInset / scale);
         ExtendClientAreaTitleBarHeightHint = layout.IsDrawn ? layout.Height * scale : -1;
         FitCaptionButtons();
+        FitSearchBox();
+    }
+
+    /// <summary>Shows only the search box's icon when its words would go under the caption buttons.</summary>
+    private void FitSearchBox()
+    {
+        const double full = 296;
+        var taken = TitleBarGrid.ColumnDefinitions[0].Width.Value + TitleBarGrid.ColumnDefinitions[5].Width.Value
+            + new Control[] { TitleIcon, MainMenu, RunControls }.Where(c => c.IsVisible).Sum(c => c.DesiredSize.Width);
+        SearchBox.Classes.Set("narrow", TitleBarGrid.Bounds.Width > 0 && TitleBarGrid.Bounds.Width - taken < full);
     }
 
     /// <summary>The title text of Avalonia's drawn window decorations, once found (see <see cref="FitDecorations"/>).</summary>
@@ -688,6 +699,11 @@ public sealed partial class MainWindow : Window, ICommandHost
         TitleBar.Height = layout.Height;
         ExtendClientAreaToDecorationsHint = layout.IsDrawn;
         FitTitleBar(SettingsPage.UiScale);
+        foreach (var control in new Control[] { TitleBarGrid, MainMenu, RunControls })
+        {
+            control.SizeChanged += (_, _) => FitSearchBox();
+        }
+
         LayoutUpdated -= FitDecorations;
         if (layout.IsDrawn)
         {

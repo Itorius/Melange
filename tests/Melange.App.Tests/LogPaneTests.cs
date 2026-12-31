@@ -70,6 +70,8 @@ public sealed class LogPaneTests : IDisposable
         Assert.Contains(log.Lines, l => l.Text.StartsWith("Finished in", StringComparison.Ordinal));
         var first = Assert.Single(history.Runs);
         Assert.Equal("First run of this profile", first.Changes);
+        var row = Assert.Single(window.Project.Groups.SelectMany(g => g.Children).SelectMany(p => p.Children), n => n.IsRun);
+        Assert.StartsWith($"{first.SimulatorName} · ", row.Detail, StringComparison.Ordinal);
         Assert.StartsWith("1 run · ", history.Total, StringComparison.Ordinal);
 
         var part = window.Editor.Sheet!.Get<ComponentInstance>(r1.Id);

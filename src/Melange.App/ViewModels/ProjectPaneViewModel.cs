@@ -371,12 +371,13 @@ public sealed partial class ProjectPaneViewModel : ObservableObject
             {
                 child.Run = run;
                 child.Title = ComparisonChoice.When(run.Record);
-                child.Detail = run.Record.Info.Status switch
+                var outcome = run.Record.Info.Status switch
                 {
                     RunStatus.Succeeded => $"{run.Record.Info.Duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s · {run.Size}",
                     RunStatus.Cancelled => $"cancelled · {run.Size}",
                     _ => $"failed · {run.Size}",
                 };
+                child.Detail = run.SimulatorName.Length > 0 ? $"{run.SimulatorName} · {outcome}" : outcome;
                 child.HasProblem = run.Failed;
                 child.Tip = $"{run.Outcome} on {run.Simulator}, {run.SizeInBytes}\n{run.Changes}";
                 child.IsCurrent = SameFolder(run.Record.Folder, shown);
