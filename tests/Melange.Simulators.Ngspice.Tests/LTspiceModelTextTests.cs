@@ -70,8 +70,19 @@ public class LTspiceModelTextTests
     [Fact]
     public void A_power_MOSFET_has_only_what_its_model_names()
     {
-        Assert.Equal(".model MX VDMOS(vto=2 cgs=1n cgdmin=0 cgdmax=0 cjo=0 ksubthres=0.03)", Lines(".model MX VDMOS(Vto=2 Cgso=1n)")[0]);
+        Assert.Equal(".model MX VDMOS(vto=2 cgs=1n cgdmin=0 cgdmax=0 cjo=0 ksubthres=0.003)", Lines(".model MX VDMOS(Vto=2 Cgso=1n)")[0]);
+        Assert.Equal(".model MX VDMOS(vto=2 cgs=1n cgdmin=0 cgdmax=0 cjo=0 ksubthres=0.03)", Assert.Single(LTspiceModelText.Write(".model MX VDMOS(Vto=2 Cgso=1n)\n").Blocks).Text);
         Assert.Equal(".model MX VDMOS(cgs=1n cgdmin=1p cgdmax=2p cjo=3p ksubthres=.1)", Lines(".model MX VDMOS(cgs=1n cgdmin=1p cgdmax=2p cjo=3p ksubthres=.1)")[0]);
+    }
+
+    [Fact]
+    public void A_small_MOSFET_has_its_resistances_as_parts_of_their_own()
+    {
+        var lines = Lines("M1 d g s s MX m=2 temp=27", ".model MX VDMOS(Vto=.3 kp=100m is=0 rd=10 rds=1Meg subthres=100u)");
+        Assert.Contains("Rmelange_M1_rd d melange_M1_rd {5}", lines);
+        Assert.Contains("Rmelange_M1_rds d s {500000}", lines);
+        Assert.Contains("/0.04288", Assert.Single(lines, l => l.StartsWith("Bmelange_M1 melange_M1_rd s I=", StringComparison.Ordinal)), StringComparison.Ordinal);
+        Assert.DoesNotContain(lines, l => l.Contains("temper", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -106,6 +117,34 @@ public class LTspiceModelTextTests
             Lines("B1 a b I=1p*ddt(V(a,b))*tanh(V(a,b))"));
 
     [Fact]
+    public void Random_noise_is_left_out()
+    {
+        var model = LTspiceModelText.Write(".subckt Part a b\nB1 a b I=white(2e6*time)/100 rpar=1k\n.ends\n");
+        Assert.True(model.LeavesOutNoise);
+        Assert.Contains("B1 a b I=0/100", Assert.Single(model.Blocks).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_noise_formula_with_spaces_does_not_hide_what_follows()
+    {
+        var model = LTspiceModelText.Write(".subckt Part a b\nA1 0 a 0 0 0 0 b 0 OTA g=1m en=10n * (1 + freq/1k) linear vhigh=1e308 vlow=-1e308\n.ends\n");
+        Assert.Null(model.Problem);
+        Assert.True(model.LeavesOutNoise);
+        Assert.Contains("I=(0.001*V(0,a))", Assert.Single(model.Blocks).Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("I1 a b {1m*temper}", "Bmelange_I1 a b I=(1m*temper)")]
+    [InlineData("V1 a b {1m*temper}", "V1 a melange_V1_warm 0")]
+    [InlineData("B1 a b I=V(a)*2 NoJacob", "B1 a b I=V(a)*2")]
+    public void Sources_are_written_in_words_that_ngspice_knows(string line, string written) =>
+        Assert.Contains(written, Lines(line));
+
+    [Fact]
+    public void A_model_may_end_with_a_bracket_that_it_does_not_open() =>
+        Assert.Contains(".model Q1 NPN(bf=100 cje=.5p)", Assert.Single(LTspiceModelText.Write(".model Q1 NPN bf=100 cje=.5p)\n").Blocks).Text, StringComparison.OrdinalIgnoreCase);
+
+    [Fact]
     public void A_comment_with_a_hash_is_a_comment() => Assert.Null(LTspiceModelText.Write("*# made by someone\n.subckt Part a b\n*#\nR1 a b 1\n.ends\n").Problem);
 
     [Fact]
@@ -124,7 +163,19 @@ public class LTspiceModelTextTests
     }
 
     [Theory]
-    [InlineData("A1 a 0 0 0 0 0 b 0 SCHMITT", "LTspice's special function SCHMITT")]
+    [InlineData("AND", "((V(a)-0.5)>=0?1:0)*((V(b)-0.5)>=0?1:0)")]
+    [InlineData("OR", "min(((V(a)-0.5)>=0?1:0)+((V(b)-0.5)>=0?1:0),1)")]
+    [InlineData("XOR", "(abs(((V(a)-0.5)>=0?1:0)+((V(b)-0.5)>=0?1:0)-1)<0.5?1:0)")]
+    [InlineData("AND ref=2", "((V(a)-2)>=0?1:0)*((V(b)-2)>=0?1:0)")]
+    [InlineData("AND vhigh=5 vlow=1", "((V(a)-3)>=0?1:0)*((V(b)-3)>=0?1:0)")]
+    public void Gates_look_at_the_pins_that_are_not_on_the_common(string gate, string value) =>
+        Assert.Contains($"Bmelange_state_A1_in melange_state_A1_in 0 V={value}", Lines($"A1 a 0 b 0 0 0 c 0 {gate}"));
+
+    [Theory]
+    [InlineData("A1 a 0 0 0 0 0 b 0 SAMPLEHOLD", "LTspice's special function SAMPLEHOLD")]
+    [InlineData("X1 a b {die}", "a subcircuit whose name is worked out")]
+    [InlineData("A1 a 0 0 0 0 0 b 0 SCHMITT vh=-1", "a Schmitt trigger with a negative hysteresis")]
+    [InlineData("A1 a 0 0 0 0 0 b 0 AND tau=1u trise=1u", "both tau and trise for the part A1")]
     [InlineData("L1 a b Flux=1m*x", "a nonlinear inductor (L1)")]
     [InlineData("B1 a b V=delay(V(c),1u)", "the function delay()")]
     [InlineData("C1 a b 1u foo=3", "'foo' for the part C1")]

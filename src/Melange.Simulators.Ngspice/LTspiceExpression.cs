@@ -62,6 +62,9 @@ internal sealed partial class LTspiceExpression
     /// </summary>
     public Func<string, string>? Derivative { get; init; }
 
+    /// <summary>Called for random numbers around 0, which are written as 0.</summary>
+    public Action? Random { get; init; }
+
     public string Translate(string text)
     {
         var result = new StringBuilder(text.Length);
@@ -183,6 +186,12 @@ internal sealed partial class LTspiceExpression
         if (Renamed.TryGetValue(name, out var other))
         {
             return $"{other}({Joined()})";
+        }
+
+        if (lower == "white" && arguments.Count == 1 && Random is not null)
+        {
+            Random();
+            return "0";
         }
 
         var a = arguments.Select(x => $"({Translate(x)})").ToList();

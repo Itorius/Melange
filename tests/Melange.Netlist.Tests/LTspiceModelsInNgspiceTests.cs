@@ -30,10 +30,12 @@ public sealed class LTspiceModelsInNgspiceTests : IDisposable
         Symbol("Secret", "secret.sub");
         Symbol("Gone", "gone.lib");
         Symbol("Loose", null);
+        Symbol("Dot", "dot.lib", "Dot-1.5\nSYMATTR SpiceLine R=2k");
+        File("sub/dot.lib", ".subckt Dot-1.5 a b\nR1 a b {R}\n.ends\n");
         File("sub/amp.lib", ".subckt Amp a b\nR1 a c 1k noiseless\nD1 c b DL\n.ends\n.model DL D(Is=1p)\n.subckt Hidden a b\nR1 a b 1\n.ends\n");
         File("sub/other.lib", ".subckt Amp a b\nD1 a b DL\n.ends\n.model DL D(Is=2p)\n");
         File("sub/same.lib", ".subckt Same a b\nD1 a b DL\n.ends\n.model DL D(Is=1p)\n");
-        File("sub/gate.lib", ".subckt Gate a b\nA1 a 0 0 0 0 0 b 0 SCHMITT\n.ends\n");
+        File("sub/gate.lib", ".subckt Gate a b\nA1 a 0 0 0 0 0 b 0 SAMPLEHOLD\n.ends\n");
         File("sub/secret.sub", "* LTspice Encrypted File\n*\n* Begin:\n  12 34 56 78\n* End 1 2\n");
         File("sub/loose.lib", ".subckt Loose a b\nR1 a b 42\n.ends\n");
         _library = new LTspiceModelLibrary(_folder);
@@ -113,6 +115,18 @@ public sealed class LTspiceModelsInNgspiceTests : IDisposable
     }
 
     [Fact]
+    public void A_part_with_parameters_names_the_subcircuit_without_its_dot()
+    {
+        Part("ltspice:Dot", "U1");
+
+        var artifact = Write();
+
+        var line = Assert.Single(artifact.Text.Split('\n'), l => l.StartsWith("XU1 ", StringComparison.Ordinal)).Split(' ');
+        Assert.Empty(artifact.Diagnostics);
+        Assert.Contains($"\n.subckt {line[^2]} a b params: R=0\n", artifact.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_part_brings_the_subcircuit_of_its_file_and_what_that_uses()
     {
         Part("ltspice:Amp", "U1");
@@ -131,7 +145,7 @@ public sealed class LTspiceModelsInNgspiceTests : IDisposable
 
     [Theory]
     [InlineData("Secret", "encrypted")]
-    [InlineData("Gate", "SCHMITT")]
+    [InlineData("Gate", "SAMPLEHOLD")]
     [InlineData("Gone", "does not have")]
     public void Parts_that_cannot_work_say_why(string name, string reason)
     {

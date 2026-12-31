@@ -20,7 +20,7 @@ internal sealed record NgspiceModel(ImmutableArray<NgspiceBlock> Blocks, string?
 
 /// <summary>
 /// Writes a <c>.subckt</c> or <c>.model</c> of LTspice's library for ngspice: extra parameters of resistors, capacitors, inductors and
-/// sources become parts of their own, and LTspice's idealized diodes, switches and transconductance amplifiers become <c>B</c>
+/// sources become parts of their own, and LTspice's idealized diodes, switches, amplifiers, gates and varistors become <c>B</c>
 /// sources with the same curves. What cannot be written with the same behaviour is a problem; nothing is dropped silently.
 /// </summary>
 internal sealed partial class LTspiceModelText
@@ -31,10 +31,12 @@ internal sealed partial class LTspiceModelText
     /// <summary>What LTspice shows in its model picker, or uses for a part's rating.</summary>
     private static readonly HashSet<string> Ratings = new(StringComparer.OrdinalIgnoreCase)
     {
-        "mfg", "type", "iave", "ipk", "irms", "vpk", "vceo", "icrating", "vds", "qg", "pwr", "tol", "vrms", "esr", "noiseless", "tripdv", "tripdt",
+        "mfg", "type", "iave", "ipk", "irms", "vpk", "vceo", "icrating", "vds", "qg", "pwr", "tol", "vrms", "esr", "noiseless", "nojacob", "tripdv", "tripdt",
     };
 
     private static readonly HashSet<string> IdealDiode = ["ron", "roff", "vfwd", "vrev", "rrev", "ilimit", "revilimit", "epsilon", "revepsilon"];
+
+    private static readonly HashSet<string> PlainMosfet = ["vto", "kp", "lambda", "ksubthres", "mtriode", "subthres", "rd", "rs", "rds", "cgs", "cgso", "is", "n", "pchan", "nchan", "ron"];
 
     private static readonly Dictionary<string, HashSet<string>> Known = new()
     {
@@ -50,6 +52,7 @@ internal sealed partial class LTspiceModelText
     private readonly SortedSet<string> _needed = new(StringComparer.OrdinalIgnoreCase);
     private bool _leavesOutNoise;
     private int _derivatives;
+    private bool _hasRandom;
 
     private LTspiceScope _scope = null!;
     private LTspiceExpression _expression = null!;
@@ -68,7 +71,7 @@ internal sealed partial class LTspiceModelText
             writer.Write(LTspiceScope.Read(text));
             return writer._blocks.Exists(b => NgspiceSafety.Problem(b.Text) is not null)
                 ? new NgspiceModel([], "commands that can start programs", [], false, [])
-                : new NgspiceModel([.. writer._blocks], null, [.. writer._ignored], writer._leavesOutNoise, [.. writer._needed]);
+                : new NgspiceModel([.. writer._blocks], null, [.. writer._ignored], writer._leavesOutNoise || writer._hasRandom, [.. writer._needed]);
         }
         catch (UnsupportedModelException e)
         {
@@ -101,6 +104,7 @@ internal sealed partial class LTspiceModelText
             Own = scope.AllNames(),
             Node = Node,
             Derivative = Derivative,
+            Random = () => _hasRandom = true,
             IsInSubcircuit = scope.Header is not null,
             Current = (part, pin) => part.StartsWith('V') || part.StartsWith('v') ? PartName(part) : Ammeter(part, pin),
         };
@@ -176,9 +180,10 @@ internal sealed partial class LTspiceModelText
         var words = LTspiceScope.Words(line);
         var nodes = words.Skip(2).TakeWhile(w => !w.Contains('=', StringComparison.Ordinal) && !IsParams(w)).Select(Node).ToList();
         var parameters = words.Skip(2 + nodes.Count).Where(w => !IsParams(w)).Select(Assignment).ToList();
-        if (parameters.Count > 0 && words[1].Contains('.', StringComparison.Ordinal))
+        if (words[1].Contains('.', StringComparison.Ordinal))
         {
-            // ngspice does not find such a name when it has parameters, so one without them stands in front.
+            // ngspice does not find such a name when it has parameters, so one without them stands in front. Lines that give
+            // parameters use the inner one.
             var inside = Added + Spelled(words[1]);
             Line($".subckt {words[1]} {string.Join(' ', nodes)}\nX1 {string.Join(' ', nodes)} {inside}\n.ends");
             words[1] = inside;
@@ -261,12 +266,15 @@ internal sealed partial class LTspiceModelText
         return found.Select((f, n) => (f.Name, text[f.ValueStart..(n + 1 < found.Count ? found[n + 1].Start : text.Length)].Trim().TrimEnd(',')));
     }
 
+    /// <summary>Whether this is a model for a part of its own, not one that a subcircuit uses.</summary>
+    private bool IsAlone => _scope.Header is null && !_scope.Content.Exists(c => c is LTspiceScope);
+
     private void WriteModel(LTspiceModel model)
     {
         // Its parts are written as sources, which only those in the same text can be.
-        if (IsIdeal(model) || (model.Type == "SW" && !IsHysteresis(model)))
+        if (IsIdeal(model) || model.Type == "VSWITCH" || (model.Type == "SW" && !IsHysteresis(model)))
         {
-            if (_scope.Header is null && !_scope.Content.Exists(c => c is LTspiceScope))
+            if (IsAlone)
             {
                 throw new UnsupportedModelException("LTspice's idealized " + (model.Type == "D" ? "diode" : "switch"));
             }
@@ -280,7 +288,7 @@ internal sealed partial class LTspiceModelText
             "VDMOS" => Known["VDMOS"],
             "NPN" or "PNP" => Known["BJT"],
             "NJF" or "PJF" => Known["JFET"],
-            "NMOS" or "PMOS" or "SW" or "CSW" or "VSWITCH" or "ISWITCH" or "RES" or "R" or "CAP" or "C" or "IND" or "L" or "LTRA" or "URC" => null,
+            "NMOS" or "PMOS" or "SW" or "CSW" or "ISWITCH" or "RES" or "R" or "CAP" or "C" or "IND" or "L" or "LTRA" or "URC" => null,
             _ => throw new UnsupportedModelException($"a model of the type {model.Type}"),
         };
         var level = Resolved(model, "level") is { } given ? TermOf(given).Number : 1;
@@ -312,7 +320,7 @@ internal sealed partial class LTspiceModelText
 
         if (model.Type == "VDMOS" && model.Like is null)
         {
-            AddVdmosDefaults(parameters);
+            AddVdmosDefaults(parameters, IsAlone);
         }
 
         Line($".model {_scope.NameOf(model)} {(model.Like is null ? "" : $"ako:{model.Like} ")}{model.Type}({string.Join(' ', parameters)})");
@@ -321,8 +329,9 @@ internal sealed partial class LTspiceModelText
     /// <summary>
     /// What ngspice assumes for a power MOSFET is not what LTspice does: LTspice has no capacitance and no subthreshold current that the
     /// model does not name. ngspice needs a little of the latter: below 0.03 it finds no solution for many of the standard models.
+    /// Those inside a subcircuit carry less current, so that much would be wrong, and a tenth of it is enough.
     /// </summary>
-    private static void AddVdmosDefaults(List<string> parameters)
+    private static void AddVdmosDefaults(List<string> parameters, bool isPart)
     {
         foreach (var name in new[] { "cgs", "cgdmin", "cgdmax", "cjo" }.Where(n => !parameters.Exists(p => p.StartsWith(n + "=", StringComparison.Ordinal))))
         {
@@ -333,9 +342,9 @@ internal sealed partial class LTspiceModelText
         var at = parameters.FindLastIndex(p => p.StartsWith(Subthreshold, StringComparison.Ordinal));
         if (at < 0)
         {
-            parameters.Add(Subthreshold + LeastSubthreshold);
+            parameters.Add(Subthreshold + (isPart ? LeastSubthreshold : "0.003"));
         }
-        else if (Term.Parse(parameters[at][Subthreshold.Length..]).Number < 0.03)
+        else if (isPart && Term.Parse(parameters[at][Subthreshold.Length..]).Number < 0.03)
         {
             parameters[at] = Subthreshold + LeastSubthreshold;
         }
@@ -462,6 +471,27 @@ internal sealed partial class LTspiceModelText
 
         return extras;
     }
+
+    /// <summary>Drops what follows a noise parameter up to the next parameter: formulas of the frequency are often written with spaces.</summary>
+    private static IEnumerable<string> WithoutSpacedNoise(IEnumerable<string> words)
+    {
+        var isInNoise = false;
+        foreach (var word in words)
+        {
+            var isParameter = Parameter().IsMatch(word) || word.ToUpperInvariant() is "LINEAR" or "ASYM";
+            isInNoise = isParameter ? NoiseParameter().IsMatch(word) : isInNoise;
+            if (isParameter || !isInNoise)
+            {
+                yield return word;
+            }
+        }
+    }
+
+    [GeneratedRegex(@"^[a-z_]\w*=(?!=)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Parameter();
+
+    [GeneratedRegex(@"^(en|in|incm)k?=", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NoiseParameter();
 
     private bool IsGiven(Dictionary<string, string> extras, string name) => extras.TryGetValue(name, out var value) && !TermOf(value).IsZero;
 
@@ -646,6 +676,21 @@ internal sealed partial class LTspiceModelText
         }
 
         nodes[0] = InSeries(name, nodes[0], extras);
+        if (rest.Count == 1 && rest[0].StartsWith('{') && TermOf(rest[0]) is var term && term.ToString().Contains("temper", StringComparison.Ordinal))
+        {
+            // Only behavioural sources know the temperature. The current of a voltage source stays that of the part with its name.
+            if (letter == 'I')
+            {
+                Line($"B{Added}{name} {nodes[0]} {nodes[1]} I={term}");
+            }
+            else
+            {
+                Line($"{name} {nodes[0]} {Added}{name}_warm 0\nB{Added}{name} {Added}{name}_warm {nodes[1]} V={term}");
+            }
+
+            return;
+        }
+
         Line($"{name} {nodes[0]} {nodes[1]} {string.Join(' ', rest.Select(SourceWord))}");
     }
 
@@ -806,6 +851,8 @@ internal sealed partial class LTspiceModelText
 
     private void WriteSwitch(string name, List<string> words)
     {
+        // The nodes may also be written in pairs, as (a,b).
+        words = [words[0], .. words.Skip(1).SelectMany(w => w.StartsWith('(') || w.EndsWith(')') ? w.Split(['(', ',', ')'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [w])];
         var nodes = Nodes(words, 4);
         var model = words.Count > 5 ? _scope.FindModel(words[5], 'S') : null;
         if (model is null)
@@ -813,7 +860,8 @@ internal sealed partial class LTspiceModelText
             throw new UnsupportedModelException($"the switch {words[0]} without its model");
         }
 
-        if (model.Type is not "SW" || IsHysteresis(model))
+        var isPSpice = model.Type == "VSWITCH";
+        if (!isPSpice && (model.Type is not "SW" || IsHysteresis(model)))
         {
             Line($"{name} {string.Join(' ', nodes)} {string.Join(' ', words.Skip(5))}");
             return;
@@ -824,7 +872,7 @@ internal sealed partial class LTspiceModelText
             throw new UnsupportedModelException($"the kind of switch {words[0]} is");
         }
 
-        if (model.Parameters.FirstOrDefault(p => p.Name is not ("vt" or "vh" or "ron" or "roff" or "level" or "vser" or "lser" or "ilimit" or "epsilon") && !Ratings.Contains(p.Name)) is { Name: { } other })
+        if (model.Parameters.FirstOrDefault(p => p.Name is not ("vt" or "vh" or "von" or "voff" or "ron" or "roff" or "level" or "vser" or "lser" or "ilimit" or "epsilon" or "oneway") && !Ratings.Contains(p.Name)) is { Name: { } other })
         {
             throw new UnsupportedModelException($"'{other}' of the switch {words[0]}");
         }
@@ -832,6 +880,14 @@ internal sealed partial class LTspiceModelText
         Term Get(string parameter, double otherwise) => model[parameter] is { } given ? TermOf(given) : otherwise;
         Term? Maybe(string parameter) => model[parameter] is { } given && TermOf(given) is { IsZero: false } value ? value : null;
         var (ron, roff, vt, vh) = (Get("ron", 1), Get("roff", 1 / LTspiceFormula.Gmin), Get("vt", 0), Get("vh", 0));
+        if (isPSpice)
+        {
+            // PSpice's switch has the smooth curve between two voltages, in either order.
+            roff = Get("roff", 1e6);
+            vt = (Get("von", 1) + Get("voff", 0)) / 2;
+            vh = (Get("voff", 0) - Get("von", 1)) / 2;
+        }
+
         var (limit, vser) = (Maybe("ilimit"), Get("vser", 0));
         var on = Term.Call("ln", Math.Log, ron);
         var off = Term.Call("ln", Math.Log, roff);
@@ -854,13 +910,20 @@ internal sealed partial class LTspiceModelText
 
             // The logarithm of the conductance goes from off to on as an arctangent.
             var g = new Term(null, $"exp({(off - on) / Math.PI * new Term(null, $"atan({x / Math.Abs(vh.Number.Value)})") - ((on + off) / 2)})");
+            // One-way: from the second node to the first, up to 10 A if it does not say.
             var epsilon = Maybe("epsilon");
-            current = vser.IsZero && epsilon is null
+            var isOneWay = model.Has("oneway");
+            current = vser.IsZero && epsilon is null && !isOneWay
                 ? limit is { } most ? most * new Term(null, $"tanh({g * v / most})") : g * v
-                : new Term(null, $"({v / roff}-{LTspiceFormula.Conducts(new Term(null, $"(-{v}-{vser})"), g, epsilon, limit)})");
+                : new Term(null, $"({v * LTspiceFormula.Gmin}-{LTspiceFormula.Conducts(new Term(null, $"(-{v}-{vser})"), g, epsilon, limit ?? (isOneWay ? 10 : null))})");
         }
         else
         {
+            if (model.Has("oneway"))
+            {
+                throw new UnsupportedModelException($"'oneway' of the switch {words[0]}");
+            }
+
             // Without a hysteresis it is on or off. With a negative one it goes smoothly from off to on, as a cubic of the logarithm.
             Term g;
             if (vh.Number is not { } width)
@@ -868,12 +931,13 @@ internal sealed partial class LTspiceModelText
                 throw new UnsupportedModelException($"the kind of switch {words[0]} is");
             }
 
-            if (width > 0)
+            if (width > 0 && !isPSpice)
             {
-                throw new UnsupportedModelException("a switch with both a hysteresis and a current limit");
+                var state = $"{Added}state_{name}";
+                WriteComparator(state, nodes[2], nodes[3], vt, width, 1e-9);
+                g = new Term(null, $"(V({state})>0.5?{(Term)1 / ron}:{(Term)1 / roff})");
             }
-
-            if (width == 0)
+            else if (width == 0)
             {
                 g = new Term(null, $"({x}>0?{(Term)1 / ron}:{(Term)1 / roff})");
             }
@@ -885,7 +949,7 @@ internal sealed partial class LTspiceModelText
 
             // With a voltage of its own, a smooth switch conducts one way.
             var u = v + vser;
-            current = width < 0 && !vser.IsZero ? new Term(null, $"({u}<0?{g}:{(Term)1 / roff})") * u : g * u;
+            current = width != 0 && !vser.IsZero ? new Term(null, $"({u}<0?{g}:{(Term)1 / roff})") * u : g * u;
             if (limit is { } most)
             {
                 current = new Term(null, $"max(min({current},{most}),{(Term)0 - most})");
@@ -921,11 +985,20 @@ internal sealed partial class LTspiceModelText
         var ron = Get("ron", 1);
         var off = (Term)1 / Get("roff", 1 / LTspiceFormula.Gmin);
 
-        // The resistance when it is off goes on in parallel, so that the slope above the threshold is that of Ron.
-        var current = (v * off) + LTspiceFormula.Conducts(v - Get("vfwd", 0), ((Term)1 / ron) - off, Maybe("epsilon"), Maybe("ilimit"));
-        if (model["vrev"] is not null && Get("vrev", 0) is var reverse)
+        // The resistance when it is off goes on in parallel, so that the slope above the threshold is that of Ron. On a side with a
+        // limit its current stays what it is at the threshold.
+        var forward = Get("vfwd", 0);
+        Term? reverse = model["vrev"] is null ? null : Get("vrev", 0);
+        var (most, least) = (Maybe("ilimit"), reverse is null ? null : Maybe("revilimit"));
+        var below = most is null ? v : new Term(null, $"min({v},{forward})");
+        below = least is null ? below : new Term(null, $"max({below},{(Term)0 - reverse!.Value})");
+        Term Side(Term u, Term resistance, Term? epsilon, Term? limit) => limit is null
+            ? LTspiceFormula.Conducts(u, ((Term)1 / resistance) - off, epsilon, null)
+            : LTspiceFormula.Conducts(u, (Term)1 / resistance, epsilon, limit, off);
+        var current = (below * off) + Side(v - forward, ron, Maybe("epsilon"), most);
+        if (reverse is { } back)
         {
-            current -= LTspiceFormula.Conducts(new Term(null, $"(-{v})") - reverse, ((Term)1 / Get("rrev", ron)) - off, Maybe("revepsilon"), Maybe("revilimit"));
+            current -= Side(new Term(null, $"(-{v})") - back, Get("rrev", ron), Maybe("revepsilon"), least);
         }
 
         Line($"B{Added}{name} {nodes[0]} {nodes[1]} I={count * current}");
@@ -933,6 +1006,73 @@ internal sealed partial class LTspiceModelText
         {
             Line($"C{Added}{name} {nodes[0]} {nodes[1]} {{{count * capacitance / Factor("n")}}}");
         }
+    }
+
+    /// <summary>
+    /// Whether a power MOSFET has no capacitance that depends on its voltages, as those that LTspice's models of amplifiers and
+    /// regulators are made of.
+    /// </summary>
+    private bool IsPlainMosfet(LTspiceModel model) =>
+        model.Type == "VDMOS" && model.Like is null && !IsAlone
+        && model.Parameters.All(p => PlainMosfet.Contains(p.Name) || Ratings.Contains(p.Name) || (p.Value is { } value && TermOf(value).IsZero));
+
+    /// <summary>
+    /// Such a MOSFET as a source. ngspice's own one has a body diode also when it should have none, leaves out lambda when the current
+    /// flows backwards, and finds no solution without capacitances when it has as little subthreshold current as here.
+    /// </summary>
+    private void WritePlainMosfet(string name, List<string> nodes, LTspiceModel model, Term count, Term? temperature)
+    {
+        _leavesOutNoise = true;
+        var isP = model.Has("pchan");
+        var (drain, gate, source) = (nodes[0], nodes[1], nodes[2]);
+        Term Get(string parameter, Term otherwise) => model[parameter] is { } text ? TermOf(text) : otherwise;
+        string Between(string a, string b) => isP ? Voltage(b, a) : Voltage(a, b);
+
+        foreach (var (parameter, pin) in new[] { ("rd", 0), ("rs", 2) })
+        {
+            if (Get(parameter, 0) is { IsZero: false } resistance)
+            {
+                var inner = $"{Added}{name}_{parameter}";
+                Line($"R{inner} {nodes[pin]} {inner} {{{resistance / count}}}");
+                (drain, source) = pin == 0 ? (inner, source) : (drain, inner);
+            }
+        }
+
+        if (Get("rds", 0) is { IsZero: false } shunt)
+        {
+            Line($"R{Added}{name}_rds {nodes[0]} {nodes[2]} {{{shunt / count}}}");
+        }
+
+        if (Get("cgs", Get("cgso", 0)) is { IsZero: false } capacitance)
+        {
+            Line($"C{Added}{name} {gate} {source} {{{capacitance * count}}}");
+        }
+
+        // The end with the lower voltage is the source, so the higher of the two gate voltages counts.
+        var v = Between(drain, source);
+        var threshold = isP ? (Term)0 - Get("vto", 0) : Get("vto", 0);
+        var soft = Get("ksubthres", model["subthres"] is null ? 1e-3 : SubthresholdOf(Get("subthres", 0) / Get("kp", 1)));
+        soft = soft.IsZero ? 1e-3 : soft;
+        var u = (new Term(null, $"max({Between(gate, source)},{Between(gate, drain)})") - threshold) / soft;
+        var above = soft * new Term(null, $"(max({u},0)+ln(1+exp(-abs({u}))))");
+        var part = $"max(min({Get("mtriode", 1) * new Term(null, v)},{above}),-{above})";
+        var gain = count * Get("kp", 1) * ((Term)1 + (Get("lambda", 0) * new Term(null, $"abs({v})")));
+        var mobility = temperature?.Number == 27 ? "" : $"*exp(-1.5*ln(({temperature?.Text ?? "temper"}+273.15)/300.15))";
+        var (plus, minus) = isP ? (source, drain) : (drain, source);
+        Line($"B{Added}{name} {plus} {minus} I={LTspiceFormula.Gmin.ToString("R", CultureInfo.InvariantCulture)}*{v}+{gain}*{part}*({above}-abs({part})/2){mobility}");
+        var saturation = Get("is", 1e-14);
+        if (!saturation.IsZero)
+        {
+            var diode = $"{Added}body_{name}";
+            Line($"D{Added}{name} {minus} {plus} {diode}{(temperature is { } own ? $" temp={{{own}}}" : "")}\n.model {diode} D(is={{{count * saturation}}} n={{{Get("n", 1)}}})");
+        }
+    }
+
+    /// <summary>The ksubthres with the same curve as a subthres, by its ratio to kp; fitted to LTspice 26.2.1.</summary>
+    private static Term SubthresholdOf(Term ratio)
+    {
+        static double Of(double ratio) => Math.Max(0.0272207, (Math.Sqrt(1 + (4 * Math.Sqrt(2 * ratio))) - 1) / 2);
+        return ratio.Number is { } number ? Of(number) : new Term(null, $"max(0.0272207,(sqrt(1+4*sqrt(2*{ratio}))-1)/2)");
     }
 
     private void WriteTransistor(string name, char letter, List<string> words)
@@ -947,6 +1087,16 @@ internal sealed partial class LTspiceModelText
 
         var nodes = Nodes(words, count);
         var model = _scope.FindModel(words[count + 1], letter == 'Z' ? 'J' : letter);
+        if (model is not null && IsPlainMosfet(model))
+        {
+            string? Own(string start) => words.Skip(count + 2).LastOrDefault(w => w.StartsWith(start, StringComparison.OrdinalIgnoreCase))?[start.Length..];
+            if (words.Skip(count + 2).All(w => w.Split('=')[0].ToUpperInvariant() is "M" or "TEMP" || Ratings.Contains(w.Split('=')[0])))
+            {
+                WritePlainMosfet(name, nodes, model, Own("m=") is { } m ? TermOf(m) : 1, Own("temp=") is { } temperature ? TermOf(temperature) : null);
+                return;
+            }
+        }
+
         var rest = words.Skip(count + 2).Where(w => !Ratings.Contains(w)).Select(w => w.Contains('=', StringComparison.Ordinal) ? Assignment(w) : w.Equals("off", StringComparison.OrdinalIgnoreCase) ? w : Value(w));
         Line(string.Join(' ', [name, .. nodes, model is null ? words[count + 1] : _scope.NameOf(model), .. rest]));
     }
@@ -960,22 +1110,242 @@ internal sealed partial class LTspiceModelText
         }
 
         var nodes = Nodes(words, plain.Count - 1);
-        Line(string.Join(' ', [name, .. nodes, plain[^1], .. words.Skip(1 + plain.Count).Where(w => !IsParams(w)).Select(Assignment)]));
+        if (plain[^1].Contains('{', StringComparison.Ordinal))
+        {
+            throw new UnsupportedModelException("a subcircuit whose name is worked out");
+        }
+
+        var parameters = words.Skip(1 + plain.Count).Where(w => !IsParams(w)).Select(Assignment).ToList();
+        Line(string.Join(' ', [name, .. nodes, CalledName(plain[^1], parameters.Count > 0), .. parameters]));
     }
 
     private void WriteSpecialFunction(string name, List<string> words)
     {
+        // Some lines have the sign of a continuation in their middle.
+        words.RemoveAll(w => w == "+");
         if (words.Count < 10)
         {
             throw new UnsupportedModelException($"the part {words[0]}, which is not complete");
         }
 
-        if (!words[9].Equals("OTA", StringComparison.OrdinalIgnoreCase))
+        switch (words[9].ToUpperInvariant())
         {
-            throw new UnsupportedModelException($"LTspice's special function {words[9].ToUpperInvariant()}");
+            case "OTA":
+                WriteTransconductance(name, words);
+                break;
+            case "SCHMITT" or "SRFLOP" or "DFLOP" or "BUF" or "AND" or "OR" or "XOR":
+                WriteLogic(name, words);
+                break;
+            case "VARISTOR":
+                WriteVaristor(name, words);
+                break;
+            case var other:
+                throw new UnsupportedModelException($"LTspice's special function {other}");
+        }
+    }
+
+    /// <summary>
+    /// The state of a flip-flop, as the voltage of a capacitor that keeps itself at 0 or 1. An SRFLOP is set by the first pin and
+    /// reset by the second, which wins. A DFLOP takes its first pin when the third one rises; the fourth sets it and the fifth resets
+    /// it, and while both are high it stays as it is.
+    /// </summary>
+    /// <param name="state">What its nodes' names begin with.</param>
+    /// <param name="isClocked">Whether it is a DFLOP.</param>
+    /// <param name="input">The condition that a pin is high, or null for one that is not connected.</param>
+    /// <param name="isSet">Whether it starts high.</param>
+    /// <param name="settle">The time constant of a change, in seconds.</param>
+    private void WriteFlipFlop(string state, bool isClocked, Func<int, string?> input, bool isSet, double settle)
+    {
+        void Store(string node, string target) => Line(
+            $"B{node} 0 {node} I=0.001*(({target})-V({node}))\nC{node} {node} 0 {(Term)(settle / 1000)}\n.ic V({node})={(isSet ? 1 : 0)}");
+        static string Kept(string node) => $"(V({node})>0.5?1:0)";
+
+        var output = state + "_in";
+        if (!isClocked)
+        {
+            Store(output, $"{input(1) ?? "(0>1)"}?0:({input(0) ?? "(0>1)"}?1:{Kept(output)})");
+            return;
         }
 
-        WriteTransconductance(name, words);
+        // The first stage follows the data while the clock is low, the second follows the first one while it is high. The clock comes
+        // a little later than the data, because LTspice takes data that change together with it.
+        string Forced(string node, string otherwise)
+        {
+            var (preset, clear) = (input(3), input(4));
+            return (preset, clear) switch
+            {
+                (null, null) => otherwise,
+                (null, _) => $"{clear}?0:({otherwise})",
+                (_, null) => $"{preset}?1:({otherwise})",
+                _ => $"{preset}?({clear}?{Kept(node)}:1):({clear}?0:({otherwise}))",
+            };
+        }
+
+        var (first, clock) = (state + "_data", state + "_clock");
+        Line($"B{clock}_now {clock}_now 0 V={(input(2) is { } rises ? $"{rises}?1:0" : "0")}\nR{clock} {clock}_now {clock} 1k noisy=0\nC{clock} {clock} 0 {(Term)(settle * 3 / 1000)}");
+        Store(first, Forced(first, $"V({clock})>0.5?{Kept(first)}:{(input(0) is { } data ? $"({data}?1:0)" : "1")}"));
+        Store(output, Forced(output, $"V({clock})>0.5?{Kept(first)}:{Kept(output)}"));
+    }
+
+    /// <summary>
+    /// LTspice's Schmitt trigger, gates and flip-flops: a state of 0 or 1, and the outputs that follow it, pin 7 and the inverted pin 6, both
+    /// against pin 8. Pins on the node of pin 8 count as not connected.
+    /// </summary>
+    private void WriteLogic(string name, List<string> words)
+    {
+        var nodes = Nodes(words, 8);
+        var type = words[9].ToUpperInvariant();
+        var extras = Extras(words, words.Skip(10), "vt", "vh", "ref", "vhigh", "vlow", "rout", "rhigh", "rlow", "trise", "tfall", "tau", "cout", "td", "ic");
+        var isFlipFlop = type is "SRFLOP" or "DFLOP";
+        if (extras.ContainsKey("ic") && !isFlipFlop)
+        {
+            // The state in which it starts, until the inputs are looked at.
+            _ignored.Add("ic");
+        }
+
+        Term Get(string parameter, Term otherwise) => extras.TryGetValue(parameter, out var text) ? TermOf(text) : otherwise;
+        Term? Maybe(params string[] parameters) => parameters.Where(extras.ContainsKey).Select(p => (Term?)TermOf(extras[p])).FirstOrDefault(t => t is { IsZero: false });
+        var (high, low) = (Get("vhigh", 1), Get("vlow", 0));
+        var middle = (high + low) / 2;
+        var common = nodes[7];
+        var (rise, fall) = (Maybe("trise", "tfall"), Maybe("tfall", "trise"));
+
+        // The state follows with a short time constant, so that no step has to be infinitely short.
+        var settle = Math.Clamp(new[] { rise, fall }.Min(t => t?.Number / 50) ?? 1e-9, 1e-13, 1e-9);
+        var state = $"{Added}state_{name}";
+        if (type == "SCHMITT")
+        {
+            var threshold = Get("vt", Get("ref", middle));
+            var width = Get("vh", threshold.Number is { } t ? Math.Abs(t) * 0.05 : new Term(null, $"(0.05*abs({threshold}))"));
+            WriteComparator(state + "_in", nodes[0], nodes[1], threshold, width, settle);
+        }
+        else if (isFlipFlop)
+        {
+            var level = Get("ref", middle);
+            var start = extras.ContainsKey("ic") ? Get("ic", 0) - middle : 0;
+            var isSet = start.Number is { } s ? s > 0 : throw new UnsupportedModelException($"an 'ic' that is not a number for the part {words[0]}");
+            WriteFlipFlop(state, type == "DFLOP", pin => nodes[pin] == common ? null : $"({new Term(null, Voltage(nodes[pin], common)) - level}>=0)", isSet, settle);
+        }
+        else
+        {
+            // Null for an input that is not connected.
+            var level = Get("ref", middle);
+            var inputs = nodes.Take(5).Where(n => n != common).Select(n => $"({new Term(null, Voltage(n, common)) - level}>=0?1:0)").ToList();
+            var value = (type, inputs.Count) switch
+            {
+                ("AND", 0) => "1",
+                (_, 0) => "0",
+                ("AND", _) => string.Join('*', inputs),
+                ("XOR", _) => $"(abs({string.Join('+', inputs)}-1)<0.5?1:0)",
+                _ => $"min({string.Join('+', inputs)},1)",
+            };
+            Line($"B{state}_in {state}_in 0 V={value}");
+        }
+
+        if (Maybe("td") is { } delay)
+        {
+            // It has to stay in the new state for that long: a capacitor for each state that charges through a
+            // resistor, and starts anew when the state ends.
+            foreach (var (ramp, isHigh) in new[] { ("up", ">"), ("down", "<") })
+            {
+                var v = $"V({state}_{ramp})";
+                Line($"B{state}_{ramp} 0 {state}_{ramp} I=(V({state}_in){isHigh}0.5?{(Term)1e-9 / delay}*(1-{v}):-{v})\nC{state}_{ramp} {state}_{ramp} 0 1n");
+            }
+
+            WriteComparator(state + "_late", state + "_up", state + "_down", 0, 1 - Math.Exp(-1), settle);
+        }
+
+        Line($"B{state} {state}_out 0 V=V({state}_{(Maybe("td") is null ? "in" : "late")})\nR{state} {state}_out {state} 1k noisy=0\nC{state} {state} 0 {Term.Of(settle / 1e3)}");
+        foreach (var (pin, from, to) in new[] { (7, low, high), (6, high, low) })
+        {
+            if (nodes[pin - 1] != common)
+            {
+                WriteLogicOutput($"{name}_{pin}", nodes[pin - 1], common, state, from, to);
+            }
+        }
+
+        void WriteLogicOutput(string id, string node, string to8, string by, Term atZero, Term atOne)
+        {
+            var v = new Term(null, Voltage(node, to8));
+            var s = new Term(null, $"V({by})");
+            var target = atZero + ((atOne - atZero) * s);
+
+            // The resistance belongs to the level, vhigh or vlow, of this output.
+            Term? Conductance(Term? otherwise)
+            {
+                var (atHigh, atLow) = (Maybe("rhigh", "rout") is { } h ? (Term)1 / h : otherwise, Maybe("rlow", "rout") is { } l ? (Term)1 / l : otherwise);
+                if (atHigh is null && atLow is null)
+                {
+                    return null;
+                }
+
+                var (first, second) = (node == nodes[6] ? atLow : atHigh, node == nodes[6] ? atHigh : atLow);
+                return first == second ? first : (first ?? 0) + (((second ?? 0) - (first ?? 0)) * s);
+            }
+
+            if (rise is { } up && fall is { } down)
+            {
+                if (Maybe("tau") is not null)
+                {
+                    throw new UnsupportedModelException($"both tau and trise for the part {words[0]}");
+                }
+
+                // Like LTspice: 0.1 uF charged through a resistor, with a current that makes the slope.
+                const double Capacitance = 1e-7;
+                var swing = Term.Call("abs", Math.Abs, high - low);
+                var g = (up + down) * (Capacitance * 10) / (up * down);
+                var wanted = (target - v) * g;
+
+                // Without the limits in the operating point, where they would leave the voltage open.
+                var current = $"(time>0?max(min({wanted},{swing * Capacitance / up}),{(Term)0 - (swing * Capacitance / down)}):{wanted})";
+                Line($"C{Added}{id} {node} {to8} {Capacitance.ToString(CultureInfo.InvariantCulture)}");
+                Line($"B{Added}{id} {to8} {node} I={(Conductance(null) is { } load ? $"{current}-{v * load}" : current)}");
+                return;
+            }
+
+            Line($"B{Added}{id} {to8} {node} I={(target - v) * Conductance(1)!.Value}");
+            Term capacitance = Maybe("cout") ?? 0;
+            if (Maybe("tau") is { } tau)
+            {
+                capacitance += tau / 2 * (((Term)1 / (Maybe("rhigh", "rout") ?? 1)) + ((Term)1 / (Maybe("rlow", "rout") ?? 1)));
+            }
+
+            if (!capacitance.IsZero)
+            {
+                Line($"C{Added}{id} {node} {to8} {{{capacitance}}}");
+            }
+        }
+    }
+
+    /// <summary>A node that is at 1 V from <paramref name="threshold"/> plus <paramref name="width"/> on, and at 0 V from it minus that.</summary>
+    private void WriteComparator(string node, string plus, string minus, Term threshold, Term width, double settle)
+    {
+        if (width.Number < 0)
+        {
+            throw new UnsupportedModelException("a Schmitt trigger with a negative hysteresis");
+        }
+
+        // A capacitor keeps it in between, at 0 in the operating point. ngspice's own switch would do too, but it stops with too
+        // small a time step when the input jumps.
+        var x = Voltage(plus, minus);
+        Line($"B{node} 0 {node} I=0.001*(({x}>=({threshold + width})?1:({x}<=({threshold - width})?0:(time>0?(V({node})>0.5?1:0):0)))-V({node}))\nC{node} {node} 0 {(Term)(settle / 1000)}");
+    }
+
+    /// <summary>LTspice's varistor: it conducts between the pins 7 and 8 from the voltage between the pins 1 and 2 on, both ways.</summary>
+    private void WriteVaristor(string name, List<string> words)
+    {
+        var nodes = Nodes(words, 8);
+        var table = words.Skip(10).FirstOrDefault(w => w.StartsWith("table", StringComparison.OrdinalIgnoreCase));
+        var extras = Extras(words, words.Skip(10).Where(w => w != table), "rclamp", "rout");
+        var limit = table is null ? $"abs({Voltage(nodes[0], nodes[1])})" : _expression.Table(Voltage(nodes[1], nodes[0]), Points(table["table".Length..].TrimStart('=', ' ')));
+        var v = Voltage(nodes[6], nodes[7]);
+        var g = (Term)1 / (extras.TryGetValue("rclamp", out var clamp) ? TermOf(clamp) : 1);
+        Line($"B{Added}{name} {nodes[6]} {nodes[7]} I={g * new Term(null, $"(max({v}-{limit},0)-max(-{v}-{limit},0))")}");
+        Line($"R{Added}gmin_{name} {nodes[6]} {nodes[7]} 1e12 noisy=0");
+        if (IsGiven(extras, "rout"))
+        {
+            Line($"R{Added}rout_{name} {nodes[6]} {nodes[7]} {Value(extras["rout"])} noisy=0");
+        }
     }
 
     /// <summary>
@@ -985,7 +1355,7 @@ internal sealed partial class LTspiceModelText
     private void WriteTransconductance(string name, List<string> words)
     {
         var nodes = Nodes(words, 8);
-        var extras = Extras(words, words.Skip(10), "g", "ref", "iout", "isource", "isrc", "isink", "vhigh", "vlow", "epsilon", "rclamp", "rout", "cout", "linear", "asym", "en", "enk", "in", "ink", "incm", "incmk");
+        var extras = Extras(words, WithoutSpacedNoise(words.Skip(10)), "g", "ref", "iout", "isource", "isrc", "isink", "vhigh", "vlow", "epsilon", "rclamp", "rout", "cout", "linear", "asym", "en", "enk", "in", "ink", "incm", "incmk");
         _leavesOutNoise |= new[] { "en", "in", "incm" }.Any(n => IsGiven(extras, n));
         var (plus, minus) = (nodes[6], nodes[7]);
 
@@ -1003,15 +1373,9 @@ internal sealed partial class LTspiceModelText
         }
 
         Term Get(string parameter, Term otherwise) => extras.TryGetValue(parameter, out var text) ? TermOf(text) : otherwise;
-        Term? Clamp(string parameter) => extras.TryGetValue(parameter, out var text) ? TermOf(text) : throw new UnsupportedModelException($"the OTA {words[0]} without its {parameter}");
         var input = new Term(null, nodes[0] == nodes[1] ? "0" : Voltage(nodes[0], nodes[1])) - Get("ref", 0);
         if (IsUsed(2) || IsUsed(3))
         {
-            if (!Get("ref", 0).IsZero)
-            {
-                throw new UnsupportedModelException($"'ref' and a second input for the OTA {words[0]}");
-            }
-
             input *= new Term(null, Voltage(nodes[2], nodes[3]));
         }
 
@@ -1025,12 +1389,12 @@ internal sealed partial class LTspiceModelText
             : Limited((source - sink) / 2) - ((source + sink) / 2);
         var output = new Term(null, Voltage(plus, minus));
         var clamp = (Term)1 / Get("rclamp", 1);
-        if (Clamp("vhigh") is { Number: null or < 1e30 } high)
+        if (Get("vhigh", 2) is { Number: null or < 1e30 } high)
         {
             current += LTspiceFormula.Conducts(output - high, clamp, Get("epsilon", 0), null);
         }
 
-        if (Clamp("vlow") is { Number: null or > -1e30 } low)
+        if (Get("vlow", 0) is { Number: null or > -1e30 } low)
         {
             current -= LTspiceFormula.Conducts(low - output, clamp, Get("epsilon", 0), null);
         }
@@ -1059,6 +1423,10 @@ internal sealed partial class LTspiceModelText
     private static string PartName(string name) => PlainName().IsMatch(name) ? name : name[0] + Added + Spelled(name);
 
     /// <summary>A name with the characters that mean something in an expression as their numbers.</summary>
+    /// <summary>What a line that calls the subcircuit has to name: ngspice does not find a name with a dot when the line gives parameters.</summary>
+    public static string CalledName(string subcircuit, bool hasParameters) =>
+        hasParameters && subcircuit.Contains('.', StringComparison.Ordinal) ? Added + Spelled(subcircuit) : subcircuit;
+
     private static string Spelled(string name) =>
         string.Concat(name.Select(c => char.IsAsciiLetterOrDigit(c) ? c.ToString() : $"_{((int)c).ToString("x", CultureInfo.InvariantCulture)}_"));
 
@@ -1091,7 +1459,7 @@ internal sealed partial class LTspiceModelText
     private static partial Regex Braces();
 
     // The expression goes on until the next parameter.
-    [GeneratedRegex(@"^(?<kind>[IV])=(?<value>.+?)(?<extras>(\s+(rpar|cpar|rser|ic|tripdv|tripdt|laplace|window|nfft|mtol|delay|vprxover|m)=\S+|\s+noiseless)*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?<kind>[IV])=(?<value>.+?)(?<extras>(\s+(rpar|cpar|rser|ic|tripdv|tripdt|laplace|window|nfft|mtol|delay|vprxover|m)=\S+|\s+(noiseless|nojacob))*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BehaviouralValue();
 
     [GeneratedRegex(@"^table\s*(?<x>\{[^{}]*\})\s*=?\s*(?<points>.+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

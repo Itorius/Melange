@@ -44,7 +44,7 @@ Each project picks its simulator. Drawing, plotting and exporting work the same 
 | **Sweeps, measurements, tolerances, worst case, optimizer** | Yes | Yes |
 | **Live plots during a run** | Yes | Yes |
 | **Opening `.raw` files** | Yes | Yes |
-| **Parts from the LTspice library** | Yes | Only with LTspice installed too, and not those with encrypted models (most of Analog Devices' parts), logic gates or Schmitt triggers |
+| **Parts from the LTspice library** | Yes | Only with LTspice installed too, and not those with encrypted models (most of Analog Devices' parts) |
 | **Manufacturers' SPICE models** | Yes | Only if not encrypted, and some may not run |
 | **AC and noise at a list of frequencies** | Yes | No |
 | **Ramping up the supplies (`startup`)** | Yes | No |

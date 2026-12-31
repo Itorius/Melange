@@ -1,3 +1,4 @@
+using Melange.Core;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Melange.Analysis;
@@ -28,6 +29,7 @@ internal sealed partial class NgspiceModels
     private static readonly ConditionalWeakTable<LibraryModel, NgspiceModel> Written = [];
 
     private readonly List<string> _lines = [];
+    private readonly Dictionary<ObjectId, string> _innerNames = [];
     private readonly List<Diagnostic> _diagnostics = [];
 
     public NgspiceModels(NetlistDocument document, IModelLibrary? library)
@@ -76,7 +78,7 @@ internal sealed partial class NgspiceModels
                 // Without a file, a directive has to say where it is.
                 if (!defined.Contains(name) && LibraryFiles.Select(f => library!.Find(f, name, isSubcircuit: true)).FirstOrDefault(m => m is not null) is { } listed)
                 {
-                    Add(element, name, listed);
+                    AddSubcircuit(element, name, listed);
                 }
             }
             else if (library is null)
@@ -85,7 +87,7 @@ internal sealed partial class NgspiceModels
             }
             else if (library.Find(file, name, isSubcircuit: true) is { } found)
             {
-                Add(element, name, found);
+                AddSubcircuit(element, name, found);
             }
             else
             {
@@ -99,6 +101,15 @@ internal sealed partial class NgspiceModels
             if (element.Definition.ModelText is { } model && NgspiceSafety.Problem(model()) is { } problem)
             {
                 Report(element, NgspiceCodes.RunsCommands, $"The model of {element.Designator} {problem}. Melange does not run it.");
+            }
+        }
+
+        void AddSubcircuit(NetlistElement element, string name, LibraryModel found)
+        {
+            Add(element, name, found);
+            if (LTspiceModelText.CalledName(name, GivenBy(element).Any()) is var called && called != name)
+            {
+                _innerNames[element.Origin.Object] = called;
             }
         }
 
@@ -153,6 +164,9 @@ internal sealed partial class NgspiceModels
     }
 
     public IReadOnlyList<string> Lines => _lines;
+
+    /// <summary>The subcircuit that the line of a part has to name instead of its own; null when it can stay.</summary>
+    public string? InnerNameOf(NetlistElement element) => _innerNames.GetValueOrDefault(element.Origin.Object);
 
     /// <summary>
     /// The <c>reltol</c> for a circuit with models of LTspice's library; null without one. They need a smaller one than ngspice's own: with that, diodes turn off

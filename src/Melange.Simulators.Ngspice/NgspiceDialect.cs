@@ -293,6 +293,11 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
 
             // The line is the name, the nodes, and the rest.
             var words = line.Text.Split(' ');
+            if (models.InnerNameOf(element) is { } inner && 1 + element.Nodes.Length < words.Length)
+            {
+                words[1 + element.Nodes.Length] = inner;
+            }
+
             var extra = new List<string>();
             var isResistor = element.Definition.SpicePrefix.Equals("R", StringComparison.OrdinalIgnoreCase);
             if (isResistor)
