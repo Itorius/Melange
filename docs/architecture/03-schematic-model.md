@@ -197,8 +197,10 @@ ComponentDefinition
   engineering-notation parser (`4k7`, `1meg`, `10u`, `{Rload*2}`) for validation
   and display. Expressions in braces are passed through to the simulator.
 - What only one simulator knows is a parameter that only that dialect's template uses.
+- A parameter has a short `Name` for files, netlists and the MCP server, and a `DisplayName` in words for the Inspector and messages
+  (`ic` is *Initial voltage*). Parameters of imported models and blocks have only the name they were given.
 - **Parasitics** of the basic resistor (`lser`, `cpar`), capacitor (`rser`, `lser`, `rpar`, `cpar`) and inductor (`rser`, `rpar`, `cpar`)
-  have LTspice's names in files and netlists; the Inspector and messages show them in words (`DisplayName`). How they get into a netlist is in [04](04-netlisting.md#parasitics).
+  have LTspice's names. How they get into a netlist is in [04](04-netlisting.md#parasitics).
 
 ## Component library sources
 

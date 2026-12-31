@@ -560,7 +560,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         if (definition?.WithPrefix is not null && component.Properties.ContainsKey(ComponentDefinition.PrefixProperty))
         {
             // Rare enough to show only for a part that has it.
-            parameters = [new(ComponentDefinition.PrefixProperty, ParameterKind.Text, Default: definition.SpicePrefix, Description: "SPICE prefix of this part, instead of its symbol's"), .. parameters];
+            parameters = [new(ComponentDefinition.PrefixProperty, ParameterKind.Text, Default: definition.SpicePrefix, Description: "SPICE prefix of this part, instead of its symbol's") { DisplayName = "SPICE prefix" }, .. parameters];
         }
 
         foreach (var parameter in parameters)

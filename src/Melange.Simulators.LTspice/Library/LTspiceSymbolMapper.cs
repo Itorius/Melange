@@ -159,8 +159,8 @@ public static class LTspiceSymbolMapper
             return new ComponentDefinition(
                 SourceId, name, "X", pins,
                 [
-                    new ParameterDefinition("value", ParameterKind.Text, Default: value, Description: "Name shown on the sheet (Value); the netlist has Value2") { IsWritten = false },
-                    new ParameterDefinition("value2", ParameterKind.Text, Required: true, Default: value2, Description: "Subcircuit (Value2)"),
+                    new ParameterDefinition("value", ParameterKind.Text, Default: value, Description: "Name shown on the sheet (Value); the netlist has Value2") { DisplayName = "Shown name", IsWritten = false },
+                    new ParameterDefinition("value2", ParameterKind.Text, Required: true, Default: value2, Description: "Subcircuit (Value2)") { DisplayName = "Subcircuit" },
                     ModelFile(model, "SpiceModel"),
                 ],
                 $"{{name}} {nodes} {{value2}}")
@@ -193,7 +193,21 @@ public static class LTspiceSymbolMapper
             _ => (ParameterKind.Text, (Unit?)null, false),
         };
 
-        var valueParameter = new ParameterDefinition("value", kind, unit, required && model is null, value, "Value") { AllowsEquation = kind == ParameterKind.Number };
+        var valueParameter = new ParameterDefinition("value", kind, unit, required && model is null, value, "Value")
+        {
+            DisplayName = letter switch
+            {
+                'R' => "Resistance",
+                'C' => "Capacitance",
+                'L' => "Inductance",
+                'V' => "Voltage",
+                'I' => "Current",
+                'D' or 'Q' or 'M' or 'J' when model is null => "Model",
+                'X' when model is null => "Subcircuit",
+                _ => "Value",
+            },
+            AllowsEquation = kind == ParameterKind.Number,
+        };
         if (kind == ParameterKind.Number && value is not null && !valueParameter.IsEquation(value) && !EngineeringNotation.TryParse(value, out _, out _))
         {
             log.Add($"Value '{value}' is not a number and is not used as the default");
@@ -202,11 +216,11 @@ public static class LTspiceSymbolMapper
 
         ImmutableArray<ParameterDefinition> parameters =
         [
-            .. model is null ? [] : new[] { new ParameterDefinition("spicemodel", ParameterKind.Text, Default: model, Description: "Model or kind of part (SpiceModel)") },
+            .. model is null ? [] : new[] { new ParameterDefinition("spicemodel", ParameterKind.Text, Default: model, Description: "Model or kind of part (SpiceModel)") { DisplayName = "Model" } },
             valueParameter,
-            new ParameterDefinition("value2", ParameterKind.Text, Default: value2, Description: "Second value (Value2)"),
-            new ParameterDefinition("spiceline", ParameterKind.Text, Default: asy.Attribute("SpiceLine"), Description: "Extra parameters (SpiceLine)"),
-            new ParameterDefinition("spiceline2", ParameterKind.Text, Default: asy.Attribute("SpiceLine2"), Description: "More parameters (SpiceLine2)"),
+            new ParameterDefinition("value2", ParameterKind.Text, Default: value2, Description: "Second value (Value2)") { DisplayName = "Second value" },
+            new ParameterDefinition("spiceline", ParameterKind.Text, Default: asy.Attribute("SpiceLine"), Description: "Extra parameters (SpiceLine)") { DisplayName = "Extra parameters" },
+            new ParameterDefinition("spiceline2", ParameterKind.Text, Default: asy.Attribute("SpiceLine2"), Description: "More parameters (SpiceLine2)") { DisplayName = "More parameters" },
             .. letter == 'X' ? new[] { ModelFile(file, "ModelFile") } : [],
         ];
         return new ComponentDefinition(
@@ -222,7 +236,7 @@ public static class LTspiceSymbolMapper
         string? Given(string attribute) => asy.Attribute(attribute)?.Trim() is { Length: > 0 } text ? text : null;
 
         static ParameterDefinition ModelFile(string? file, string attribute) =>
-            new(ComponentDefinition.ModelFileParameter, ParameterKind.Text, Default: file, Description: $"File with the subcircuit ({attribute})") { IsWritten = false };
+            new(ComponentDefinition.ModelFileParameter, ParameterKind.Text, Default: file, Description: $"File with the subcircuit ({attribute})") { DisplayName = "Model file", IsWritten = false };
     }
 
     /// <summary>
