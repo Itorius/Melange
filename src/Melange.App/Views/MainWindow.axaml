@@ -31,6 +31,13 @@
       <Setter Property="BorderBrush" Value="{DynamicResource MelangeBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
+    <!-- Only its icon, where the bar has no room for the words. -->
+    <Style Selector="Button.search.narrow">
+      <Setter Property="MinWidth" Value="0" />
+    </Style>
+    <Style Selector="Button.search.narrow TextBlock">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
     <!-- Toasts and the notification list. -->
     <Style Selector="Border.toast">
       <Setter Property="Background" Value="{DynamicResource MelangeSurfaceRaisedBrush}" />
@@ -237,24 +244,29 @@
         </Menu>
         <TextBlock x:Name="TitleText" Grid.Column="3" Text="{Binding $parent[Window].Title}" Classes="muted" VerticalAlignment="Center" HorizontalAlignment="Center"
                    TextTrimming="CharacterEllipsis" Margin="12,0" IsHitTestVisible="False" />
-        <!-- The simulation profile Run runs; its DataContext is the Simulation pane's, set in code. -->
+        <!-- The simulation profile Run runs, and the simulator it runs on; their DataContext is the Simulation pane's, set in code. -->
         <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+        <StackPanel x:Name="RunControls" Orientation="Horizontal">
         <ComboBox x:Name="TitleProfilePicker" x:DataType="vm:SimulationPaneViewModel" ItemsSource="{Binding Profiles}"
                   SelectedItem="{Binding ActiveProfile}" PlaceholderText="No profile" MinWidth="140" VerticalAlignment="Center"
                   IsVisible="{Binding HasProfile}" ToolTip.Tip="Simulation profile" chrome:WindowDecorationProperties.ElementRole="User" />
+        <ComboBox x:Name="TitleSimulatorPicker" x:DataType="vm:SimulationPaneViewModel" ItemsSource="{x:Static vm:SimulationPaneViewModel.SimulatorNames}"
+                  SelectedItem="{Binding SimulatorName}" MinWidth="96" VerticalAlignment="Center" Margin="4,0,0,0"
+                  IsVisible="{Binding HasProfile}" ToolTip.Tip="The simulator this project runs on" chrome:WindowDecorationProperties.ElementRole="User" />
         <Button x:Name="RunButton" Classes="icon" cmd:Cmd.Id="simulation.run" Margin="4,0,0,0" chrome:WindowDecorationProperties.ElementRole="User">
           <mc:Icon Data="{StaticResource Icon.Play}" />
         </Button>
         <Button x:Name="CancelRunButton" Classes="icon" cmd:Cmd.Id="simulation.cancel" chrome:WindowDecorationProperties.ElementRole="User">
           <mc:Icon Data="{StaticResource Icon.Square}" />
         </Button>
+        </StackPanel>
         <!-- Looks like a search box; opens the command palette. -->
         <Button x:Name="SearchBox" Classes="search" cmd:Cmd.Id="view.commandPalette" VerticalAlignment="Center" Margin="8,0"
                 chrome:WindowDecorationProperties.ElementRole="User">
           <DockPanel>
             <TextBlock x:Name="SearchShortcut" DockPanel.Dock="Right" Classes="caption mono" VerticalAlignment="Center" Margin="16,0,0,0" />
-            <mc:Icon Data="{StaticResource Icon.Search}" Width="14" Height="14" Margin="0,0,8,0" Foreground="{DynamicResource MelangeTextMutedBrush}" />
-            <TextBlock Text="Search commands" Classes="muted" VerticalAlignment="Center" />
+            <mc:Icon Data="{StaticResource Icon.Search}" Width="14" Height="14" Foreground="{DynamicResource MelangeTextMutedBrush}" />
+            <TextBlock Text="Search commands" Classes="muted" VerticalAlignment="Center" Margin="8,0,0,0" />
           </DockPanel>
         </Button>
         </StackPanel>

@@ -5,10 +5,15 @@
              xmlns:mc="using:Melange.Controls"
              x:Class="Melange.App.Views.ProjectPane"
              x:DataType="vm:ProjectPaneViewModel">
+  <UserControl.Resources>
+    <!-- Smaller steps, and less room after the arrows below, so that a run's time and simulator fit in a narrow pane. -->
+    <x:Double x:Key="TreeViewItemIndent">10</x:Double>
+  </UserControl.Resources>
   <UserControl.Styles>
     <Style Selector="TreeViewItem" x:DataType="vm:ProjectNode">
       <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
       <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="-8,0,0,0" />
     </Style>
     <Style Selector="TextBlock.current">
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -57,7 +62,7 @@
             <!-- In a narrow pane the detail is cut before the name. -->
             <Grid ColumnDefinitions="Auto,*">
               <TextBlock Text="{Binding Title}" Classes.current="{Binding IsCurrent}" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Text="{Binding Detail}" Classes="caption" Classes.problem="{Binding HasProblem}" Margin="8,0,6,0" VerticalAlignment="Center"
+              <TextBlock Grid.Column="1" Text="{Binding Detail}" Classes="caption" Classes.problem="{Binding HasProblem}" Margin="8,0,2,0" VerticalAlignment="Center"
                          HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
             </Grid>
           </DockPanel>

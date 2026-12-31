@@ -152,7 +152,7 @@ Every pane can be moved, tabbed with others, pinned to an edge (auto-hide) or fl
 hides it. The schematic and the results can each be maximized. Each thing has one place: a new view must not list what
 another one lists already.
 
-- **Project pane:** a tree of Schematics (sheets and blocks), Simulations (each profile with its runs, newest first) and
+- **Project pane:** a tree of Schematics (sheets and blocks), Simulations (each profile with its runs, newest first, each with its time and simulator) and
   Other files (opened `.raw` files; "Keep in project" saves a link). A double click opens; the menu renames, deletes,
   compares, and shows the netlist or the folder. Ctrl or Shift and a click selects several runs, which a bar below the
   tree (and the menu) compares in one plot or deletes together.
@@ -196,7 +196,8 @@ another one lists already.
 | Linux | Native, since not every window manager lets an app draw one | In the top bar under it | Window manager's |
 
 The top bar also holds the window title (drawn title bars only) and a search box that opens the
-command palette and shows its current shortcut. The bar's background is marked as the title
+command palette and shows its current shortcut; where there is no room for its words, only its icon stays. Beside it are
+the pickers of the profile and the simulator Run uses, the same as in the Simulation setup pane, and Run and Cancel. The bar's background is marked as the title
 bar for hit-testing (`WindowDecorationProperties.ElementRole="TitleBar"`), so it drags the
 window and double-click maximizes; the menu and search box are marked `User` so they get
 clicks. Maximized, the content keeps to `OffScreenMargin`.

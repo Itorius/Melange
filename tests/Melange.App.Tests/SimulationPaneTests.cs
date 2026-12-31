@@ -1,9 +1,12 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using Melange.Analysis;
 using Melange.App.Commands;
+using Melange.App.Services;
+using Melange.App.Shell;
 using Melange.App.ViewModels;
 using Melange.App.Views;
 using Melange.App.Workbench;
@@ -318,4 +321,45 @@ public sealed class SimulationPaneTests
         Screenshots.Save(frame, "simulation-pane-ngspice");
         window.Close();
     });
+
+    [Theory]
+    [InlineData(1200)]
+    [InlineData(1000)]
+    [InlineData(850)]
+    public Task The_title_bar_shows_and_sets_the_simulator(int width) => Headless.RunAsync(() =>
+    {
+        var window = new MainWindow(AppCommands.CreateRegistry(), TitleBarLayout.Windows) { Width = width, Height = 700 };
+        window.Show();
+        window.Settle();
+        var picker = window.Named<ComboBox>("TitleSimulatorPicker");
+        Assert.False(picker.IsEffectivelyVisible);
+
+        window.Simulation.AddProfileCommand.Execute(AnalysisFormViewModel.TranType);
+        window.Settle();
+        Assert.True(picker.IsEffectivelyVisible);
+        Assert.Equal("LTspice", picker.SelectedItem);
+
+        picker.SelectedItem = "ngspice";
+        window.Settle();
+        Assert.Equal("ngspice", window.Editor.Session.Project.PreferredSimulator);
+
+        window.Simulation.SimulatorName = "LTspice";
+        window.Settle();
+        Assert.Equal("LTspice", picker.SelectedItem);
+
+        // The search box gives up its words before anything goes under the caption buttons.
+        var search = window.Named<Button>("SearchBox");
+        Assert.Equal(width < 1200, search.Classes.Contains("narrow"));
+        Assert.True(search.TranslatePoint(new(search.Bounds.Width, 0), window)!.Value.X <= width - 140);
+        using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
+        Screenshots.Save(frame, $"title-bar-simulator-{width}");
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData("ltspice", "LTspice")]
+    [InlineData("ngspice", "ngspice")]
+    [InlineData("qspice", "qspice")]
+    [InlineData("", "")]
+    public void A_simulator_is_called_by_its_name(string id, string name) => Assert.Equal(name, KnownSimulators.NameOf(id));
 }

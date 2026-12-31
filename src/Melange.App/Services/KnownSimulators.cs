@@ -21,6 +21,9 @@ internal static class KnownSimulators
     /// <summary>The simulator with an id, to ask about netlists; the first for none, or for one this version does not have.</summary>
     public static ISimulatorBackend Of(string? id) => All.FirstOrDefault(s => s.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) ?? All[0];
 
+    /// <summary>What to call the simulator with an id; the id itself for one this version does not have.</summary>
+    public static string NameOf(string id) => All.FirstOrDefault(s => s.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.DisplayName ?? id;
+
     /// <summary>The simulator with an id, to run where the settings say or where it is installed.</summary>
     public static ISimulatorBackend Create(string? id, UserSettings? settings) => Of(id).Id == NgspiceBackend.SimulatorId
         ? new NgspiceBackend(HostEnvironment.Current, settings?.NgspiceExecutable, LibraryModels)

@@ -74,7 +74,7 @@ Melange has an installer for Windows. On macOS and Linux, [build it from source]
    and run it. It needs no administrator rights and includes .NET. The installer is not signed, so Windows may warn
    about it: choose *More info*, then *Run anyway*.
 2. Install LTspice if you do not have it. *Settings > Simulators* can download it from Analog Devices and open its
-   installer. It can install ngspice too; pick it under *Run on* in the Simulation setup pane of a project.
+   installer. It can install ngspice too; pick it in the title bar, or under *Run on* in the Simulation setup pane of a project.
 
 ## First simulation
 
