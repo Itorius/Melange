@@ -138,6 +138,30 @@ public class ContractTests
     }
 
     [Fact]
+    public async Task Inductors_can_be_coupled()
+    {
+        await using var agent = await Agent.StartAsync();
+        foreach (var name in new[] { "La", "Lb" })
+        {
+            await agent.Call("place_component", new { part = "melange-basic:inductor", designator = name, properties = new { value = "1m" } });
+        }
+
+        await agent.Call("place_component", new { part = "melange-basic:resistor", designator = "Rx" });
+        await agent.Fails("couple_inductors", new { inductors = new[] { "La", "Rx" }, coefficient = "1" });
+        await agent.Fails("couple_inductors", new { inductors = new[] { "La", "Lb" }, coefficient = "1.1" });
+        await agent.Fails("couple_inductors", new { inductors = new[] { "La", "Lb" } });
+        await agent.Call("couple_inductors", new { inductors = new[] { "La", "Lb" }, coefficient = "1" });
+        await agent.Call("couple_inductors", new { inductors = new[] { "Lb", "La" }, coefficient = "0.98" });
+
+        var coupling = Assert.Single((await agent.Call("get_sheet")).GetProperty("couplings").EnumerateArray().ToList());
+        Assert.Equal("0.98", coupling.GetProperty("coefficient").GetString());
+        Assert.Equal("La", coupling.GetProperty("inductors")[0].GetString());
+
+        await agent.Call("couple_inductors", new { inductors = new[] { "La", "Lb" } });
+        Assert.Empty(agent.Session.Schematic.Sheets[0].Couplings);
+    }
+
+    [Fact]
     public async Task Parameters_and_models_are_not_text_on_the_sheet()
     {
         await using var agent = await Agent.StartAsync();

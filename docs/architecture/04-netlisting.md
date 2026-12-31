@@ -34,8 +34,9 @@ NetlistDocument
   Title
   Profile         the simulation profile: analysis, sweeps, saves, measurements, options
   Elements        [ NetlistElement(name, designator, definition, nodes, properties, origin) ]
-  Subcircuits     [ NetlistSubcircuit(name, sheet, ports, parameters, elements, directives) ]
+  Subcircuits     [ NetlistSubcircuit(name, sheet, ports, parameters, elements, couplings, directives) ]
   GlobalNodes     nets that are the same inside every block
+  Couplings       [ NetlistCoupling(name, inductors, coefficient, origin) ]     one K line in LTspice, one for every two inductors in ngspice
   RawDirectives   [ RawDirective(text, origin) ]     models, parameters, and directives as written
   Tolerance       part values per tolerance run
   SourceMap

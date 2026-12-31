@@ -25,7 +25,7 @@ public sealed partial record SheetParameter(string Name, string Value)
     public string ToSpice() => $".param {Name}={SpiceValue}";
 
     /// <summary>The value as simulators read it; what every one of them reads the same way stays as it is written.</summary>
-    private string SpiceValue =>
+    internal string SpiceValue =>
         Number is not { } number ||
         (PlainNumber().IsMatch(Value) && EngineeringNotation.TryParseNumber(Value, ScaleRules.Spice, out var read, out _) && read.Equals(number))
             ? Value.Trim()

@@ -76,6 +76,16 @@ public static class ObjectCopies
         return copies.ToImmutable();
     }
 
+    /// <summary>The couplings of a clip between the copies of its inductors; <see cref="AddCouplings"/> gives them free names.</summary>
+    /// <param name="clip">What was copied.</param>
+    /// <param name="copies">The copies <see cref="Make"/> gave, in the order of the clip's objects.</param>
+    public static ImmutableArray<InductorCoupling> Couplings(SchematicClip clip, ImmutableArray<SheetObject> copies)
+    {
+        ArgumentNullException.ThrowIfNull(clip);
+        var ids = clip.Objects.Zip(copies).ToDictionary(c => c.First.Id, c => c.Second.Id);
+        return [.. clip.Couplings.Select(c => c with { Id = ObjectId.NewId(), Inductors = [.. c.Inductors.Select(id => ids[id])] })];
+    }
+
     /// <summary>The top-left corner of the objects' key points (positions, wire ends, anchors), or null for none.</summary>
     public static GridPoint? Corner(IEnumerable<SheetObject> objects)
     {

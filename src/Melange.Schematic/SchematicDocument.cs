@@ -40,9 +40,13 @@ public sealed record SchematicDocument
     /// <summary>The sheet that has the parameter <paramref name="id"/> stands for, or null.</summary>
     public Sheet? FindSheetOfParameter(ObjectId id) => Sheets.Find(s => s.Parameters.Exists(p => p.IdOn(s.Id) == id));
 
-    /// <summary>What the id of a parameter or model stands for, such as <c>parameter R of Main</c>; null for another id.</summary>
+    /// <summary>The sheet that has the coupling <paramref name="id"/>, or null.</summary>
+    public Sheet? FindSheetOfCoupling(ObjectId id) => Sheets.Find(s => s.Couplings.Exists(c => c.Id == id));
+
+    /// <summary>What the id of a parameter, coupling or model stands for, such as <c>parameter R of Main</c>; null for another id.</summary>
     public string? DescribeDefinition(ObjectId id) =>
         FindSheetOfParameter(id) is { } sheet ? $"parameter {sheet.Parameters.Find(p => p.IdOn(sheet.Id) == id)!.Name} of {sheet.Name}"
+        : FindSheetOfCoupling(id) is { } on ? $"coupling {on.Couplings.Find(c => c.Id == id)!.Name} of {on.Name}"
         : Models.Find(m => m.Id == id) is { } model ? $"{(model.IsSubcircuit ? "subcircuit" : "model")} {model.Name}"
         : null;
 
