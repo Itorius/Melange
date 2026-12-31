@@ -1,0 +1,131 @@
+{
+  "format": "melange.project",
+  "version": 2,
+  "name": "flyback-converter",
+  "sheets": [
+    "sheets/top.msch"
+  ],
+  "models": "library/models.lib",
+  "profiles": [
+    {
+      "name": "Switching",
+      "analysis": {
+        "type": "tran",
+        "stop": "1m",
+        "start": "980u",
+        "maxStep": "5n",
+        "uic": true
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "v_out",
+          "type": "avg",
+          "vector": "V(out)"
+        },
+        {
+          "name": "ripple",
+          "type": "pp",
+          "vector": "V(out)"
+        },
+        {
+          "name": "spike",
+          "type": "max",
+          "vector": "V(sw)"
+        },
+        {
+          "name": "i_primary",
+          "type": "max",
+          "vector": "I(L1)"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Coupling",
+      "analysis": {
+        "type": "tran",
+        "stop": "500u",
+        "start": "480u",
+        "maxStep": "5n",
+        "uic": true
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "Kc",
+          "spacing": "list",
+          "values": [
+            "950m",
+            "980m",
+            "995m"
+          ]
+        }
+      ],
+      "measurements": [
+        {
+          "name": "spike",
+          "type": "max",
+          "vector": "V(sw)"
+        },
+        {
+          "name": "v_out",
+          "type": "avg",
+          "vector": "V(out)"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Start-up",
+      "analysis": {
+        "type": "tran",
+        "stop": "5m",
+        "maxStep": "50n",
+        "uic": true
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "Vstart",
+          "spacing": "list",
+          "values": [
+            "0"
+          ]
+        }
+      ],
+      "measurements": [
+        {
+          "name": "peak",
+          "type": "max",
+          "vector": "V(out)"
+        }
+      ],
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Switching",
+  "plotLayouts": {
+    "Coupling": {
+      "vectors": [
+        "V(sw)"
+      ]
+    },
+    "Start-up": {
+      "vectors": [
+        "V(out)"
+      ]
+    },
+    "Switching": {
+      "vectors": [
+        "V(sw)",
+        "I(L1)",
+        "I(L2)"
+      ]
+    }
+  },
+  "simulator": "ltspice"
+}

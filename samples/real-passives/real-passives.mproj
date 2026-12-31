@@ -1,0 +1,120 @@
+{
+  "format": "melange.project",
+  "version": 1,
+  "name": "real-passives",
+  "sheets": [
+    "sheets/top.msch"
+  ],
+  "profiles": [
+    {
+      "name": "Capacitors",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 100,
+        "start": "1k",
+        "stop": "1g"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Decoupling",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 100,
+        "start": "1k",
+        "stop": "1g"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Inductor",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 100,
+        "start": "1k",
+        "stop": "1g"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Resistor",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 50,
+        "start": "1meg",
+        "stop": "10g"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Capacitors",
+  "plotLayouts": {
+    "Capacitors": {
+      "vectors": [
+        "Z_ideal",
+        "Z_ceramic",
+        "Z_electrolytic"
+      ],
+      "logX": true
+    },
+    "Decoupling": {
+      "vectors": [
+        "Z_ceramic",
+        "Z_electrolytic",
+        "Z_both"
+      ],
+      "logX": true
+    },
+    "Inductor": {
+      "vectors": [
+        "Z_inductor"
+      ],
+      "logX": true
+    },
+    "Resistor": {
+      "vectors": [
+        "Z_resistor"
+      ],
+      "logX": true
+    }
+  },
+  "expressions": [
+    {
+      "name": "Z_ideal",
+      "formula": "V(in)/I(C1)"
+    },
+    {
+      "name": "Z_ceramic",
+      "formula": "V(in)/I(C2)"
+    },
+    {
+      "name": "Z_electrolytic",
+      "formula": "V(in)/I(C3)"
+    },
+    {
+      "name": "Z_both",
+      "formula": "V(in)/(I(C2)+I(C3))"
+    },
+    {
+      "name": "Z_inductor",
+      "formula": "V(in)/I(L1)"
+    },
+    {
+      "name": "Z_resistor",
+      "formula": "-V(r)/I(V2)"
+    }
+  ],
+  "simulator": "ltspice"
+}
