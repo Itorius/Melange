@@ -86,10 +86,10 @@ into a progress fraction.
 - **Before a run**, the problems list already names the parts ngspice cannot run (`INetlistDialect.CheckParts`) when the project runs on it.
 - **LTspice's models:** when LTspice is installed too, circuits on ngspice can use its library. `LTspiceModelLibrary` reads the models
   where they are, and `LTspiceModelText` writes the ones a circuit uses into its netlist, in ngspice's words: the standard diodes and
-  transistors, and the parts whose models are not encrypted. LTspice's idealized diodes, switches and transconductance amplifiers become
-  `B` sources with the curves measured in LTspice 26.2.1. Nothing of it is kept in a project or in this repository.
+  transistors, and the parts whose models are not encrypted. LTspice's idealized diodes, switches, transconductance amplifiers, varistors,
+  Schmitt triggers and gates become `B` sources and switches with the curves and edges measured in LTspice 26.2.1. Nothing of it is kept in a project or in this repository.
   - An error on the part says why it cannot work: its model is encrypted (most of Analog Devices' parts are), or uses something that
-    ngspice does not have, such as LTspice's logic gates and Schmitt triggers.
+    is not written for ngspice yet, such as LTspice's flip-flops.
   - ngspice's own defaults for power MOSFETs are replaced by LTspice's, and `reltol` is set to 1e-4 (1e-5 with single diodes and
     transistors only) unless the profile sets it. With ngspice's 1e-3, diodes turn off late and some op-amps get a wrong operating point.
   - Compared part by part with LTspice 26.2.1, nearly all standard models are within 5 %, and so are more than nine in ten of the parts that can

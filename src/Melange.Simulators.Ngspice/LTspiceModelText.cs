@@ -465,6 +465,27 @@ internal sealed partial class LTspiceModelText
         return extras;
     }
 
+    /// <summary>Drops what follows a noise parameter up to the next parameter: formulas of the frequency are often written with spaces.</summary>
+    private static IEnumerable<string> WithoutSpacedNoise(IEnumerable<string> words)
+    {
+        var isInNoise = false;
+        foreach (var word in words)
+        {
+            var isParameter = Parameter().IsMatch(word) || word.ToUpperInvariant() is "LINEAR" or "ASYM";
+            isInNoise = isParameter ? NoiseParameter().IsMatch(word) : isInNoise;
+            if (isParameter || !isInNoise)
+            {
+                yield return word;
+            }
+        }
+    }
+
+    [GeneratedRegex(@"^[a-z_]\w*=(?!=)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Parameter();
+
+    [GeneratedRegex(@"^(en|in|incm)k?=", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NoiseParameter();
+
     private bool IsGiven(Dictionary<string, string> extras, string name) => extras.TryGetValue(name, out var value) && !TermOf(value).IsZero;
 
     private string Given(Dictionary<string, string> extras, params string[] names) =>
@@ -1150,7 +1171,7 @@ internal sealed partial class LTspiceModelText
     private void WriteTransconductance(string name, List<string> words)
     {
         var nodes = Nodes(words, 8);
-        var extras = Extras(words, words.Skip(10), "g", "ref", "iout", "isource", "isrc", "isink", "vhigh", "vlow", "epsilon", "rclamp", "rout", "cout", "linear", "asym", "en", "enk", "in", "ink", "incm", "incmk");
+        var extras = Extras(words, WithoutSpacedNoise(words.Skip(10)), "g", "ref", "iout", "isource", "isrc", "isink", "vhigh", "vlow", "epsilon", "rclamp", "rout", "cout", "linear", "asym", "en", "enk", "in", "ink", "incm", "incmk");
         _leavesOutNoise |= new[] { "en", "in", "incm" }.Any(n => IsGiven(extras, n));
         var (plus, minus) = (nodes[6], nodes[7]);
 

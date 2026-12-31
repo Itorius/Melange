@@ -114,6 +114,15 @@ public class LTspiceModelTextTests
     }
 
     [Fact]
+    public void A_noise_formula_with_spaces_does_not_hide_what_follows()
+    {
+        var model = LTspiceModelText.Write(".subckt Part a b\nA1 0 a 0 0 0 0 b 0 OTA g=1m en=10n * (1 + freq/1k) linear vhigh=1e308 vlow=-1e308\n.ends\n");
+        Assert.Null(model.Problem);
+        Assert.True(model.LeavesOutNoise);
+        Assert.Contains("I=(0.001*V(0,a))", Assert.Single(model.Blocks).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_comment_with_a_hash_is_a_comment() => Assert.Null(LTspiceModelText.Write("*# made by someone\n.subckt Part a b\n*#\nR1 a b 1\n.ends\n").Problem);
 
     [Fact]
