@@ -109,6 +109,14 @@ public class BasicLibraryTests
     }
 
     [Fact]
+    public void Every_parameter_has_a_name_in_words()
+    {
+        Assert.All(BasicLibrary.All.SelectMany(d => d.Parameters), p => Assert.NotNull(p.DisplayName));
+        Assert.Equal("series resistance", BasicLibrary.Capacitor.FindParameter("rser")!.NameInText);
+        Assert.Equal("AC magnitude and phase", BasicLibrary.VoltageSource.FindParameter("ac")!.NameInText);
+    }
+
+    [Fact]
     public void Dialect_templates_reject_case_duplicates_and_null()
     {
         var templates = new Dictionary<string, SpiceTemplate>

@@ -244,7 +244,7 @@ public sealed class InspectorTests
         value.Commit();
 
         Assert.Equal("2M", editor.Sheet!.Get<ComponentInstance>(part.Id).Properties["value"]);
-        Assert.Equal("Set value", editor.Session.UndoLabel);
+        Assert.Equal("Set resistance", editor.Session.UndoLabel);
 
         inspector.Designator = "Rload";
         inspector.CommitDesignator();
@@ -292,7 +292,7 @@ public sealed class InspectorTests
         row.Text = "10m";
         row.Commit();
         Assert.Equal("10m", editor.Sheet!.Get<ComponentInstance>(part.Id).Properties["rser"]);
-        Assert.Equal(["Series resistance (Ω)", "Series inductance (H)", "Parallel resistance (Ω)", "Parallel capacitance (F)"], inspector.Parameters.Skip(3).Select(p => p.Label));
+        Assert.Equal(["Capacitance (F)", "Initial voltage (V)", "Tolerance (%)", "Series resistance (Ω)", "Series inductance (H)", "Parallel resistance (Ω)", "Parallel capacitance (F)"], inspector.Parameters.Select(p => p.Label));
 
         Assert.Equal(["value", "ic", "tol", "rser", "lser", "rpar", "cpar"], inspector.Parameters.Select(p => p.Name));
         Assert.Equal("rser", Assert.Single(inspector.Parameters, p => p.Heading == "Parasitics").Name);
@@ -331,7 +331,7 @@ public sealed class InspectorTests
         window.Settle();
 
         Assert.Equal("10n", editor.Sheet!.Get<ComponentInstance>(part.Id).Properties["value"]);
-        Assert.Equal("Set value", editor.Session.UndoLabel);
+        Assert.Equal("Set capacitance", editor.Session.UndoLabel);
         window.Close();
     });
 }

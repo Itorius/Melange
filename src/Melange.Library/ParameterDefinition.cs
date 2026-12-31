@@ -43,8 +43,8 @@ public sealed partial record ParameterDefinition(
     /// <summary>For display: a name in words, such as <c>Series resistance</c> for <c>rser</c>; null when <see cref="Name"/> is shown.</summary>
     public string? DisplayName { get; init; }
 
-    /// <summary>The name to show inside a sentence.</summary>
-    public string NameInText => DisplayName?.ToLowerInvariant() ?? Name;
+    /// <summary>The name to show inside a sentence: <c>series resistance</c>, but <c>AC magnitude</c>.</summary>
+    public string NameInText => DisplayName is not { Length: > 1 } name ? Name : char.IsUpper(name[1]) ? name : char.ToLowerInvariant(name[0]) + name[1..];
 
     /// <summary>For display: the heading that this parameter and the ones after it with the same go under; null for none.</summary>
     public string? Group { get; init; }

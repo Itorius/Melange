@@ -300,13 +300,14 @@ public sealed class SelectTool : SchematicTool
         var definition = Host.Library?.Find(component.Definition.ToString());
         var name = definition is not null && definition.FindParameter("value") is null && definition.FindParameter("model") is not null ? "model" : "value";
         var current = component.Properties.TryGetValue(name, out var value) ? value : definition?.FindParameter(name)?.Default ?? "";
-        var text = (await Host.RequestTextAsync(new TextRequest($"{component.Designator} {name}", current)))?.Trim();
+        var shown = definition?.FindParameter(name)?.NameInText ?? name;
+        var text = (await Host.RequestTextAsync(new TextRequest($"{component.Designator} {shown}", current)))?.Trim();
         if (text is null || text == current || !IsActive || !ReferenceEquals(Host.Sheet, sheet))
         {
             return;
         }
 
-        Host.Execute(new SetProperty(sheet.Id, component.Id, name, text.Length == 0 ? null : text));
+        Host.Execute(new SetProperty(sheet.Id, component.Id, name, text.Length == 0 ? null : text) { NameInText = shown });
     }
 
     private async Task CopyAsync(Sheet sheet, IReadOnlyList<ObjectId> ids, bool cut)

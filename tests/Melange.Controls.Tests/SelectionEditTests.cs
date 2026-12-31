@@ -224,10 +224,10 @@ public class ValueEditTests
         Assert.True(tool.KeyDown(Avalonia.Input.Key.V, KeyModifiers.None));
 
         Assert.Equal("1k", host.Requests[0].Initial);
-        Assert.Equal("R1 value", host.Requests[0].Title);
+        Assert.Equal("R1 resistance", host.Requests[0].Title);
         Assert.Equal("D", host.Requests[1].Initial);
         Assert.Equal("4k7", host.Sheet!.Get<ComponentInstance>(r1.Id).Properties["value"]);
         Assert.Equal("1N4148", host.Sheet.Get<ComponentInstance>(d1.Id).Properties["model"]);
-        Assert.Equal(["Set value", "Set model"], host.Edits.Select(e => e.Label));
+        Assert.Equal(["Set resistance", "Set model"], host.Edits.Select(e => e.Label));
     }
 }

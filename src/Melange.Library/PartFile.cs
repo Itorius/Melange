@@ -202,6 +202,7 @@ public static class PartFile
     {
         w.WriteStartObject();
         w.WriteString("name", parameter.Name);
+        WriteText(w, "displayName", parameter.DisplayName);
         w.WriteString("kind", parameter.Kind.ToString());
         WriteText(w, "unit", parameter.Unit?.Name);
         WriteFlag(w, "required", parameter.Required);
@@ -225,6 +226,7 @@ public static class PartFile
             Optional(item, "default"),
             Optional(item, "description") ?? "")
         {
+            DisplayName = Optional(item, "displayName"),
             Inherited = Optional(item, "inherited"),
             IsWritten = !Flag(item, "notWritten"),
             AllowsEquation = Flag(item, "allowsEquation"),
