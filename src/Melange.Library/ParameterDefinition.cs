@@ -40,6 +40,9 @@ public sealed partial record ParameterDefinition(
     /// <summary>False for a parameter that Melange itself uses, so that no dialect writes it on the part's line (its tolerance, or the file with its model).</summary>
     public bool IsWritten { get; init; } = true;
 
+    /// <summary>For display: the heading that this parameter and the ones after it with the same go under; null for none.</summary>
+    public string? Group { get; init; }
+
     /// <summary>
     /// Whether a number may also be an equation or a set of settings, as LTspice has for resistors, capacitors and
     /// inductors: <c>R=V(a)*2</c>, <c>Q=1n*x</c>, <c>Hc=16 Bs=.44 Br=.10</c>. Those are written as typed.

@@ -285,6 +285,20 @@ public sealed class InspectorTests
     }
 
     [Fact]
+    public Task Parasitics_are_under_a_heading() => Headless.RunAsync(() =>
+    {
+        var (_, inspector, _) = WithPart("capacitor", ("value", "1u"), ("rser", "10m"));
+
+        Assert.Equal(["value", "ic", "tol", "rser", "lser", "rpar", "cpar"], inspector.Parameters.Select(p => p.Name));
+        Assert.Equal("rser", Assert.Single(inspector.Parameters, p => p.Heading == "Parasitics").Name);
+        Assert.All(inspector.Parameters.Where(p => p.Name != "rser"), p => Assert.Null(p.Heading));
+
+        var window = new Window { Content = new InspectorPane { DataContext = inspector }, Width = 300, Height = 620 };
+        window.Show();
+        Screenshots.Save((WriteableBitmap)window.CaptureRenderedFrame()!, "inspector-parasitics");
+    });
+
+    [Fact]
     public Task E_focuses_the_inspector_and_enter_applies() => Headless.RunAsync(() =>
     {
         var window = new MainWindow { Width = 1280, Height = 800 };

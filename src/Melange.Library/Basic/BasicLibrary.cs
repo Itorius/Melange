@@ -24,9 +24,16 @@ public static class BasicLibrary
     /// <summary>How much the value may be off; used by the tolerance runs of a profile.</summary>
     private static ParameterDefinition Tolerance { get; } = new("tol", ParameterKind.Text, Description: "Tolerance in percent, for tolerance runs; the profile's when empty, 0 for exact") { IsWritten = false };
 
+    private static ParameterDefinition Parasitic(string name, Unit unit, string description) => new(name, Unit: unit, Description: description) { Group = "Parasitics" };
+
     public static ComponentDefinition Resistor { get; } = new(
         SourceId, "resistor", "R", TwoPinVertical,
-        [new("value", Unit: Unit.Ohm, Required: true, Description: "Resistance"), Tolerance],
+        [
+            new("value", Unit: Unit.Ohm, Required: true, Description: "Resistance"),
+            Tolerance,
+            Parasitic("lser", Unit.Henry, "Series inductance"),
+            Parasitic("cpar", Unit.Farad, "Parallel capacitance"),
+        ],
         "{name} {nodes} {value}")
     { Description = "Resistor" };
 
@@ -36,22 +43,31 @@ public static class BasicLibrary
             new("value", Unit: Unit.Farad, Required: true, Description: "Capacitance"),
             new("ic", Unit: Unit.Volt, Description: "Initial voltage, used with UIC"),
             Tolerance,
+            Parasitic("rser", Unit.Ohm, "Series resistance (ESR)"),
+            Parasitic("lser", Unit.Henry, "Series inductance (ESL)"),
+            Parasitic("rpar", Unit.Ohm, "Parallel resistance, for leakage; none when empty or 0"),
+            Parasitic("cpar", Unit.Farad, "Parallel capacitance"),
         ],
         "{name} {nodes} {value}{?ic: ic={ic}}")
-    { Description = "Capacitor" };
+    {
+        Description = "Capacitor",
+        DialectTemplates = ImmutableDictionary.CreateRange([KeyValuePair.Create("ltspice", SpiceTemplate.Parse("{name} {nodes} {value}{?ic: ic={ic}}{?rser: Rser={rser}}{?lser: Lser={lser}}{?rpar: Rpar={rpar}}{?cpar: Cpar={cpar}}"))]),
+    };
 
     public static ComponentDefinition Inductor { get; } = new(
         SourceId, "inductor", "L", TwoPinVertical,
         [
             new("value", Unit: Unit.Henry, Required: true, Description: "Inductance"),
             new("ic", Unit: Unit.Ampere, Description: "Initial current, used with UIC"),
-            new("rser", Unit: Unit.Ohm, Description: "Series resistance (LTspice only; LTspice uses 1 mΩ when it is not given)"),
             Tolerance,
+            Parasitic("rser", Unit.Ohm, "Series resistance of the winding. LTspice uses 1 mΩ when it is empty; enter 0 for none"),
+            Parasitic("rpar", Unit.Ohm, "Parallel resistance, for core losses; none when empty or 0"),
+            Parasitic("cpar", Unit.Farad, "Parallel capacitance of the winding"),
         ],
         "{name} {nodes} {value}{?ic: ic={ic}}")
     {
         Description = "Inductor",
-        DialectTemplates = ImmutableDictionary.CreateRange([KeyValuePair.Create("ltspice", SpiceTemplate.Parse("{name} {nodes} {value}{?ic: ic={ic}}{?rser: Rser={rser}}"))]),
+        DialectTemplates = ImmutableDictionary.CreateRange([KeyValuePair.Create("ltspice", SpiceTemplate.Parse("{name} {nodes} {value}{?ic: ic={ic}}{?rser: Rser={rser}}{?rpar: Rpar={rpar}}{?cpar: Cpar={cpar}}"))]),
     };
 
     public static ComponentDefinition VoltageSource { get; } = new(

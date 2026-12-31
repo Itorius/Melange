@@ -11,7 +11,7 @@ internal sealed record NgspiceSignal(IReadOnlyList<string> Vectors, IReadOnlyLis
 
 /// <summary>
 /// The signals of a circuit in ngspice's names. ngspice knows the current through sources and inductors only, so Melange puts a
-/// source of 0 V, an ammeter, in front of the pins of other parts. It is called <c>Vmelange_i_R1</c>; for a transistor there is one
+/// source of 0 V, an ammeter, in front of the pins of other parts, and of an inductor with something in parallel to it. It is called <c>Vmelange_i_R1</c>; for a transistor there is one
 /// per pin, such as <c>Vmelange_ic_Q1</c>, and for a block too, such as <c>Vmelange_ix_X1__out</c>. <see cref="Melange.Results.Ngspice.NgspiceRawReader"/> gives their currents the names LTspice uses.
 /// </summary>
 internal sealed partial class NgspiceSignals
@@ -26,7 +26,7 @@ internal sealed partial class NgspiceSignals
     }
 
     /// <summary>The currents to measure at a part's nodes in the order its line has them; empty when ngspice knows them or has no way to.</summary>
-    public static IReadOnlyList<string> AmmetersOf(string prefix) => prefix.ToUpperInvariant() switch
+    private static IReadOnlyList<string> AmmetersOf(string prefix) => prefix.ToUpperInvariant() switch
     {
         "R" or "C" or "D" or "B" or "I" or "F" or "G" or "S" or "W" => ["i"],
         "Q" => ["ic", "ib", "ie"],
@@ -39,7 +39,8 @@ internal sealed partial class NgspiceSignals
     /// The currents to measure at the nodes of a part, null where there is none. Those of a block are called by the pin: <c>ix__out</c>.
     /// </summary>
     public static IEnumerable<string?> AmmetersOf(NetlistElement element) =>
-        !IsBlock(element) ? AmmetersOf(element.Definition.SpicePrefix)
+        element.Definition.SpicePrefix.Equals("L", StringComparison.OrdinalIgnoreCase) && Parasitics.Of(element).HasParallel ? ["i"]
+        : !IsBlock(element) ? AmmetersOf(element.Definition.SpicePrefix)
         : element.Definition.Pins.Length != element.Nodes.Length ? []
         : element.Definition.Pins.Select((p, i) => PinName().IsMatch(p.Name) && !element.Definition.Pins.Take(i).Any(o => o.Name.Equals(p.Name, StringComparison.OrdinalIgnoreCase)) ? BlockKind + p.Name : null);
 
@@ -92,7 +93,7 @@ internal sealed partial class NgspiceSignals
                 continue;
             }
 
-            if (AmmetersOf(element.Definition.SpicePrefix).Contains(kind))
+            if (AmmetersOf(element).Contains(kind))
             {
                 var block = found[..(found.LastIndexOf(SourceMap.PathSeparator) + 1)];
                 vectors.Add($"i({DevicePath(block + AmmeterName(kind, element.Name))})");

@@ -43,6 +43,9 @@ public sealed partial class ParameterRowViewModel : ObservableObject
 
     public string Description => Parameter.Description ?? "";
 
+    /// <summary>The heading above the row, for the first one of a group; null for none.</summary>
+    public string? Heading { get; init; }
+
     /// <summary>Models to pick from, for a <c>model</c> parameter; empty otherwise.</summary>
     public IReadOnlyList<string> ModelChoices { get; }
 
@@ -563,7 +566,11 @@ public sealed partial class InspectorViewModel : ObservableObject
         {
             component.Properties.TryGetValue(parameter.Name, out var value);
             var choices = string.Equals(parameter.Name, "model", StringComparison.OrdinalIgnoreCase) ? models : [];
-            Parameters.Add(new ParameterRowViewModel(parameter, value, choices, (name, text) => SetParameter(component.Id, name, text), EditWaveform, Evaluate, CompleteValue));
+            var isFirst = Parameters.Count == 0 || Parameters[^1].Parameter.Group != parameter.Group;
+            Parameters.Add(new ParameterRowViewModel(parameter, value, choices, (name, text) => SetParameter(component.Id, name, text), EditWaveform, Evaluate, CompleteValue)
+            {
+                Heading = isFirst ? parameter.Group : null,
+            });
         }
 
         NotifyComponent();

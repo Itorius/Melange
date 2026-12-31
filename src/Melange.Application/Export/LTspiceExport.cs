@@ -368,6 +368,16 @@ public static partial class LTspiceExport
                 return;
             }
 
+            // LTspice's resistors have no parasitics; in a netlist they are parts of their own.
+            var written = definition.TemplateFor(dialect.Id).Names;
+            foreach (var parameter in definition.Parameters.Where(p => p.IsWritten && !written.Contains(p.Name)))
+            {
+                if (component.Properties.TryGetValue(parameter.Name, out var value) && !string.IsNullOrWhiteSpace(value))
+                {
+                    _report.Add(Diagnostic.Warning(ValueCode, $"{component.Designator}: {parameter.Name} ({value}) is not carried over.").For(component.Id));
+                }
+            }
+
             var words = line.Text.Split(' ');
             var printed = string.Join(' ', words.Skip(1).SkipWhile(w => w == Node)).Trim();
             if (printed.Contains(Node, StringComparison.Ordinal))

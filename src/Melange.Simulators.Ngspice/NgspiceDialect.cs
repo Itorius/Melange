@@ -263,8 +263,8 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
         {
             var problem = NgspiceElements.Problem(element);
             var adapted = NgspiceElements.Adapt(tolerances.Apply(element, sheet));
-            var resistance = NgspiceElements.SplitResistance(adapted);
-            var line = (resistance?.Element ?? adapted).Definition.Render(element.Origin.Object, element.Name, element.Nodes, (resistance?.Element ?? adapted).Properties, DialectId);
+            var parasitics = Parasitics.Of(adapted);
+            var line = adapted.Definition.Render(element.Origin.Object, element.Name, element.Nodes, Parasitics.Remove(adapted).Properties, DialectId);
             diagnostics.AddRange(line.Diagnostics.Where(d => d.Code == LibraryCodes.UnusedParameter));
             if (line.Text is null || problem is not null)
             {
@@ -281,6 +281,13 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
             // The line is the name, the nodes, and the rest.
             var words = line.Text.Split(' ');
             var extra = new List<string>();
+            var isResistor = element.Definition.SpicePrefix.Equals("R", StringComparison.OrdinalIgnoreCase);
+            if (isResistor)
+            {
+                // Before the ammeter: as in LTspice, the current of a resistor is that through its resistance.
+                AddParallel();
+            }
+
             if (analysis is not Noise)
             {
                 foreach (var (i, kind) in NgspiceSignals.AmmetersOf(element).Index())
@@ -296,12 +303,22 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
                 }
             }
 
-            if (resistance is { Resistance.Length: > 0 } series)
+            if (!isResistor)
             {
-                // LTspice's series resistance makes no noise.
-                var node = $"melange_rser_{element.Name}";
-                extra.Add($"Rmelange_rser_{element.Name} {node} {words[2]} {series.Resistance} noisy=0");
-                words[2] = node;
+                AddParallel();
+            }
+
+            // A capacitor starts at the voltage of its nodes, so those in front of it have to start where the net does. An inductor
+            // keeps its first end, which a coupling refers to.
+            if (element.Definition.SpicePrefix.Equals("C", StringComparison.OrdinalIgnoreCase))
+            {
+                AddSeries('R', Parasitics.SeriesResistanceParameter, parasitics.SeriesResistance, end: 1);
+                AddSeries('L', Parasitics.SeriesInductanceParameter, parasitics.SeriesInductance, end: 1);
+            }
+            else
+            {
+                AddSeries('R', Parasitics.SeriesResistanceParameter, parasitics.SeriesResistance, end: 2);
+                AddSeries('L', Parasitics.SeriesInductanceParameter, parasitics.SeriesInductance, end: 2);
             }
 
             var statement = string.Join(' ', words) + tolerances.PassedBy(element, sheet);
@@ -314,6 +331,40 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
             foreach (var added in extra)
             {
                 text.Line(added, element.Origin);
+            }
+
+            void AddParallel()
+            {
+                if (parasitics.ParallelResistance is { } resistance)
+                {
+                    extra.Add($"R{Parasitics.Added}{Parasitics.ParallelResistanceParameter}_{element.Name} {words[1]} {words[2]} {resistance} noisy=0");
+                }
+
+                if (parasitics.ParallelCapacitance is { } capacitance)
+                {
+                    extra.Add($"C{Parasitics.Added}{Parasitics.ParallelCapacitanceParameter}_{element.Name} {words[1]} {words[2]} {capacitance}");
+                }
+            }
+
+            // Puts one between the part and the node at an end of it.
+            void AddSeries(char letter, string kind, string? value, int end)
+            {
+                if (value is null)
+                {
+                    return;
+                }
+
+                var node = $"{Parasitics.Added}{kind}_{element.Name}";
+                var (first, second) = end == 1 ? (words[1], node) : (node, words[2]);
+
+                // LTspice's parasitic resistances make no noise.
+                extra.Add($"{letter}{node} {first} {second} {value}{(letter == 'R' ? " noisy=0" : "")}");
+                if (end == 1)
+                {
+                    behind.Add((sheet, element.Nodes[0], node));
+                }
+
+                words[end] = node;
             }
         }
     }

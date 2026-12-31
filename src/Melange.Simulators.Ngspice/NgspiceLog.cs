@@ -167,6 +167,6 @@ public static partial class NgspiceLog
     [GeneratedRegex(@"^(fatal error|error: fatal error in ngspice)|simulation\(s\) aborted|interrupted due to error", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Consequence();
 
-    [GeneratedRegex(@"\A[vr]melange_[a-z]+_", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[vrlc]melange_[a-z]+_", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Added();
 }
