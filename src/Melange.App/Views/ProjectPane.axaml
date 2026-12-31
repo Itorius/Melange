@@ -35,9 +35,11 @@
     </Style>
   </UserControl.Styles>
   <DockPanel Margin="4,6">
-    <TextBlock DockPanel.Dock="Bottom" x:Name="RunsTotal" Text="{Binding Total}" Classes="caption" Margin="8,6,8,0"
-               ToolTip.Tip="Runs are kept in the project folder until you delete them. Hold Ctrl or Shift and click to select several."
-               IsVisible="{Binding Total, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <DockPanel DockPanel.Dock="Bottom" x:Name="RunsBar" Margin="8,6,4,0" IsVisible="{Binding Total, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+      <Button DockPanel.Dock="Right" x:Name="DeleteAllButton" Content="Delete all…" Command="{Binding DeleteAllCommand}" ToolTip.Tip="Delete all runs from the project folder" />
+      <TextBlock x:Name="RunsTotal" Text="{Binding Total}" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                 ToolTip.Tip="Runs are kept in the project folder until you delete them. Hold Ctrl or Shift and click to select several." />
+    </DockPanel>
     <!-- What can be done with several runs at once. -->
     <DockPanel DockPanel.Dock="Bottom" x:Name="PickedBar" Margin="8,6,4,0" IsVisible="{Binding HasSeveralRuns}">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">

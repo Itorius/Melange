@@ -111,6 +111,10 @@ public sealed partial class ProjectPaneViewModel : ObservableObject
     [RelayCommand]
     private Task DeletePickedAsync() => _history.DeleteRunsAsync(PickedRuns);
 
+    /// <summary>Deletes all runs of the project, also those of simulations that are gone, after asking once.</summary>
+    [RelayCommand]
+    private Task DeleteAllAsync() => _history.DeleteRunsAsync([.. _history.Runs]);
+
     partial void OnSelectedChanged(ProjectNode? value)
     {
         // The Log pane shows the output of the run that is picked here.

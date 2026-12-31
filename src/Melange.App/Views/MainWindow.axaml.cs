@@ -78,7 +78,7 @@ public sealed partial class MainWindow : Window, ICommandHost
             RevealFolder = OpenWithSystemAsync,
             ConfirmDelete = async runs => await (runs is [var run]
                 ? ChoiceDialog.AskAsync(this, "Melange", $"Delete the run of {run.Profile} from {run.Started}?", $"Its netlist, log and results ({run.Size}) are removed from the project folder.", "Delete", "Cancel")
-                : ChoiceDialog.AskAsync(this, "Melange", $"Delete {runs.Count} runs?", $"Their netlists, logs and results ({RunHistoryViewModel.FormatSize(runs.Sum(r => r.Record.SizeInBytes))}) are removed from the project folder.", "Delete", "Cancel")).ConfigureAwait(true) == 0,
+                : ChoiceDialog.AskAsync(this, "Melange", $"Delete {(runs.Count == History!.Runs.Count ? "all " : "")}{runs.Count} runs?", $"Their netlists, logs and results ({RunHistoryViewModel.FormatSize(runs.Sum(r => r.Record.SizeInBytes))}) are removed from the project folder.", "Delete", "Cancel")).ConfigureAwait(true) == 0,
             ReportError = (title, message) => ViewModel?.Notifications.Error(title, message),
         };
         Log = new LogPaneViewModel(History, Run);
