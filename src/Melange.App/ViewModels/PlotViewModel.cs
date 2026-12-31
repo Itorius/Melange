@@ -165,6 +165,8 @@ public sealed partial class PlotViewModel : ObservableObject
 
     /// <summary>Whether the phase was turned by 180° for the margins, because the loop gain was measured with its sign turned around.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CriticalPoint))]
+    [NotifyPropertyChangedFor(nameof(HasCriticalNote))]
     public partial bool IsResponseInverted { get; private set; }
 
     /// <summary>The totals of a noise analysis, a row per selected step.</summary>
@@ -322,10 +324,8 @@ public sealed partial class PlotViewModel : ObservableObject
                 ComparedKeys = keys;
                 ColoursBySteps = bySteps;
                 (YUnit, Y2Unit, Y3Unit) = (axes.Left, axes.Right, axes.Below);
-                foreach (var item in Legend)
-                {
-                    item.AxisNote = item.IsHidden ? "" : axes.Of(item) switch { PlotAxis.Right => "right axis", PlotAxis.Below => "below", _ => "" };
-                }
+                _axes = axes;
+                UpdateAxisNotes();
             }
         }
         finally
@@ -356,7 +356,7 @@ public sealed partial class PlotViewModel : ObservableObject
         IReadOnlyList<Distortion?> distortion = [];
         var unit = "";
         var steps = MeasuredSteps;
-        if (ShowCursors && HasPhase && CursorVector is { } name && Legend.FirstOrDefault(v => v.Name == name) is { Vector.IsComplex: true } item)
+        if ((ShowCursors || ShowsNyquist) && HasPhase && CursorVector is { } name && Legend.FirstOrDefault(v => v.Name == name) is { Vector.IsComplex: true } item)
         {
             IReadOnlyList<StepRange> ranges = IsStepped ? [.. steps.Select(s => s.Step)] : Plot.Steps;
             try
@@ -404,7 +404,7 @@ public sealed partial class PlotViewModel : ObservableObject
             NoiseRows = [.. (_noise ?? [])
                 .Where(n => !IsStepped || steps.Any(s => s.Step.Index == n.Step.Index))
                 .Select(n => NoiseRow.Of(IsStepped ? Steps[n.Step.Index].Label : "", n, v => Find(v.Name)?.DisplayName ?? v.Name))];
-            Response = [.. measured.Select((r, i) => ResponseRow.Of(IsStepped ? steps[i].Label : "", r))];
+            Response = !ShowCursors ? [] : [.. measured.Select((r, i) => ResponseRow.Of(IsStepped ? steps[i].Label : "", r))];
             IsResponseInverted = measured.Any(r => r.IsInverted && (r.PhaseMargin ?? r.GainMargin) is not null);
         }
     }

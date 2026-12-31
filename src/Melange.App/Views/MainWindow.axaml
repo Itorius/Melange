@@ -200,6 +200,8 @@
                       IsChecked="{Binding SelectedPlot.ShowCursors, Mode=TwoWay, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.HasScale, FallbackValue=False}" />
             <MenuItem Header="_Logarithmic x axis" x:Name="LogXItem" x:DataType="vm:ResultsViewModel" cmd:Cmd.Id="plot.toggleLogX" ToggleType="CheckBox"
                       IsChecked="{Binding SelectedPlot.XLogarithmic, Mode=TwoWay, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanUseLogX, FallbackValue=False}" />
+            <MenuItem Header="_Nyquist plot" x:Name="NyquistItem" x:DataType="vm:ResultsViewModel" cmd:Cmd.Id="plot.toggleNyquist" ToggleType="CheckBox"
+                      IsChecked="{Binding SelectedPlot.IsNyquist, Mode=TwoWay, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.HasPhase, FallbackValue=False}" />
             <MenuItem Header="Spectru_m (FFT)" x:Name="SpectrumItem" x:DataType="vm:ResultsViewModel" cmd:Cmd.Id="plot.toggleSpectrum" ToggleType="CheckBox"
                       IsChecked="{Binding SelectedPlot.IsSpectrum, Mode=TwoWay, FallbackValue=False}" IsEnabled="{Binding SelectedPlot.CanShowSpectrum, FallbackValue=False}" />
             <Separator />

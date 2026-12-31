@@ -28,8 +28,10 @@ public sealed partial class PlotViewModel
     /// <summary>What the screen says about the traces next to the legend.</summary>
     public IReadOnlyList<string> PictureNotes =>
     [
-        .. HasPhase && !StackedAxes ? ["Dashed: phase, on the right axis"] : Array.Empty<string>(),
+        .. ShowsBode && !StackedAxes ? ["Dashed: phase, on the right axis"] : Array.Empty<string>(),
         .. !HasPhase && Legend.Where(v => v.AxisNote.StartsWith("right", StringComparison.Ordinal)).Select(v => v.DisplayName).ToList() is { Count: > 0 } right ? [$"On the right axis: {string.Join(", ", right)}"] : Array.Empty<string>(),
+        .. ShowsNyquist ? ["Faint: at negative frequencies. The dashed circle is a gain of 1"] : Array.Empty<string>(),
+        .. HasCriticalNote ? [CriticalNote] : Array.Empty<string>(),
         .. IsToleranceRun ? [SpreadText] : Array.Empty<string>(),
         .. ComparisonNote is { } note ? [note] : Array.Empty<string>(),
     ];
@@ -39,6 +41,7 @@ public sealed partial class PlotViewModel
 
     /// <summary>
     /// Writes what is shown now as CSV: every sample of the plotted traces, not only those in view, or the table of values.
+    /// Of a Nyquist plot, the real and imaginary parts instead of magnitude and phase.
     /// What to write is fixed at once, on the UI thread; the action can run on any other.
     /// </summary>
     public Action<Stream> PrepareCsv()
@@ -52,8 +55,9 @@ public sealed partial class PlotViewModel
         var steps = Plot.Steps;
         var shown = Legend.Where(v => !v.IsHidden && !v.HasProblem).Select(v => (v.DisplayName, v.Vector, Item: v)).ToList();
         var runs = ExportedRuns;
+        var cartesian = ShowsNyquist;
         var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [Melange.Netlist.ToleranceRuns.RunParameter] = "run" };
         return output => CsvExport.WriteCurves(output, scale,
-            [.. shown.Select(v => new CsvCurve(v.DisplayName, v.Vector, v.Vector.IsComplex ? v.Item.Phase(steps) : null))], runs, names);
+            [.. shown.Select(v => new CsvCurve(v.DisplayName, v.Vector, v.Vector.IsComplex && !cartesian ? v.Item.Phase(steps) : null, cartesian))], runs, names);
     }
 }

@@ -7,7 +7,8 @@ namespace Melange.Results;
 /// <param name="Name">The name, such as <c>V(out)</c>.</param>
 /// <param name="Vector">Its values; complex ones (AC) become a magnitude in dB and a phase.</param>
 /// <param name="Phase">The phase in degrees of a complex vector; null gives each point's own, between -180 and 180.</param>
-public sealed record CsvCurve(string Name, ResultVector Vector, ResultVector? Phase = null);
+/// <param name="Cartesian">Whether complex values become a real and an imaginary part instead.</param>
+public sealed record CsvCurve(string Name, ResultVector Vector, ResultVector? Phase = null, bool Cartesian = false);
 
 /// <summary>
 /// Writes results as CSV (docs/architecture/06-results.md): a header with units, a row per sample, a point for the decimal
@@ -42,7 +43,12 @@ public static class CsvExport
         header.Add(Named(scale.Name, scale.Unit));
         foreach (var curve in curves)
         {
-            if (curve.Vector.IsComplex)
+            if (curve.Vector.IsComplex && curve.Cartesian)
+            {
+                header.Add(Named(curve.Name + " real", curve.Vector.Unit));
+                header.Add(Named(curve.Name + " imaginary", curve.Vector.Unit));
+            }
+            else if (curve.Vector.IsComplex)
             {
                 header.Add(Named(curve.Name, "dB"));
                 header.Add(Named(curve.Name + " phase", "deg"));
@@ -74,6 +80,12 @@ public static class CsvExport
                     if (curve.Vector.IsComplex)
                     {
                         var value = curve.Vector.GetComplex(i);
+                        if (curve.Cartesian)
+                        {
+                            row.Append(Number(value.Real)).Append(',').Append(Number(value.Imaginary));
+                            continue;
+                        }
+
                         row.Append(Number(20 * Math.Log10(value.Magnitude))).Append(',').Append(Number(curve.Phase is { } phase ? phase[i] : value.Phase * 180 / Math.PI));
                     }
                     else

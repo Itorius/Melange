@@ -23,8 +23,8 @@ or [ngspice](https://ngspice.sourceforge.io), which you install separately. QSPI
   installation or from a manufacturer's SPICE model file.
 - **Analyses:** operating point, DC sweep, AC, transient and noise, with parameter and temperature sweeps, measurements,
   random tolerances and worst case.
-- **Results:** live plots while a simulation runs, cursors, expressions, spectrum and distortion, gain and phase margin, and
-  earlier runs drawn over the current one. Click a wire or a part to plot its voltage or current.
+- **Results:** live plots while a simulation runs, cursors, expressions, spectrum and distortion, Nyquist plots, gain and phase margin,
+  and earlier runs drawn over the current one. Click a wire or a part to plot its voltage or current.
 - **Optimizer:** finds part values that reach a goal, such as a cutoff frequency, from standard series if you like.
 - **LTspice files:** import and export `.asc` schematics, and open any `.raw` file from LTspice or ngspice.
 - **Export:** schematics as PDF, SVG or PNG, plots as images or PDF, and data as CSV.

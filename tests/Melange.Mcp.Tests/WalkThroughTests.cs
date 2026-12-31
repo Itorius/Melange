@@ -75,6 +75,23 @@ public class WalkThroughTests
     }
 
     [Fact]
+    public async Task An_ac_signal_is_drawn_as_a_nyquist_plot()
+    {
+        await using var agent = await Agent.StartAsync();
+        await agent.BuildRcAsync();
+        await agent.Call("run_simulation");
+        string[] signals = ["V(out)"];
+
+        var svg = await agent.Raw("render_plot", new { signals, format = "svg", nyquist = true });
+        Assert.False(svg.IsError is true, Agent.Text(svg));
+        Assert.Contains("negative", Agent.Text(svg), StringComparison.Ordinal);
+
+        string[] real = ["mag(V(out))"];
+        Assert.Contains("not complex", await agent.Fails("render_plot", new { signals = real, nyquist = true }), StringComparison.Ordinal);
+        Assert.Contains("no points", await agent.Fails("render_plot", new { signals, nyquist = true, from = 1e15 }), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task What_was_built_is_there_after_saving_and_opening_again()
     {
         await using var agent = await Agent.StartAsync();

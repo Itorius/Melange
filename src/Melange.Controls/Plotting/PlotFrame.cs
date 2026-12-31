@@ -62,6 +62,17 @@ internal sealed record CursorMark(double X, double MarkerY, string Label, Color 
 /// <summary>A pane of its own below the plot, with its axis on the left.</summary>
 internal sealed record PaneFrame(Rect Area, AxisRange Y, IReadOnlyList<Tick> Ticks, string Unit);
 
+/// <summary>What a Nyquist plot shows besides its curves, in pixels.</summary>
+/// <param name="UnitCircle">The circle of gain 1, where it is near the view: x0, y0, x1, y1, ... with NaN between its parts.</param>
+/// <param name="Critical">The point that must not be encircled; null when it is outside the view.</param>
+/// <param name="CriticalLabel">Its value.</param>
+/// <param name="Arrows">Triangles on the curves that point to higher frequencies.</param>
+/// <param name="Points">Marked points of curves: the cursors, and the one under the pointer.</param>
+internal sealed record NyquistMarks(float[] UnitCircle, Point? Critical, string CriticalLabel, IReadOnlyList<(float[] Corners, Color Color)> Arrows, IReadOnlyList<PointMark> Points);
+
+/// <summary>A marked point of a curve. A cursor's label is on a tag, and a frequency's beside the point.</summary>
+internal sealed record PointMark(Point At, string Label, Color Color, bool IsCursor);
+
 /// <summary>
 /// Everything one frame draws, computed on the UI thread and then painted on the render thread.
 /// Immutable once built. With a <see cref="LowerArea"/>, the right axis' traces are drawn there, against
@@ -88,4 +99,5 @@ internal sealed record PlotFrame(
     string? Stats = null,
     Rect? LowerArea = null,
     IReadOnlyList<BandArea>? Bands = null,
-    PaneFrame? Below = null);
+    PaneFrame? Below = null,
+    NyquistMarks? Nyquist = null);

@@ -8,6 +8,14 @@
              xmlns:cmd="using:Melange.App.Commands"
              x:Class="Melange.App.Views.PlotView"
              x:DataType="vm:PlotViewModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="ReadoutRow" x:DataType="plot:ReadoutRow">
+      <StackPanel Margin="0,0,16,4" MinWidth="110">
+        <TextBlock Text="{Binding Label}" Classes="muted" />
+        <TextBlock Text="{Binding Value}" Classes="mono" TextWrapping="Wrap" />
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
   <UserControl.Styles>
     <Style Selector="TextBlock.hidden">
       <Setter Property="Opacity" Value="0.4" />
@@ -94,20 +102,21 @@
                   </ComboBox.ItemTemplate>
                 </ComboBox>
               </WrapPanel>
-              <ItemsControl x:Name="ReadoutRows" ItemsSource="{Binding #Plot.Readout.Rows, FallbackValue={x:Null}}">
+              <ItemsControl x:Name="ReadoutRows" ItemsSource="{Binding #Plot.Readout.Rows, FallbackValue={x:Null}}" IsVisible="{Binding !ShowsNyquist, FallbackValue=True}"
+                            ItemTemplate="{StaticResource ReadoutRow}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
                     <WrapPanel />
                   </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="plot:ReadoutRow">
-                    <StackPanel Margin="0,0,16,4" MinWidth="110">
-                      <TextBlock Text="{Binding Label}" Classes="muted" />
-                      <TextBlock Text="{Binding Value}" Classes="mono" />
-                    </StackPanel>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <ItemsControl x:Name="NyquistReadoutRows" ItemsSource="{Binding #Nyquist.Readout}" IsVisible="{Binding ShowsNyquist, FallbackValue=False}"
+                            ItemTemplate="{StaticResource ReadoutRow}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
               </ItemsControl>
             </DockPanel>
           </Border>
@@ -196,20 +205,27 @@
           <Button Classes="icon" x:Name="ZoomToFitButton" cmd:Cmd.Id="view.zoomToFit">
             <mc:Icon Data="{StaticResource Icon.Scan}" />
           </Button>
-          <ToggleButton Classes="icon" x:Name="LogXToggle"
+          <ToggleButton Classes="icon" x:Name="LogXToggle" IsVisible="{Binding !ShowsNyquist, FallbackValue=True}"
                         IsChecked="{Binding XLogarithmic, FallbackValue=False}" IsEnabled="{Binding CanUseLogX, FallbackValue=False}"
                         cmd:Cmd.Id="plot.toggleLogX">
             <TextBlock Text="log" Classes="mono" FontSize="{DynamicResource MelangeFontSizeDense}" FontWeight="SemiBold" />
           </ToggleButton>
-          <ToggleButton Classes="icon" x:Name="StackedToggle" IsVisible="{Binding HasPhase, FallbackValue=False}"
+          <ToggleButton Classes="icon" x:Name="StackedToggle" IsVisible="{Binding ShowsBode, FallbackValue=False}"
                         IsChecked="{Binding StackedAxes, FallbackValue=False}" cmd:Cmd.Id="plot.toggleBodePanes">
             <mc:Icon Data="{StaticResource Icon.Rows2}" />
+          </ToggleButton>
+          <Button Classes="icon" x:Name="CriticalPointButton" IsVisible="{Binding ShowsNyquist, FallbackValue=False}" cmd:Cmd.Id="plot.zoomToCriticalPoint">
+            <mc:Icon Data="{StaticResource Icon.LocateFixed}" />
+          </Button>
+          <ToggleButton Classes="icon" x:Name="NyquistToggle" IsVisible="{Binding HasPhase, FallbackValue=False}"
+                        IsChecked="{Binding IsNyquist, FallbackValue=False}" cmd:Cmd.Id="plot.toggleNyquist">
+            <mc:Icon Data="{StaticResource Icon.Orbit}" />
           </ToggleButton>
           <ToggleButton Classes="icon" x:Name="SpectrumToggle" IsVisible="{Binding CanShowSpectrum, FallbackValue=False}"
                         IsChecked="{Binding IsSpectrum, FallbackValue=False}" cmd:Cmd.Id="plot.toggleSpectrum">
             <mc:Icon Data="{StaticResource Icon.AudioLines}" />
           </ToggleButton>
-          <ToggleButton Classes="icon" x:Name="EveryRunToggle" IsVisible="{Binding IsToleranceRun, FallbackValue=False}"
+          <ToggleButton Classes="icon" x:Name="EveryRunToggle" IsVisible="{Binding CanShowBand, FallbackValue=False}"
                         IsChecked="{Binding ShowsEveryRun, FallbackValue=False}" cmd:Cmd.Id="plot.toggleEveryRun">
             <mc:Icon Data="{StaticResource Icon.ChartArea}" />
           </ToggleButton>
@@ -259,6 +275,9 @@
       <!-- Which run is drawn dashed over this one, and what it does not have. -->
       <TextBlock DockPanel.Dock="Top" x:Name="ComparisonNote" Text="{Binding ComparisonNote, FallbackValue={x:Null}}" Classes="muted" Margin="78,2,18,0" TextWrapping="Wrap"
                  IsVisible="{Binding HasComparisonNote, FallbackValue=False}" />
+      <!-- Why a Nyquist plot marks +1. -->
+      <TextBlock DockPanel.Dock="Top" x:Name="CriticalNote" Text="{Binding CriticalNote, FallbackValue={x:Null}}" Classes="muted" Margin="78,2,18,0" TextWrapping="Wrap"
+                 IsVisible="{Binding HasCriticalNote, FallbackValue=False}" />
       <!-- A tolerance analysis: what the band is, and one run to look at with its part values. -->
       <StackPanel DockPanel.Dock="Top" x:Name="SpreadPanel" Margin="78,2,18,2" Spacing="4" IsVisible="{Binding IsToleranceRun, FallbackValue=False}">
         <TextBlock Text="{Binding SpreadText, FallbackValue=''}" Classes="muted" TextWrapping="Wrap" />
@@ -294,7 +313,8 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
       <Panel>
-        <plot:WaveformPlot x:Name="Plot" HandlesShortcutKeys="False" ShowFrameTime="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ShowFrameTime, FallbackValue=False}" Traces="{Binding Traces, FallbackValue={x:Null}}"
+        <!-- Both plots have the same traces and cursors; the hidden one keeps up without drawing. -->
+        <plot:WaveformPlot x:Name="Plot" IsVisible="{Binding !ShowsNyquist, FallbackValue=True}" HandlesShortcutKeys="False" ShowFrameTime="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ShowFrameTime, FallbackValue=False}" Traces="{Binding Traces, FallbackValue={x:Null}}"
                            ShowCursors="{Binding ShowCursors, FallbackValue=False}"
                            StackedAxes="{Binding ShowsTwoPanes, FallbackValue=False}"
                            XLogarithmic="{Binding XLogarithmic, FallbackValue=False}"
@@ -303,6 +323,11 @@
                            Y3Unit="{Binding Y3Unit, FallbackValue=''}"
                            XUnit="{Binding XUnit, FallbackValue=''}" YUnit="{Binding YUnit, FallbackValue=''}"
                            Message="{Binding Message, FallbackValue={x:Null}}" />
+        <plot:NyquistPlot x:Name="Nyquist" IsVisible="{Binding ShowsNyquist, FallbackValue=False}" Traces="{Binding Traces, FallbackValue={x:Null}}"
+                          ShowCursors="{Binding ShowCursors, FallbackValue=False}"
+                          Cursor1="{Binding #Plot.Cursor1, Mode=TwoWay}" Cursor2="{Binding #Plot.Cursor2, Mode=TwoWay}"
+                          CriticalPoint="{Binding CriticalPoint, FallbackValue=-1}"
+                          Message="{Binding Message, FallbackValue={x:Null}}" />
       </Panel>
     </DockPanel>
 

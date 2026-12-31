@@ -69,6 +69,7 @@ public sealed partial class PlotViewModel
         if (IsToleranceRun != tolerance)
         {
             OnPropertyChanged(nameof(IsToleranceRun));
+            OnPropertyChanged(nameof(CanShowBand));
             OnPropertyChanged(nameof(StepsTitle));
         }
 
