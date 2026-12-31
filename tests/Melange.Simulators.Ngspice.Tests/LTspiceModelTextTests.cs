@@ -78,10 +78,11 @@ public class LTspiceModelTextTests
     [Fact]
     public void A_small_MOSFET_has_its_resistances_as_parts_of_their_own()
     {
-        var lines = Lines("M1 d g s s MX m=2", ".model MX VDMOS(Vto=.3 kp=100m is=0 rd=10 rds=1Meg subthres=100u)");
+        var lines = Lines("M1 d g s s MX m=2 temp=27", ".model MX VDMOS(Vto=.3 kp=100m is=0 rd=10 rds=1Meg subthres=100u)");
         Assert.Contains("Rmelange_M1_rd d melange_M1_rd {5}", lines);
         Assert.Contains("Rmelange_M1_rds d s {500000}", lines);
         Assert.Contains("/0.04288", Assert.Single(lines, l => l.StartsWith("Bmelange_M1 melange_M1_rd s I=", StringComparison.Ordinal)), StringComparison.Ordinal);
+        Assert.DoesNotContain(lines, l => l.Contains("temper", StringComparison.Ordinal));
     }
 
     [Fact]

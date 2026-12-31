@@ -1020,7 +1020,7 @@ internal sealed partial class LTspiceModelText
     /// Such a MOSFET as a source. ngspice's own one has a body diode also when it should have none, leaves out lambda when the current
     /// flows backwards, and finds no solution without capacitances when it has as little subthreshold current as here.
     /// </summary>
-    private void WritePlainMosfet(string name, List<string> nodes, LTspiceModel model, Term count)
+    private void WritePlainMosfet(string name, List<string> nodes, LTspiceModel model, Term count, Term? temperature)
     {
         _leavesOutNoise = true;
         var isP = model.Has("pchan");
@@ -1057,13 +1057,14 @@ internal sealed partial class LTspiceModelText
         var above = soft * new Term(null, $"(max({u},0)+ln(1+exp(-abs({u}))))");
         var part = $"max(min({Get("mtriode", 1) * new Term(null, v)},{above}),-{above})";
         var gain = count * Get("kp", 1) * ((Term)1 + (Get("lambda", 0) * new Term(null, $"abs({v})")));
+        var mobility = temperature?.Number == 27 ? "" : $"*exp(-1.5*ln(({temperature?.Text ?? "temper"}+273.15)/300.15))";
         var (plus, minus) = isP ? (source, drain) : (drain, source);
-        Line($"B{Added}{name} {plus} {minus} I={LTspiceFormula.Gmin.ToString("R", CultureInfo.InvariantCulture)}*{v}+{gain}*{part}*({above}-abs({part})/2)*exp(-1.5*ln((temper+273.15)/300.15))");
+        Line($"B{Added}{name} {plus} {minus} I={LTspiceFormula.Gmin.ToString("R", CultureInfo.InvariantCulture)}*{v}+{gain}*{part}*({above}-abs({part})/2){mobility}");
         var saturation = Get("is", 1e-14);
         if (!saturation.IsZero)
         {
             var diode = $"{Added}body_{name}";
-            Line($"D{Added}{name} {minus} {plus} {diode}\n.model {diode} D(is={{{count * saturation}}} n={{{Get("n", 1)}}})");
+            Line($"D{Added}{name} {minus} {plus} {diode}{(temperature is { } own ? $" temp={{{own}}}" : "")}\n.model {diode} D(is={{{count * saturation}}} n={{{Get("n", 1)}}})");
         }
     }
 
@@ -1086,10 +1087,14 @@ internal sealed partial class LTspiceModelText
 
         var nodes = Nodes(words, count);
         var model = _scope.FindModel(words[count + 1], letter == 'Z' ? 'J' : letter);
-        if (model is not null && IsPlainMosfet(model) && words.Skip(count + 2).All(w => Ratings.Contains(w.Split('=')[0]) || w.StartsWith("m=", StringComparison.OrdinalIgnoreCase)))
+        if (model is not null && IsPlainMosfet(model))
         {
-            WritePlainMosfet(name, nodes, model, words.Skip(count + 2).LastOrDefault(w => w.StartsWith("m=", StringComparison.OrdinalIgnoreCase)) is { } m ? TermOf(m[2..]) : 1);
-            return;
+            string? Own(string start) => words.Skip(count + 2).LastOrDefault(w => w.StartsWith(start, StringComparison.OrdinalIgnoreCase))?[start.Length..];
+            if (words.Skip(count + 2).All(w => w.Split('=')[0].ToUpperInvariant() is "M" or "TEMP" || Ratings.Contains(w.Split('=')[0])))
+            {
+                WritePlainMosfet(name, nodes, model, Own("m=") is { } m ? TermOf(m) : 1, Own("temp=") is { } temperature ? TermOf(temperature) : null);
+                return;
+            }
         }
 
         var rest = words.Skip(count + 2).Where(w => !Ratings.Contains(w)).Select(w => w.Contains('=', StringComparison.Ordinal) ? Assignment(w) : w.Equals("off", StringComparison.OrdinalIgnoreCase) ? w : Value(w));
