@@ -31,7 +31,7 @@ internal sealed partial class LTspiceModelText
     /// <summary>What LTspice shows in its model picker, or uses for a part's rating.</summary>
     private static readonly HashSet<string> Ratings = new(StringComparer.OrdinalIgnoreCase)
     {
-        "mfg", "type", "iave", "ipk", "irms", "vpk", "vceo", "icrating", "vds", "qg", "pwr", "tol", "vrms", "esr", "noiseless", "tripdv", "tripdt",
+        "mfg", "type", "iave", "ipk", "irms", "vpk", "vceo", "icrating", "vds", "qg", "pwr", "tol", "vrms", "esr", "noiseless", "nojacob", "tripdv", "tripdt",
     };
 
     private static readonly HashSet<string> IdealDiode = ["ron", "roff", "vfwd", "vrev", "rrev", "ilimit", "revilimit", "epsilon", "revepsilon"];
@@ -178,9 +178,10 @@ internal sealed partial class LTspiceModelText
         var words = LTspiceScope.Words(line);
         var nodes = words.Skip(2).TakeWhile(w => !w.Contains('=', StringComparison.Ordinal) && !IsParams(w)).Select(Node).ToList();
         var parameters = words.Skip(2 + nodes.Count).Where(w => !IsParams(w)).Select(Assignment).ToList();
-        if (parameters.Count > 0 && words[1].Contains('.', StringComparison.Ordinal))
+        if (words[1].Contains('.', StringComparison.Ordinal))
         {
-            // ngspice does not find such a name when it has parameters, so one without them stands in front.
+            // ngspice does not find such a name when it has parameters, so one without them stands in front. Lines that give
+            // parameters use the inner one.
             var inside = Added + Spelled(words[1]);
             Line($".subckt {words[1]} {string.Join(' ', nodes)}\nX1 {string.Join(' ', nodes)} {inside}\n.ends");
             words[1] = inside;
@@ -669,6 +670,21 @@ internal sealed partial class LTspiceModelText
         }
 
         nodes[0] = InSeries(name, nodes[0], extras);
+        if (rest.Count == 1 && rest[0].StartsWith('{') && TermOf(rest[0]) is var term && term.ToString().Contains("temper", StringComparison.Ordinal))
+        {
+            // Only behavioural sources know the temperature. The current of a voltage source stays that of the part with its name.
+            if (letter == 'I')
+            {
+                Line($"B{Added}{name} {nodes[0]} {nodes[1]} I={term}");
+            }
+            else
+            {
+                Line($"{name} {nodes[0]} {Added}{name}_warm 0\nB{Added}{name} {Added}{name}_warm {nodes[1]} V={term}");
+            }
+
+            return;
+        }
+
         Line($"{name} {nodes[0]} {nodes[1]} {string.Join(' ', rest.Select(SourceWord))}");
     }
 
@@ -1001,7 +1017,9 @@ internal sealed partial class LTspiceModelText
         }
 
         var nodes = Nodes(words, plain.Count - 1);
-        Line(string.Join(' ', [name, .. nodes, plain[^1], .. words.Skip(1 + plain.Count).Where(w => !IsParams(w)).Select(Assignment)]));
+        var parameters = words.Skip(1 + plain.Count).Where(w => !IsParams(w)).Select(Assignment).ToList();
+        var called = parameters.Count > 0 && plain[^1].Contains('.', StringComparison.Ordinal) ? Added + Spelled(plain[^1]) : plain[^1];
+        Line(string.Join(' ', [name, .. nodes, called, .. parameters]));
     }
 
     private void WriteSpecialFunction(string name, List<string> words)
@@ -1337,7 +1355,7 @@ internal sealed partial class LTspiceModelText
     private static partial Regex Braces();
 
     // The expression goes on until the next parameter.
-    [GeneratedRegex(@"^(?<kind>[IV])=(?<value>.+?)(?<extras>(\s+(rpar|cpar|rser|ic|tripdv|tripdt|laplace|window|nfft|mtol|delay|vprxover|m)=\S+|\s+noiseless)*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?<kind>[IV])=(?<value>.+?)(?<extras>(\s+(rpar|cpar|rser|ic|tripdv|tripdt|laplace|window|nfft|mtol|delay|vprxover|m)=\S+|\s+(noiseless|nojacob))*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BehaviouralValue();
 
     [GeneratedRegex(@"^table\s*(?<x>\{[^{}]*\})\s*=?\s*(?<points>.+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

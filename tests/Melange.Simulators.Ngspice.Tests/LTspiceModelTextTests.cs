@@ -122,6 +122,17 @@ public class LTspiceModelTextTests
         Assert.Contains("I=(0.001*V(0,a))", Assert.Single(model.Blocks).Text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("I1 a b {1m*temper}", "Bmelange_I1 a b I=(1m*temper)")]
+    [InlineData("V1 a b {1m*temper}", "V1 a melange_V1_warm 0")]
+    [InlineData("B1 a b I=V(a)*2 NoJacob", "B1 a b I=V(a)*2")]
+    public void Sources_are_written_in_words_that_ngspice_knows(string line, string written) =>
+        Assert.Contains(written, Lines(line));
+
+    [Fact]
+    public void A_model_may_end_with_a_bracket_that_it_does_not_open() =>
+        Assert.Contains(".model Q1 NPN(bf=100 cje=.5p)", Assert.Single(LTspiceModelText.Write(".model Q1 NPN bf=100 cje=.5p)\n").Blocks).Text, StringComparison.OrdinalIgnoreCase);
+
     [Fact]
     public void A_comment_with_a_hash_is_a_comment() => Assert.Null(LTspiceModelText.Write("*# made by someone\n.subckt Part a b\n*#\nR1 a b 1\n.ends\n").Problem);
 

@@ -175,6 +175,10 @@ internal sealed partial record LTspiceModel(string Name, string? Like, string Ty
         {
             text = text.EndsWith(')') ? text[1..^1] : text[1..];
         }
+        else if (text.EndsWith(')') && text.Count(c => c == ')') > text.Count(c => c == '('))
+        {
+            text = text[..^1];
+        }
 
         // Commas separate parameters too, but not inside an expression.
         var depth = 0;
