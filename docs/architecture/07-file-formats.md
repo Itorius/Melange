@@ -5,7 +5,7 @@
 | File | Extension | Content |
 |---|---|---|
 | Project | `.mproj` | List of sheets, the models file, the part files, simulation profiles and the active one, preferred simulator, plot layouts, named expressions, links to other result files |
-| Schematic sheet | `.msch` | One sheet: parameters, components, wires, labels, ports, texts, directives |
+| Schematic sheet | `.msch` | One sheet: parameters, couplings between inductors, components, wires, labels, ports, texts, directives |
 | Models | `library/models.lib` | The project's own `.model` and `.subckt` definitions, as plain SPICE text |
 | Part | `library/parts/*.mpart` | The project's copy of an imported part: reference, netlist template, pins, parameters, its symbol (as in an `.msym`) and its model, one string per line of SPICE text |
 | Symbol | `.msym` | Graphics + pins for one symbol. Used for `melange-basic` |
@@ -41,7 +41,7 @@ are in the user's own folder (`AppFolders.State`).
 - **Versioned**: every file has `"format": "melange.schematic"`, `"version": N`.
   Loading runs a chain of migrations `vN -> vN+1` on the JSON DOM before
   deserializing. A newer version than the app knows is opened read-only with a warning.
-- Version 2 of the sheet has parameters, version 2 of the project has models and version 3 parts. A file without them is still
+- Version 2 of the sheet has parameters and version 3 couplings, version 2 of the project has models and version 3 parts. A file without them is still
   written as the older version. A Melange that knows only that one opens the others read-only, instead of simulating without them.
 - A part file that is missing or cannot be read keeps the project from opening, like a sheet. Its template can only be the line of one
   part, so that it cannot bring other statements into the netlist.
@@ -119,7 +119,7 @@ project; the `.asc` is only read. `Melange.IO.Import.AscImporter` does the mappi
   the schematic, then next to the top one. A schematic that is missing or contains itself is reported and not followed.
 - What is set on a block (`SpiceLine` and so on, or the symbol's own values) becomes the block's parameters. LTspice does not
   need them declared on the sheet; the import adds them there. Analyses on such a sheet stay as comments.
-- `.param` lines become parameters of the sheet, and `.model` and `.subckt` texts the project's models
+- `K` lines become couplings of the inductors on the sheet, `.param` lines its parameters, and `.model` and `.subckt` texts the project's models
   ([03](03-schematic-model.md#parameters-and-models)).
 - Each analysis becomes a profile, also one that was switched off (LTspice keeps those as
   comments). `.step` lines go to every profile and `.meas` lines to the profiles of their analysis,
@@ -143,7 +143,7 @@ files it needs next to it. The project stays as it is. `Melange.Application.Expo
   netlist line has after its nodes. A prefix that a part has instead of its symbol's stays with it.
 - A sheet used as a block becomes a schematic and a symbol of type `BLOCK` with the same pins, `<name>-<block>.asc` and
   `.asy`. The block's parameters go on the symbol and its instances instead of a `.param` line, which would override them.
-- LTspice has no other place for parameters and models, so they become directives on the schematic.
+- LTspice has no other place for parameters, couplings and models, so they become directives on the schematic.
 - The active profile becomes directives. Other profiles become comments, as LTspice keeps analyses that are switched off,
   so that importing the file gives the profiles back.
 - LTspice has one top sheet: several go below each other. Names of nets stay those of Melange's netlist, and a net

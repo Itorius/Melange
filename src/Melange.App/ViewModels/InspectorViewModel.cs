@@ -132,7 +132,7 @@ public sealed partial class ParameterRowViewModel : ObservableObject
 /// <summary>
 /// The Inspector pane, driven by the editor's selection: one part shows its designator and parameters, with a model
 /// picker for semiconductors; a port or net label shows its name and settings; several objects show how many there are.
-/// With nothing selected it shows the parameters of the sheet.
+/// With nothing selected it shows the parameters of the sheet. Inductors have their couplings too.
 /// </summary>
 public sealed partial class InspectorViewModel : ObservableObject
 {
@@ -209,7 +209,7 @@ public sealed partial class InspectorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasSummary))]
     public partial bool HasSheet { get; private set; }
 
-    public bool HasSummary => HasNothing && !HasSheet;
+    public bool HasSummary => HasNothing && !HasSheet && !HasSeveralInductors;
 
     [ObservableProperty]
     public partial string SheetName { get; private set; } = "";
@@ -233,7 +233,7 @@ public sealed partial class InspectorViewModel : ObservableObject
 
     private double? Evaluate(string expression) => _editor.Parameters.Evaluate(expression);
 
-    private Completion CompleteValue(string text, int caret, bool all) => Completion.OfParameters(text, caret, _editor.Parameters.Names, all);
+    internal Completion CompleteValue(string text, int caret, bool all) => Completion.OfParameters(text, caret, _editor.Parameters.Names, all);
 
     private void ChangeSheetParameter(SheetParameterRowViewModel row, SheetParameter? parameter)
     {
@@ -517,6 +517,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         }
 
         ShowSheet(sheet);
+        ShowCouplings(sheet, selected);
         HasSheet = sheet is not null && selected.Count == 0;
         Summary = selected.Count switch
         {

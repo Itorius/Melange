@@ -105,6 +105,12 @@ internal sealed class SchematicPainter : IDisposable
 
         PaintTexts(canvas, frame, frame.Texts.Where(t => t.Layer is null));
 
+        foreach (var dot in frame.Dots)
+        {
+            _fill.Color = ToSkia(dot.Color);
+            canvas.DrawCircle(dot.At.X, dot.At.Y, Math.Max((float)SchematicFrame.DotRadius, pixel), _fill);
+        }
+
         var radius = Math.Max((float)SchematicFrame.JunctionRadius, 2 * pixel);
 
         if (ForPicture)

@@ -128,20 +128,23 @@ public sealed record RemovePart(ComponentRef Reference) : SchematicEdit
 /// <summary>What <see cref="MoveDefinitions"/> moved.</summary>
 public sealed record DefinitionMove(SchematicDocument Document, ImmutableArray<string> Parameters, ImmutableArray<string> Models)
 {
-    public bool IsEmpty => Parameters.IsEmpty && Models.IsEmpty;
+    /// <summary>The names of the couplings between inductors.</summary>
+    public ImmutableArray<string> Couplings { get; init; } = [];
+
+    public bool IsEmpty => Parameters.IsEmpty && Models.IsEmpty && Couplings.IsEmpty;
 }
 
 /// <summary>
 /// Takes the <c>.param</c>, <c>.model</c> and <c>.subckt</c> lines out of directives: parameters become those of their sheet, and
-/// models go to the project's library. The circuit stays the same. What would change it stays where it is: a second
-/// definition of a name, and a model on a sheet used as a block that uses the block's parameters or whose name means
+/// models go to the project's library. <c>K</c> lines become couplings of the inductors on their sheet. The circuit stays the same. What would change it stays where it is: a second
+/// definition of a name, a coupling of inductors that are not all on the sheet, and a model on a sheet used as a block that uses the block's parameters or whose name means
 /// something else on another sheet.
 /// </summary>
 /// <param name="Directives">The directives to look at; null for all.</param>
 /// <param name="Replace">Whether a definition replaces the one the sheet or project already has, as when the user types a new one.</param>
 public sealed partial record MoveDefinitions(ImmutableArray<ObjectId>? Directives = null, bool Replace = false) : SchematicEdit
 {
-    public override string Label => "Move parameters and models off the schematic";
+    public override string Label => "Move definitions off the schematic";
 
     public override SchematicDocument Apply(SchematicDocument document) => Move(document).Document;
 
@@ -153,6 +156,7 @@ public sealed partial record MoveDefinitions(ImmutableArray<ObjectId>? Directive
         ArgumentNullException.ThrowIfNull(document);
         var parameters = ImmutableArray.CreateBuilder<string>();
         var models = ImmutableArray.CreateBuilder<string>();
+        var couplings = ImmutableArray.CreateBuilder<string>();
         var hierarchy = SheetHierarchy.Of(document);
 
         // Models of the top level count everywhere already, so they come first.
@@ -163,6 +167,7 @@ public sealed partial record MoveDefinitions(ImmutableArray<ObjectId>? Directive
             {
                 var text = TakeModels(ref document, stay, directive.Text, models);
                 text = TakeParameters(ref document, id, text, parameters);
+                text = TakeCouplings(ref document, id, text, couplings);
                 if (text != directive.Text)
                 {
                     document = document.UpdateSheet(id, s => string.IsNullOrWhiteSpace(text) ? s.Without([directive.Id]) : s.With(directive with { Text = text }));
@@ -170,7 +175,7 @@ public sealed partial record MoveDefinitions(ImmutableArray<ObjectId>? Directive
             }
         }
 
-        return new DefinitionMove(document, parameters.ToImmutable(), models.ToImmutable());
+        return new DefinitionMove(document, parameters.ToImmutable(), models.ToImmutable()) { Couplings = couplings.ToImmutable() };
     }
 
     /// <param name="document">The document, which gets the models.</param>
@@ -290,6 +295,66 @@ public sealed partial record MoveDefinitions(ImmutableArray<ObjectId>? Directive
         return changed ? string.Join('\n', kept).Trim('\n') : text;
     }
 
+    private string TakeCouplings(ref SchematicDocument document, ObjectId sheet, string text, ImmutableArray<string>.Builder moved)
+    {
+        if (Subcircuit().IsMatch(text))
+        {
+            return text;
+        }
+
+        var kept = new List<string>();
+        var lines = BlockParameters.LogicalLines(text);
+        foreach (var line in lines)
+        {
+            var on = document.GetSheet(sheet);
+            if (Coupling(on, line) is not { } coupling)
+            {
+                kept.Add(line);
+                continue;
+            }
+
+            if (Replace && on.Couplings.Find(c => string.Equals(c.Name, coupling.Name, StringComparison.OrdinalIgnoreCase)) is { } known)
+            {
+                coupling = coupling with { Id = known.Id };
+            }
+
+            // Another sheet's K1 is in the way only where both simulate together, and the netlist sees to that.
+            if (SetCoupling.Problem(on, coupling) is not null)
+            {
+                kept.Add(line);
+                continue;
+            }
+
+            document = new SetCoupling(sheet, coupling.Id, coupling).Apply(document);
+            moved.Add(coupling.Name);
+        }
+
+        return kept.Count == lines.Count ? text : string.Join('\n', kept).Trim('\n');
+    }
+
+    /// <summary>The coupling a <c>K</c> line describes; null when it is another line, or names what is not one inductor of the sheet.</summary>
+    private static InductorCoupling? Coupling(Sheet sheet, string line)
+    {
+        if (CouplingLine().Match(string.Join(' ', line.Split('\n').Select((part, i) => part.Split(';')[0].TrimStart() is var code && i > 0 ? code.TrimStart('+') : code))) is not { Success: true } match)
+        {
+            return null;
+        }
+
+        var inductors = ImmutableArray.CreateBuilder<ObjectId>();
+        foreach (Capture name in match.Groups["inductor"].Captures)
+        {
+            if (sheet.Components.Where(c => string.Equals(c.Designator, name.Value, StringComparison.OrdinalIgnoreCase)).Take(2).ToList() is not [var only])
+            {
+                return null;
+            }
+
+            inductors.Add(only.Id);
+        }
+
+        // As for parameters: only a number that reads differently in Melange's notation is written anew.
+        return new InductorCoupling(ObjectId.NewId(), match.Groups["name"].Value, inductors.ToImmutable(), SheetParameter.FromSpice("k", match.Groups["k"].Value).Value);
+    }
+
     /// <summary>The parameters of a <c>.param</c> line; null when it is another line or not understood, such as a function.</summary>
     private static List<SheetParameter>? Parameters(string line)
     {
@@ -325,7 +390,11 @@ public sealed partial record MoveDefinitions(ImmutableArray<ObjectId>? Directive
 
     private static HashSet<string> Words(string text) => Word().Matches(text).Select(m => m.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-    [GeneratedRegex(@"^[ \t]*\.(params?|model|subckt)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Multiline)]
+    /// <summary>A name that starts with L is an inductor in SPICE.</summary>
+    [GeneratedRegex(@"^\s*(?<name>K\w*)(\s+(?<inductor>L[^\s{}=]*)){2,}\s+(?<k>\{[^{}]*\}|[^\s{}=]+)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CouplingLine();
+
+    [GeneratedRegex(@"^[ \t]*(\.(params?|model|subckt)\b|K\w*[ \t]+L)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Multiline)]
     private static partial Regex DefinitionLine();
 
     [GeneratedRegex(@"^[ \t]*\.(subckt|ends)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Multiline)]

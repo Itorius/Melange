@@ -13,7 +13,7 @@ public enum ChangeKind
 public readonly record struct ObjectChange(ObjectId SheetId, ObjectId ObjectId, ChangeKind Kind);
 
 /// <summary>
-/// A sheet that was added, removed, or changed in itself (its name or parameters). Changes of the objects on
+/// A sheet that was added, removed, or changed in itself (its name, parameters or couplings). Changes of the objects on
 /// a sheet are reported as <see cref="ObjectChange"/>s, not here.
 /// </summary>
 public readonly record struct SheetChange(ObjectId SheetId, ChangeKind Kind);
@@ -60,7 +60,8 @@ public static class SchematicDiff
                 continue;
             }
 
-            if (old.Name != sheet.Name || !(ReferenceEquals(old.Parameters, sheet.Parameters) || old.Parameters.SequenceEqual(sheet.Parameters)))
+            if (old.Name != sheet.Name || !(ReferenceEquals(old.Parameters, sheet.Parameters) || old.Parameters.SequenceEqual(sheet.Parameters)) ||
+                !(ReferenceEquals(old.Couplings, sheet.Couplings) || old.Couplings.SequenceEqual(sheet.Couplings)))
             {
                 sheetChanges.Add(new SheetChange(sheet.Id, ChangeKind.Changed));
             }

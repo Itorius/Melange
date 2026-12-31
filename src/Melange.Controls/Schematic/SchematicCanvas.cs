@@ -412,6 +412,12 @@ public sealed class SchematicCanvas : Control
             }
         }
 
+        var dots = sheet.Couplings.SelectMany(c => c.Inductors).Distinct()
+            .Select(id => sheet.Find(id) as ComponentInstance)
+            .Where(c => c is not null && visible.Contains(c.Position))
+            .Select(c => CouplingDot(c!) is { } at ? new FrameDot(at, selection.Contains(c!.Id) ? theme.Selection : highlight.Contains(c.Id) ? theme.Highlight : theme.Body) : null)
+            .OfType<FrameDot>().ToList();
+
         var badges = new List<FrameBadge>();
         foreach (var (corner, problem) in ProblemBadges(sheet))
         {
@@ -438,6 +444,7 @@ public sealed class SchematicCanvas : Control
             SelectionBox = _selectionBox,
             Target = _target,
             Badges = badges,
+            Dots = dots,
             MinTextHeight = IsPreview ? SchematicFrame.PreviewTextPixels : 0,
         };
 
@@ -450,6 +457,33 @@ public sealed class SchematicCanvas : Control
                 anchor += new GridPoint(0, SchematicFrame.LineHeight);
             }
         }
+    }
+
+    /// <summary>How far the dot of a coupled inductor is from its first pin, along the part and beside it.</summary>
+    private const int DotDistance = 10;
+
+    /// <summary>
+    /// Where a coupled inductor gets its dot: beside its first pin in SPICE order, on the left when that pin is on top. Null when its
+    /// symbol has a dot there already, as LTspice's <c>ind2</c>, or no pins to go by.
+    /// </summary>
+    private GridPoint? CouplingDot(ComponentInstance component)
+    {
+        var reference = component.Definition.ToString();
+        if (Library?.Find(reference) is not { Pins: [var first, var second, ..] })
+        {
+            return null;
+        }
+
+        var symbol = Library.FindSymbol(reference);
+        var from = symbol?.FindPin(first.Name)?.Position ?? first.Position;
+        var to = symbol?.FindPin(second.Name)?.Position ?? second.Position;
+        if (symbol?.Graphics.OfType<SymbolEllipse>().Any(e => Math.Abs(e.A.X - e.B.X) <= SnapStep && Math.Abs(e.A.Y - e.B.Y) <= SnapStep) == true)
+        {
+            return null;
+        }
+
+        var (x, y) = (Math.Sign(to.X - from.X), Math.Sign(to.Y - from.Y));
+        return component.Orientation.Apply(from + new GridPoint((x - y) * DotDistance, (y + x) * DotDistance)) + component.Position;
     }
 
     private void AddComponent(ComponentInstance component, bool selected, bool lit, SchematicTheme theme, List<FrameSymbol> symbols, List<FramePlaceholder> placeholders, List<FrameText> texts, Dictionary<GridPoint, int> coveredPins)
