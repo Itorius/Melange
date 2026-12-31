@@ -183,7 +183,7 @@
     },
     "Frequency response": {
       "vectors": [
-        "V(out)"
+        "gain"
       ],
       "logX": true
     },
@@ -199,5 +199,11 @@
       ]
     }
   },
+  "expressions": [
+    {
+      "name": "gain",
+      "formula": "V(out)/V(in)"
+    }
+  ],
   "simulator": "ltspice"
 }

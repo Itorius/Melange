@@ -108,6 +108,17 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
         Assert.Contains(profiles, p => p.Analysis is DcSweep { IsTemperature: true });
         Assert.Contains(profiles, p => p.Analysis is Tran { UseInitialConditions: true });
 
+        Assert.Contains(sessions, s => !s.Project.Expressions.IsEmpty);
+        Assert.Contains(sessions, s => !s.Schematic.Parts.IsEmpty);
+        Assert.Contains(sessions.SelectMany(s => s.Schematic.Sheets), s => !s.Couplings.IsEmpty);
+        Assert.Contains(sessions.SelectMany(s => s.Project.PlotLayouts.Values), l => l.Nyquist);
+        Covers([GoalQuantity.UpperCutoff, GoalQuantity.PhaseMargin], profiles.SelectMany(p => p.Optimization?.Goals ?? []).Select(g => g.Quantity));
+        foreach (var part in new[] { BasicLibrary.Resistor, BasicLibrary.Capacitor, BasicLibrary.Inductor })
+        {
+            var used = sessions.SelectMany(s => s.Schematic.Sheets).SelectMany(s => s.Components).Where(c => c.Definition.Name == part.Name).SelectMany(c => c.Properties.Keys);
+            Covers(part.Parameters.Where(p => p.Group == "Parasitics").Select(p => p.Name), used);
+        }
+
         void Covers<T>(IEnumerable<T> all, IEnumerable<T> used) => Assert.Empty(all.Except(used));
     }
 
@@ -198,7 +209,9 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
             {
                 foreach (var vector in layout.Vectors)
                 {
-                    Assert.True(layout.Expressions.Contains(vector) ? TraceExpression.TryParse(vector, plot, out _, out _) : plot.Find(vector) is not null,
+                    // A named expression is plotted by its name.
+                    var formula = session.Project.Expressions.Find(e => e.Name == vector)?.Formula ?? (layout.Expressions.Contains(vector) ? vector : null);
+                    Assert.True(formula is null ? plot.Find(vector) is not null : TraceExpression.TryParse(formula, plot, out _, out _),
                         $"{name} / {profile.Name}: {vector} cannot be plotted. There are: {string.Join(", ", plot.Vectors.Select(v => v.Name))}");
                 }
             }

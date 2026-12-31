@@ -1,0 +1,458 @@
+{
+  "format": "melange.schematic",
+  "version": 3,
+  "id": "01KEX001400000000000000001",
+  "name": "top",
+  "parameters": [
+    {
+      "name": "D",
+      "value": "0.42"
+    },
+    {
+      "name": "Kc",
+      "value": "0.98"
+    },
+    {
+      "name": "Vstart",
+      "value": "5"
+    }
+  ],
+  "couplings": [
+    {
+      "id": "01KEX001400000000000000039",
+      "name": "K1",
+      "inductors": [
+        "01KEX001400000000000000003",
+        "01KEX001400000000000000004"
+      ],
+      "coefficient": "{Kc}"
+    }
+  ],
+  "components": [
+    {
+      "id": "01KEX001400000000000000002",
+      "definition": "melange-basic:voltage",
+      "designator": "VIN",
+      "position": [
+        0,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "12"
+      }
+    },
+    {
+      "id": "01KEX001400000000000000003",
+      "definition": "melange-basic:inductor",
+      "designator": "L1",
+      "position": [
+        224,
+        32
+      ],
+      "orientation": "R0",
+      "properties": {
+        "cpar": "50p",
+        "ic": "0",
+        "rpar": "2k",
+        "rser": "50m",
+        "value": "40u"
+      }
+    },
+    {
+      "id": "01KEX001400000000000000004",
+      "definition": "melange-basic:inductor",
+      "designator": "L2",
+      "position": [
+        336,
+        96
+      ],
+      "orientation": "R180",
+      "properties": {
+        "ic": "0",
+        "rpar": "500",
+        "rser": "25m",
+        "value": "20u"
+      }
+    },
+    {
+      "id": "01KEX001400000000000000005",
+      "definition": "melange-basic:nmos",
+      "designator": "M1",
+      "position": [
+        192,
+        128
+      ],
+      "orientation": "R0",
+      "properties": {
+        "model": "NSW"
+      }
+    },
+    {
+      "id": "01KEX001400000000000000006",
+      "definition": "melange-basic:capacitor",
+      "designator": "CS",
+      "position": [
+        96,
+        112
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "1n"
+      }
+    },
+    {
+      "id": "01KEX001400000000000000007",
+      "definition": "melange-basic:resistor",
+      "designator": "RS",
+      "position": [
+        96,
+        176
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "33"
+      }
+    },
+    {
+      "id": "01KEX001400000000000000008",
+      "definition": "melange-basic:voltage",
+      "designator": "VG",
+      "position": [
+        0,
+        240
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "PULSE(0 10 0 20n 20n {D*10u} 10u)"
+      }
+    },
+    {
+      "id": "01KEX001400000000000000009",
+      "definition": "melange-basic:diode",
+      "designator": "D1",
+      "position": [
+        384,
+        0
+      ],
+      "orientation": "R270",
+      "properties": {
+        "model": "DSW"
+      }
+    },
+    {
+      "id": "01KEX001400000000000000010",
+      "definition": "melange-basic:capacitor",
+      "designator": "C1",
+      "position": [
+        512,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "cpar": "100p",
+        "ic": "{Vstart}",
+        "lser": "2n",
+        "rser": "10m",
+        "value": "100u"
+      }
+    },
+    {
+      "id": "01KEX001400000000000000011",
+      "definition": "melange-basic:resistor",
+      "designator": "RL",
+      "position": [
+        640,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "2.5"
+      }
+    },
+    {
+      "id": "01KEX001400000000000000012",
+      "definition": "melange-basic:ground",
+      "designator": "G1",
+      "position": [
+        0,
+        128
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX001400000000000000013",
+      "definition": "melange-basic:ground",
+      "designator": "G2",
+      "position": [
+        224,
+        192
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX001400000000000000014",
+      "definition": "melange-basic:ground",
+      "designator": "G3",
+      "position": [
+        96,
+        240
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX001400000000000000015",
+      "definition": "melange-basic:ground",
+      "designator": "G4",
+      "position": [
+        0,
+        304
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX001400000000000000016",
+      "definition": "melange-basic:ground",
+      "designator": "G5",
+      "position": [
+        336,
+        96
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX001400000000000000017",
+      "definition": "melange-basic:ground",
+      "designator": "G6",
+      "position": [
+        512,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX001400000000000000018",
+      "definition": "melange-basic:ground",
+      "designator": "G7",
+      "position": [
+        640,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "01KEX001400000000000000019",
+      "a": [
+        0,
+        64
+      ],
+      "b": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "01KEX001400000000000000020",
+      "a": [
+        0,
+        0
+      ],
+      "b": [
+        224,
+        0
+      ]
+    },
+    {
+      "id": "01KEX001400000000000000021",
+      "a": [
+        224,
+        0
+      ],
+      "b": [
+        224,
+        32
+      ]
+    },
+    {
+      "id": "01KEX001400000000000000022",
+      "a": [
+        224,
+        96
+      ],
+      "b": [
+        224,
+        128
+      ]
+    },
+    {
+      "id": "01KEX001400000000000000023",
+      "a": [
+        96,
+        112
+      ],
+      "b": [
+        224,
+        112
+      ]
+    },
+    {
+      "id": "01KEX001400000000000000024",
+      "a": [
+        0,
+        240
+      ],
+      "b": [
+        0,
+        224
+      ]
+    },
+    {
+      "id": "01KEX001400000000000000025",
+      "a": [
+        160,
+        160
+      ],
+      "b": [
+        192,
+        160
+      ]
+    },
+    {
+      "id": "01KEX001400000000000000026",
+      "a": [
+        336,
+        32
+      ],
+      "b": [
+        336,
+        0
+      ]
+    },
+    {
+      "id": "01KEX001400000000000000027",
+      "a": [
+        336,
+        0
+      ],
+      "b": [
+        384,
+        0
+      ]
+    },
+    {
+      "id": "01KEX001400000000000000028",
+      "a": [
+        448,
+        0
+      ],
+      "b": [
+        512,
+        0
+      ]
+    },
+    {
+      "id": "01KEX001400000000000000029",
+      "a": [
+        512,
+        0
+      ],
+      "b": [
+        640,
+        0
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "id": "01KEX001400000000000000030",
+      "anchor": [
+        64,
+        0
+      ],
+      "name": "vin",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX001400000000000000031",
+      "anchor": [
+        144,
+        112
+      ],
+      "name": "sw",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX001400000000000000032",
+      "anchor": [
+        0,
+        224
+      ],
+      "name": "g",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX001400000000000000033",
+      "anchor": [
+        160,
+        160
+      ],
+      "name": "g",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX001400000000000000034",
+      "anchor": [
+        336,
+        0
+      ],
+      "name": "sec",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX001400000000000000035",
+      "anchor": [
+        576,
+        0
+      ],
+      "name": "out",
+      "scope": "sheet"
+    }
+  ],
+  "ports": [],
+  "texts": [
+    {
+      "id": "01KEX001400000000000000036",
+      "anchor": [
+        0,
+        -120
+      ],
+      "text": "Flyback converter, 12 V to 5 V at 100 kHz: L1 and L2 are the windings of one transformer, coupled by K1"
+    },
+    {
+      "id": "01KEX001400000000000000037",
+      "anchor": [
+        0,
+        -96
+      ],
+      "text": "The dots mark the start of each winding. Select L1 or L2 to see the coupling in the Inspector"
+    },
+    {
+      "id": "01KEX001400000000000000038",
+      "anchor": [
+        0,
+        -72
+      ],
+      "text": "What is not coupled is leakage inductance: it makes V(sw) spike when M1 turns off. CS and RS damp it"
+    }
+  ],
+  "directives": []
+}

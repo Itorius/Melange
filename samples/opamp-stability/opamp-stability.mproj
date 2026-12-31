@@ -19,6 +19,24 @@
       },
       "options": {},
       "saves": [],
+      "optimization": {
+        "variables": [
+          {
+            "name": "Ccomp",
+            "values": "any"
+          }
+        ],
+        "goals": [
+          {
+            "quantity": "phaseMargin",
+            "of": "V(loop)",
+            "comparison": "equal",
+            "target": "60",
+            "within": "1"
+          }
+        ],
+        "maxSimulations": 100
+      },
       "compressWaveforms": false
     },
     {
@@ -28,6 +46,31 @@
         "sweep": "dec",
         "points": 50,
         "start": "10",
+        "stop": "1g"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "Ccomp",
+          "spacing": "list",
+          "values": [
+            "500f",
+            "1p",
+            "2p",
+            "4p"
+          ]
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Nyquist plot",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 50,
+        "start": "5meg",
         "stop": "1g"
       },
       "options": {},
@@ -143,6 +186,13 @@
         "V(loop)"
       ],
       "logX": true
+    },
+    "Nyquist plot": {
+      "vectors": [
+        "V(loop)"
+      ],
+      "logX": true,
+      "nyquist": true
     },
     "Step response against Cc": {
       "vectors": [
