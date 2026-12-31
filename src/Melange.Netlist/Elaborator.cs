@@ -55,7 +55,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
     private sealed record BlockPort(string Name, string Node, Net Net);
 
     /// <summary>The netlist of one scope: the top level, or one sheet used as a block.</summary>
-    private sealed record Scope(ImmutableArray<NetlistElement> Elements, ImmutableArray<RawDirective> Directives);
+    private sealed record Scope(ImmutableArray<NetlistElement> Elements, ImmutableArray<NetlistCoupling> Couplings, ImmutableArray<RawDirective> Directives);
 
     private sealed class Run(BlockCatalog catalog, ToleranceSettings? tolerance, Func<string, bool> isNodeName)
     {
@@ -73,6 +73,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
             _diagnostics.AddRange(profile.Validate());
             _diagnostics.AddRange(_connectivity.Diagnostics.Where(d => d.Code != NetExtractor.UnknownComponentCode));
             _diagnostics.AddRange(BlockChecks.Run(catalog));
+            _diagnostics.AddRange(CouplingChecks.Run(_schematic, catalog));
             _broken.UnionWith(_hierarchy.Missing.Concat(_hierarchy.Recursive).Select(c => c.Id));
             _nodeNames = AssignNodeNames();
 
@@ -96,6 +97,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
                 var subcircuit = new NetlistSubcircuit(catalog.SubcircuitName(id), id, ports[id].IsEmpty ? ["port_none"] : [.. ports[id].Select(p => p.Node)], BlockParameters.Of(sheet))
                 {
                     Elements = scope.Elements,
+                    Couplings = scope.Couplings,
                     RawDirectives = scope.Directives,
                 };
                 subcircuits.Add(id, subcircuit);
@@ -129,6 +131,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
             var document = new NetlistDocument(title, profile)
             {
                 Elements = top.Elements,
+                Couplings = top.Couplings,
                 Subcircuits = [.. order],
                 GlobalNodes = order.Count == 0 ? [] : [.. _connectivity.Nets.Where(n => n.IsGlobal).Select(n => _nodeNames[n.Key]).Order(StringComparer.OrdinalIgnoreCase)],
                 RawDirectives = [.. _schematic.Models.Select(m => new RawDirective(m.Text, new Origin(m.Id, default))), .. top.Directives, .. _wholeCircuit],
@@ -170,7 +173,26 @@ public sealed class Elaborator(IComponentCatalog catalog)
                 }
             }
 
-            return new Scope(elements.ToImmutable(), Directives(sheets, isBlock));
+            return new Scope(elements.ToImmutable(), Couplings(sheets, elements, elementNames), Directives(sheets, isBlock));
+        }
+
+        /// <summary>The couplings whose inductors are all in the netlist. Why another is not has been reported.</summary>
+        private static ImmutableArray<NetlistCoupling> Couplings(ImmutableArray<Sheet> sheets, IEnumerable<NetlistElement> elements, HashSet<string> names)
+        {
+            if (sheets.All(s => s.Couplings.IsEmpty))
+            {
+                return [];
+            }
+
+            var inductors = elements.Where(CouplingChecks.IsInductor).ToDictionary(e => e.Origin.Object, e => e.Name);
+            return
+            [
+                .. sheets.SelectMany(s => s.Couplings.Select(c => (Sheet: s, Coupling: c)))
+                    .Where(c => c.Coupling.Inductors.All(inductors.ContainsKey))
+                    .OrderBy(c => c.Coupling.Name, NaturalComparer.Instance).ThenBy(c => c.Coupling.Id)
+                    .Select(c => new NetlistCoupling(SpiceNames.MakeUnique(c.Coupling.Name, names), [.. c.Coupling.Inductors.Select(id => inductors[id])],
+                        c.Coupling.SpiceCoefficient, new Origin(c.Coupling.Id, c.Sheet.Id))),
+            ];
         }
 
         private NetlistElement? Element(Sheet sheet, ComponentInstance component, HashSet<ObjectId> atPort, HashSet<string> elementNames)

@@ -16,7 +16,7 @@ internal sealed class SchematicTools(ToolContext context)
     private static readonly TimeSpan LongestScan = TimeSpan.FromSeconds(20);
 
     [McpServerTool(Name = "get_sheet", Title = "Get sheet", ReadOnly = true, OpenWorld = false)]
-    [Description("What is on a sheet: parts with their values, positions and pins (each with the net it is on), net labels, ports, the sheet's parameters, SPICE directives and texts. Positions are in grid units; one grid step is 16 and y goes down.")]
+    [Description("What is on a sheet: parts with their values, positions and pins (each with the net it is on), net labels, ports, the sheet's parameters, couplings between inductors, SPICE directives and texts. Positions are in grid units; one grid step is 16 and y goes down.")]
     public string GetSheet(
         [Description("The sheet's name or id; not needed when the project has one sheet.")] string? sheet = null,
         [Description("Also list the wires.")] bool wires = false)
@@ -31,6 +31,7 @@ internal sealed class SchematicTools(ToolContext context)
             Labels = Any(on.Labels.Select(l => new { Id = l.Id.ToString(), l.Name, l.Anchor.X, l.Anchor.Y, Global = l.Scope == LabelScope.Global ? true : (bool?)null })),
             Ports = Any(on.Ports.Select(p => new { Id = p.Id.ToString(), p.Name, p.Direction, p.Anchor.X, p.Anchor.Y })),
             Parameters = Any(on.Parameters.Select(p => new { p.Name, p.Value, p.Comment })),
+            Couplings = Any(on.Couplings.Select(c => new { c.Name, Inductors = c.Inductors.Select(id => on.Find(id)?.Describe() ?? "deleted"), c.Coefficient })),
             Directives = Any(on.Directives.Select(d => new { Id = d.Id.ToString(), d.Text, d.Anchor.X, d.Anchor.Y })),
             Texts = Any(on.Texts.Select(t => new { Id = t.Id.ToString(), t.Text, t.Anchor.X, t.Anchor.Y })),
             Wires = wires ? on.Wires.Select(w => new { Id = w.Id.ToString(), From = new[] { w.A.X, w.A.Y }, To = new[] { w.B.X, w.B.Y } }) : null,

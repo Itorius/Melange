@@ -105,6 +105,44 @@
     "DestructiveHint": false
   },
   {
+    "Name": "couple_inductors",
+    "Title": "Couple inductors",
+    "Description": "Couples inductors magnetically, as the windings of a transformer (a SPICE K line), changes how strongly, or takes the coupling away. The first pin of each inductor is its dotted end. get_sheet lists the couplings.",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "inductors": {
+          "description": "Two or more inductors of one sheet, such as [\"L1\", \"L2\"]. Every two of them are coupled alike.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "coefficient": {
+          "description": "The coupling coefficient k from -1 to 1, such as 0.99, or a parameter such as {k}; the mutual inductance is k*sqrt(L1*L2). Leave it out to remove the coupling between them.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "sheet": {
+          "description": "The sheet's name or id; needed only when several sheets have parts with these names.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "inductors"
+      ]
+    },
+    "ReadOnlyHint": null,
+    "DestructiveHint": false
+  },
+  {
     "Name": "delete_model",
     "Title": "Delete model",
     "Description": "Takes a model or subcircuit out of the project's library.",
@@ -319,7 +357,7 @@
   {
     "Name": "get_sheet",
     "Title": "Get sheet",
-    "Description": "What is on a sheet: parts with their values, positions and pins (each with the net it is on), net labels, ports, the sheet's parameters, SPICE directives and texts. Positions are in grid units; one grid step is 16 and y goes down.",
+    "Description": "What is on a sheet: parts with their values, positions and pins (each with the net it is on), net labels, ports, the sheet's parameters, couplings between inductors, SPICE directives and texts. Positions are in grid units; one grid step is 16 and y goes down.",
     "InputSchema": {
       "type": "object",
       "properties": {

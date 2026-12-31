@@ -9,6 +9,12 @@
   <Grid Margin="10">
     <TextBlock Text="{Binding Summary}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
                TextWrapping="Wrap" IsVisible="{Binding HasSummary}" />
+    <ScrollViewer IsVisible="{Binding HasSeveralInductors}">
+      <StackPanel Spacing="10">
+        <TextBlock Text="{Binding Summary}" Classes="muted" />
+        <views:CouplingsSection />
+      </StackPanel>
+    </ScrollViewer>
     <ScrollViewer IsVisible="{Binding HasSheet}">
       <StackPanel Spacing="10">
         <DockPanel>
@@ -43,6 +49,7 @@
         </ItemsControl>
         <TextBlock Classes="muted" TextWrapping="Wrap"
                    Text="Part values use a parameter by its name in braces, as in {R*2}. When this sheet is a block, a parameter with a number for its value can be set for each block." />
+        <views:CouplingsSection />
       </StackPanel>
     </ScrollViewer>
     <StackPanel Spacing="10" IsVisible="{Binding HasPort}">
@@ -117,6 +124,7 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+        <views:CouplingsSection />
       </StackPanel>
     </ScrollViewer>
   </Grid>

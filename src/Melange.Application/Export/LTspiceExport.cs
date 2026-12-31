@@ -112,6 +112,7 @@ public static partial class LTspiceExport
             }
 
             top.AddParameters();
+            top.AddCouplings(document.Couplings);
 
             // The project's models, and directives about the whole simulation, which can be on a sheet used as a block.
             var topIds = sheets.Select(s => s.Id).ToHashSet();
@@ -155,6 +156,7 @@ public static partial class LTspiceExport
                 var writer = new SheetWriter(this, subcircuit.Elements, subcircuit.RawDirectives, l => NodeInBlock(sheet, l));
                 writer.Add(sheet, GridPoint.Origin);
                 writer.AddParameters();
+                writer.AddCouplings(subcircuit.Couplings);
                 var file = BlockName(subcircuit.Sheet);
                 _files.Add(new LTspiceExportFile(file + ".asc", AscWriter.Write(writer.ToSchematic())));
                 _files.Add(new LTspiceExportFile(file + ".asy", AsyWriter.Write(BlockSymbol(subcircuit))));
@@ -567,6 +569,15 @@ public static partial class LTspiceExport
             if (lines.Count > 0)
             {
                 AddBelow(string.Join('\n', lines), isDirective: true);
+            }
+        }
+
+        /// <summary>Adds the couplings between inductors, which LTspice has on the schematic too.</summary>
+        public void AddCouplings(ImmutableArray<NetlistCoupling> couplings)
+        {
+            if (!couplings.IsEmpty)
+            {
+                AddBelow(string.Join('\n', couplings.Select(c => c.ToSpice())), isDirective: true);
             }
         }
 

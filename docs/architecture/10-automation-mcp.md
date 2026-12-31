@@ -61,7 +61,7 @@ agents* has the command and the configuration that connect a client.
 |---|---|
 | Project | `open_project` (also makes one), `get_project`, `list_sheets`, `save_project` |
 | Schematic (read) | `get_sheet` (structured JSON: parts, pins, nets), `get_connectivity`, `run_erc`, `render_sheet` (PNG/SVG) |
-| Schematic (edit) | `search_library`, `place_component`, `connect_pins`, `add_net_label`, `set_property` (also renames), `move_objects`, `delete_objects`, `add_directive`, `set_parameter`, `set_model`, `delete_model` |
+| Schematic (edit) | `search_library`, `place_component`, `connect_pins`, `add_net_label`, `set_property` (also renames), `move_objects`, `delete_objects`, `add_directive`, `set_parameter`, `couple_inductors`, `set_model`, `delete_model` |
 | Analysis | `list_profiles`, `upsert_profile` (analysis, sweeps, measurements and options as SPICE directives), `get_netlist` |
 | Simulation | `list_simulators`, `set_simulator` (for the project), `run_simulation` (reports progress; answers after `waitSeconds` even if it still runs), `get_run_status`, `cancel_run`, `get_run_log` |
 | Results | `list_vectors`, `get_vector_stats` (min/max/avg/RMS over a range), `sample_vectors` (interpolated at N points, or their min/max envelope), `evaluate_expression`, `measure` (frequency response, crossings, distortion, noise), `render_plot` (also as a Nyquist plot) |

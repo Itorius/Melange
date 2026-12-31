@@ -234,7 +234,7 @@ public sealed class SelectTool : SchematicTool
                 Host.Execute(new RemoveObjects(sheet.Id, [.. selected]));
                 return true;
             case Key.D when control:
-                Place(sheet, sheet.Objects.Where(o => selected.Contains(o.Key)).Select(o => o.Value).ToList(), new GridPoint(DuplicateOffset, DuplicateOffset), "Duplicate");
+                Place(sheet, SchematicClip.Of(sheet, sheet.Objects.Keys.Where(selected.Contains)), new GridPoint(DuplicateOffset, DuplicateOffset), "Duplicate");
                 return true;
             case Key.V when plain && selected.Count == 1 && sheet.Objects[selected[0]] is ComponentInstance component:
                 _ = EditValueAsync(sheet, component);
@@ -311,7 +311,7 @@ public sealed class SelectTool : SchematicTool
 
     private async Task CopyAsync(Sheet sheet, IReadOnlyList<ObjectId> ids, bool cut)
     {
-        await Host.Clipboard.SetAsync([.. ids.Select(id => sheet.Objects[id])]);
+        await Host.Clipboard.SetAsync(SchematicClip.Of(sheet, ids));
         if (cut && IsActive && ReferenceEquals(Host.Sheet, sheet))
         {
             Host.Selection = new HashSet<ObjectId>();
@@ -322,21 +322,21 @@ public sealed class SelectTool : SchematicTool
     /// <summary>Pastes with the clipboard's top-left corner at the pointer; the pasted objects become the selection.</summary>
     private async Task PasteAsync()
     {
-        var objects = await Host.Clipboard.GetAsync();
-        if (objects is not { Count: > 0 } || !IsActive || Host.Sheet is not { } sheet)
+        var clip = await Host.Clipboard.GetAsync();
+        if (clip is not { Objects.Count: > 0 } || !IsActive || Host.Sheet is not { } sheet)
         {
             return;
         }
 
-        var corner = ObjectCopies.Corner(objects) ?? GridPoint.Origin;
-        Place(sheet, objects, _lastSnapped - corner, "Paste");
+        var corner = ObjectCopies.Corner(clip.Objects) ?? GridPoint.Origin;
+        Place(sheet, clip, _lastSnapped - corner, "Paste");
     }
 
-    private void Place(Sheet sheet, IReadOnlyList<SheetObject> objects, GridPoint offset, string verb)
+    private void Place(Sheet sheet, SchematicClip clip, GridPoint offset, string verb)
     {
-        var copies = ObjectCopies.Make(objects, offset, sheet.Components.Select(c => c.Designator));
+        var copies = ObjectCopies.Make(clip.Objects, offset, sheet.Components.Select(c => c.Designator));
         var label = copies.Length == 1 ? $"{verb} {copies[0].Describe()}" : $"{verb} {copies.Length} items";
-        Host.Execute(new CompositeEdit(label, [new AddObjects(sheet.Id, copies)]));
+        Host.Execute(new CompositeEdit(label, [new AddObjects(sheet.Id, copies), .. clip.Couplings.Count > 0 ? [new AddCouplings(sheet.Id, ObjectCopies.Couplings(clip, copies))] : Array.Empty<SchematicEdit>()]));
         Host.Selection = copies.Select(c => c.Id).ToHashSet();
     }
 
