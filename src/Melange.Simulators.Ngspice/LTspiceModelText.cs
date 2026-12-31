@@ -264,12 +264,15 @@ internal sealed partial class LTspiceModelText
         return found.Select((f, n) => (f.Name, text[f.ValueStart..(n + 1 < found.Count ? found[n + 1].Start : text.Length)].Trim().TrimEnd(',')));
     }
 
+    /// <summary>Whether this is a model for a part of its own, not one that a subcircuit uses.</summary>
+    private bool IsAlone => _scope.Header is null && !_scope.Content.Exists(c => c is LTspiceScope);
+
     private void WriteModel(LTspiceModel model)
     {
         // Its parts are written as sources, which only those in the same text can be.
         if (IsIdeal(model) || model.Type == "VSWITCH" || (model.Type == "SW" && !IsHysteresis(model)))
         {
-            if (_scope.Header is null && !_scope.Content.Exists(c => c is LTspiceScope))
+            if (IsAlone)
             {
                 throw new UnsupportedModelException("LTspice's idealized " + (model.Type == "D" ? "diode" : "switch"));
             }
@@ -315,7 +318,7 @@ internal sealed partial class LTspiceModelText
 
         if (model.Type == "VDMOS" && model.Like is null)
         {
-            AddVdmosDefaults(parameters, isPart: _scope.Header is null);
+            AddVdmosDefaults(parameters, IsAlone);
         }
 
         Line($".model {_scope.NameOf(model)} {(model.Like is null ? "" : $"ako:{model.Like} ")}{model.Type}({string.Join(' ', parameters)})");
