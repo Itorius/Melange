@@ -36,7 +36,7 @@
         },
         {
           "name": "i_primary",
-          "type": "max",
+          "type": "avg",
           "vector": "I(L1)"
         }
       ],
@@ -82,7 +82,7 @@
       "name": "Start-up",
       "analysis": {
         "type": "tran",
-        "stop": "5m",
+        "stop": "3m",
         "maxStep": "50n",
         "uic": true
       },
@@ -93,7 +93,8 @@
           "param": "Vstart",
           "spacing": "list",
           "values": [
-            "0"
+            "0",
+            "5"
           ]
         }
       ],

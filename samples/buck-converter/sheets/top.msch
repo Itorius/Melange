@@ -114,9 +114,9 @@
       "orientation": "R0",
       "properties": {
         "ic": "0",
-        "lser": "2n",
+        "value": "47u",
         "rser": "10m",
-        "value": "47u"
+        "lser": "2n"
       }
     },
     {
@@ -204,6 +204,30 @@
       "designator": "G7",
       "position": [
         672,
+        192
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX000090000000000000043",
+      "definition": "melange-basic:current",
+      "designator": "ILOAD",
+      "position": [
+        800,
+        128
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "PWL(0 0 3m 0 3.001m 1 4m 1 4.001m 0)"
+      }
+    },
+    {
+      "id": "01KEX000090000000000000044",
+      "definition": "melange-basic:ground",
+      "designator": "G8",
+      "position": [
+        800,
         192
       ],
       "orientation": "R0",
@@ -366,6 +390,17 @@
         800,
         128
       ]
+    },
+    {
+      "id": "01KEX000090000000000000045",
+      "a": [
+        672,
+        128
+      ],
+      "b": [
+        800,
+        128
+      ]
     }
   ],
   "labels": [
@@ -450,6 +485,14 @@
         -72
       ],
       "text": "Start-up is a long run: watch it settle live. With no control loop or soft start, it overshoots to 7.6 V"
+    },
+    {
+      "id": "01KEX000090000000000000046",
+      "anchor": [
+        0,
+        -48
+      ],
+      "text": "C1 has a series resistance and inductance of its own. ILOAD takes 1 A more from 3 ms to 4 ms"
     },
     {
       "id": "01KEX000090000000000000046",

@@ -57,6 +57,7 @@
       ],
       "orientation": "R0",
       "properties": {
+        "cpar": "10p",
         "lser": "10n",
         "rpar": "1M",
         "rser": "500m",

@@ -150,6 +150,7 @@
       ],
       "orientation": "R0",
       "properties": {
+        "cpar": "100p",
         "ic": "{Vstart}",
         "lser": "2n",
         "rser": "10m",

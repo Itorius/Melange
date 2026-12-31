@@ -90,6 +90,31 @@
       "compressWaveforms": false
     },
     {
+      "name": "Nyquist plot",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 50,
+        "start": "5meg",
+        "stop": "1g"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "Ccomp",
+          "spacing": "list",
+          "values": [
+            "500f",
+            "1p",
+            "2p",
+            "4p"
+          ]
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
       "name": "Step response against Cc",
       "analysis": {
         "type": "tran",
