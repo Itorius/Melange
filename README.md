@@ -32,13 +32,43 @@ or [ngspice](https://ngspice.sourceforge.io), which you install separately. QSPI
 
 Projects are plain JSON files that work well in git.
 
+## What is supported
+
+### By simulator
+
+Each project picks its simulator. Drawing, plotting and exporting work the same with both.
+
+| | LTspice | ngspice |
+|---|---|---|
+| **Operating point, DC sweep, AC, transient, noise** | Yes | Yes |
+| **Sweeps, measurements, tolerances, worst case, optimizer** | Yes | Yes |
+| **Live plots during a run** | Yes | Yes |
+| **Opening `.raw` files** | Yes | Yes |
+| **Parts from the LTspice library** | Yes | Only with LTspice installed too, and not those with encrypted models (most of Analog Devices' parts), logic gates or Schmitt triggers |
+| **Manufacturers' SPICE models** | Yes | Only if not encrypted, and some may not run |
+| **AC and noise at a list of frequencies** | Yes | No |
+| **Ramping up the supplies (`startup`)** | Yes | No |
+| **Waveforms from a file, repeated points, sines that stop** | Yes | No |
+| **`.meas` with expressions, `.step` of a model's parameter** | Yes | No |
+| **Compressed waveforms** | Optional | No, always exact |
+
+Melange reports what ngspice cannot run in the Problems pane. [Simulator adapters](docs/architecture/05-simulators.md#ngspice) has
+the details and the versions it was checked with.
+
+### By operating system
+
+| | Windows 10 and 11 (x64) | macOS | Linux |
+|---|---|---|---|
+| **Melange** | Installer | From source, untested | From source |
+| **Automatic updates** | Yes | No | No |
+| **Running LTspice** | Yes | Untested | No, also not under Wine |
+| **Running ngspice** | Yes | Untested | Yes |
+| **Parts from the LTspice library** | Yes | Untested | No |
+| **Installing simulators from the settings** | Yes | No, links to the download | No, links to the download |
+
 ## Install
 
-| | Melange | Simulations |
-|---|---|---|
-| **Windows 10 and 11 (x64)** | Installer | LTspice or ngspice |
-| **macOS** | [From source](#build-from-source), untested | LTspice for Mac or ngspice, untested |
-| **Linux** | [From source](#build-from-source) | ngspice. Melange does not run LTspice under Wine |
+Melange has an installer for Windows. On macOS and Linux, [build it from source](#build-from-source).
 
 1. Download `Melange-<version>-Setup.exe` from the [latest release](https://github.com/Itorius/Melange/releases/latest)
    and run it. It needs no administrator rights and includes .NET. The installer is not signed, so Windows may warn
