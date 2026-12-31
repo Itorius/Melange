@@ -90,10 +90,13 @@ public static partial class LTspiceExport
         private readonly ConnectivityResult _connectivity = new NetExtractor(new CatalogPinResolver(catalog)).Extract(project.Schematic);
         private readonly HashSet<string> _toleranceParts = new(StringComparer.OrdinalIgnoreCase);
 
+        private OneValueSweeps? _oneValueSweeps;
+
         public LTspiceExportResult Export()
         {
             var active = (project.ActiveProfile is { } chosen ? project.FindProfile(chosen) : null) ?? project.Profiles.FirstOrDefault();
-            var document = Elaborate(active);
+            _oneValueSweeps = OneValueSweeps.Of(Elaborate(active));
+            var document = _oneValueSweeps.Document;
             var hierarchy = SheetHierarchy.Of(project.Schematic);
             var sheets = hierarchy.TopSheets;
 
@@ -122,9 +125,14 @@ public static partial class LTspiceExport
                 moved = moved.Prepend(".global " + string.Join(' ', document.GlobalNodes));
             }
 
-            foreach (var text in moved)
+            foreach (var text in moved.Concat(_oneValueSweeps.Lines))
             {
                 top.AddBelow(text, isDirective: true);
+            }
+
+            foreach (var (target, value) in _oneValueSweeps.Values)
+            {
+                _report.Add(Diagnostic.Info(ValueCode, $"{target} is {value} in the schematic, the only value of its sweep in {active!.Name}, because LTspice refuses a sweep with one value."));
             }
 
             if (active is not null)
@@ -339,6 +347,13 @@ public static partial class LTspiceExport
                 attributes[attribute] = definition?.SpiceText(parameter, value) ?? value.Trim();
             }
 
+            // As a line, whose first three words are the name and the nodes.
+            const string Start = "V + - ";
+            if (_oneValueSweeps?.Apply(component.Id, Start + attributes.GetValueOrDefault("Value")) is { } line && line != Start + attributes.GetValueOrDefault("Value"))
+            {
+                attributes["Value"] = line[Start.Length..];
+            }
+
             foreach (var text in attributes.Values)
             {
                 ReportFiles(text, component.Id);
@@ -380,7 +395,7 @@ public static partial class LTspiceExport
                 }
             }
 
-            var words = line.Text.Split(' ');
+            var words = (_oneValueSweeps?.Apply(component.Id, line.Text) ?? line.Text).Split(' ');
             var printed = string.Join(' ', words.Skip(1).SkipWhile(w => w == Node)).Trim();
             if (printed.Contains(Node, StringComparison.Ordinal))
             {

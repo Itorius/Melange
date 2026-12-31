@@ -130,6 +130,7 @@ What a dialect cannot express is an error or a warning. It is never dropped sile
 
 The LTspice dialect writes `.step` for sweeps, `.meas` for measurements and, unless the profile allows compressed waveforms,
 `.options plotwinsize=0`, because LTspice compresses them lossily by default.
+It refuses a `.step` with one value, so such a sweep sets the parameter, source or temperature instead (`OneValueSweeps`).
 
 Simulators differ in more than syntax, which is why sweeps and measurements are data in the profile and not text. The ngspice dialect:
 

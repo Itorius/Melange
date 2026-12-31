@@ -122,7 +122,45 @@ public static partial class BlockParameters
     {
         ArgumentNullException.ThrowIfNull(text);
         text = text.ReplaceLineEndings("\n").Replace("\n+", " ", StringComparison.Ordinal);
+        return [.. Places(text).Select(a => (a.Name, text[a.Start..a.End]))];
+    }
 
+    /// <summary>
+    /// Gives a parameter another value wherever a <c>.param</c> of a directive defines it, except inside a <c>.subckt</c>. The
+    /// rest of the text stays. Null when the directive does not define it.
+    /// </summary>
+    public static string? WithValue(string text, string name, string value)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var lines = LogicalLines(text);
+        var depth = 0;
+        var isFound = false;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var card = lines[i].TrimStart();
+            depth += card.StartsWith(".subckt", StringComparison.OrdinalIgnoreCase) ? 1 : card.StartsWith(".ends", StringComparison.OrdinalIgnoreCase) ? -1 : 0;
+
+            // Spaces for comments and continuations, so that places stay the same.
+            var code = Comment().Replace(lines[i], m => new string(' ', m.Length)).Replace("\n+", "  ", StringComparison.Ordinal);
+            if (depth != 0 || Param().Match(code) is not { Success: true } match)
+            {
+                continue;
+            }
+
+            var list = match.Groups["list"];
+            foreach (var place in Places(list.Value).Where(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Reverse())
+            {
+                lines[i] = string.Concat(lines[i].AsSpan(0, list.Index + place.Start), value, lines[i].AsSpan(list.Index + place.End));
+                isFound = true;
+            }
+        }
+
+        return isFound ? string.Join('\n', lines) : null;
+    }
+
+    /// <summary>The names and where their values are, in a text without continuation lines.</summary>
+    private static List<(string Name, int Start, int End)> Places(string text)
+    {
         // Braces, parentheses and quotes may hold '=' (a comparison), so blank them out before looking for names.
         var plain = new StringBuilder(text);
         var depth = 0;
@@ -137,20 +175,24 @@ public static partial class BlockParameters
             }
         }
 
-        var assignments = new List<(string, string)>();
+        var places = new List<(string, int, int)>();
         var names = AssignmentName().Matches(plain.ToString());
         for (var i = 0; i < names.Count; i++)
         {
             var start = names[i].Index + names[i].Length;
             var end = i + 1 < names.Count ? names[i + 1].Index : text.Length;
-            assignments.Add((names[i].Groups["name"].Value, text[start..end].Trim().TrimEnd(',').TrimEnd()));
+            start += text[start..end].Length - text[start..end].TrimStart().Length;
+            places.Add((names[i].Groups["name"].Value, start, start + text[start..end].TrimEnd().TrimEnd(',').TrimEnd().Length));
         }
 
-        return assignments;
+        return places;
     }
 
     [GeneratedRegex(@"^\s*\.params?\s+(?<list>.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
     private static partial Regex Param();
+
+    [GeneratedRegex(@";[^\n]*", RegexOptions.CultureInvariant)]
+    private static partial Regex Comment();
 
     [GeneratedRegex(@"(?<![\w.])(?<name>[A-Za-z_]\w*)\s*=(?!=)", RegexOptions.CultureInvariant)]
     private static partial Regex AssignmentName();
