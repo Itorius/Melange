@@ -50,6 +50,7 @@ internal sealed partial class LTspiceModelText
     private readonly SortedSet<string> _needed = new(StringComparer.OrdinalIgnoreCase);
     private bool _leavesOutNoise;
     private int _derivatives;
+    private bool _hasRandom;
 
     private LTspiceScope _scope = null!;
     private LTspiceExpression _expression = null!;
@@ -68,7 +69,7 @@ internal sealed partial class LTspiceModelText
             writer.Write(LTspiceScope.Read(text));
             return writer._blocks.Exists(b => NgspiceSafety.Problem(b.Text) is not null)
                 ? new NgspiceModel([], "commands that can start programs", [], false, [])
-                : new NgspiceModel([.. writer._blocks], null, [.. writer._ignored], writer._leavesOutNoise, [.. writer._needed]);
+                : new NgspiceModel([.. writer._blocks], null, [.. writer._ignored], writer._leavesOutNoise || writer._hasRandom, [.. writer._needed]);
         }
         catch (UnsupportedModelException e)
         {
@@ -101,6 +102,7 @@ internal sealed partial class LTspiceModelText
             Own = scope.AllNames(),
             Node = Node,
             Derivative = Derivative,
+            Random = () => _hasRandom = true,
             IsInSubcircuit = scope.Header is not null,
             Current = (part, pin) => part.StartsWith('V') || part.StartsWith('v') ? PartName(part) : Ammeter(part, pin),
         };
@@ -824,7 +826,7 @@ internal sealed partial class LTspiceModelText
             throw new UnsupportedModelException($"the kind of switch {words[0]} is");
         }
 
-        if (model.Parameters.FirstOrDefault(p => p.Name is not ("vt" or "vh" or "ron" or "roff" or "level" or "vser" or "lser" or "ilimit" or "epsilon") && !Ratings.Contains(p.Name)) is { Name: { } other })
+        if (model.Parameters.FirstOrDefault(p => p.Name is not ("vt" or "vh" or "ron" or "roff" or "level" or "vser" or "lser" or "ilimit" or "epsilon" or "oneway") && !Ratings.Contains(p.Name)) is { Name: { } other })
         {
             throw new UnsupportedModelException($"'{other}' of the switch {words[0]}");
         }
@@ -854,13 +856,20 @@ internal sealed partial class LTspiceModelText
 
             // The logarithm of the conductance goes from off to on as an arctangent.
             var g = new Term(null, $"exp({(off - on) / Math.PI * new Term(null, $"atan({x / Math.Abs(vh.Number.Value)})") - ((on + off) / 2)})");
+            // One-way: from the second node to the first, up to 10 A if it does not say.
             var epsilon = Maybe("epsilon");
-            current = vser.IsZero && epsilon is null
+            var isOneWay = model.Has("oneway");
+            current = vser.IsZero && epsilon is null && !isOneWay
                 ? limit is { } most ? most * new Term(null, $"tanh({g * v / most})") : g * v
-                : new Term(null, $"({v / roff}-{LTspiceFormula.Conducts(new Term(null, $"(-{v}-{vser})"), g, epsilon, limit)})");
+                : new Term(null, $"({v * LTspiceFormula.Gmin}-{LTspiceFormula.Conducts(new Term(null, $"(-{v}-{vser})"), g, epsilon, limit ?? (isOneWay ? 10 : null))})");
         }
         else
         {
+            if (model.Has("oneway"))
+            {
+                throw new UnsupportedModelException($"'oneway' of the switch {words[0]}");
+            }
+
             // Without a hysteresis it is on or off. With a negative one it goes smoothly from off to on, as a cubic of the logarithm.
             Term g;
             if (vh.Number is not { } width)
@@ -965,6 +974,8 @@ internal sealed partial class LTspiceModelText
 
     private void WriteSpecialFunction(string name, List<string> words)
     {
+        // Some lines have the sign of a continuation in their middle.
+        words.RemoveAll(w => w == "+");
         if (words.Count < 10)
         {
             throw new UnsupportedModelException($"the part {words[0]}, which is not complete");
@@ -1157,15 +1168,9 @@ internal sealed partial class LTspiceModelText
         }
 
         Term Get(string parameter, Term otherwise) => extras.TryGetValue(parameter, out var text) ? TermOf(text) : otherwise;
-        Term? Clamp(string parameter) => extras.TryGetValue(parameter, out var text) ? TermOf(text) : throw new UnsupportedModelException($"the OTA {words[0]} without its {parameter}");
         var input = new Term(null, nodes[0] == nodes[1] ? "0" : Voltage(nodes[0], nodes[1])) - Get("ref", 0);
         if (IsUsed(2) || IsUsed(3))
         {
-            if (!Get("ref", 0).IsZero)
-            {
-                throw new UnsupportedModelException($"'ref' and a second input for the OTA {words[0]}");
-            }
-
             input *= new Term(null, Voltage(nodes[2], nodes[3]));
         }
 
@@ -1179,12 +1184,12 @@ internal sealed partial class LTspiceModelText
             : Limited((source - sink) / 2) - ((source + sink) / 2);
         var output = new Term(null, Voltage(plus, minus));
         var clamp = (Term)1 / Get("rclamp", 1);
-        if (Clamp("vhigh") is { Number: null or < 1e30 } high)
+        if (Get("vhigh", 2) is { Number: null or < 1e30 } high)
         {
             current += LTspiceFormula.Conducts(output - high, clamp, Get("epsilon", 0), null);
         }
 
-        if (Clamp("vlow") is { Number: null or > -1e30 } low)
+        if (Get("vlow", 0) is { Number: null or > -1e30 } low)
         {
             current -= LTspiceFormula.Conducts(low - output, clamp, Get("epsilon", 0), null);
         }

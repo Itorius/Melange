@@ -106,6 +106,14 @@ public class LTspiceModelTextTests
             Lines("B1 a b I=1p*ddt(V(a,b))*tanh(V(a,b))"));
 
     [Fact]
+    public void Random_noise_is_left_out()
+    {
+        var model = LTspiceModelText.Write(".subckt Part a b\nB1 a b I=white(2e6*time)/100 rpar=1k\n.ends\n");
+        Assert.True(model.LeavesOutNoise);
+        Assert.Contains("B1 a b I=0/100", Assert.Single(model.Blocks).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_comment_with_a_hash_is_a_comment() => Assert.Null(LTspiceModelText.Write("*# made by someone\n.subckt Part a b\n*#\nR1 a b 1\n.ends\n").Problem);
 
     [Fact]

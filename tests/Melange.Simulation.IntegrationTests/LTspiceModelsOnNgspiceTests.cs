@@ -65,13 +65,17 @@ public sealed class LTspiceModelsOnNgspiceTests : IDisposable
     public async Task Idealized_parts_have_the_curves_they_have_in_LTspice()
     {
         const string Source = """
-            .subckt Curves in diode limited load gm ota smooth level2 even table
+            .subckt Curves in diode limited load gm ota smooth level2 even oneway product table
             D1 in diode DD
             D2 in limited DL
             D3 in even DE
             I1 in load 1m load
             G1 0 gm in 0 1m dir=1 vto=.1
             A1 0 in 0 0 0 0 ota 0 OTA g=1m iout=100u vhigh=1e308 vlow=-1e308
+            A2 in 0 in 0 0 0 product 0 OTA g=1m linear ref=.05
+            S3 oneway none1 one 0 S3
+            V2 none1 0 1.5
+            .model S3 SW(level=2 Ron=2 Roff=1G Vt=-100 Vh=-1m oneway vser=.7 ilimit=1 epsilon=.5)
             S1 one smooth in 0 SM
             S2 one level2 in 0 S2
             V1 one 0 1
@@ -84,7 +88,7 @@ public sealed class LTspiceModelsOnNgspiceTests : IDisposable
             .ends
 
             """;
-        string[] outputs = ["diode", "limited", "load", "gm", "ota", "smooth", "level2", "even"];
+        string[] outputs = ["diode", "limited", "load", "gm", "ota", "smooth", "level2", "even", "oneway", "product"];
         Write("sub/curves.lib", Source);
         Write("sym/Curves.asy", $"Version 4\nSymbolType CELL\nSYMATTR Prefix X\nSYMATTR Value Curves\nSYMATTR ModelFile curves.lib\n{string.Concat(((string[])["in", .. outputs, "table"]).Select((p, i) => $"PIN {i * 16} 0 NONE 0\nPINATTR PinName {p}\nPINATTR SpiceOrder {i + 1}\n"))}");
         _catalog.Add(new LTspiceLibrarySource(Path.Combine(_folder, "lib")));
@@ -110,6 +114,8 @@ public sealed class LTspiceModelsOnNgspiceTests : IDisposable
         Assert.Equal(1e-3 * 0.15 * 0.15, Current("gm"), 1e-9);
         Assert.Equal(1e-4 * Math.Tanh(2.5), Math.Abs(Current("ota")), 1e-8);
         Assert.Equal(0.1 + (0.15 / 2), Current("even"), 1e-6);
+        Assert.Equal(0.267, Current("oneway"), 5e-4);
+        Assert.Equal(1e-3 * 0.2 * 0.25, Math.Abs(Current("product")), 1e-9);
         Assert.Equal(1e-3, Current("smooth"), 1e-6);
         Assert.Equal(1e-3 * Math.Exp(Math.Log(1e6) / 4), Current("level2"), 1e-5);
         Assert.Equal(0.5 + 1 + 0.2 + (0.1 * (1 - Math.Exp(-0.5))), plot.Find("V(table)")![0], 1e-6);
