@@ -36,7 +36,7 @@ internal sealed partial class LTspiceModelText
 
     private static readonly HashSet<string> IdealDiode = ["ron", "roff", "vfwd", "vrev", "rrev", "ilimit", "revilimit", "epsilon", "revepsilon"];
 
-    private static readonly HashSet<string> PlainMosfet = ["vto", "kp", "lambda", "ksubthres", "mtriode", "is", "n", "pchan", "nchan", "ron"];
+    private static readonly HashSet<string> PlainMosfet = ["vto", "kp", "lambda", "ksubthres", "mtriode", "subthres", "rd", "rs", "rds", "cgs", "cgso", "is", "n", "pchan", "nchan", "ron"];
 
     private static readonly Dictionary<string, HashSet<string>> Known = new()
     {
@@ -1009,7 +1009,7 @@ internal sealed partial class LTspiceModelText
     }
 
     /// <summary>
-    /// Whether a power MOSFET has no capacitance and no resistance of its own, as those that LTspice's models of amplifiers and
+    /// Whether a power MOSFET has no capacitance that depends on its voltages, as those that LTspice's models of amplifiers and
     /// regulators are made of.
     /// </summary>
     private bool IsPlainMosfet(LTspiceModel model) =>
@@ -1025,13 +1025,33 @@ internal sealed partial class LTspiceModelText
         _leavesOutNoise = true;
         var isP = model.Has("pchan");
         var (drain, gate, source) = (nodes[0], nodes[1], nodes[2]);
-        Term Get(string parameter, double otherwise) => model[parameter] is { } text ? TermOf(text) : otherwise;
+        Term Get(string parameter, Term otherwise) => model[parameter] is { } text ? TermOf(text) : otherwise;
         string Between(string a, string b) => isP ? Voltage(b, a) : Voltage(a, b);
+
+        foreach (var (parameter, pin) in new[] { ("rd", 0), ("rs", 2) })
+        {
+            if (Get(parameter, 0) is { IsZero: false } resistance)
+            {
+                var inner = $"{Added}{name}_{parameter}";
+                Line($"R{inner} {nodes[pin]} {inner} {{{resistance / count}}}");
+                (drain, source) = pin == 0 ? (inner, source) : (drain, inner);
+            }
+        }
+
+        if (Get("rds", 0) is { IsZero: false } shunt)
+        {
+            Line($"R{Added}{name}_rds {nodes[0]} {nodes[2]} {{{shunt / count}}}");
+        }
+
+        if (Get("cgs", Get("cgso", 0)) is { IsZero: false } capacitance)
+        {
+            Line($"C{Added}{name} {gate} {source} {{{capacitance * count}}}");
+        }
 
         // The end with the lower voltage is the source, so the higher of the two gate voltages counts.
         var v = Between(drain, source);
         var threshold = isP ? (Term)0 - Get("vto", 0) : Get("vto", 0);
-        var soft = Get("ksubthres", 1e-3);
+        var soft = Get("ksubthres", model["subthres"] is null ? 1e-3 : SubthresholdOf(Get("subthres", 0) / Get("kp", 1)));
         soft = soft.IsZero ? 1e-3 : soft;
         var u = (new Term(null, $"max({Between(gate, source)},{Between(gate, drain)})") - threshold) / soft;
         var above = soft * new Term(null, $"(max({u},0)+ln(1+exp(-abs({u}))))");
@@ -1045,6 +1065,13 @@ internal sealed partial class LTspiceModelText
             var diode = $"{Added}body_{name}";
             Line($"D{Added}{name} {minus} {plus} {diode}\n.model {diode} D(is={{{count * saturation}}} n={{{Get("n", 1)}}})");
         }
+    }
+
+    /// <summary>The ksubthres with the same curve as a subthres, by its ratio to kp; fitted to LTspice 26.2.1.</summary>
+    private static Term SubthresholdOf(Term ratio)
+    {
+        static double Of(double ratio) => Math.Max(0.0272207, (Math.Sqrt(1 + (4 * Math.Sqrt(2 * ratio))) - 1) / 2);
+        return ratio.Number is { } number ? Of(number) : new Term(null, $"max(0.0272207,(sqrt(1+4*sqrt(2*{ratio}))-1)/2)");
     }
 
     private void WriteTransistor(string name, char letter, List<string> words)
