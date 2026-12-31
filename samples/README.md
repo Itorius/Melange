@@ -13,11 +13,14 @@ others use Melange's own parts.
 | [rc-lowpass](rc-lowpass) | RC low-pass | The smallest project: a transient and an AC profile, and the optimizer set up for a cutoff of 10 kHz |
 | [transistor-curves](transistor-curves) | A transistor and a diode | Operating point, DC sweep, temperature sweep, a source stepped through a list, trace expressions (`Ic(Q1)/Ib(Q1)`) |
 | [rlc-resonance](rlc-resonance) | Series RLC | Parameter sweeps: list, by decade, by octave, and two at once; peak and rise time measured for each value |
-| [audio-amplifier](audio-amplifier) | Common-emitter stage | Spectrum and THD, noise by part, random and worst-case tolerances, tolerances of single parts |
+| [real-passives](real-passives) | Capacitors, an inductor and a resistor | Parasitics: series resistance and inductance, parallel resistance and capacitance; impedances as named expressions |
+| [audio-amplifier](audio-amplifier) | Common-emitter stage | Spectrum and THD, noise by part, random and worst-case tolerances, tolerances of single parts, a named expression (`gain`) |
 | [butterworth-filter](butterworth-filter) | 4th-order low-pass | Blocks in blocks, block parameters, global labels, tolerances inside blocks |
-| [opamp-stability](opamp-stability) | CMOS op-amp | Loop gain with phase and gain margin, against the compensation capacitor, next to the step response |
-| [buck-converter](buck-converter) | 12 V to 5 V at 500 kHz | Live plot of a long run, saved signals, simulator options, compression, start from initial conditions, power as an expression |
+| [opamp-stability](opamp-stability) | CMOS op-amp | Loop gain with phase and gain margin, against the compensation capacitor, next to the step response; a Nyquist plot; the optimizer set up for a phase margin of 60° |
+| [buck-converter](buck-converter) | 12 V to 5 V at 500 kHz | Live plot of a long run, saved signals, simulator options, compression, start from initial conditions, power as an expression, a capacitor with its own series resistance and inductance, a load step drawn with points (`PWL`) |
+| [flyback-converter](flyback-converter) | 12 V to 5 V at 100 kHz | Coupled inductors as a transformer, the coupling as a swept parameter, the voltage spike of the leakage inductance |
 | [ring-oscillator](ring-oscillator) | Five CMOS inverters | One block used five times, an `.ic` directive, a period measured from the 5th to the 15th edge, a swept supply |
+| [imported-part](imported-part) | Band-pass filter | A part imported from a SPICE model file and kept in the project; its made-up op-amp clips at the supplies |
 | [current-sink](current-sink) | Op-amp and transistor | Parts and models from your LTspice library: LT1001, 2N3904, 1N4148 |
 | [ltspice-import](ltspice-import) | Two RC stages | An LTspice schematic with a block: opened from *File > Open example*, or with *File > Import LTspice schematic* on `two-stage-filter.asc` |
 
@@ -30,7 +33,7 @@ others use Melange's own parts.
 | Temperature sweep | transistor-curves, *Diode over temperature* |
 | AC, magnitude over phase | butterworth-filter, *Frequency response* |
 | Bandwidth and stability margins | opamp-stability, *Loop gain* and *Loop gain against Cc* |
-| Nyquist plot | opamp-stability, *Loop gain against Cc*: press N, then the button that zooms to the critical point |
+| Nyquist plot | opamp-stability, *Nyquist plot*; press N in any other AC plot |
 | Transient | rlc-resonance, *Step response* |
 | Live plot | buck-converter, *Start-up* |
 | Noise and what each part adds | audio-amplifier, *Noise* |
@@ -39,8 +42,12 @@ others use Melange's own parts.
 | Random tolerances | audio-amplifier, *Tolerances at random*; butterworth-filter, *Component spread* |
 | Worst case | audio-amplifier, *Worst-case bias* |
 | Measurements | buck-converter, *Steady state*; ring-oscillator, *Oscillation* |
-| Optimizer | rc-lowpass, *Bode* |
+| Optimizer | rc-lowpass, *Bode* (part values); opamp-stability, *Loop gain* (a parameter) |
 | Expressions | transistor-curves, *Current gain*; rlc-resonance, *Impedance*; buck-converter, *Power* |
+| Named expressions | real-passives, *Capacitors* and *Decoupling*; audio-amplifier, *Frequency response* |
+| Parasitics | real-passives; buck-converter, *Steady state* |
+| Coupled inductors | flyback-converter, *Switching* and *Coupling* |
+| Parts kept in the project | imported-part |
 | Sheets as blocks | butterworth-filter, ring-oscillator, opamp-stability |
 | LTspice library parts | current-sink |
 

@@ -1,0 +1,94 @@
+{
+  "format": "melange.part",
+  "version": 1,
+  "reference": "models:demo-opamp.lib/DEMO-OPAMP",
+  "description": "Op amp or comparator",
+  "prefix": "X",
+  "template": "{name} {nodes} DEMO-OPAMP",
+  "pins": [
+    {
+      "name": "IN+",
+      "position": [
+        0,
+        64
+      ]
+    },
+    {
+      "name": "IN-",
+      "position": [
+        0,
+        32
+      ]
+    },
+    {
+      "name": "V+",
+      "position": [
+        48,
+        0
+      ]
+    },
+    {
+      "name": "V-",
+      "position": [
+        48,
+        96
+      ]
+    },
+    {
+      "name": "OUT",
+      "position": [
+        96,
+        48
+      ]
+    }
+  ],
+  "parameters": [],
+  "symbol": {
+    "format": "melange.symbol",
+    "version": 1,
+    "name": "demo-opamp.lib/DEMO-OPAMP",
+    "description": "Op amp or comparator",
+    "pins": [
+      {"name":"IN+","position":[0,64]},
+      {"name":"IN-","position":[0,32]},
+      {"name":"V+","position":[48,0]},
+      {"name":"V-","position":[48,96]},
+      {"name":"OUT","position":[96,48]}
+    ],
+    "graphics": [
+      {"type":"polygon","points":[[16,0],[16,96],[80,48]],"closed":true},
+      {"type":"line","a":[0,32],"b":[16,32]},
+      {"type":"line","a":[0,64],"b":[16,64]},
+      {"type":"line","a":[80,48],"b":[96,48]},
+      {"type":"line","a":[48,0],"b":[48,24]},
+      {"type":"line","a":[48,72],"b":[48,96]},
+      {"type":"line","a":[21,32],"b":[29,32]},
+      {"type":"line","a":[21,64],"b":[29,64]},
+      {"type":"line","a":[25,60],"b":[25,68]},
+      {"type":"field","anchor":[56,12],"field":"designator"},
+      {"type":"text","anchor":[56,84],"text":"DEMO-OPAMP"}
+    ]
+  },
+  "model": [
+    "* A made-up op-amp for the examples of Melange, not the model of a real part.",
+    "* 1 MHz gain-bandwidth, 0.5 V/us slew rate, 100 dB gain, output to within about 1 V of the supplies.",
+    ".subckt DEMO-OPAMP IN+ IN- V+ V- OUT",
+    "RIN IN+ IN- 2meg",
+    "IB1 IN+ 0 50n",
+    "IB2 IN- 0 50n",
+    "* The input stage gives at most 15 uA, which charges CC no faster than 0.5 V/us.",
+    "B1 0 g I=15u*tanh(V(IN+,IN-)*12.566)",
+    "RG g 0 530.5meg",
+    "CC g 0 30p",
+    "* The output cannot get closer to the supplies than this.",
+    "D1 g hi DLIM",
+    "VHI V+ hi 1.5",
+    "D2 lo g DLIM",
+    "VLO lo V- 1.5",
+    "E1 o 0 g 0 1",
+    "RO o OUT 75",
+    "IQ V+ V- 1.5m",
+    ".model DLIM D(IS=10f N=1)",
+    ".ends DEMO-OPAMP"
+  ]
+}

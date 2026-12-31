@@ -20,7 +20,8 @@
       },
       "saves": [
         "V(out)",
-        "I(L1)"
+        "I(L1)",
+        "I(ILOAD)"
       ],
       "measurements": [
         {
@@ -38,6 +39,13 @@
             "edge": "rise",
             "occurrence": 1
           }
+        },
+        {
+          "name": "dip",
+          "type": "min",
+          "vector": "V(out)",
+          "from": "3m",
+          "to": "4m"
         }
       ],
       "compressWaveforms": true
@@ -151,7 +159,8 @@
     "Start-up": {
       "vectors": [
         "V(out)",
-        "I(L1)"
+        "I(L1)",
+        "I(ILOAD)"
       ]
     },
     "Steady state": {
