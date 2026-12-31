@@ -22,6 +22,7 @@ public sealed class NgspiceRunTests : IDisposable
     private readonly NgspiceBackend _backend = new();
     private readonly List<SheetObject> _objects = [];
     private readonly List<Sheet> _blocks = [];
+    private readonly List<InductorCoupling> _couplings = [];
     private int _x;
 
     public void Dispose()
@@ -60,7 +61,7 @@ public sealed class NgspiceRunTests : IDisposable
 
     private DocumentSession Session(SimulationProfile profile)
     {
-        var top = new Sheet(ObjectId.NewId(), "Main").With(_objects);
+        var top = new Sheet(ObjectId.NewId(), "Main") { Couplings = [.. _couplings] }.With(_objects);
         var session = DocumentSession.New(new Project("test") { Schematic = _blocks.Aggregate(SchematicDocument.Empty.AddSheet(top), (d, b) => d.AddSheet(b)), Profiles = [profile] });
         session.Save(Path.Combine(_folder, "test.mproj"));
         return session;
@@ -219,6 +220,25 @@ public sealed class NgspiceRunTests : IDisposable
         var plot = data.Plots[0];
         Assert.DoesNotContain(plot.Vectors, v => v.Name.Contains("melange", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(Math.Sqrt(4 * Boltzmann * 300.15 * 1e3) / 2, plot.Find("V(onoise)")![0], 1e-11);
+    }
+
+    [Fact]
+    public async Task Coupled_inductors_are_a_transformer()
+    {
+        // An open secondary has k√(L2/L1) times the voltage of the primary, the dotted ends alike; the last winding is upside down.
+        Part("voltage", "V1", "in", "0", ("value", "0"), ("ac", "1"));
+        Part("resistor", "R1", "in", "p", ("value", "1u"));
+        var primary = Part("inductor", "L1", "p", "0", ("value", "1m"));
+        var second = Part("inductor", "Second", "s", "0", ("value", "4m"));
+        var third = Part("inductor", "L3", "0", "t", ("value", "9m"));
+        Part("resistor", "R2", "s", "0", ("value", "1g"));
+        Part("resistor", "R3", "t", "0", ("value", "1g"));
+        _couplings.Add(new InductorCoupling(ObjectId.NewId(), "K1", [primary.Id, second.Id, third.Id], "0.5"));
+
+        using var data = await ResultsAsync(new Ac(AcSweepType.Linear, 2, new Frequency(1e4), new Frequency(2e4)));
+
+        Assert.Equal(1.0, data.Plots[0].Find("V(s)")!.GetComplex(0).Real, 1e-4);
+        Assert.Equal(-1.5, data.Plots[0].Find("V(t)")!.GetComplex(0).Real, 1e-4);
     }
 
     [Fact]

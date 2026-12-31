@@ -268,6 +268,82 @@ public sealed class InspectorTests
     }
 
     [Fact]
+    public Task Inductors_are_coupled_in_the_inspector() => Headless.RunAsync(() =>
+    {
+        var window = new MainWindow { Width = 1280, Height = 800 };
+        window.Show();
+        var editor = window.Editor;
+        ComponentInstance L(string name, int x, string value) =>
+            new(ObjectId.NewId(), ComponentRef.Parse("melange-basic:inductor"), name, new GridPoint(x, 0)) { Properties = PropertyBag.Create(("value", value)) };
+        var (l1, l2) = (L("L1", 0, "1m"), L("L2", 96, "{4*L}"));
+        editor.Apply(new AddObjects(editor.Sheet!.Id, [l1]));
+        editor.Apply(new SetSheetParameter(editor.Sheet.Id, null, new SheetParameter("L", "1m")));
+        editor.Selection = new HashSet<ObjectId> { l1.Id };
+        window.Commands.Execute(AppCommands.Inspect);
+        window.Settle();
+        var pane = window.GetVisualDescendants().OfType<InspectorPane>().Single();
+        var inspector = (InspectorViewModel)pane.DataContext!;
+        Assert.True(inspector.HasCouplings);
+        Assert.False(inspector.CanCouple);
+
+        // With one other inductor there is nothing to choose.
+        editor.Apply(new AddObjects(editor.Sheet.Id, [l2]));
+        inspector.AddCouplingCommand.Execute(null);
+        window.Settle();
+        Assert.Equal([l1.Id, l2.Id], Assert.Single(editor.Sheet.Couplings).Inductors);
+        var row = Assert.Single(inspector.Couplings);
+        Assert.Equal(("L1, L2", "1", "M = 2 mH"), (row.Inductors, row.Coefficient, row.Interpreted));
+        Assert.False(inspector.CanCouple);
+
+        var field = pane.GetVisualDescendants().OfType<TextBox>().Single(b => b.Classes.Contains("couplingCoefficient") && b.IsEffectivelyVisible);
+        field.Focus();
+        field.SelectAll();
+        window.KeyTextInput("0.5");
+        Assert.Equal("M = 1 mH", row.Interpreted);
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        window.Settle();
+        Assert.Equal("0.5", editor.Sheet.Couplings[0].Coefficient);
+        Screenshots.Save((WriteableBitmap)window.CaptureRenderedFrame()!, "inspector-coupling");
+
+        // Renaming shows at once, and a third inductor can be typed.
+        editor.Apply(new SetDesignator(editor.Sheet.Id, l2.Id, "Lsec"));
+        Assert.Equal("L1, Lsec", row.Inductors);
+        var l3 = L("L3", 192, "9m");
+        editor.Apply(new AddObjects(editor.Sheet.Id, [l3]));
+        row.Inductors = "L1, Lsec, L7";
+        row.Commit();
+        Assert.True(row.HasError);
+        row.Inductors = "L1 Lsec l3";
+        row.Commit();
+        Assert.Equal(3, editor.Sheet.Couplings[0].Inductors.Length);
+        Assert.Equal("M(L1, Lsec) = 1 mH\nM(L1, L3) = 1.5 mH\nM(Lsec, L3) = 3 mH", row.Interpreted);
+
+        // Several selected inductors, and the sheet, show it too.
+        editor.Selection = new HashSet<ObjectId> { l2.Id, l3.Id };
+        window.Settle();
+        Assert.True(inspector.HasSeveralInductors && inspector.HasCouplings && !inspector.HasSummary && !inspector.CanCouple);
+        Assert.Single(inspector.Couplings);
+        editor.Selection = new HashSet<ObjectId>();
+        Assert.True(inspector.HasCouplings);
+        Assert.Single(inspector.Couplings).DeleteCommand.Execute(null);
+        Assert.Empty(editor.Sheet.Couplings);
+        Assert.False(inspector.HasCouplings);
+
+        // With more to choose from, the others are typed.
+        editor.Selection = new HashSet<ObjectId> { l1.Id };
+        inspector.AddCouplingCommand.Execute(null);
+        row = Assert.Single(inspector.Couplings);
+        Assert.False(row.HasError);
+        row.Commit();
+        Assert.Empty(editor.Sheet.Couplings);
+        row.Inductors += "L3";
+        row.Commit();
+        Assert.Equal([l1.Id, l3.Id], Assert.Single(editor.Sheet.Couplings).Inductors);
+        Assert.False(Assert.Single(inspector.Couplings).IsNew);
+        window.Close();
+    });
+
+    [Fact]
     public void The_model_picker_offers_sheet_models_then_the_default_then_libraries()
     {
         var editor = new SchematicEditorViewModel(LibraryCatalog.CreateBasic());

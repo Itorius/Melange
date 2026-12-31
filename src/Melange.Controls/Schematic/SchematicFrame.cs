@@ -23,6 +23,9 @@ internal sealed record FrameCoveredMarker(GridPoint At, int Layer);
 
 internal sealed record FrameWire(GridPoint A, GridPoint B, Color Color);
 
+/// <summary>The dot of a coupled inductor.</summary>
+internal sealed record FrameDot(GridPoint At, Color Color);
+
 /// <summary>A problem badge at the top right of a part: an error or a warning the Problems pane lists.</summary>
 internal sealed record FrameBadge(GridPoint At, Color Color);
 
@@ -53,6 +56,12 @@ internal sealed record SchematicFrame(
 
     /// <summary>Problem badges on parts with errors or warnings.</summary>
     public IReadOnlyList<FrameBadge> Badges { get; init; } = [];
+
+    /// <summary>The dots at the first pin of coupled inductors, which say which way they are coupled.</summary>
+    public IReadOnlyList<FrameDot> Dots { get; init; } = [];
+
+    /// <summary>The radius of a coupled inductor's dot.</summary>
+    public const double DotRadius = 2.5;
 
     /// <summary>Text is drawn at least this high, in pixels; 0 leaves out text smaller than <see cref="MinTextPixels"/> instead.</summary>
     public double MinTextHeight { get; init; }
