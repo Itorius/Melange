@@ -65,7 +65,12 @@ public sealed class LTspiceModelsOnNgspiceTests : IDisposable
     public async Task Idealized_parts_have_the_curves_they_have_in_LTspice()
     {
         const string Source = """
-            .subckt Curves in diode limited load gm ota smooth level2 even oneway product pspice capped table
+            .subckt Curves in diode limited load gm ota smooth level2 even oneway product pspice capped nmos pmos table
+            M1 nmos one low low MN
+            M2 pmos low one one MP m=2
+            V3 low 0 1.5
+            .model MN VDMOS(Vto=-1.2 kp=30m lambda=.1 is=0)
+            .model MP VDMOS(pchan Vto=1.2 kp=30m mtriode=.5 is=0)
             D5 capped in D5
             .model D5 D(Ron=10 Roff=100 Vrev=0 revilimit=10u)
             S4 one pspice (in,0) S4
@@ -92,7 +97,7 @@ public sealed class LTspiceModelsOnNgspiceTests : IDisposable
             .ends
 
             """;
-        string[] outputs = ["diode", "limited", "load", "gm", "ota", "smooth", "level2", "even", "oneway", "product", "pspice", "capped"];
+        string[] outputs = ["diode", "limited", "load", "gm", "ota", "smooth", "level2", "even", "oneway", "product", "pspice", "capped", "nmos", "pmos"];
         Write("sub/curves.lib", Source);
         Write("sym/Curves.asy", $"Version 4\nSymbolType CELL\nSYMATTR Prefix X\nSYMATTR Value Curves\nSYMATTR ModelFile curves.lib\n{string.Concat(((string[])["in", .. outputs, "table"]).Select((p, i) => $"PIN {i * 16} 0 NONE 0\nPINATTR PinName {p}\nPINATTR SpiceOrder {i + 1}\n"))}");
         _catalog.Add(new LTspiceLibrarySource(Path.Combine(_folder, "lib")));
@@ -120,6 +125,8 @@ public sealed class LTspiceModelsOnNgspiceTests : IDisposable
         Assert.Equal(0.1 + (0.15 / 2), Current("even"), 1e-6);
         Assert.Equal(0.267, Current("oneway"), 5e-4);
         Assert.Equal(1e-3 * 0.2 * 0.25, Math.Abs(Current("product")), 1e-9);
+        Assert.Equal(0.03 * (1 + (0.1 * 1.5)) * 1.5 * (2.2 - (1.5 / 2)), Math.Abs(Current("nmos")), 1e-6);
+        Assert.Equal(2 * 0.03 * 0.5 * (0.7 - (0.5 / 2)), Math.Abs(Current("pmos")), 1e-6);
         Assert.Equal(1e-5, Math.Abs(Current("capped")), 1e-9);
         Assert.Equal(1 / 316.2, Current("pspice"), 1e-6);
         Assert.Equal(1e-3, Current("smooth"), 1e-6);

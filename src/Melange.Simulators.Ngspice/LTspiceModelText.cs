@@ -36,6 +36,8 @@ internal sealed partial class LTspiceModelText
 
     private static readonly HashSet<string> IdealDiode = ["ron", "roff", "vfwd", "vrev", "rrev", "ilimit", "revilimit", "epsilon", "revepsilon"];
 
+    private static readonly HashSet<string> PlainMosfet = ["vto", "kp", "lambda", "ksubthres", "mtriode", "is", "n", "pchan", "nchan", "ron"];
+
     private static readonly Dictionary<string, HashSet<string>> Known = new()
     {
         ["D"] = Set("is js rs n tt cjo cj0 cj vj pb m mj eg xti kf af fc bv ibv nbv nz isr nr ikf ik ikr tnom tref trs trs1 trs2 tbv1 tcv vp level area jsw cjsw cjp mjsw vjsw php ns"),
@@ -1006,6 +1008,45 @@ internal sealed partial class LTspiceModelText
         }
     }
 
+    /// <summary>
+    /// Whether a power MOSFET has no capacitance and no resistance of its own, as those that LTspice's models of amplifiers and
+    /// regulators are made of.
+    /// </summary>
+    private bool IsPlainMosfet(LTspiceModel model) =>
+        model.Type == "VDMOS" && model.Like is null && !IsAlone
+        && model.Parameters.All(p => PlainMosfet.Contains(p.Name) || Ratings.Contains(p.Name) || (p.Value is { } value && TermOf(value).IsZero));
+
+    /// <summary>
+    /// Such a MOSFET as a source. ngspice's own one has a body diode also when it should have none, leaves out lambda when the current
+    /// flows backwards, and finds no solution without capacitances when it has as little subthreshold current as here.
+    /// </summary>
+    private void WritePlainMosfet(string name, List<string> nodes, LTspiceModel model, Term count)
+    {
+        _leavesOutNoise = true;
+        var isP = model.Has("pchan");
+        var (drain, gate, source) = (nodes[0], nodes[1], nodes[2]);
+        Term Get(string parameter, double otherwise) => model[parameter] is { } text ? TermOf(text) : otherwise;
+        string Between(string a, string b) => isP ? Voltage(b, a) : Voltage(a, b);
+
+        // The end with the lower voltage is the source, so the higher of the two gate voltages counts.
+        var v = Between(drain, source);
+        var threshold = isP ? (Term)0 - Get("vto", 0) : Get("vto", 0);
+        var soft = Get("ksubthres", 1e-3);
+        soft = soft.IsZero ? 1e-3 : soft;
+        var u = (new Term(null, $"max({Between(gate, source)},{Between(gate, drain)})") - threshold) / soft;
+        var above = soft * new Term(null, $"(max({u},0)+ln(1+exp(-abs({u}))))");
+        var part = $"max(min({Get("mtriode", 1) * new Term(null, v)},{above}),-{above})";
+        var gain = count * Get("kp", 1) * ((Term)1 + (Get("lambda", 0) * new Term(null, $"abs({v})")));
+        var (plus, minus) = isP ? (source, drain) : (drain, source);
+        Line($"B{Added}{name} {plus} {minus} I={LTspiceFormula.Gmin.ToString("R", CultureInfo.InvariantCulture)}*{v}+{gain}*{part}*({above}-abs({part})/2)*exp(-1.5*ln((temper+273.15)/300.15))");
+        var saturation = Get("is", 1e-14);
+        if (!saturation.IsZero)
+        {
+            var diode = $"{Added}body_{name}";
+            Line($"D{Added}{name} {minus} {plus} {diode}\n.model {diode} D(is={{{count * saturation}}} n={{{Get("n", 1)}}})");
+        }
+    }
+
     private void WriteTransistor(string name, char letter, List<string> words)
     {
         // The nodes end where the model is.
@@ -1018,6 +1059,12 @@ internal sealed partial class LTspiceModelText
 
         var nodes = Nodes(words, count);
         var model = _scope.FindModel(words[count + 1], letter == 'Z' ? 'J' : letter);
+        if (model is not null && IsPlainMosfet(model) && words.Skip(count + 2).All(w => Ratings.Contains(w.Split('=')[0]) || w.StartsWith("m=", StringComparison.OrdinalIgnoreCase)))
+        {
+            WritePlainMosfet(name, nodes, model, words.Skip(count + 2).LastOrDefault(w => w.StartsWith("m=", StringComparison.OrdinalIgnoreCase)) is { } m ? TermOf(m[2..]) : 1);
+            return;
+        }
+
         var rest = words.Skip(count + 2).Where(w => !Ratings.Contains(w)).Select(w => w.Contains('=', StringComparison.Ordinal) ? Assignment(w) : w.Equals("off", StringComparison.OrdinalIgnoreCase) ? w : Value(w));
         Line(string.Join(' ', [name, .. nodes, model is null ? words[count + 1] : _scope.NameOf(model), .. rest]));
     }
