@@ -3,6 +3,7 @@ using System.Text;
 using Melange.Core;
 using Melange.Core.Diagnostics;
 using Melange.IO.Json;
+using Melange.Library;
 using Melange.Schematic;
 using Melange.Schematic.Editing;
 using Melange.Schematic.Hierarchy;
@@ -15,7 +16,7 @@ namespace Melange.IO;
 /// <param name="IsReadOnly">A file is newer than this version of Melange knows; saving would lose data.</param>
 public sealed record ProjectLoadResult(Project? Project, IReadOnlyList<Diagnostic> Diagnostics, bool IsReadOnly);
 
-/// <summary>Opens and saves a project folder: the <c>.mproj</c> file, one <c>.msch</c> file per sheet and a SPICE file with the project's models.</summary>
+/// <summary>Opens and saves a project folder: the <c>.mproj</c> file, one <c>.msch</c> file per sheet, a SPICE file with the project's models and one <c>.mpart</c> file per part of its own.</summary>
 public static class ProjectStore
 {
     public const string ProjectExtension = ".mproj";
@@ -76,6 +77,8 @@ public static class ProjectStore
             document = document with { Models = LoadModels(folder, ref modelsPath, diagnostics) };
         }
 
+        var partPaths = LoadParts(folder, content.PartPaths, diagnostics, ref document, ref readOnly);
+
         foreach (var group in SheetHierarchy.Of(document).DesignatorScopes.SelectMany(s => s.GroupBy(c => c.Designator, StringComparer.OrdinalIgnoreCase)).Where(g => g.Count() > 1))
         {
             diagnostics.Add(Diagnostic.Warning(DuplicateDesignatorCode, $"The designator {group.Key} is used {group.Count()} times.").For([.. group.Select(c => c.Id)]));
@@ -108,6 +111,7 @@ public static class ProjectStore
             ResultFiles = [.. content.ResultFiles.Select(f => FullResultPath(folder, f)).OfType<string>()],
             SheetPaths = paths.ToImmutable(),
             ModelsPath = modelsPath,
+            PartPaths = partPaths,
             Preserved = preserved,
             IsReadOnly = readOnly,
         };
@@ -169,6 +173,43 @@ public static class ProjectStore
         return other.Length == 0 ? models : models.SetItem(0, models[0] with { Text = other + "\n" + models[0].Text });
     }
 
+    /// <summary>Reads the project's own parts into <paramref name="document"/>, and gives the file of each.</summary>
+    private static ImmutableDictionary<string, string> LoadParts(string folder, ImmutableArray<string> files, DiagnosticCollector diagnostics, ref SchematicDocument document, ref bool readOnly)
+    {
+        var parts = ImmutableList.CreateBuilder<ProjectPart>();
+        var paths = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var relative in files)
+        {
+            if (ResolvePath(folder, relative) is not { } file)
+            {
+                diagnostics.Add(Diagnostic.Error(InvalidFileCode, $"The path of the part '{relative}' must be relative and inside the project folder."));
+                continue;
+            }
+
+            if (!TryRead(file, (text, _) => (Text: text, Read: PartFile.Read(text)), null, diagnostics, out var found))
+            {
+                continue;
+            }
+
+            readOnly |= found.Read.IsNewerVersion;
+            if (found.Read.Part is not { } part || !ComponentRef.TryParse(part.Reference, out var reference))
+            {
+                diagnostics.Add(Diagnostic.Error(InvalidFileCode, $"{relative}: {found.Read.Problem ?? "the part has no valid reference."}").At(new SourceLocation(file, 1, 1)));
+            }
+            else if (!paths.TryAdd(part.Reference, relative))
+            {
+                diagnostics.Add(Diagnostic.Error(InvalidFileCode, $"{relative} has the part {part.Reference}, which {paths[part.Reference]} has too.").At(new SourceLocation(file, 1, 1)));
+            }
+            else
+            {
+                parts.Add(new ProjectPart(reference, found.Text));
+            }
+        }
+
+        document = document with { Parts = parts.ToImmutable() };
+        return paths.ToImmutable();
+    }
+
     /// <summary>
     /// Writes the project file and every sheet. Sheets without a path get one under
     /// <c>sheets/</c>. Files are replaced atomically. Returns the project with its sheet paths.
@@ -187,7 +228,7 @@ public static class ProjectStore
         var paths = project.SheetPaths.ToBuilder();
         foreach (var sheet in project.Schematic.Sheets.Where(s => !paths.ContainsKey(s.Id)))
         {
-            paths[sheet.Id] = NewSheetPath(sheet.Name, paths.Values);
+            paths[sheet.Id] = NewPath("sheets", sheet.Name, "sheet", SheetExtension, paths.Values);
         }
 
         // Write every file to a temporary name first, then move them all into place, so a failure
@@ -207,6 +248,19 @@ public static class ProjectStore
             writes.Add((file, ProjectModel.Write(project.Schematic.Models)));
         }
 
+        var partPaths = project.PartPaths.ToBuilder();
+        foreach (var part in project.Schematic.Parts)
+        {
+            var reference = part.Reference.ToString();
+            if (!partPaths.ContainsKey(reference))
+            {
+                partPaths[reference] = NewPath("library/parts", part.Reference.Name[(part.Reference.Name.LastIndexOf('/') + 1)..], "part", PartFile.Extension, partPaths.Values);
+            }
+
+            var file = ResolvePath(folder, partPaths[reference]) ?? throw new InvalidOperationException($"The path of the part '{partPaths[reference]}' must be relative and inside the project folder.");
+            writes.Add((file, part.Text));
+        }
+
         var content = new ProjectFileContent(
             project.Name,
             [.. project.Schematic.Sheets.Select(s => paths[s.Id])],
@@ -216,6 +270,7 @@ public static class ProjectStore
             false)
         {
             ModelsPath = modelsPath,
+            PartPaths = [.. project.Schematic.Parts.Select(p => partPaths[p.Reference.ToString()])],
             ActiveProfile = project.ActiveProfile,
             // Layouts of removed profiles are kept for undo, not saved.
             PlotLayouts = project.PlotLayouts.RemoveRange(project.PlotLayouts.Keys.Where(k => project.FindProfile(k) is null)),
@@ -225,8 +280,13 @@ public static class ProjectStore
         writes.Add((projectFile, ProjectSerializer.Write(content)));
         WriteAll(writes);
 
-        // Forget paths of sheets that no longer exist.
-        return project with { ModelsPath = modelsPath ?? project.ModelsPath, SheetPaths = paths.ToImmutable().RemoveRange(paths.Keys.Where(id => project.Schematic.FindSheet(id) is null)) };
+        // Forget paths of sheets and parts that no longer exist.
+        return project with
+        {
+            ModelsPath = modelsPath ?? project.ModelsPath,
+            PartPaths = partPaths.ToImmutable().RemoveRange(partPaths.Keys.Where(r => !project.Schematic.Parts.Exists(p => p.Is(r)))),
+            SheetPaths = paths.ToImmutable().RemoveRange(paths.Keys.Where(id => project.Schematic.FindSheet(id) is null)),
+        };
     }
 
     /// <summary>The full path of a kept result file, which may be anywhere; null when it is not a path here (of another system, say).</summary>
@@ -315,14 +375,14 @@ public static class ProjectStore
         return path;
     }
 
-    private static string NewSheetPath(string name, IEnumerable<string> taken)
+    private static string NewPath(string folder, string name, string otherwise, string extension, IEnumerable<string> taken)
     {
         var used = taken.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var invalid = Path.GetInvalidFileNameChars();
         var safe = new string([.. name.Trim().Select(c => invalid.Contains(c) || c is '/' or '\\' || char.IsWhiteSpace(c) ? '_' : char.ToLowerInvariant(c))]);
         if (safe.Length == 0 || safe.Trim('.', '_').Length == 0)
         {
-            safe = "sheet";
+            safe = otherwise;
         }
 
         if (ReservedNames.Contains(safe))
@@ -330,10 +390,10 @@ public static class ProjectStore
             safe += "_";
         }
 
-        var path = $"sheets/{safe}{SheetExtension}";
+        var path = $"{folder}/{safe}{extension}";
         for (var n = 2; used.Contains(path); n++)
         {
-            path = $"sheets/{safe}_{n}{SheetExtension}";
+            path = $"{folder}/{safe}_{n}{extension}";
         }
 
         return path;

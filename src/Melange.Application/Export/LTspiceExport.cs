@@ -180,12 +180,7 @@ public static partial class LTspiceExport
             new Elaborator(catalog).Elaborate(project.Schematic, (profile ?? new SimulationProfile("None", new OperatingPoint())) with { Tolerance = null }, name, dialect).Document;
 
         /// <summary>The models that imported parts bring, which go in a file of their own.</summary>
-        private static List<string> ModelTexts(NetlistDocument document) =>
-            [.. document.Elements.Concat(document.Subcircuits.SelectMany(s => s.Elements))
-                .Select(e => e.Definition)
-                .Where(d => d.ModelText is not null)
-                .DistinctBy(d => d.Reference, StringComparer.OrdinalIgnoreCase)
-                .Select(d => d.ModelText!())];
+        private static List<string> ModelTexts(NetlistDocument document) => [.. ModelReferences.Imported(document)];
 
         private void AddProfiles(SheetWriter top, SimulationProfile active, NetlistDocument document)
         {

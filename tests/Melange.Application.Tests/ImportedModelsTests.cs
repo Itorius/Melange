@@ -6,7 +6,9 @@ using Melange.Core.Geometry;
 using Melange.IO;
 using Melange.Library;
 using Melange.Library.Sources;
+using Melange.Netlist;
 using Melange.Schematic;
+using Melange.Schematic.Editing;
 using Melange.Simulators.LTspice;
 
 namespace Melange.Application.Tests;
@@ -288,6 +290,79 @@ public sealed class ImportedModelsTests : IDisposable
 
         Assert.Equal(["AMP", "AMP/STAGE"], Subcircuits(files["my amp-models.lib"]));
         Assert.Contains("!.lib \"my amp-models.lib\"", files["my amp.asc"], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_project_with_its_own_copies_is_the_same_without_the_model_files()
+    {
+        Import("amp.lib", OpAmp);
+        Import("d.lib", ".MODEL 1N4148 D(IS=2.5n)");
+        var document = Schematic(Part("models:amp.lib/AMP", "U1", 0), Part("models:amp.lib/AMP", "U2", 400), Part("models:d.lib/1N4148", "D1", 800), Part("melange-basic:resistor", "R1", 1200));
+        var library = Catalog();
+        var used = ProjectParts.NotKept(document, library);
+        Assert.Equal(["amp.lib/AMP", "d.lib/1N4148"], used.Select(r => r.Name));
+        var before = Text(document, library);
+
+        var kept = new KeepParts([.. used.Select(r => ProjectParts.Copy(r, library)!)]).Apply(document);
+        Assert.Empty(ProjectParts.NotKept(kept, library));
+        var file = Path.Combine(_root, "project", "p.mproj");
+        ProjectStore.Save(new Project("p") { Schematic = kept }, file);
+        Assert.True(File.Exists(Path.Combine(_root, "project", "library", "parts", "amp.mpart")));
+        var opened = ProjectStore.Load(file);
+
+        Assert.Empty(opened.Diagnostics);
+        Assert.Equal(kept, opened.Project!.Schematic);
+        var elsewhere = LibraryCatalog.CreateBasic();
+        Assert.Equal(before, Text(opened.Project.Schematic, elsewhere));
+        var symbol = BlockCatalog.For(elsewhere, opened.Project.Schematic).FindSymbol("models:amp.lib/AMP")!;
+        Assert.Equal(library.FindSymbol("models:amp.lib/AMP")!.Pins, symbol.Pins);
+        Assert.Equal(library.FindSymbol("models:amp.lib/AMP")!.Graphics, symbol.Graphics);
+
+        string Text(SchematicDocument schematic, LibraryCatalog catalog) =>
+            new NetlistService(catalog).Netlist(schematic, new SimulationProfile("Run", new OperatingPoint()), new LTspiceDialect(), "test").Artifact.Text;
+    }
+
+    [Fact]
+    public void The_projects_copy_counts_until_it_is_removed()
+    {
+        Import("d.lib", ".MODEL DX D(IS=1n)");
+        var reference = ComponentRef.Parse("models:d.lib/DX");
+        var document = Schematic(Part("models:d.lib/DX", "D1", 0));
+        document = new KeepParts([ProjectParts.Copy(reference, Catalog())!]).Apply(document);
+        Import("d.lib", ".MODEL DX D(IS=2n)");
+        var library = Catalog();
+
+        Assert.Contains("IS=1n", Model(document), StringComparison.Ordinal);
+        Assert.Contains("IS=2n", Model(new KeepParts([ProjectParts.Copy(reference, library)!]).Apply(document)), StringComparison.Ordinal);
+        Assert.Contains("IS=2n", Model(new RemovePart(reference).Apply(document)), StringComparison.Ordinal);
+
+        string Model(SchematicDocument from) => BlockCatalog.For(library, from).Find("models:d.lib/DX")!.ModelText!();
+    }
+
+    [Fact]
+    public void Two_names_for_one_part_bring_its_model_once()
+    {
+        // A part is also found by its file's name alone, so a schematic can have it under two names.
+        Import("amp.lib", OpAmp);
+        var document = Schematic(Part("models:amp.lib/AMP", "U1", 0), Part("models:old/amp.lib/AMP", "U2", 400));
+        var library = Catalog();
+        document = new KeepParts([.. ProjectParts.NotKept(document, library).Select(r => ProjectParts.Copy(r, library)!)]).Apply(document);
+        Assert.Equal(2, document.Parts.Count);
+
+        var netlist = new NetlistService(library).Netlist(document, new SimulationProfile("Run", new OperatingPoint()), new LTspiceDialect(), "test").Artifact.Text;
+
+        Assert.Equal(["AMP", "AMP/STAGE"], Subcircuits(netlist));
+    }
+
+    [Fact]
+    public void Only_parts_of_model_files_that_can_be_read_are_copied()
+    {
+        Import("fet_enc.lib", "* LTspice Encrypted File\n* .SUBCKT FET1 D G S\n* Begin:\n 50 3C");
+        Assert.NotNull(Catalog().Find("models:fet_enc.lib/FET1")?.ModelPath);
+        var document = Schematic(Part("models:fet_enc.lib/FET1", "U1", 0), Part("melange-basic:resistor", "R1", 400), Part("models:gone.lib/X", "U2", 800));
+
+        Assert.Empty(ProjectParts.NotKept(document, Catalog()));
+        Assert.Null(ProjectParts.Copy(ComponentRef.Parse("models:fet_enc.lib/FET1"), Catalog()));
     }
 
     private LibraryCatalog Catalog()

@@ -7,7 +7,12 @@ using Melange.App.Views;
 using Melange.Application;
 using Melange.Application.Models;
 using Melange.Application.Settings;
+using Melange.Core;
+using Melange.Core.Geometry;
 using Melange.Library;
+using Melange.Netlist;
+using Melange.Schematic;
+using Melange.Schematic.Editing;
 
 namespace Melange.App.Tests;
 
@@ -93,6 +98,60 @@ public sealed class ImportModelsTests : IDisposable
 
         Assert.True(window.LibraryPane.PlaceSelected());
         window.Close();
+    });
+
+    [Fact]
+    public Task A_project_keeps_the_parts_it_uses() => Headless.RunAsync(async () =>
+    {
+        var file = Vendor("amp.lib", OpAmp);
+        var window = await Window(new FakeDialogs());
+        await window.ImportModelsAsync([file]);
+        var (editor, pane) = (window.Editor, window.LibraryPane);
+        var amp = new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("models:amp.lib/AMP"), "U1", GridPoint.Origin);
+        Assert.False(pane.HasNotKept);
+
+        editor.Apply(new AddObjects(editor.Sheet!.Id, [amp]));
+        window.Settle();
+        Assert.True(pane.HasNotKept);
+        using (var frame = window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(frame, "project-parts-offer");
+        }
+
+        pane.KeepCommand.Execute(null);
+        window.Settle();
+        Assert.False(pane.HasNotKept);
+        var kept = Assert.Single(pane.Rows.OfType<LibraryPartItem>(), p => p.IsKept);
+        Assert.Single(pane.Parts, p => p.Name == "amp.lib/AMP");
+        pane.SelectedRow = kept;
+        window.Settle();
+        using (var frame = window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(frame, "project-parts");
+        }
+
+        pane.Update(kept);
+        Assert.Equal("AMP is up to date", Last(window).Title);
+
+        // On another computer: no model files.
+        await RemoveLibrary();
+        Assert.True(pane.Parts.Single(p => p.Name == "amp.lib/AMP").IsKept);
+        Assert.DoesNotContain(editor.Checks!.Diagnostics, d => d.Code == DesignChecks.MissingSymbol);
+        pane.Update(kept);
+        Assert.Equal("AMP was not updated", Last(window).Title);
+
+        pane.Remove(kept);
+        Assert.DoesNotContain(pane.Parts, p => p.Name == "amp.lib/AMP");
+        Assert.Contains(editor.Checks!.Diagnostics, d => d.Code == DesignChecks.MissingSymbol);
+        editor.Undo();
+        Assert.Contains(pane.Parts, p => p.Name == "amp.lib/AMP");
+        window.Close();
+
+        async Task RemoveLibrary()
+        {
+            await window.AddLibraryAsync(new ImportedModels([]));
+            window.Settle();
+        }
     });
 
     [Fact]

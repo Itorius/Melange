@@ -1,4 +1,8 @@
 using System.Text.Json;
+using Melange.Core.Geometry;
+using Melange.Library;
+using Melange.Schematic;
+using Melange.Schematic.Editing;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 
@@ -114,6 +118,23 @@ public class ContractTests
         await agent.Fails("set_model", new { text });
 
         Assert.Null(agent.Session.UndoLabel);
+    }
+
+    [Fact]
+    public async Task Parts_the_project_has_of_its_own_are_found_and_placed()
+    {
+        await using var agent = await Agent.StartAsync();
+        const string Name = "models:a.lib/ZX81";
+        var definition = new ComponentDefinition("models", "a.lib/ZX81", "D", [new("A", GridPoint.Origin), new("K", new GridPoint(0, 64))], [], "{name} {nodes} ZX81") { Description = "Diode", ModelText = () => ".model ZX81 D" };
+        agent.Session.Execute(new KeepParts([new ProjectPart(ComponentRef.Parse(Name), PartFile.Write(Name, definition, null))]));
+
+        var found = (await agent.Call("search_library", new { query = "zx81" })).GetProperty("parts")[0];
+        await agent.Call("place_component", new { part = Name, x = 0, y = 0 });
+
+        Assert.Equal(Name, found.GetProperty("part").GetString());
+        Assert.Equal(2, found.GetProperty("pins").GetArrayLength());
+        Assert.Equal(Name, (await agent.Call("get_project")).GetProperty("keptParts")[0].GetString());
+        Assert.Equal(Name, Assert.Single(agent.Session.Schematic.Sheets[0].Components).Definition.ToString());
     }
 
     [Fact]

@@ -176,7 +176,7 @@ public sealed class ProjectStoreTests : IDisposable
     {
         ProjectStore.Save(Sample(), ProjectFile);
         var json = JsonNode.Parse(File.ReadAllText(ProjectFile))!.AsObject();
-        json["version"] = 3;
+        json["version"] = ProjectSerializer.Version + 1;
         File.WriteAllText(ProjectFile, json.ToJsonString());
 
         var result = ProjectStore.Load(ProjectFile);

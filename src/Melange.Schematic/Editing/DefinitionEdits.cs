@@ -93,6 +93,38 @@ public sealed record SetModel(ProjectModel? Old, ProjectModel? Model) : Schemati
     }
 }
 
+/// <summary>Copies library parts into the project, in place of the copies it has of the same parts.</summary>
+public sealed record KeepParts(ImmutableArray<ProjectPart> Parts) : SchematicEdit
+{
+    public override string Label => Parts is [var only] ? $"Keep {only.Reference.Name} in the project" : $"Keep {Parts.Length} parts in the project";
+
+    public override SchematicDocument Apply(SchematicDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var parts = document.Parts;
+        foreach (var part in Parts)
+        {
+            var index = parts.FindIndex(p => p.Is(part.Reference));
+            parts = index < 0 ? parts.Add(part) : parts[index] == part ? parts : parts.SetItem(index, part);
+        }
+
+        return ReferenceEquals(parts, document.Parts) ? document : document with { Parts = parts };
+    }
+}
+
+/// <summary>Takes the copy of a part out of the project; what uses it goes back to the part of the library.</summary>
+public sealed record RemovePart(ComponentRef Reference) : SchematicEdit
+{
+    public override string Label => $"Remove {Reference.Name} from the project";
+
+    public override SchematicDocument Apply(SchematicDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var index = document.Parts.FindIndex(p => p.Is(Reference));
+        return index >= 0 ? document with { Parts = document.Parts.RemoveAt(index) } : throw new EditException($"The project has no part {Reference}.");
+    }
+}
+
 /// <summary>What <see cref="MoveDefinitions"/> moved.</summary>
 public sealed record DefinitionMove(SchematicDocument Document, ImmutableArray<string> Parameters, ImmutableArray<string> Models)
 {

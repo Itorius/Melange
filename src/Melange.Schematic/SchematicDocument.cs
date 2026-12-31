@@ -4,10 +4,10 @@ using Melange.Core;
 namespace Melange.Schematic;
 
 /// <summary>
-/// An immutable snapshot of a project's schematic: its sheets in order, and the models they use. Edits produce new
+/// An immutable snapshot of a project's schematic: its sheets in order, and the models and parts it has of its own. Edits produce new
 /// snapshots that share everything they did not change, so keeping old ones for undo and
 /// handing them to background work is cheap and safe. Two documents are equal when their
-/// sheets and models are equal and in the same order.
+/// sheets, models and parts are equal and in the same order.
 /// </summary>
 public sealed record SchematicDocument
 {
@@ -18,11 +18,15 @@ public sealed record SchematicDocument
     /// <summary>The project's own library of models, which every sheet can use; no two of a kind have the same name (ignoring case).</summary>
     public ImmutableList<ProjectModel> Models { get; init; } = [];
 
+    /// <summary>The project's own copies of library parts; no two have the same reference (ignoring case).</summary>
+    public ImmutableList<ProjectPart> Parts { get; init; } = [];
+
     public bool Equals(SchematicDocument? other) =>
         other is not null &&
         (ReferenceEquals(this, other) ||
          ((ReferenceEquals(Sheets, other.Sheets) || Sheets.SequenceEqual(other.Sheets)) &&
-          (ReferenceEquals(Models, other.Models) || Models.SequenceEqual(other.Models))));
+          (ReferenceEquals(Models, other.Models) || Models.SequenceEqual(other.Models)) &&
+          (ReferenceEquals(Parts, other.Parts) || Parts.SequenceEqual(other.Parts))));
 
     public override int GetHashCode() => Sheets.Count;
 

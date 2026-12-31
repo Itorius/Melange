@@ -105,7 +105,7 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
 
     public LibraryCatalog Library { get; }
 
-    /// <summary>The parts of <see cref="Library"/> and the document's sheets as blocks, for drawing and looking up parts.</summary>
+    /// <summary>The parts of <see cref="Library"/> and of the project itself, and the document's sheets as blocks, for drawing and looking up parts.</summary>
     [ObservableProperty]
     public partial BlockCatalog Catalog { get; private set; } = null!;
 
@@ -117,6 +117,10 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     /// <summary>The models the project has of its own.</summary>
     [ObservableProperty]
     public partial ImmutableList<ProjectModel> Models { get; private set; } = [];
+
+    /// <summary>The library parts the project has a copy of.</summary>
+    [ObservableProperty]
+    public partial ImmutableList<ProjectPart> Parts { get; private set; } = [];
 
     /// <summary>
     /// The blocks <see cref="Sheet"/> is seen through; the root for a top-level sheet. A sheet that several blocks use is
@@ -518,12 +522,13 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
 
         // The canvas indexes everything again when the catalog changes, so keep it while only the sheet it shows was
         // edited: that one is never a block on itself.
-        if (Catalog is null || !SameSheetsExcept(Catalog.Document, document, sheet?.Id))
+        if (Catalog is null || !ReferenceEquals(Catalog.Document.Parts, document.Parts) || !SameSheetsExcept(Catalog.Document, document, sheet?.Id))
         {
             Catalog = new BlockCatalog(Library, document);
         }
 
         Models = document.Models;
+        Parts = document.Parts;
         Sheet = sheet;
         PathText = Path.IsRoot ? "" : string.Join(" / ", Path.Blocks
             .Select(b => (document.FindSheetOf(b)?.Find(b) as ComponentInstance)?.Designator ?? "?")
@@ -534,7 +539,7 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
             Sheets = tabs;
         }
 
-        Checks = DesignChecks.Run(document, Library, reference => Library.FindSymbol(reference) is not null, Simulator.Dialect);
+        Checks = DesignChecks.Run(document, Library, reference => Catalog.FindSymbol(reference) is not null, Simulator.Dialect);
         OnPropertyChanged(nameof(Simulator));
         UpdateHighlight();
         OnPropertyChanged(nameof(CanUndo));

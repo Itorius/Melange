@@ -1,16 +1,20 @@
+using System.Collections.Immutable;
 using Avalonia.Collections;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Melange.Application.Models;
 using Melange.Core;
 using Melange.Core.Geometry;
 using Melange.Library;
 using Melange.Library.Sources;
+using Melange.Netlist;
 using Melange.Schematic;
+using Melange.Schematic.Editing;
 
 namespace Melange.App.ViewModels;
 
 /// <summary>One part in the Library pane.</summary>
-public sealed record LibraryPartItem(PartInfo Part, string SourceName)
+public sealed record LibraryPartItem(PartInfo Part, string SourceName, bool IsKept = false)
 {
     public string Name => Part.Name;
 
@@ -58,7 +62,23 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
         _editor = editor ?? throw new ArgumentNullException(nameof(editor));
         Models = new ProjectModelsViewModel(editor);
         Catalog.PartsAdded += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(Refresh);
+        editor.PropertyChanged += (_, e) =>
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(SchematicEditorViewModel.Parts):
+                    Refresh();
+                    break;
+                case nameof(SchematicEditorViewModel.Catalog):
+                    OnPropertyChanged(nameof(Symbols));
+                    break;
+                case nameof(SchematicEditorViewModel.Checks):
+                    FindNotKept();
+                    break;
+            }
+        };
         Refresh();
+        FindNotKept();
     }
 
     public bool OnlyIcs { get; }
@@ -67,6 +87,21 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
     public ProjectModelsViewModel Models { get; }
 
     public LibraryCatalog Catalog => _editor.Library;
+
+    /// <summary>The symbols of <see cref="Catalog"/> and of the project's own parts.</summary>
+    public BlockCatalog Symbols => _editor.Catalog;
+
+    /// <summary>The imported parts on the sheets that only this computer has.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNotKept), nameof(NotKeptText))]
+    public partial IReadOnlyList<ComponentRef> NotKept { get; private set; } = [];
+
+    public bool HasNotKept => NotKept.Count > 0;
+
+    public string NotKeptText => NotKept.Count == 1 ? "1 imported part is only on this computer, not in the project." : $"{NotKept.Count} imported parts are only on this computer, not in the project.";
+
+    /// <summary>Says how an action on a part went: whether something changed, a title and an explanation.</summary>
+    public Action<bool, string, string>? Report { get; set; }
 
     [ObservableProperty]
     public partial string Query { get; set; } = "";
@@ -119,6 +154,43 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
 
         _editor.StartPlacing(item.Part);
         return true;
+    }
+
+    /// <summary>Copies the imported parts on the sheets into the project.</summary>
+    [RelayCommand]
+    private void Keep()
+    {
+        if (NotKept.Select(r => ProjectParts.Copy(r, Catalog)).OfType<ProjectPart>().ToImmutableArray() is { IsEmpty: false } parts)
+        {
+            _editor.Apply(new KeepParts(parts));
+        }
+    }
+
+    /// <summary>Replaces the project's copy of a part by the part as the library has it now.</summary>
+    public void Update(LibraryPartItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var reference = new ComponentRef(item.Part.Source, item.Part.Name);
+        if (ProjectParts.Copy(reference, Catalog) is not { } part)
+        {
+            Report?.Invoke(false, $"{item.Title} was not updated", "Its model file is not in the model libraries of this computer.");
+        }
+        else if (_editor.Parts.Contains(part))
+        {
+            Report?.Invoke(false, $"{item.Title} is up to date", "The project's copy is the same as the part in the library.");
+        }
+        else
+        {
+            _editor.Apply(new KeepParts([part]));
+            Report?.Invoke(true, $"Updated {item.Title}", "The project now has the part as it is in the library.");
+        }
+    }
+
+    /// <summary>Takes the project's copy of a part out of it.</summary>
+    public void Remove(LibraryPartItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        _editor.Apply(new RemovePart(new ComponentRef(item.Part.Source, item.Part.Name)));
     }
 
     /// <summary>Shows or hides the parts of a category. Outside a search the choice is kept until the app closes.</summary>
@@ -174,12 +246,22 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
             ? new Sheet(ObjectId.NewId(), "Preview").With(new ComponentInstance(ObjectId.NewId(), new ComponentRef(part.Source, part.Name), "", GridPoint.Origin))
             : null;
 
+    private void FindNotKept()
+    {
+        var found = OnlyIcs ? [] : ProjectParts.NotKept(_editor.Session.Schematic, Catalog);
+        if (!found.SequenceEqual(NotKept))
+        {
+            NotKept = found;
+        }
+    }
+
     private void Refresh()
     {
         var keep = SelectedRow;
         var names = Catalog.Sources.ToDictionary(s => s.Id, s => s.DisplayName, StringComparer.Ordinal);
-        var groups = Catalog.Search(Query.Trim())
-            .Select(p => new LibraryPartItem(p, names.GetValueOrDefault(p.Source, p.Source)))
+        var own = ProjectParts.List(_editor.Session.Schematic).ToList();
+        var groups = Catalog.Search(Query.Trim(), own)
+            .Select(p => p.Category == ProjectParts.Category ? new LibraryPartItem(p, "Project", true) : new LibraryPartItem(p, names.GetValueOrDefault(p.Source, p.Source)))
             .Where(p => !OnlyIcs || (p.Heading != PartCategories.Other && !PartCategories.Basic.Contains(p.Heading.Split('/')[0], StringComparer.OrdinalIgnoreCase)))
             .GroupBy(p => p.Heading, StringComparer.OrdinalIgnoreCase);
 
@@ -206,10 +288,15 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
 
     /// <summary>Basic parts are in view at once; the long lists of a simulator's library open on demand.</summary>
     private bool StartsExpanded(string category) =>
-        _expanded.TryGetValue(category, out var expanded) ? expanded : category == PartCategories.Imported || PartCategories.Basic.Contains(category, StringComparer.OrdinalIgnoreCase);
+        _expanded.TryGetValue(category, out var expanded) ? expanded : category is PartCategories.Imported or ProjectParts.Category || PartCategories.Basic.Contains(category, StringComparer.OrdinalIgnoreCase);
 
     private static int Rank(string category)
     {
+        if (category == ProjectParts.Category)
+        {
+            return -1;
+        }
+
         for (var i = 0; i < PartCategories.Basic.Count; i++)
         {
             if (PartCategories.Basic[i].Equals(category, StringComparison.OrdinalIgnoreCase))

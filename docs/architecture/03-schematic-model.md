@@ -46,6 +46,7 @@ classDiagram
     SchematicDocument "1" --> "*" Sheet
     Sheet "1" --> "*" SheetObject
     SchematicDocument "1" --> "*" ProjectModel
+    SchematicDocument "1" --> "*" ProjectPart
     Sheet "1" --> "*" SheetParameter
     SheetObject <|-- ComponentInstance
     SheetObject <|-- Wire
@@ -206,7 +207,7 @@ loaded when it is used.
 | `ltspice` | Read **in place** from the user's LTspice installation: symbols (`lib/sym/**/*.asy`), standard component databases (`lib/cmp/standard.*`), models and subcircuits (`lib/sub`, vendor `.lib` files) | No, never copied or redistributed |
 | `models` | Parts made of the SPICE model files (`.lib`, `.sub`, `.mod`, ...) and folders listed in the settings, read **in place** | No, manufacturers' files keep their own licences |
 
-A project has no library of its own yet.
+A project can have its own copies of `models` parts, see [Parts kept in the project](#parts-kept-in-the-project).
 
 Notes:
 
@@ -259,7 +260,24 @@ three seconds in the background. `Melange.Application.Models.ImportedModels` mak
   has the text of each part that is used, once, with the building blocks it needs inside its own `.subckt`. Checked
   with LTspice 26.2.1.
 - Two parts of the same name from different files still clash when one circuit uses both, and LTspice says so.
-- The files belong to the user, not to the project: on another computer they have to be listed in its settings too.
+- The files belong to the user, not to the project: on another computer they have to be listed in its settings too, unless the
+  project keeps the parts.
+
+### Parts kept in the project
+
+*Keep in project* in the Library pane copies the imported parts on the sheets into the project, so that it opens and simulates
+the same on a computer without the model files. The pane offers it while the project uses imported parts that it has no copy of.
+
+- A copy (`ProjectPart`) has the part's definition, its symbol and the SPICE text of its model with the building blocks it
+  needs. `PartFile` (in `Melange.Library`) reads and writes it; the file is in [07](07-file-formats.md).
+- Sheets refer to the part as before (`models:<file>/<name>`). `BlockCatalog` looks at the project's parts first and at the
+  libraries then, so everything that draws, checks or netlists a sheet uses the copy.
+- A copy does not follow the model file. *Update from the library* on the part takes it over again, and *Remove from the project*
+  goes back to the library's part. Each is an undo step.
+- The Library pane lists the copies under *Project parts*, instead of the same parts of the libraries.
+- Copying is up to the user, because manufacturers' files keep their own licences, and whoever gets the project gets the copies.
+- Not copied: `melange-basic` parts, which every Melange has; LTspice's, whose library is never copied, so they still need LTspice
+  on the other computer; and encrypted models, which only LTspice can read and only from their own file.
 
 ## Checks
 

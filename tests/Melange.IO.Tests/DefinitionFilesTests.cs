@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Melange.Core;
 using Melange.Core.Geometry;
+using Melange.Library;
 using Melange.Schematic;
 
 namespace Melange.IO.Tests;
@@ -103,6 +104,54 @@ public sealed class DefinitionFilesTests : IDisposable
 
         File.Delete(ModelsFile);
         Assert.Null(ProjectStore.Load(ProjectFile).Project);
+    }
+
+    private static ProjectPart Part(string reference = "models:a.lib/LM1") =>
+        new(ComponentRef.Parse(reference), PartFile.Write(reference, new ComponentDefinition("models", "x", "D", [new("A", GridPoint.Origin), new("K", new(0, 64))], [], "{name} {nodes} LM1") { ModelText = () => ".model LM1 D" }, null));
+
+    [Fact]
+    public void Parts_have_a_file_each_and_only_older_versions_miss_out()
+    {
+        var project = Make();
+        project = project with { Schematic = project.Schematic with { Parts = [Part(), Part("models:b.lib/LM1")] } };
+
+        var saved = ProjectStore.Save(project, ProjectFile);
+
+        Assert.Equal(3, Version(ProjectFile));
+        Assert.Equal(["library/parts/lm1.mpart", "library/parts/lm1_2.mpart"], saved.PartPaths.Values.Order(StringComparer.Ordinal));
+        var loaded = ProjectStore.Load(ProjectFile);
+        Assert.Empty(loaded.Diagnostics);
+        Assert.Equal(project.Schematic, loaded.Project!.Schematic);
+
+        // Removed, and back again.
+        saved = ProjectStore.Save(loaded.Project with { Schematic = project.Schematic with { Parts = [] } }, ProjectFile);
+        Assert.Empty(saved.PartPaths);
+        Assert.Equal(1, Version(ProjectFile));
+        Assert.Equal(["library/parts/lm1.mpart"], ProjectStore.Save(saved with { Schematic = project.Schematic with { Parts = [Part()] } }, ProjectFile).PartPaths.Values);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("not json")]
+    [InlineData(null)]
+    public void A_part_that_cannot_be_read_keeps_the_project_closed(string? text)
+    {
+        var project = Make();
+        ProjectStore.Save(project with { Schematic = project.Schematic with { Parts = [Part()] } }, ProjectFile);
+        var file = Path.Combine(_folder, "library", "parts", "lm1.mpart");
+        if (text is null)
+        {
+            File.Delete(file);
+        }
+        else
+        {
+            File.WriteAllText(file, text);
+        }
+
+        var result = ProjectStore.Load(ProjectFile);
+
+        Assert.Null(result.Project);
+        Assert.Contains("lm1.mpart", Assert.Single(result.Diagnostics).Message, StringComparison.Ordinal);
     }
 
     [Theory]

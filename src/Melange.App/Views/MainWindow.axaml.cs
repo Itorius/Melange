@@ -47,6 +47,17 @@ public sealed partial class MainWindow : Window, ICommandHost
         Commands = new CommandRouter(registry);
         Editor = new SchematicEditorViewModel(Melange.Library.Sources.LibraryCatalog.CreateBasic());
         LibraryPane = new LibraryPaneViewModel(Editor);
+        LibraryPane.Report = (isChanged, title, message) =>
+        {
+            if (isChanged)
+            {
+                ViewModel?.Notifications.Success(title, message);
+            }
+            else
+            {
+                ViewModel?.Notifications.Info(title, message);
+            }
+        };
         Inspector = new InspectorViewModel(Editor);
         WaveformOverlay.DataContext = Inspector.Waveform;
         ModelOverlay.DataContext = LibraryPane.Models;

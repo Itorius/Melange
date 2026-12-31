@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using Melange.Core;
 using Melange.Core.Geometry;
 using Melange.Library;
@@ -10,6 +11,7 @@ namespace Melange.Netlist;
 
 /// <summary>
 /// A catalog that also knows the sheets of one document as blocks (<c>sheet:&lt;id&gt;</c>), next to the parts of
+/// <paramref name="library"/>, and the document's own copies of parts, which count instead of those of
 /// <paramref name="library"/>. A block's pins are the ports of its sheet, its parameters are
 /// <see cref="BlockParameters"/>, and its symbol is a box around the pins.
 /// </summary>
@@ -18,7 +20,11 @@ namespace Melange.Netlist;
 public sealed class BlockCatalog(IComponentCatalog library, SchematicDocument document) : ISymbolCatalog
 {
     private readonly Dictionary<ObjectId, (ComponentDefinition Definition, SymbolDefinition Symbol)> _blocks = [];
+    private readonly Lazy<Dictionary<string, ProjectPart>> _parts = new(() => document.Parts.ToDictionary(p => p.Reference.ToString(), StringComparer.OrdinalIgnoreCase));
     private ImmutableDictionary<ObjectId, string>? _names;
+
+    // The same part gives the same definition, however many documents have it.
+    private static readonly ConditionalWeakTable<ProjectPart, PartReadResult> OwnParts = [];
 
     /// <summary>The catalog for <paramref name="document"/>; <paramref name="library"/> itself when it already is one for this document.</summary>
     public static BlockCatalog For(IComponentCatalog library, SchematicDocument document) =>
@@ -27,10 +33,10 @@ public sealed class BlockCatalog(IComponentCatalog library, SchematicDocument do
     public SchematicDocument Document { get; } = document;
 
     public ComponentDefinition? Find(string reference) =>
-        SheetOf(reference) is { } id ? Block(id)?.Definition : library.Find(reference);
+        SheetOf(reference) is { } id ? Block(id)?.Definition : Own(reference) is { } own ? own.Definition : library.Find(reference);
 
     public SymbolDefinition? FindSymbol(string reference) =>
-        SheetOf(reference) is { } id ? Block(id)?.Symbol : (library as ISymbolCatalog)?.FindSymbol(reference);
+        SheetOf(reference) is { } id ? Block(id)?.Symbol : Own(reference) is { } own ? own.Symbol : (library as ISymbolCatalog)?.FindSymbol(reference);
 
     /// <summary>The name of the <c>.subckt</c> a sheet becomes: its own name, made legal and unique.</summary>
     public string SubcircuitName(ObjectId sheet)
@@ -43,6 +49,15 @@ public sealed class BlockCatalog(IComponentCatalog library, SchematicDocument do
 
         return _names[sheet];
     }
+
+    /// <summary>The definition and symbol of a part the project has of its own; null when it cannot be read, which <c>ProjectStore</c> does not let happen.</summary>
+    public static PartContent? Read(ProjectPart part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        return OwnParts.GetValue(part, p => PartFile.Read(p.Text)).Part;
+    }
+
+    private PartContent? Own(string reference) => !Document.Parts.IsEmpty && _parts.Value.TryGetValue(reference, out var part) ? Read(part) : null;
 
     private static ObjectId? SheetOf(string reference) =>
         ComponentRef.TryParse(reference, out var parsed) ? parsed.SheetId : null;

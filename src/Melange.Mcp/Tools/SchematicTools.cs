@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Melange.Application.Models;
 using Melange.Library;
 using Melange.Netlist;
 using Melange.Schematic;
@@ -96,12 +97,15 @@ internal sealed class SchematicTools(ToolContext context)
             isComplete = false;
         }
 
-        var found = library.Search(query);
+        // The project's own copies of parts count, also of those this computer's libraries do not have.
+        var project = context.Host.Session?.Schematic ?? SchematicDocument.Empty;
+        var catalog = BlockCatalog.For(library, project);
+        var found = library.Search(query, [.. ProjectParts.List(project)]);
         return AgentJson.Write(new
         {
             Found = found.Count,
             Note = isComplete ? null : "Melange is still reading the simulator's parts for the first time, so some may be missing. Search again in half a minute.",
-            Parts = found.Take(Math.Clamp(limit, 1, MaxParts)).Select(p => library.Find(p.Reference) is { } part
+            Parts = found.Take(Math.Clamp(limit, 1, MaxParts)).Select(p => catalog.Find(p.Reference) is { } part
                 ? (object)new
                 {
                     Part = p.Reference,

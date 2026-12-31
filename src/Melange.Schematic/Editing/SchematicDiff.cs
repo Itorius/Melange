@@ -26,7 +26,10 @@ public sealed record SchematicChanges(IReadOnlyList<SheetChange> Sheets, IReadOn
     /// <summary>Whether the project's models differ.</summary>
     public bool ModelsChanged { get; init; }
 
-    public bool IsEmpty => Sheets.Count == 0 && Objects.Count == 0 && !SheetOrderChanged && !ModelsChanged;
+    /// <summary>Whether the project's own parts differ.</summary>
+    public bool PartsChanged { get; init; }
+
+    public bool IsEmpty => Sheets.Count == 0 && Objects.Count == 0 && !SheetOrderChanged && !ModelsChanged && !PartsChanged;
 }
 
 /// <summary>
@@ -78,6 +81,7 @@ public static class SchematicDiff
         return new SchematicChanges(sheetChanges, changes, orderChanged)
         {
             ModelsChanged = !ReferenceEquals(before.Models, after.Models) && !before.Models.SequenceEqual(after.Models),
+            PartsChanged = !ReferenceEquals(before.Parts, after.Parts) && !before.Parts.SequenceEqual(after.Parts),
         };
     }
 
