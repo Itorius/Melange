@@ -1110,6 +1110,11 @@ internal sealed partial class LTspiceModelText
         }
 
         var nodes = Nodes(words, plain.Count - 1);
+        if (plain[^1].Contains('{', StringComparison.Ordinal))
+        {
+            throw new UnsupportedModelException("a subcircuit whose name is worked out");
+        }
+
         var parameters = words.Skip(1 + plain.Count).Where(w => !IsParams(w)).Select(Assignment).ToList();
         Line(string.Join(' ', [name, .. nodes, CalledName(plain[^1], parameters.Count > 0), .. parameters]));
     }

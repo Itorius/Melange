@@ -173,6 +173,7 @@ public class LTspiceModelTextTests
 
     [Theory]
     [InlineData("A1 a 0 0 0 0 0 b 0 SAMPLEHOLD", "LTspice's special function SAMPLEHOLD")]
+    [InlineData("X1 a b {die}", "a subcircuit whose name is worked out")]
     [InlineData("A1 a 0 0 0 0 0 b 0 SCHMITT vh=-1", "a Schmitt trigger with a negative hysteresis")]
     [InlineData("A1 a 0 0 0 0 0 b 0 AND tau=1u trise=1u", "both tau and trise for the part A1")]
     [InlineData("L1 a b Flux=1m*x", "a nonlinear inductor (L1)")]

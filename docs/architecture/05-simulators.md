@@ -93,9 +93,11 @@ into a progress fraction.
     is not written for ngspice yet, such as a state machine.
   - ngspice's own defaults for power MOSFETs are replaced by LTspice's, and `reltol` is set to 1e-4 (1e-5 with single diodes and
     transistors only) unless the profile sets it. With ngspice's 1e-3, diodes turn off late and some op-amps get a wrong operating point.
-  - Compared part by part with LTspice 26.2.1, nearly all standard models are within 5 %, and so are more than nine in ten of the parts that can
-    be written. Of the others, most stop with an error of ngspice (*timestep too small*), and some differ, mainly fast amplifiers and
-    comparators.
+  - Small power MOSFETs, of which the models of amplifiers and regulators are made, become `B` sources too. ngspice's own have a body
+    diode and a subthreshold current that LTspice's do not, which made some parts wrong by more than half.
+  - Compared part by part with LTspice 26.2.1, nearly all standard models are within 5 %, and so are nine in ten of the parts that can be
+    written. The comparison drives most parts with a sine on every pin, which is harder than a real circuit: most of the parts that
+    differ or stop with an error there (*timestep too small*) agree in an ordinary one.
   - A warning says when a model has parameters that ngspice does not know, or noise that is not in the results.
 - **Only in LTspice**, and an error or a warning in ngspice: `startup`, lists of frequencies, sines that stop after a number of cycles,
   PWL from a file or with repeats, `.step` of a model's parameter, `.meas` with expressions, `.ic` in an operating point, and options
