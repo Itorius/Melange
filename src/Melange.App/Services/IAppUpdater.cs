@@ -13,7 +13,8 @@ public interface IAppUpdater
     string? ReadyVersion { get; }
 
     /// <summary>Looks for a newer version; null when this is the newest. Throws when it cannot tell, as without a network.</summary>
-    Task<string?> CheckAsync();
+    /// <param name="betas">Whether a beta version counts too.</param>
+    Task<string?> CheckAsync(bool betas);
 
     /// <summary>Downloads the version <see cref="CheckAsync"/> found; reports percent from any thread.</summary>
     Task DownloadAsync(Action<int> progress, CancellationToken cancellationToken = default);

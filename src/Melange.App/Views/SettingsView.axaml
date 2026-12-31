@@ -161,6 +161,11 @@
                 </StackPanel>
                 <CheckBox x:Name="CheckForUpdatesBox" IsChecked="{Binding ChecksAtStart}" IsVisible="{Binding CanUpdate}"
                           Content="Look for updates when Melange starts, and download them" />
+                <StackPanel Spacing="2" IsVisible="{Binding CanUpdate}">
+                  <CheckBox x:Name="GetBetasBox" IsChecked="{Binding GetsBetas}" IsEnabled="{Binding CanChooseBetas}" Content="Get beta versions" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap"
+                             Text="Betas have new features earlier, but are less tested. When you turn this off, a beta you have stays until a newer regular version is out." />
+                </StackPanel>
               </StackPanel>
               </Panel>
               <StackPanel Spacing="12" IsVisible="{Binding ShowsShortcuts}">

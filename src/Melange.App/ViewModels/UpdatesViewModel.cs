@@ -30,12 +30,13 @@ public sealed partial class UpdatesViewModel : ObservableObject
     private string? _error;
 
     /// <param name="updater">Finds and installs new versions.</param>
-    /// <param name="settings">Where the choice to look at start is saved; none in tests that do not need it.</param>
+    /// <param name="settings">Where the choices to look at start and to get betas are saved; none in tests that do not need it.</param>
     public UpdatesViewModel(IAppUpdater updater, SettingsService? settings = null)
     {
         _updater = updater ?? throw new ArgumentNullException(nameof(updater));
         _settings = settings;
         ChecksAtStart = settings?.Current.CheckForUpdates ?? true;
+        GetsBetas = settings?.Current.GetsBetas ?? false;
         if (updater.ReadyVersion is { } ready)
         {
             _newVersion = ready;
@@ -57,7 +58,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
     public bool CanUpdate => _updater.CanUpdate;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText), nameof(IsDownloading), nameof(IsReady))]
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(IsDownloading), nameof(IsReady), nameof(CanChooseBetas))]
     [NotifyCanExecuteChangedFor(nameof(CheckCommand), nameof(RestartCommand))]
     public partial UpdateStage Stage { get; private set; }
 
@@ -68,6 +69,13 @@ public sealed partial class UpdatesViewModel : ObservableObject
     /// <summary>Look for updates at start.</summary>
     [ObservableProperty]
     public partial bool ChecksAtStart { get; set; }
+
+    /// <summary>Update to beta versions too.</summary>
+    [ObservableProperty]
+    public partial bool GetsBetas { get; set; }
+
+    /// <summary>Not while an update is looked for or downloaded, which goes by the earlier choice.</summary>
+    public bool CanChooseBetas => Stage is not (UpdateStage.Checking or UpdateStage.Downloading);
 
     public bool IsDownloading => Stage == UpdateStage.Downloading;
 
@@ -90,6 +98,20 @@ public sealed partial class UpdatesViewModel : ObservableObject
         if (_settings is not null && _settings.Current.CheckForUpdates != value)
         {
             _settings.Update(s => s.CheckForUpdates = value);
+        }
+    }
+
+    partial void OnGetsBetasChanged(bool value)
+    {
+        if (_settings is not null && _settings.Current.GetsBetas != value)
+        {
+            _settings.Update(s => s.GetsBetas = value);
+        }
+
+        // What the last check found no longer holds.
+        if (Stage is UpdateStage.UpToDate or UpdateStage.Failed)
+        {
+            Stage = UpdateStage.Unknown;
         }
     }
 
@@ -118,7 +140,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
         Stage = UpdateStage.Checking;
         try
         {
-            _newVersion = await _updater.CheckAsync().ConfigureAwait(true);
+            _newVersion = await _updater.CheckAsync(GetsBetas).ConfigureAwait(true);
             if (_newVersion is null)
             {
                 Stage = UpdateStage.UpToDate;

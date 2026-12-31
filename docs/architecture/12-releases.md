@@ -30,6 +30,15 @@ dotnet vpk upload github --repoUrl https://github.com/Itorius/Melange --outputDi
 
 `vpk` is a local tool (`.config/dotnet-tools.json`, `dotnet tool restore`). Its version and the `Velopack` package's stay the same.
 
+### Betas
+
+A beta is a version such as `0.3.0-beta.1` in a GitHub release marked as a pre-release: pack it with that `-Version`
+and add `--pre` to both `vpk` commands. Only copies with *Get beta versions* on in Settings > Updates find it. The mark
+decides, not the version: a pre-release `0.3.0` reaches only them too, until the mark is removed.
+
+`0.3.0` is newer than `0.3.0-beta.1`, so copies with a beta get the regular version as well. Velopack reads only the
+newest 10 releases: with 10 betas after the last regular release, other copies no longer find that one.
+
 ## Where updates come from
 
 `UpdateUrl` in `Melange.App.csproj` is built into the app. It is a GitHub repository whose releases hold the files
@@ -55,6 +64,8 @@ python -m http.server 8123 --bind 127.0.0.1 --directory artifacts/try
 - At start, and with Help > Check for updates, `UpdatesViewModel` looks for a newer version and downloads it in the
   background. A notification then offers a restart; without one, the update is installed the next time Melange starts.
   Settings > Updates shows the version and what is going on, and turns looking at start off.
+- Settings > Updates > *Get beta versions* (off by default) includes GitHub's pre-releases. Turning it off does not go
+  back to an older version, and a beta that is already downloaded is still installed.
 - A restart asks about unsaved changes first and opens the project again.
 - A restart is refused while LTspice is being installed from the settings: Melange would not notice its end.
 - Installing closes every running Melange without asking. So a restart is refused while another copy is open, and an
