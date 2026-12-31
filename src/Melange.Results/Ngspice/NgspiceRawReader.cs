@@ -410,10 +410,15 @@ public static partial class NgspiceRawReader
             }
             else if (NameOf(variable) is { } shown)
             {
-                // A part with a branch current of its own can have an ammeter too; they agree.
-                if (!vectors.Exists(v => v.Name.Equals(shown, StringComparison.OrdinalIgnoreCase)))
+                // A part with a branch current of its own can have an ammeter too, which also has the current of what is in parallel.
+                var same = vectors.FindIndex(v => v.Name.Equals(shown, StringComparison.OrdinalIgnoreCase));
+                if (same < 0)
                 {
                     vectors.Add(new ResultVector(shown, KindOf(type), storages[i]));
+                }
+                else if (variable.Contains("v" + AddedPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    vectors[same] = new ResultVector(shown, KindOf(type), storages[i]);
                 }
             }
         }

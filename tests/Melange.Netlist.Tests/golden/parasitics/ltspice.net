@@ -1,0 +1,14 @@
+* Parasitics
+C1 out 0 1u Rser={esr} Lser=1n Rpar=1meg Cpar=2p
+C2 out 0 1u Rser=0
+L1 a b 10u Rser=100m Rpar=10k Cpar=3p
+L2 b out 10u Rser=100m
+R1 in melange_lser_R1 50
+Lmelange_lser_R1 melange_lser_R1 a 5n Rser=0
+Cmelange_cpar_R1 in a 100f
+V1 in 0 1
+.op
+.options plotwinsize=0
+.param esr=10m
+K1 L1 L2 0.5
+.end

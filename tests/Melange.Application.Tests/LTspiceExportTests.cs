@@ -214,6 +214,21 @@ public sealed class LTspiceExportTests : IDisposable
     }
 
     [Fact]
+    public void Parasitics_LTspice_has_are_exported_and_those_of_a_resistor_reported()
+    {
+        var sheet = new Sheet(ObjectId.NewId(), "Main").With(
+        [
+            Part("melange-basic:capacitor", "C1", 0, 0, ("value", "1u"), ("rser", "10m"), ("lser", "1n")),
+            Part("melange-basic:resistor", "R1", 0, 200, ("value", "1k"), ("lser", "5n")),
+        ]);
+
+        var export = Export(Project(sheet));
+
+        Assert.Equal("R1: series inductance (5n) is not carried over.", Assert.Single(export.Report, d => d.Code == LTspiceExport.ValueCode).Message);
+        Assert.Contains("SYMATTR Value2 Rser=10m Lser=1n\n", export.Files[0].Text.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Text_is_in_the_Windows_code_page_which_LTspice_reads()
     {
         var sheet = new Sheet(ObjectId.NewId(), "Main").With([new TextItem(ObjectId.NewId(), new GridPoint(0, 0), "© 10 µF, 5 Ω, 雪\nsecond \\n line")]);

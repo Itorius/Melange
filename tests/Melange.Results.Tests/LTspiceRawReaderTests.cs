@@ -42,6 +42,27 @@ public class LTspiceRawReaderTests
     }
 
     [Fact]
+    public void What_Melange_adds_for_parasitics_is_left_out()
+    {
+        string[] names = ["V(out)", "V(melange_lser_r1)", "V(x1:melange_lser_r1)", "I(Lmelange_lser_R1)", "I(x1:Cmelange_cpar_r1)", "I(R1)", "V(melange_out)"];
+        var path = Path.Combine(Path.GetTempPath(), $"melange-{Guid.NewGuid():N}.raw");
+        try
+        {
+            File.WriteAllText(path, $"Title: * t\nPlotname: Operating Point\nFlags: real\nNo. Variables: {names.Length}\nNo. Points: 1\nVariables:\n"
+                + string.Concat(names.Select((n, i) => $"\t{i}\t{n}\t{(n[0] == 'V' ? "voltage" : "device_current")}\n"))
+                + "Values:\n0" + string.Concat(names.Select((_, i) => $"\t{i}\n")));
+
+            using var data = LTspiceRawReader.Open(path);
+
+            Assert.Equal([("V(out)", 0), ("I(R1)", 5), ("V(melange_out)", 6)], data.Plots[0].Vectors.Select(v => (v.Name, v[0])));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Ac_values_are_complex_and_follow_the_RC_response()
     {
         using var data = LTspiceRawReader.Open(Fixtures.LTspice("ac.raw"));

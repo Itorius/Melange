@@ -143,6 +143,85 @@ public sealed class NgspiceRunTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Parasitics_change_the_impedance(bool isSaved)
+    {
+        Part("voltage", "V1", "in", "0", ("value", "0"), ("ac", "1"));
+        Part("resistor", "R1", "in", "0", ("value", "100"), ("lser", "50n"), ("cpar", "20p"));
+        Part("capacitor", "C1", "in", "0", ("value", "10n"), ("rser", "0.5"), ("lser", "2n"), ("rpar", "10k"), ("cpar", "5p"));
+        Part("inductor", "L1", "in", "0", ("value", "1u"), ("rser", "0.2"), ("rpar", "5k"), ("cpar", "10p"));
+        if (isSaved)
+        {
+            Directive(".save I(R1) I(C1) I(L1)");
+        }
+
+        using var data = await ResultsAsync(new Ac(AcSweepType.Decade, 10, new Frequency(1e3), new Frequency(1e9)));
+
+        var plot = data.Plots[0];
+        Assert.DoesNotContain(plot.Vectors, v => v.Name.Contains("melange", StringComparison.OrdinalIgnoreCase));
+        for (var p = 0; p < plot.PointCount; p++)
+        {
+            var s = new Complex(0, 2 * Math.PI * plot.Scale![p]);
+            Check("I(R1)", 1 / (100 + (s * 50e-9)));
+            Check("I(C1)", (1 / (0.5 + (s * 2e-9) + (1 / (s * 10e-9)))) + 1e-4 + (s * 5e-12));
+            Check("I(L1)", (1 / (0.2 + (s * 1e-6))) + 2e-4 + (s * 10e-12));
+
+            void Check(string name, Complex expected) =>
+                Assert.True((expected - plot.Find(name)!.GetComplex(p)).Magnitude < 1e-5 * expected.Magnitude, $"{name} at {plot.Scale![p]}: {plot.Find(name)!.GetComplex(p)}, not {expected}");
+        }
+    }
+
+    [Fact]
+    public async Task Coupled_inductors_can_have_parasitics()
+    {
+        Part("voltage", "V1", "in", "0", ("value", "0"), ("ac", "1"));
+        Part("inductor", "L1", "in", "0", ("value", "1m"), ("rser", "1"), ("cpar", "1n"));
+        Part("inductor", "L2", "out", "0", ("value", "4m"), ("rser", "2"), ("rpar", "1k"));
+        Part("resistor", "R1", "out", "0", ("value", "1k"));
+        Directive("K1 L1 L2 0.9");
+
+        using var data = await ResultsAsync(new Ac(AcSweepType.Decade, 5, new Frequency(100), new Frequency(1e6)));
+
+        var plot = data.Plots[0];
+        for (var p = 0; p < plot.PointCount; p++)
+        {
+            // 1 kΩ and the parallel resistance of L2 load it; the output is in phase with the input, so the dots are at the first pins.
+            var s = new Complex(0, 2 * Math.PI * plot.Scale![p]);
+            var (z1, z2, m) = (1 + (s * 1e-3), 502 + (s * 4e-3), s * 0.9 * 2e-3);
+            var expected = 500 * m / ((z1 * z2) - (m * m));
+            Assert.True((expected - plot.Find("V(out)")!.GetComplex(p)).Magnitude < 1e-5 * expected.Magnitude);
+        }
+    }
+
+    [Fact]
+    public async Task An_initial_voltage_reaches_a_capacitor_through_its_parasitics()
+    {
+        Part("capacitor", "C1", "out", "0", ("value", "1u"), ("rser", "1"), ("lser", "1n"));
+        Part("resistor", "R1", "out", "0", ("value", "999"));
+        Directive(".ic V(out)=5");
+
+        using var data = await ResultsAsync(new Tran(new Time(1e-3)) { UseInitialConditions = true });
+
+        var plot = data.Plots[0];
+        Assert.Equal(5 * 0.999 * Math.Exp(-1), plot.Find("V(out)")![plot.PointCount - 1], 1e-2);
+    }
+
+    [Fact]
+    public async Task Parasitic_resistances_make_no_noise()
+    {
+        Part("voltage", "V1", "in", "0", ("value", "0"), ("ac", "1"));
+        Part("resistor", "R1", "in", "out", ("value", "1k"), ("lser", "1n"));
+        Part("capacitor", "C1", "out", "0", ("value", "1p"), ("rpar", "1k"), ("rser", "10"));
+
+        using var data = await ResultsAsync(new Noise("V(out)", "V1", AcSweepType.Decade, 1, new Frequency(10), new Frequency(1000)));
+
+        var plot = data.Plots[0];
+        Assert.DoesNotContain(plot.Vectors, v => v.Name.Contains("melange", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(Math.Sqrt(4 * Boltzmann * 300.15 * 1e3) / 2, plot.Find("V(onoise)")![0], 1e-11);
+    }
+
     [Fact]
     public async Task Coupled_inductors_are_a_transformer()
     {

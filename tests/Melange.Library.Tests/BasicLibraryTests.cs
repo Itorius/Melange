@@ -22,6 +22,8 @@ public class BasicLibraryTests
         { "capacitor", "C1", ["out", "0"], [("value", "100n"), ("ic", "1")], null, "C1 out 0 100n ic=1" },
         { "inductor", "L1", ["a", "b"], [("value", "10u")], null, "L1 a b 10u" },
         { "inductor", "L1", ["a", "b"], [("value", "10u"), ("rser", "0")], "ltspice", "L1 a b 10u Rser=0" },
+        { "inductor", "L1", ["a", "b"], [("value", "10u"), ("rser", "1"), ("rpar", "1M"), ("cpar", "2p")], "ltspice", "L1 a b 10u Rser=1 Rpar=1meg Cpar=2p" },
+        { "capacitor", "C1", ["a", "b"], [("value", "1u"), ("ic", "2"), ("rser", "10m"), ("lser", "1n"), ("rpar", "{r}"), ("cpar", "1p")], "ltspice", "C1 a b 1u ic=2 Rser=10m Lser=1n Rpar={r} Cpar=1p" },
         { "voltage", "V1", ["in", "0"], [("value", "5")], null, "V1 in 0 5" },
         { "voltage", "V1", ["in", "0"], [], null, "V1 in 0 0" },
         { "voltage", "V1", ["in", "0"], [("value", "PULSE(0 1 0 1n 1n 5u 10u)")], null, "V1 in 0 PULSE(0 1 0 1n 1n 5u 10u)" },

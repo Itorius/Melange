@@ -194,13 +194,28 @@ public sealed partial class LTspiceDialect : INetlistDialect
         {
             foreach (var element in elements.Select(e => tolerances.Apply(e, sheet)))
             {
-                var line = element.Definition.Render(element.Origin.Object, element.Name, element.Nodes, element.Properties, DialectId);
+                // LTspice's resistors have no parasitics of their own, unlike its capacitors and inductors.
+                var parasitics = element.Definition.SpicePrefix.Equals("R", StringComparison.OrdinalIgnoreCase) ? Parasitics.Of(element) : null;
+                var written = parasitics is null ? Parasitics.RemoveZeroParallelResistance(element) : Parasitics.Remove(element);
+                var inductance = $"{Parasitics.Added}{Parasitics.SeriesInductanceParameter}_{element.Name}";
+                var nodes = parasitics?.SeriesInductance is null ? element.Nodes : element.Nodes.SetItem(1, inductance);
+                var line = element.Definition.Render(element.Origin.Object, element.Name, nodes, written.Properties, DialectId);
 
                 // Value problems were reported by elaboration; only what depends on the dialect is new here.
                 diagnostics.AddRange(line.Diagnostics.Where(d => d.Code == LibraryCodes.UnusedParameter));
                 if (line.Text is not null)
                 {
                     text.Line(line.Text + tolerances.PassedBy(element, sheet), element.Origin);
+                    if (parasitics?.SeriesInductance is { } series)
+                    {
+                        // Without Rser=0 it would have 1 mΩ.
+                        text.Line($"L{inductance} {inductance} {element.Nodes[1]} {series} Rser=0", element.Origin);
+                    }
+
+                    if (parasitics?.ParallelCapacitance is { } parallel)
+                    {
+                        text.Line($"C{Parasitics.Added}{Parasitics.ParallelCapacitanceParameter}_{element.Name} {element.Nodes[0]} {element.Nodes[1]} {parallel}", element.Origin);
+                    }
                 }
                 else
                 {

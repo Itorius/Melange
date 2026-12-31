@@ -108,6 +108,7 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:ParameterRowViewModel">
               <StackPanel Spacing="2" ToolTip.Tip="{Binding Description}">
+                <TextBlock Text="{Binding Heading}" Classes="subheading" Margin="0,6,0,4" IsVisible="{Binding Heading, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 <TextBlock Text="{Binding Label}" Classes="muted" />
                 <DockPanel IsVisible="{Binding IsPlain}">
                   <Button DockPanel.Dock="Right" Classes="icon waveform" Margin="4,0,0,0" IsVisible="{Binding IsWaveform}" Command="{Binding EditWaveformCommand}"

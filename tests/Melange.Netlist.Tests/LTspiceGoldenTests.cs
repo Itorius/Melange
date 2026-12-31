@@ -65,6 +65,30 @@ public class LTspiceGoldenTests
     }
 
     [Fact]
+    public void Parasitics_of_passive_parts()
+    {
+        var c = new Circuit();
+        c.Part("voltage", "V1", 0, 0, ("value", "1"));
+        c.Part("resistor", "R1", 100, 0, ("value", "50"), ("lser", "5n"), ("cpar", "0.1p"));
+        c.Part("inductor", "L1", 100, 64, ("value", "10u"), ("rser", "0.1"), ("rpar", "10k"), ("cpar", "3p"));
+        c.Part("inductor", "L2", 100, 128, ("value", "10u"), ("rser", "0.1"));
+        c.Part("capacitor", "C1", 100, 192, ("value", "1u"), ("rser", "{esr}"), ("lser", "1n"), ("rpar", "1M"), ("cpar", "2p"));
+        c.Part("capacitor", "C2", 200, 192, ("value", "1u"), ("rser", "0"), ("rpar", "0"));
+        c.Part("ground", "G1", 0, 64);
+        c.Part("ground", "G2", 100, 256);
+        c.Part("ground", "G3", 200, 256);
+        c.Wire(0, 0, 100, 0);
+        c.Wire(100, 192, 200, 192);
+        c.Label("in", 0, 0);
+        c.Label("a", 100, 64);
+        c.Label("b", 100, 128);
+        c.Label("out", 100, 192);
+        c.Directive(".param esr=10m\nK1 L1 L2 0.5");
+
+        Verify("parasitics", c.Document(), new SimulationProfile("Bias", new OperatingPoint()), "Parasitics");
+    }
+
+    [Fact]
     public void Rc_low_pass_transient()
     {
         var (circuit, _, _, _) = Circuit.RcLowPass();

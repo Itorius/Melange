@@ -1,0 +1,25 @@
+* Parasitics
+C1 melange_lser_C1 0 1u
+Vmelange_i_C1 out melange_i_C1 0
+Rmelange_rpar_C1 melange_i_C1 0 1meg noisy=0
+Cmelange_cpar_C1 melange_i_C1 0 2p
+Rmelange_rser_C1 melange_i_C1 melange_rser_C1 {esr} noisy=0
+Lmelange_lser_C1 melange_rser_C1 melange_lser_C1 1n
+C2 melange_i_C2 0 1u
+Vmelange_i_C2 out melange_i_C2 0
+L1 melange_i_L1 melange_rser_L1 10u
+Vmelange_i_L1 a melange_i_L1 0
+Rmelange_rpar_L1 melange_i_L1 b 10k noisy=0
+Cmelange_cpar_L1 melange_i_L1 b 3p
+Rmelange_rser_L1 melange_rser_L1 b 100m noisy=0
+L2 b melange_rser_L2 10u
+Rmelange_rser_L2 melange_rser_L2 out 100m noisy=0
+R1 melange_i_R1 melange_lser_R1 50
+Cmelange_cpar_R1 in a 100f
+Vmelange_i_R1 in melange_i_R1 0
+Lmelange_lser_R1 melange_lser_R1 a 5n
+V1 in 0 1
+.op
+.param esr=10m
+K1 L1 L2 0.5
+.end
