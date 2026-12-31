@@ -182,7 +182,7 @@ ComponentDefinition
   and display. Expressions in braces are passed through to the simulator.
 - What only one simulator knows is a parameter that only that dialect's template uses.
 - **Parasitics** of the basic resistor (`lser`, `cpar`), capacitor (`rser`, `lser`, `rpar`, `cpar`) and inductor (`rser`, `rpar`, `cpar`)
-  have LTspice's names. How they get into a netlist is in [04](04-netlisting.md#parasitics).
+  have LTspice's names in files and netlists; the Inspector and messages show them in words (`DisplayName`). How they get into a netlist is in [04](04-netlisting.md#parasitics).
 
 ## Component library sources
 

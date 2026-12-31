@@ -374,7 +374,7 @@ public static partial class LTspiceExport
             {
                 if (component.Properties.TryGetValue(parameter.Name, out var value) && !string.IsNullOrWhiteSpace(value))
                 {
-                    _report.Add(Diagnostic.Warning(ValueCode, $"{component.Designator}: {parameter.Name} ({value}) is not carried over.").For(component.Id));
+                    _report.Add(Diagnostic.Warning(ValueCode, $"{component.Designator}: {parameter.NameInText} ({value}) is not carried over.").For(component.Id));
                 }
             }
 

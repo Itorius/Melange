@@ -285,9 +285,14 @@ public sealed class InspectorTests
     }
 
     [Fact]
-    public Task Parasitics_are_under_a_heading() => Headless.RunAsync(() =>
+    public Task Parasitics_are_under_a_heading_with_names_in_words() => Headless.RunAsync(() =>
     {
-        var (_, inspector, _) = WithPart("capacitor", ("value", "1u"), ("rser", "10m"));
+        var (editor, inspector, part) = WithPart("capacitor", ("value", "1u"));
+        var row = inspector.Parameters.Single(p => p.Name == "rser");
+        row.Text = "10m";
+        row.Commit();
+        Assert.Equal("10m", editor.Sheet!.Get<ComponentInstance>(part.Id).Properties["rser"]);
+        Assert.Equal(["Series resistance (Ω)", "Series inductance (H)", "Parallel resistance (Ω)", "Parallel capacitance (F)"], inspector.Parameters.Skip(3).Select(p => p.Label));
 
         Assert.Equal(["value", "ic", "tol", "rser", "lser", "rpar", "cpar"], inspector.Parameters.Select(p => p.Name));
         Assert.Equal("rser", Assert.Single(inspector.Parameters, p => p.Heading == "Parasitics").Name);

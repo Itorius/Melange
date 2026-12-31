@@ -333,7 +333,10 @@ public sealed record MoveObjects(ObjectId SheetId, ImmutableArray<ObjectId> Ids,
 /// <summary>Sets a component parameter, or removes it when <see cref="Value"/> is null. Typing into one field merges.</summary>
 public sealed record SetProperty(ObjectId SheetId, ObjectId ComponentId, string Name, string? Value) : SchematicEdit
 {
-    public override string Label => $"Set {Name}";
+    /// <summary>What to call the property in <see cref="Label"/>; its name when null.</summary>
+    public string? NameInText { get; init; }
+
+    public override string Label => $"Set {NameInText ?? Name}";
 
     public override SchematicDocument Apply(SchematicDocument document)
     {

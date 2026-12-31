@@ -207,7 +207,7 @@ public sealed class LTspiceExportTests : IDisposable
 
         var export = Export(Project(sheet));
 
-        Assert.Equal("R1: lser (5n) is not carried over.", Assert.Single(export.Report, d => d.Code == LTspiceExport.ValueCode).Message);
+        Assert.Equal("R1: series inductance (5n) is not carried over.", Assert.Single(export.Report, d => d.Code == LTspiceExport.ValueCode).Message);
         Assert.Contains("SYMATTR Value2 Rser=10m Lser=1n\n", export.Files[0].Text.ReplaceLineEndings("\n"), StringComparison.Ordinal);
     }
 
