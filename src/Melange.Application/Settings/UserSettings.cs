@@ -78,6 +78,9 @@ public sealed class UserSettings
     /// <summary>Look for a new version of Melange at start, and download it.</summary>
     public bool CheckForUpdates { get; set; } = true;
 
+    /// <summary>Update to beta versions too, which are pre-releases on GitHub.</summary>
+    public bool GetsBetas { get; set; }
+
     /// <summary>The saved dock layout, opaque to everything but the workbench; null for the default.</summary>
     public string? DockLayout { get; set; }
 

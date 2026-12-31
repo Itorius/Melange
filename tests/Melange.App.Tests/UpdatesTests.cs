@@ -19,6 +19,8 @@ public sealed class UpdatesTests
     {
         public string? Newest { get; set; }
 
+        public string? NewestBeta { get; init; }
+
         public Exception? Error { get; set; }
 
         public int Checks { get; private set; }
@@ -31,10 +33,10 @@ public sealed class UpdatesTests
 
         public string? ReadyVersion { get; init; }
 
-        public Task<string?> CheckAsync()
+        public Task<string?> CheckAsync(bool betas)
         {
             Checks++;
-            return Error is null ? Task.FromResult(Newest) : Task.FromException<string?>(Error);
+            return Error is null ? Task.FromResult(betas ? NewestBeta ?? Newest : Newest) : Task.FromException<string?>(Error);
         }
 
         public Task DownloadAsync(Action<int> progress, CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -105,6 +107,25 @@ public sealed class UpdatesTests
 
         Assert.False(reloaded.ChecksAtStart);
         Assert.Equal(0, updater.Checks);
+    }
+
+    [Fact]
+    public async Task Betas_are_found_only_when_asked_for_and_the_choice_is_kept()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"melange-{Guid.NewGuid():N}", "settings.json");
+        var updates = new UpdatesViewModel(new FakeUpdater { NewestBeta = "0.2.0-beta.1" }, new SettingsService(new SettingsStore(path)));
+        Assert.False(updates.GetsBetas);
+        await updates.CheckAtStartAsync();
+        Assert.Equal(UpdateStage.UpToDate, updates.Stage);
+
+        updates.GetsBetas = true;
+        Assert.Equal(UpdateStage.Unknown, updates.Stage);
+
+        var reloaded = new UpdatesViewModel(new FakeUpdater { NewestBeta = "0.2.0-beta.1" }, new SettingsService(new SettingsStore(path)));
+        Assert.True(reloaded.GetsBetas);
+        await reloaded.CheckAtStartAsync();
+        Assert.Equal(UpdateStage.Ready, reloaded.Stage);
+        Assert.Equal("0.2.0-beta.1", reloaded.NewVersion);
     }
 
     [Fact]
@@ -198,6 +219,7 @@ public sealed class UpdatesTests
         Assert.Contains("0.2.0 is ready", window.Named<TextBlock>("UpdateStatus").Text, StringComparison.Ordinal);
         Assert.True(window.Named<Button>("RestartToUpdate").IsEffectivelyVisible);
         Assert.False(window.Named<Button>("CheckForUpdates").IsEffectivelyVisible);
+        Assert.False(window.Named<CheckBox>("GetBetasBox").IsChecked);
         using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
         Screenshots.Save(frame, "settings-updates");
         window.Close();
