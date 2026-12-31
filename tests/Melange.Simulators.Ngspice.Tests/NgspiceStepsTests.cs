@@ -44,7 +44,7 @@ public class NgspiceStepsTests
     [InlineData("V1 a 0 AC 1", "V1 a 0 DC {x} AC 1")]
     [InlineData("V1 a 0 PULSE (0 1 0)", "V1 a 0 DC {x} PULSE (0 1 0)")]
     [InlineData("V1 a 0", "V1 a 0 DC {x}")]
-    public void The_DC_value_of_a_source_is_replaced(string line, string expected) => Assert.Equal(expected, NgspiceElements.WithDcValue(line, "{x}"));
+    public void The_DC_value_of_a_source_is_replaced(string line, string expected) => Assert.Equal(expected, SourceLine.WithDcValue(line, "{x}"));
 
     [Fact]
     public void A_netlist_without_steps_runs_once() => Assert.Null(NgspiceSteps.Parse(Netlist()));

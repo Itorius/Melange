@@ -122,6 +122,8 @@ public sealed partial class LTspiceDialect : INetlistDialect
         ArgumentNullException.ThrowIfNull(document);
         var diagnostics = new DiagnosticCollector();
         diagnostics.AddRange(Validate(document));
+        var fixedSweeps = OneValueSweeps.Of(document);
+        document = fixedSweeps.Document;
 
         var tolerances = new ToleranceParameters(document);
         var text = new NetlistTextBuilder();
@@ -178,6 +180,11 @@ public sealed partial class LTspiceDialect : INetlistDialect
             text.Line(directive.Text, directive.Origin);
         }
 
+        foreach (var line in fixedSweeps.Lines)
+        {
+            text.Line(line);
+        }
+
         text.Line(".end");
 
         return new NetlistArtifact(text.Text, ".net", document.SourceMap.WithLines(text.Origins), diagnostics.ToList()) { Tolerance = document.Tolerance };
@@ -205,7 +212,7 @@ public sealed partial class LTspiceDialect : INetlistDialect
                 diagnostics.AddRange(line.Diagnostics.Where(d => d.Code == LibraryCodes.UnusedParameter));
                 if (line.Text is not null)
                 {
-                    text.Line(line.Text + tolerances.PassedBy(element, sheet), element.Origin);
+                    text.Line(fixedSweeps.Apply(element.Origin.Object, line.Text) + tolerances.PassedBy(element, sheet), element.Origin);
                     if (parasitics?.SeriesInductance is { } series)
                     {
                         // Without Rser=0 it would have 1 mΩ.

@@ -121,6 +121,12 @@ public sealed record ParameterSweep(SweepTargetKind Kind, string Target, SweepSp
         }
     }
 
+    /// <summary>
+    /// The value of a sweep that can have only one: a list of one value, or a range that stops where it starts. Null for other
+    /// sweeps, also for a range smaller than its increment, because LTspice always runs the stop value too.
+    /// </summary>
+    public double? OnlyValue => RunCount != 1 ? null : Spacing == SweepSpacing.List ? Values[0] : Start.Equals(Stop) ? Start : null;
+
     /// <summary>The value of each run, in order; empty when the settings are invalid.</summary>
     public IEnumerable<double> RunValues()
     {

@@ -136,6 +136,94 @@ public class LTspiceGoldenTests
         Golden.Verify("divider-stepped", "ngspice.cir", ngspice.Text);
     }
 
+    /// <summary>LTspice refuses a <c>.step</c> with one value, and a second definition of a parameter or of the temperature.</summary>
+    [Theory]
+    [InlineData(".param Rload=2k", ".param Rload=3k")]
+    [InlineData(".param a=1, rload = {2*a} b=2 ; the load", ".param a=1, rload = 3k b=2 ; the load")]
+    [InlineData(".param a=1 ; one\n+ Rload=2k", ".param a=1 ; one\n+ Rload=3k")]
+    [InlineData(".subckt x a b\n.param Rload=1\n.ends\n.param Rload=2k", ".subckt x a b\n.param Rload=1\n.ends\n.param Rload=3k")]
+    [InlineData(".param other=1", ".param other=1\n.param Rload=3k")]
+    public void A_parameter_sweep_with_one_value_sets_the_parameter(string directive, string written)
+    {
+        var c = Loaded("10");
+        c.Directive(directive);
+        ParameterSweep[] sweeps =
+        [
+            ParameterSweep.List(SweepTargetKind.Parameter, "Rload", [3e3]),
+            ParameterSweep.Linear(SweepTargetKind.Parameter, "Rload", 3e3, 3e3, 1),
+            ParameterSweep.Logarithmic(SweepTargetKind.Parameter, "Rload", SweepSpacing.Decade, 3e3, 3e3, 5),
+        ];
+
+        Assert.All(sweeps, sweep =>
+        {
+            var artifact = Dialect.Write(Elaborator.Elaborate(c.Document(), new SimulationProfile("s", new OperatingPoint()) { Sweeps = [sweep] }, "t").Document);
+
+            Assert.Empty(artifact.Diagnostics);
+            Assert.DoesNotContain(".step", artifact.Text, StringComparison.Ordinal);
+            Assert.EndsWith($"\n{written}\n.end\n", artifact.Text, StringComparison.Ordinal);
+        });
+    }
+
+    [Theory]
+    [InlineData("10", "\nV1 in 0 5\n")]
+    [InlineData("PULSE(0 1 0 1n 1n 5m 10m)", "\nV1 in 0 DC 5 PULSE(0 1 0 1n 1n 5m 10m)\n")]
+    public void A_source_sweep_with_one_value_sets_the_source_next_to_other_sweeps(string value, string written)
+    {
+        var c = Loaded(value);
+        var profile = new SimulationProfile("s", new OperatingPoint())
+        {
+            Sweeps = [ParameterSweep.List(SweepTargetKind.Source, "V1", [5]), ParameterSweep.List(SweepTargetKind.Parameter, "Rload", [1e3, 2e3])],
+        };
+
+        var text = Dialect.Write(Elaborator.Elaborate(c.Document(), profile, "t").Document).Text;
+
+        Assert.Contains(written, text, StringComparison.Ordinal);
+        Assert.Equal([".step param Rload list 1k 2k"], text.Split('\n').Where(l => l.StartsWith(".step", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData(null, false, "\n.temp 85\n.end\n")]
+    [InlineData(".temp 40 ; warm", false, "\n.temp 85 ; warm\n.end\n")]
+    [InlineData(".options reltol=1m temp=40", false, "\n.options reltol=1m temp=85\n.end\n")]
+    [InlineData(null, true, "\n.options temp=85\n.end\n")]
+    public void A_temperature_sweep_with_one_value_sets_the_temperature(string? directive, bool hasOption, string end)
+    {
+        var c = Loaded("10");
+        if (directive is not null)
+        {
+            c.Directive(directive);
+        }
+
+        var profile = new SimulationProfile("s", new OperatingPoint()) { Sweeps = [ParameterSweep.List(SweepTargetKind.Source, "temp", [85])] };
+
+        var text = Dialect.Write(Elaborator.Elaborate(c.Document(), hasOption ? profile.WithOption("temp", "40") : profile, "t").Document).Text;
+
+        Assert.EndsWith(end, text, StringComparison.Ordinal);
+        Assert.DoesNotContain(".step", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_sweep_that_stops_before_its_second_value_stays()
+    {
+        // LTspice runs the stop value too.
+        var profile = new SimulationProfile("s", new OperatingPoint()) { Sweeps = [ParameterSweep.Linear(SweepTargetKind.Parameter, "Rload", 3e3, 4e3, 5e3)] };
+
+        Assert.Contains("\n.step param Rload 3k 4k 5k\n", Dialect.Write(Elaborator.Elaborate(Loaded("10").Document(), profile, "t").Document).Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>V1 in-0 and R1 {Rload} in-0.</summary>
+    private static Circuit Loaded(string source)
+    {
+        var c = new Circuit();
+        c.Part("voltage", "V1", 0, 0, ("value", source));
+        c.Part("resistor", "R1", 100, 0, ("value", "{Rload}"));
+        c.Part("ground", "G1", 0, 64);
+        c.Part("ground", "G2", 100, 64);
+        c.Wire(0, 0, 100, 0);
+        c.Label("in", 0, 0);
+        return c;
+    }
+
     [Fact]
     public void A_swept_source_that_is_not_in_the_circuit_is_an_error()
     {
