@@ -177,10 +177,10 @@ public sealed class NgspiceRunTests : IDisposable
     public async Task Coupled_inductors_can_have_parasitics()
     {
         Part("voltage", "V1", "in", "0", ("value", "0"), ("ac", "1"));
-        Part("inductor", "L1", "in", "0", ("value", "1m"), ("rser", "1"), ("cpar", "1n"));
-        Part("inductor", "L2", "out", "0", ("value", "4m"), ("rser", "2"), ("rpar", "1k"));
+        var first = Part("inductor", "L1", "in", "0", ("value", "1m"), ("rser", "1"), ("cpar", "1n"));
+        var second = Part("inductor", "L2", "out", "0", ("value", "4m"), ("rser", "2"), ("rpar", "1k"));
         Part("resistor", "R1", "out", "0", ("value", "1k"));
-        Directive("K1 L1 L2 0.9");
+        _couplings.Add(new InductorCoupling(ObjectId.NewId(), "K1", [first.Id, second.Id], "0.9"));
 
         using var data = await ResultsAsync(new Ac(AcSweepType.Decade, 5, new Frequency(100), new Frequency(1e6)));
 
