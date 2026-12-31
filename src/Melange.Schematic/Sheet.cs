@@ -5,7 +5,7 @@ namespace Melange.Schematic;
 
 /// <summary>
 /// One schematic sheet: its objects, sorted by id so files and diffs stay stable. Two sheets
-/// are equal when they have the same id, name, parameters and objects.
+/// are equal when they have the same id, name, parameters, couplings and objects.
 /// </summary>
 public sealed record Sheet(ObjectId Id, string Name)
 {
@@ -16,6 +16,11 @@ public sealed record Sheet(ObjectId Id, string Name)
     /// block, the ones that are plain numbers can be set from outside.
     /// </summary>
     public ImmutableList<SheetParameter> Parameters { get; init; } = [];
+
+    /// <summary>
+    /// Which of the sheet's inductors are magnetically coupled. Removing an inductor takes it out of them, see <see cref="Without"/>.
+    /// </summary>
+    public ImmutableList<InductorCoupling> Couplings { get; init; } = [];
 
     public SheetParameter? FindParameter(string name) => Parameters.Find(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
 
@@ -48,13 +53,22 @@ public sealed record Sheet(ObjectId Id, string Name)
 
     public Sheet With(IEnumerable<SheetObject> items) => WithObjects(Objects.SetItems(items.Select(i => KeyValuePair.Create(i.Id, i))));
 
-    public Sheet Without(IEnumerable<ObjectId> ids) => WithObjects(Objects.RemoveRange(ids));
+    /// <summary>The sheet without the objects. A coupling loses the inductors that go, and goes itself when fewer than two are left.</summary>
+    public Sheet Without(IEnumerable<ObjectId> ids)
+    {
+        var removed = ids.ToHashSet();
+        var without = WithObjects(Objects.RemoveRange(removed));
+        return Couplings.Exists(c => c.Inductors.Any(removed.Contains))
+            ? without with { Couplings = [.. Couplings.Select(c => c.Without(removed)).OfType<InductorCoupling>()] }
+            : without;
+    }
 
     public bool Equals(Sheet? other) =>
         other is not null &&
         (ReferenceEquals(this, other) ||
          (Id == other.Id && Name == other.Name &&
           (ReferenceEquals(Parameters, other.Parameters) || Parameters.SequenceEqual(other.Parameters)) &&
+          (ReferenceEquals(Couplings, other.Couplings) || Couplings.SequenceEqual(other.Couplings)) &&
           (ReferenceEquals(Objects, other.Objects) ||
            (Objects.Count == other.Objects.Count &&
             Objects.All(o => other.Objects.TryGetValue(o.Key, out var item) && o.Value.Equals(item))))));

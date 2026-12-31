@@ -166,6 +166,23 @@ public sealed class LTspiceExportTests : IDisposable
     }
 
     [Fact]
+    public void Couplings_become_directives_that_import_reads_back()
+    {
+        var (one, two) = (Part("melange-basic:inductor", "L1", 0, 0, ("value", "1m")), Part("melange-basic:inductor", "L2", 200, 0, ("value", "4m")));
+        var sheet = new Sheet(ObjectId.NewId(), "Main") { Couplings = [new(ObjectId.NewId(), "K1", [one.Id, two.Id], "0.99")] }.With([one, two]);
+
+        var export = Export(Project(sheet));
+        Assert.Contains(AscReader.Read(export.Files[0].Text).Texts, t => t.IsDirective && t.Text == "K1 L1 L2 0.99");
+
+        export.Write(_folder);
+        var imported = ProjectImport.FromLTspice(Path.Combine(_folder, "export.asc"), Catalog()).Session.Schematic.Sheets[0];
+        var coupling = Assert.Single(imported.Couplings);
+        Assert.Equal(("K1", "0.99"), (coupling.Name, coupling.Coefficient));
+        Assert.Equal(["L1", "L2"], coupling.Inductors.Select(id => imported.Get<ComponentInstance>(id).Designator));
+        Assert.DoesNotContain(imported.Directives, d => d.Text.StartsWith('K'));
+    }
+
+    [Fact]
     public void A_net_without_a_label_that_a_directive_names_gets_one()
     {
         var (session, _) = RcProject.Create(_folder);

@@ -48,6 +48,7 @@ classDiagram
     SchematicDocument "1" --> "*" ProjectModel
     SchematicDocument "1" --> "*" ProjectPart
     Sheet "1" --> "*" SheetParameter
+    Sheet "1" --> "*" InductorCoupling
     SheetObject <|-- ComponentInstance
     SheetObject <|-- Wire
     SheetObject <|-- NetLabel
@@ -130,6 +131,21 @@ Neither is text on the schematic.
   and when someone places a directive with them. The circuit stays the same. A line that cannot move without changing it stays a
   directive, which still works: a second definition of a name, a function, and a model on a sheet used as a block that uses the
   block's parameters or whose name means something else on another sheet.
+
+## Coupled inductors
+
+- A **coupling** (`InductorCoupling`) belongs to a sheet: a name (`K1`), two or more inductors of that sheet and a coefficient k
+  from -1 to 1 or an expression. Every two of the inductors are coupled by the same k, so M = k√(L1·L2). Windings that are coupled
+  differently get a coupling for every two of them.
+- It has the ids of the inductors, so renaming one needs nothing. `Sheet.Without` takes a deleted inductor out, and the coupling goes when
+  one is left. Copies of coupled inductors are coupled to each other.
+- The Inspector has the couplings of a selected inductor, those between several selected ones, and all of the sheet when nothing is selected. It
+  shows M when the inductances are known.
+- The first pin of an inductor is its dotted end. Coupled inductors show the dot on the schematic, unless their symbol has one, as LTspice's
+  `ind2`. A negative coefficient does not move it.
+- `MoveDefinitions` makes couplings of `K` lines too, for the inductors of the sheet the directive is on. One that couples
+  inductors of several sheets stays a directive.
+- Checks: an inductor that is not there, another kind of part, and two inductors that are coupled twice.
 
 ## Hierarchy
 

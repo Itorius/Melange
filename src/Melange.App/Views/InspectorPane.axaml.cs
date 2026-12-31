@@ -73,12 +73,13 @@ public sealed partial class InspectorPane : UserControl
     private Control FirstSheetField() =>
         SheetParameterList.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(b => b.Classes.Contains("parameterValue")) ?? (Control)AddParameterButton;
 
-    /// <summary>Applies the row that has the field, of the part or of the sheet; null when it is in none.</summary>
+    /// <summary>Applies the row that has the field, of the part, of the sheet or of a coupling; null when it is in none.</summary>
     private static Action? CommitOf(object? source) =>
-        (source as Control)?.GetSelfAndVisualAncestors().OfType<Control>().Select(c => c.DataContext).FirstOrDefault(c => c is ParameterRowViewModel or SheetParameterRowViewModel) switch
+        (source as Control)?.GetSelfAndVisualAncestors().OfType<Control>().Select(c => c.DataContext).FirstOrDefault(c => c is ParameterRowViewModel or SheetParameterRowViewModel or CouplingRowViewModel) switch
         {
             ParameterRowViewModel row => row.Commit,
             SheetParameterRowViewModel row => row.Commit,
+            CouplingRowViewModel row => row.Commit,
             _ => null,
         };
 

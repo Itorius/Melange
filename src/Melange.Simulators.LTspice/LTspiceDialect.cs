@@ -128,6 +128,7 @@ public sealed partial class LTspiceDialect : INetlistDialect
         text.Line("* " + OneLine(document.Title));
 
         WriteElements(document.Elements, null);
+        WriteCouplings(document.Couplings);
 
         // Sheets used as blocks: one .subckt each, however many blocks use it.
         foreach (var subcircuit in document.Subcircuits)
@@ -136,6 +137,7 @@ public sealed partial class LTspiceDialect : INetlistDialect
             text.Line(string.Join(' ', [".subckt", subcircuit.Name, .. subcircuit.Ports])
                 + (parameters.Count == 0 ? "" : " params: " + string.Join(' ', parameters)));
             WriteElements(subcircuit.Elements, subcircuit.Sheet);
+            WriteCouplings(subcircuit.Couplings);
             foreach (var directive in subcircuit.RawDirectives)
             {
                 text.Line(directive.Text, directive.Origin);
@@ -179,6 +181,14 @@ public sealed partial class LTspiceDialect : INetlistDialect
         text.Line(".end");
 
         return new NetlistArtifact(text.Text, ".net", document.SourceMap.WithLines(text.Origins), diagnostics.ToList()) { Tolerance = document.Tolerance };
+
+        void WriteCouplings(IEnumerable<NetlistCoupling> couplings)
+        {
+            foreach (var coupling in couplings)
+            {
+                text.Line(coupling.ToSpice(), coupling.Origin);
+            }
+        }
 
         void WriteElements(IEnumerable<NetlistElement> elements, ObjectId? sheet)
         {

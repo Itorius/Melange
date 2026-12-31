@@ -345,6 +345,23 @@ public class SchematicCanvasTests
     });
 
     [Fact]
+    public Task Coupled_inductors_have_a_dot_beside_their_first_pin() => Headless.RunAsync(() =>
+    {
+        ComponentInstance L(string name, int x, Orientation orientation) =>
+            new(ObjectId.NewId(), ComponentRef.Parse("melange-basic:inductor"), name, new GridPoint(x, 100)) { Orientation = orientation };
+        var (one, two, alone) = (L("L1", 100, Orientation.R0), L("L2", 200, Orientation.R180), L("L3", 300, Orientation.R0));
+        var sheet = new Sheet(ObjectId.NewId(), "s").With([one, two, alone]);
+        var (window, canvas) = Show(sheet, ThemeVariant.Light);
+        canvas.View = SheetView.Default;
+        Assert.Empty(canvas.BuildFrame(canvas.Bounds.Size).Dots);
+
+        canvas.Sheet = sheet with { Couplings = [new InductorCoupling(ObjectId.NewId(), "K1", [one.Id, two.Id], "1")] };
+
+        Assert.Equal([new GridPoint(90, 110), new GridPoint(210, 90)], canvas.BuildFrame(canvas.Bounds.Size).Dots.Select(d => d.At));
+        window.Close();
+    });
+
+    [Fact]
     public Task Objects_off_screen_are_not_drawn() => Headless.RunAsync(() =>
     {
         var far = new Wire(ObjectId.NewId(), new GridPoint(100_000, 0), new GridPoint(100_064, 0));

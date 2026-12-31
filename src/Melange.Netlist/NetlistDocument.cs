@@ -34,6 +34,35 @@ public sealed record NetlistElement(
     public double? Tolerance { get; init; }
 }
 
+/// <summary>Mutual inductance between inductors of the same level.</summary>
+/// <param name="Name">The SPICE name, already made unique (<c>K1</c>).</param>
+/// <param name="Inductors">The SPICE names of the inductors, every two of which are coupled.</param>
+/// <param name="Coefficient">The coefficient as simulators read it.</param>
+/// <param name="Origin">The coupling.</param>
+public sealed record NetlistCoupling(string Name, ImmutableArray<string> Inductors, string Coefficient, Origin Origin)
+{
+    /// <summary>One line for all of them, as LTspice takes it.</summary>
+    public string ToSpice() => $"{Name} {string.Join(' ', Inductors)} {Coefficient}";
+
+    /// <summary>A line for every two of them, for a simulator that couples only two at a time.</summary>
+    public IEnumerable<string> ToSpicePairs()
+    {
+        if (Inductors.Length == 2)
+        {
+            yield return ToSpice();
+            yield break;
+        }
+
+        for (var i = 0; i < Inductors.Length; i++)
+        {
+            for (var j = i + 1; j < Inductors.Length; j++)
+            {
+                yield return $"{Name}_{i + 1}_{j + 1} {Inductors[i]} {Inductors[j]} {Coefficient}";
+            }
+        }
+    }
+}
+
 /// <summary>Text copied into the netlist as written: a directive placed on a sheet, a sheet's parameter or a model of the project.</summary>
 /// <param name="Text">One or more lines.</param>
 /// <param name="Origin">The directive, or the id that stands for the parameter or model.</param>
@@ -51,6 +80,8 @@ public sealed record NetlistSubcircuit(string Name, ObjectId Sheet, ImmutableArr
 {
     public ImmutableArray<NetlistElement> Elements { get; init; } = [];
 
+    public ImmutableArray<NetlistCoupling> Couplings { get; init; } = [];
+
     /// <summary>The sheet's directives that apply inside the block only, such as <c>.model</c>.</summary>
     public ImmutableArray<RawDirective> RawDirectives { get; init; } = [];
 }
@@ -63,6 +94,8 @@ public sealed record NetlistSubcircuit(string Name, ObjectId Sheet, ImmutableArr
 public sealed record NetlistDocument(string Title, SimulationProfile Profile)
 {
     public ImmutableArray<NetlistElement> Elements { get; init; } = [];
+
+    public ImmutableArray<NetlistCoupling> Couplings { get; init; } = [];
 
     /// <summary>The sheets used as blocks, each once, in the order they are first used.</summary>
     public ImmutableArray<NetlistSubcircuit> Subcircuits { get; init; } = [];

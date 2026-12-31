@@ -17,7 +17,7 @@ public sealed record CheckResult(IReadOnlyList<Diagnostic> Diagnostics, Connecti
 
 /// <summary>
 /// The schematic checks run on every change (the Problems pane): unconnected pins, no ground, duplicate
-/// designators, missing required values, unknown parts, missing symbols, blocks (<see cref="BlockChecks"/>) and
+/// designators, missing required values, unknown parts, missing symbols, blocks (<see cref="BlockChecks"/>), couplings and
 /// parts the simulator cannot run. Each problem names the objects
 /// it is about, so the pane can select them.
 /// </summary>
@@ -44,6 +44,7 @@ public static class DesignChecks
         var connectivity = new NetExtractor(new CatalogPinResolver(catalog)).Extract(document);
         var diagnostics = new List<Diagnostic>(connectivity.Diagnostics.Where(d => !d.Objects.Any(missing.Contains)));
         diagnostics.AddRange(BlockChecks.Run(blocks));
+        diagnostics.AddRange(CouplingChecks.Run(document, blocks));
         var components = document.Sheets.SelectMany(s => s.Components).ToList();
 
         // Unconnected pins: alone on their net, and not named by a label (a label is a deliberate test point).

@@ -133,6 +133,11 @@ public static class ProjectStore
             parts.Add($"{(move.Models.Length == 1 ? "The model" : "The models")} {string.Join(", ", move.Models.Distinct(StringComparer.OrdinalIgnoreCase))} {(move.Models.Length == 1 ? "is" : "are")} now in the Library, under Project models.");
         }
 
+        if (!move.Couplings.IsEmpty)
+        {
+            parts.Add($"{(move.Couplings.Length == 1 ? "The coupling" : "The couplings")} {string.Join(", ", move.Couplings)} {(move.Couplings.Length == 1 ? "is" : "are")} now in the Inspector, when an inductor of it is selected.");
+        }
+
         return string.Join(' ', parts);
     }
 

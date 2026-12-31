@@ -4,6 +4,7 @@ using Melange.Application;
 using Melange.Core;
 using Melange.Core.Geometry;
 using Melange.Library;
+using Melange.Netlist;
 using Melange.Schematic;
 using Melange.Schematic.Editing;
 using Melange.Schematic.Spatial;
@@ -308,6 +309,43 @@ internal sealed class EditTools(ToolContext context)
 
         var parameter = new SheetParameter(known?.Name ?? name, value) { Comment = comment is null ? known?.Comment : ToolContext.OneLine(comment, "The comment") };
         return ($"set {parameter.Name}", new SchematicChange(new SetSheetParameter(on.Id, known?.Name, parameter)), _ => new { parameter.Name, parameter.Value, parameter.Comment, Sheet = on.Name });
+    });
+
+    [McpServerTool(Name = "couple_inductors", Title = "Couple inductors", Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Couples inductors magnetically, as the windings of a transformer (a SPICE K line), changes how strongly, or takes the coupling away. The first pin of each inductor is its dotted end. get_sheet lists the couplings.")]
+    public Task<string> CoupleInductors(
+        [Description("Two or more inductors of one sheet, such as [\"L1\", \"L2\"]. Every two of them are coupled alike.")] string[] inductors,
+        [Description("The coupling coefficient k from -1 to 1, such as 0.99, or a parameter such as {k}; the mutual inductance is k*sqrt(L1*L2). Leave it out to remove the coupling between them.")] string? coefficient = null,
+        [Description("The sheet's name or id; needed only when several sheets have parts with these names.")] string? sheet = null) => context.EditAsync(view =>
+    {
+        if (inductors is not { Length: >= 2 })
+        {
+            throw new ToolException("Give at least two inductors.");
+        }
+
+        var (on, ids, names) = Objects(view, inductors, sheet);
+        if (ids.Select(on.Find).FirstOrDefault(o => o is not ComponentInstance part || !CouplingChecks.IsInductor(part, view.Catalog)) is { } other)
+        {
+            throw new ToolException($"{other.Describe()} is not an inductor.");
+        }
+
+        var known = on.Couplings.Find(c => c.Inductors.ToHashSet().SetEquals(ids));
+        if (coefficient is null)
+        {
+            return known is null
+                ? throw new ToolException($"There is no coupling of just {names}. get_sheet lists the couplings.")
+                : ($"uncouple {names}", new SchematicChange(new SetCoupling(on.Id, known.Id, null)), _ => new { Deleted = known.Name, Sheet = on.Name });
+        }
+
+        coefficient = ToolContext.OneLine(coefficient, "The coefficient");
+        if (NamesFile(coefficient))
+        {
+            throw new ToolException("A coefficient from an agent cannot name a file.");
+        }
+
+        var coupling = known is null ? new InductorCoupling(ObjectId.NewId(), SetCoupling.NextName(view.Document), ids, coefficient) : known with { Coefficient = coefficient };
+        return ($"couple {names}", new SchematicChange(new SetCoupling(on.Id, coupling.Id, coupling)),
+            _ => new { coupling.Name, Inductors = coupling.Inductors.Select(id => on.Find(id)!.Describe()), coupling.Coefficient, Sheet = on.Name });
     });
 
     [McpServerTool(Name = "set_model", Title = "Set model", Destructive = false, Idempotent = true, OpenWorld = false)]
