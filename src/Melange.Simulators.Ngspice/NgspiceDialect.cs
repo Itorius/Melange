@@ -150,12 +150,14 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
         var text = new NetlistTextBuilder();
         text.Line("* " + OneLine(document.Title));
         WriteElements(document.Elements, null);
+        WriteCouplings(document.Couplings);
         foreach (var subcircuit in document.Subcircuits)
         {
             List<string> parameters = [.. subcircuit.Parameters.Select(p => $"{p.Name}={p.Default}"), .. tolerances.ParametersOf(subcircuit)];
             text.Line(string.Join(' ', [".subckt", subcircuit.Name, .. subcircuit.Ports])
                 + (parameters.Count == 0 ? "" : " params: " + string.Join(' ', parameters)));
             WriteElements(subcircuit.Elements, subcircuit.Sheet);
+            WriteCouplings(subcircuit.Couplings);
             foreach (var directive in subcircuit.RawDirectives)
             {
                 text.Line(models.WithoutLibraryFiles(directives[directive].Text), directive.Origin);
@@ -249,6 +251,17 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
                             .SelectMany(port => From(e.BlockSheet, port, $"{prefix}{e.Name}."))));
 
             IEnumerable<NetlistElement> ElementsOf(ObjectId? sheet) => sheet is null ? document.Elements : document.Subcircuits.First(s => s.Sheet == sheet).Elements;
+        }
+
+        void WriteCouplings(IEnumerable<NetlistCoupling> couplings)
+        {
+            foreach (var coupling in couplings)
+            {
+                foreach (var line in coupling.ToSpicePairs())
+                {
+                    text.Line(line, coupling.Origin);
+                }
+            }
         }
 
         void WriteElements(IEnumerable<NetlistElement> elements, ObjectId? sheet)

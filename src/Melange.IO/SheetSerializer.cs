@@ -21,10 +21,11 @@ public sealed record SheetReadResult(Sheet Sheet, PreservedJson Preserved, bool 
 public static class SheetSerializer
 {
     public const string Format = "melange.schematic";
-    public const int Version = 2;
+    public const int Version = 3;
 
-    private static readonly HashSet<string> RootKeys = ["format", "version", "id", "name", "parameters", "components", "wires", "labels", "ports", "texts", "directives"];
+    private static readonly HashSet<string> RootKeys = ["format", "version", "id", "name", "parameters", "couplings", "components", "wires", "labels", "ports", "texts", "directives"];
     private static readonly HashSet<string> ParameterKeys = ["name", "value", "comment"];
+    private static readonly HashSet<string> CouplingKeys = ["id", "name", "inductors", "coefficient"];
     private static readonly HashSet<string> ComponentKeys = ["id", "definition", "designator", "position", "orientation", "properties"];
     private static readonly HashSet<string> WireKeys = ["id", "a", "b"];
     private static readonly HashSet<string> LabelKeys = ["id", "anchor", "name", "scope", "origin", "vertical"];
@@ -62,8 +63,8 @@ public static class SheetSerializer
             writer.WriteStartObject();
             writer.WriteString("format", Format);
 
-            // Files without anything new stay readable for older versions, which would leave parameters out of the circuit.
-            writer.WriteNumber("version", sheet.Parameters.IsEmpty ? 1 : Version);
+            // Files without anything new stay readable for older versions, which would leave parameters or couplings out of the circuit.
+            writer.WriteNumber("version", !sheet.Couplings.IsEmpty ? Version : sheet.Parameters.IsEmpty ? 1 : 2);
             writer.WriteString("id", sheet.Id.ToString());
             writer.WriteString("name", sheet.Name);
             if (!sheet.Parameters.IsEmpty)
@@ -80,6 +81,29 @@ public static class SheetSerializer
                     }
 
                     JsonFile.WritePreserved(writer, preserved.Get(ParameterKey(sheet.Id, parameter.Name)));
+                    writer.WriteEndObject();
+                }
+
+                writer.WriteEndArray();
+            }
+
+            if (!sheet.Couplings.IsEmpty)
+            {
+                writer.WriteStartArray("couplings");
+                foreach (var coupling in sheet.Couplings)
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString("id", coupling.Id.ToString());
+                    writer.WriteString("name", coupling.Name);
+                    writer.WriteStartArray("inductors");
+                    foreach (var inductor in coupling.Inductors)
+                    {
+                        writer.WriteStringValue(inductor.ToString());
+                    }
+
+                    writer.WriteEndArray();
+                    writer.WriteString("coefficient", coupling.Coefficient);
+                    JsonFile.WritePreserved(writer, preserved.Get(coupling.Id.ToString()));
                     writer.WriteEndObject();
                 }
 
@@ -280,7 +304,30 @@ public static class SheetSerializer
             Add(new Directive(JsonFile.RequireId(json, path), JsonFile.RequirePoint(json, "anchor", path), JsonFile.RequireString(json, "text", path)), json, TextKeys, path);
         }
 
-        var sheet = new Sheet(sheetId, JsonFile.RequireString(root, "name", "$")) { Parameters = parameters.ToImmutable() }.With(objects);
+        // An inductor that is not on the sheet, as after merging two versions of a file, is a problem of the circuit and no reason not to open it.
+        var couplings = ImmutableList.CreateBuilder<InductorCoupling>();
+        foreach (var (json, path) in JsonFile.Objects(root, "couplings", "$"))
+        {
+            var inductors = json["inductors"] is JsonArray array
+                ? array.Select((item, i) => item is JsonValue value && value.TryGetValue<string>(out var text) && Melange.Core.ObjectId.TryParse(text, out var id)
+                    ? id : throw new InvalidFileException("An inductor must be given by its id.", $"{path}.inductors[{i}]"))
+                : throw new InvalidFileException("'inductors' must be a list of ids.", $"{path}.inductors");
+            var coupling = new InductorCoupling(JsonFile.RequireId(json, path), JsonFile.RequireString(json, "name", path), [.. inductors], JsonFile.RequireString(json, "coefficient", path));
+            if (coupling.Problem is { } problem)
+            {
+                throw new InvalidFileException(problem, path);
+            }
+
+            if (!ids.Add(coupling.Id))
+            {
+                throw new InvalidFileException($"The id {coupling.Id} is used twice.", $"{path}.id");
+            }
+
+            couplings.Add(coupling);
+            preserved = preserved.With(coupling.Id.ToString(), JsonFile.Unknown(json, CouplingKeys));
+        }
+
+        var sheet = new Sheet(sheetId, JsonFile.RequireString(root, "name", "$")) { Parameters = parameters.ToImmutable(), Couplings = couplings.ToImmutable() }.With(objects);
         return new SheetReadResult(sheet, preserved, newer);
     }
 

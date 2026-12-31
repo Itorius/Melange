@@ -314,7 +314,7 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     public void Reveal(IReadOnlyList<ObjectId> ids)
     {
         ArgumentNullException.ThrowIfNull(ids);
-        if (ids.Select(Session.Schematic.FindSheetOfParameter).FirstOrDefault(s => s is not null) is { } owner)
+        if (ids.Select(id => Session.Schematic.FindSheetOfParameter(id) ?? Session.Schematic.FindSheetOfCoupling(id)).FirstOrDefault(s => s is not null) is { } owner)
         {
             // The Inspector lists the sheet's parameters when nothing is selected.
             ShowSheet(owner.Id);

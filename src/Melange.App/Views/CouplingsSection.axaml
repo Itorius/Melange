@@ -1,0 +1,46 @@
+<!-- The couplings between inductors in the Inspector: which, how strongly, and the mutual inductance that makes. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Melange.App.ViewModels"
+             xmlns:mc="using:Melange.Controls"
+             xmlns:views="using:Melange.App.Views"
+             x:Class="Melange.App.Views.CouplingsSection"
+             x:DataType="vm:InspectorViewModel"
+             IsVisible="{Binding HasCouplings}">
+  <StackPanel Spacing="10">
+    <DockPanel>
+      <Button x:Name="AddCouplingButton" DockPanel.Dock="Right" Classes="icon" Command="{Binding AddCouplingCommand}" IsVisible="{Binding CanCouple}"
+              ToolTip.Tip="Couple with another inductor" AutomationProperties.Name="Couple with another inductor">
+        <mc:Icon Data="{StaticResource Icon.Plus}" />
+      </Button>
+      <TextBlock Text="Coupled inductors" Classes="subheading" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </DockPanel>
+    <ItemsControl x:Name="CouplingList" ItemsSource="{Binding Couplings}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <StackPanel Spacing="12" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:CouplingRowViewModel">
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="Auto,3*,Auto,2*,Auto">
+              <TextBlock Text="{Binding Name}" Classes="muted" Margin="0,0,6,0" VerticalAlignment="Center" />
+              <TextBox Grid.Column="1" Classes="couplingInductors" views:Complete.With="{Binding CompleteInductors}" Text="{Binding Inductors}" PlaceholderText="L1, L2"
+                       ToolTip.Tip="The inductors, separated by commas. Every two of them are coupled." AutomationProperties.Name="Inductors" />
+              <TextBlock Grid.Column="2" Text="k =" Classes="muted" Margin="6,0" VerticalAlignment="Center" />
+              <TextBox Grid.Column="3" Classes="couplingCoefficient" views:Complete.With="{Binding CompleteCoefficient}" Text="{Binding Coefficient}" PlaceholderText="0.99"
+                       ToolTip.Tip="The coupling coefficient, from -1 to 1, or a parameter in braces." AutomationProperties.Name="Coupling coefficient" />
+              <Button Grid.Column="4" Classes="icon deleteCoupling" Margin="4,0,0,0" Command="{Binding DeleteCommand}" ToolTip.Tip="Remove the coupling" AutomationProperties.Name="Remove the coupling">
+                <mc:Icon Data="{StaticResource Icon.Trash}" />
+              </Button>
+            </Grid>
+            <TextBlock Text="{Binding Interpreted}" Classes="muted" FontSize="11" TextWrapping="Wrap" Classes.error="{Binding HasError}"
+                       IsVisible="{Binding Interpreted, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding CouplingHint}" />
+  </StackPanel>
+</UserControl>

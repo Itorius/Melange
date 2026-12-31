@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Melange.Core;
+using Melange.IO.Json;
 using Melange.Core.Geometry;
 using Melange.Library;
 using Melange.Schematic;
@@ -44,6 +45,22 @@ public sealed class DefinitionFilesTests : IDisposable
         Assert.Equal(".model DX D(IS=1f)\n\n* gain\n.subckt amp a b\nR1 a b 1\n.ends\n", File.ReadAllText(ModelsFile));
         Assert.Equal(2, Version(ProjectFile));
         Assert.Equal(2, Version(Path.Combine(_folder, "sheets", "top.msch")));
+    }
+
+    [Fact]
+    public void Couplings_round_trip_and_older_versions_do_not_open_them()
+    {
+        ComponentInstance L(string name) => new(ObjectId.NewId(), ComponentRef.Parse("melange-basic:inductor"), name, default);
+        var (one, two) = (L("L1"), L("L2"));
+        var sheet = new Sheet(ObjectId.NewId(), "Top") { Couplings = [new(ObjectId.NewId(), "K1", [two.Id, one.Id], "{k}")] }.With([one, two]);
+        var text = SheetSerializer.Write(sheet);
+
+        var read = SheetSerializer.Read(text);
+
+        Assert.Equal(sheet, read.Sheet);
+        Assert.Equal(text, SheetSerializer.Write(read.Sheet, read.Preserved));
+        Assert.Equal(3, (int)JsonNode.Parse(text)!["version"]!);
+        Assert.Throws<InvalidFileException>(() => SheetSerializer.Read(text.Replace("{k}", "2", StringComparison.Ordinal)));
     }
 
     [Fact]
