@@ -927,10 +927,11 @@ internal sealed partial class LTspiceModelText
 
             if (width > 0 && !isPSpice)
             {
-                throw new UnsupportedModelException("a switch with both a hysteresis and a current limit");
+                var state = $"{Added}state_{name}";
+                WriteComparator(state, nodes[2], nodes[3], vt, width, 1e-9);
+                g = new Term(null, $"(V({state})>0.5?{(Term)1 / ron}:{(Term)1 / roff})");
             }
-
-            if (width == 0)
+            else if (width == 0)
             {
                 g = new Term(null, $"({x}>0?{(Term)1 / ron}:{(Term)1 / roff})");
             }
@@ -1018,8 +1019,7 @@ internal sealed partial class LTspiceModelText
 
         var nodes = Nodes(words, plain.Count - 1);
         var parameters = words.Skip(1 + plain.Count).Where(w => !IsParams(w)).Select(Assignment).ToList();
-        var called = parameters.Count > 0 && plain[^1].Contains('.', StringComparison.Ordinal) ? Added + Spelled(plain[^1]) : plain[^1];
-        Line(string.Join(' ', [name, .. nodes, called, .. parameters]));
+        Line(string.Join(' ', [name, .. nodes, CalledName(plain[^1], parameters.Count > 0), .. parameters]));
     }
 
     private void WriteSpecialFunction(string name, List<string> words)
@@ -1120,7 +1120,7 @@ internal sealed partial class LTspiceModelText
         {
             var threshold = Get("vt", Get("ref", middle));
             var width = Get("vh", threshold.Number is { } t ? Math.Abs(t) * 0.05 : new Term(null, $"(0.05*abs({threshold}))"));
-            WriteComparator(state + "_in", nodes[0], nodes[1], threshold, width);
+            WriteComparator(state + "_in", nodes[0], nodes[1], threshold, width, settle);
         }
         else if (isFlipFlop)
         {
@@ -1155,10 +1155,10 @@ internal sealed partial class LTspiceModelText
                 Line($"B{state}_{ramp} 0 {state}_{ramp} I=(V({state}_in){isHigh}0.5?{(Term)1e-9 / delay}*(1-{v}):-{v})\nC{state}_{ramp} {state}_{ramp} 0 1n");
             }
 
-            WriteComparator(state + "_late", state + "_up", state + "_down", 0, 1 - Math.Exp(-1));
+            WriteComparator(state + "_late", state + "_up", state + "_down", 0, 1 - Math.Exp(-1), settle);
         }
 
-        Line($"B{state}_out {state}_out 0 V=V({state}_{(Maybe("td") is null ? "in" : "late")})\nR{state} {state}_out {state} 1k noisy=0\nC{state} {state} 0 {Term.Of(settle / 1e3)}");
+        Line($"B{state} {state}_out 0 V=V({state}_{(Maybe("td") is null ? "in" : "late")})\nR{state} {state}_out {state} 1k noisy=0\nC{state} {state} 0 {Term.Of(settle / 1e3)}");
         foreach (var (pin, from, to) in new[] { (7, low, high), (6, high, low) })
         {
             if (nodes[pin - 1] != common)
@@ -1221,14 +1221,17 @@ internal sealed partial class LTspiceModelText
     }
 
     /// <summary>A node that is at 1 V from <paramref name="threshold"/> plus <paramref name="width"/> on, and at 0 V from it minus that.</summary>
-    private void WriteComparator(string node, string plus, string minus, Term threshold, Term width)
+    private void WriteComparator(string node, string plus, string minus, Term threshold, Term width, double settle)
     {
         if (width.Number < 0)
         {
             throw new UnsupportedModelException("a Schmitt trigger with a negative hysteresis");
         }
 
-        Line($"V{node} {node}_one 0 1\nS{node} {node}_one {node} {plus} {minus} {node}\nR{node} {node} 0 1Meg noisy=0\n.model {node} SW(vt={{{threshold}}} vh={{{width}}} ron=1 roff=1e12)");
+        // A capacitor keeps it in between, at 0 in the operating point. ngspice's own switch would do too, but it stops with too
+        // small a time step when the input jumps.
+        var x = Voltage(plus, minus);
+        Line($"B{node} 0 {node} I=0.001*(({x}>=({threshold + width})?1:({x}<=({threshold - width})?0:(time>0?(V({node})>0.5?1:0):0)))-V({node}))\nC{node} {node} 0 {(Term)(settle / 1000)}");
     }
 
     /// <summary>LTspice's varistor: it conducts between the pins 7 and 8 from the voltage between the pins 1 and 2 on, both ways.</summary>
@@ -1323,6 +1326,10 @@ internal sealed partial class LTspiceModelText
     private static string PartName(string name) => PlainName().IsMatch(name) ? name : name[0] + Added + Spelled(name);
 
     /// <summary>A name with the characters that mean something in an expression as their numbers.</summary>
+    /// <summary>What a line that calls the subcircuit has to name: ngspice does not find a name with a dot when the line gives parameters.</summary>
+    public static string CalledName(string subcircuit, bool hasParameters) =>
+        hasParameters && subcircuit.Contains('.', StringComparison.Ordinal) ? Added + Spelled(subcircuit) : subcircuit;
+
     private static string Spelled(string name) =>
         string.Concat(name.Select(c => char.IsAsciiLetterOrDigit(c) ? c.ToString() : $"_{((int)c).ToString("x", CultureInfo.InvariantCulture)}_"));
 

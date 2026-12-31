@@ -30,6 +30,8 @@ public sealed class LTspiceModelsInNgspiceTests : IDisposable
         Symbol("Secret", "secret.sub");
         Symbol("Gone", "gone.lib");
         Symbol("Loose", null);
+        Symbol("Dot", "dot.lib", "Dot-1.5\nSYMATTR SpiceLine R=2k");
+        File("sub/dot.lib", ".subckt Dot-1.5 a b\nR1 a b {R}\n.ends\n");
         File("sub/amp.lib", ".subckt Amp a b\nR1 a c 1k noiseless\nD1 c b DL\n.ends\n.model DL D(Is=1p)\n.subckt Hidden a b\nR1 a b 1\n.ends\n");
         File("sub/other.lib", ".subckt Amp a b\nD1 a b DL\n.ends\n.model DL D(Is=2p)\n");
         File("sub/same.lib", ".subckt Same a b\nD1 a b DL\n.ends\n.model DL D(Is=1p)\n");
@@ -110,6 +112,18 @@ public sealed class LTspiceModelsInNgspiceTests : IDisposable
         Assert.Equal((NgspiceCodes.ModelDiffers, false), (warning.Code, warning.IsError));
         Assert.Contains("(nbvl)", warning.Message, StringComparison.Ordinal);
         Assert.Equal([part.Id], warning.Objects);
+    }
+
+    [Fact]
+    public void A_part_with_parameters_names_the_subcircuit_without_its_dot()
+    {
+        Part("ltspice:Dot", "U1");
+
+        var artifact = Write();
+
+        var line = Assert.Single(artifact.Text.Split('\n'), l => l.StartsWith("XU1 ", StringComparison.Ordinal)).Split(' ');
+        Assert.Empty(artifact.Diagnostics);
+        Assert.Contains($"\n.subckt {line[^2]} a b params: R=0\n", artifact.Text, StringComparison.Ordinal);
     }
 
     [Fact]
