@@ -17,7 +17,8 @@ namespace Melange.Simulators.Ngspice;
 /// It also repeats runs itself, see <see cref="NgspiceSteps"/>.
 /// Checked with ngspice 42 and 47.
 /// </summary>
-public sealed partial class NgspiceDialect : INetlistDialect
+/// <param name="library">Gives the library of an installed LTspice, whose models ngspice can use; it is asked anew each time, as LTspice can be installed later.</param>
+public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null) : INetlistDialect
 {
     public const string DialectId = "ngspice";
 
@@ -36,16 +37,18 @@ public sealed partial class NgspiceDialect : INetlistDialect
     public IEnumerable<Diagnostic> CheckParts(NetlistDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return Elements(document).Select(NgspiceElements.Problem).OfType<Diagnostic>().Concat(NgspiceModels.Validate(document));
+        return Elements(document).Select(NgspiceElements.Problem).OfType<Diagnostic>().Concat(ModelsOf(document).Diagnostics);
     }
 
     public IEnumerable<Diagnostic> Validate(NetlistDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return Validate(document, Read(document));
+        return Validate(document, Read(document), ModelsOf(document));
     }
 
-    private static IEnumerable<Diagnostic> Validate(NetlistDocument document, Dictionary<RawDirective, NgspiceDirective> directives)
+    private NgspiceModels ModelsOf(NetlistDocument document) => new(document, library?.Invoke());
+
+    private static IEnumerable<Diagnostic> Validate(NetlistDocument document, Dictionary<RawDirective, NgspiceDirective> directives, NgspiceModels models)
     {
         var profile = document.Profile;
         var diagnostics = new List<Diagnostic>();
@@ -98,7 +101,7 @@ public sealed partial class NgspiceDialect : INetlistDialect
             .Where(o => !NgspiceOptions.IsKnown(o) && !NgspiceOptions.IsDropped(o))
             .Select(o => Diagnostic.Warning(NgspiceCodes.UnknownOption, NgspiceOptions.UnknownMessage(o))));
         diagnostics.AddRange(Elements(document).Select(NgspiceElements.Problem).OfType<Diagnostic>());
-        diagnostics.AddRange(NgspiceModels.Validate(document));
+        diagnostics.AddRange(models.Diagnostics);
         diagnostics.AddRange(directives.Values.SelectMany(d => d.Diagnostics));
 
         var signals = new NgspiceSignals(document);
@@ -122,8 +125,9 @@ public sealed partial class NgspiceDialect : INetlistDialect
     {
         ArgumentNullException.ThrowIfNull(document);
         var directives = Read(document);
+        var models = ModelsOf(document);
         var diagnostics = new DiagnosticCollector();
-        diagnostics.AddRange(Validate(document, directives));
+        diagnostics.AddRange(Validate(document, directives, models));
 
         var analysis = document.Profile.Analysis;
         var measurements = MeasurementsOf(document, directives).ToList();
@@ -154,7 +158,7 @@ public sealed partial class NgspiceDialect : INetlistDialect
             WriteElements(subcircuit.Elements, subcircuit.Sheet);
             foreach (var directive in subcircuit.RawDirectives)
             {
-                text.Line(directives[directive].Text, directive.Origin);
+                text.Line(models.WithoutLibraryFiles(directives[directive].Text), directive.Origin);
             }
 
             text.Line($".ends {subcircuit.Name}");
@@ -165,7 +169,7 @@ public sealed partial class NgspiceDialect : INetlistDialect
             text.Line(".global " + string.Join(' ', document.GlobalNodes));
         }
 
-        foreach (var line in NgspiceModels.Lines(document))
+        foreach (var line in models.Lines)
         {
             text.Line(line);
         }
@@ -180,6 +184,12 @@ public sealed partial class NgspiceDialect : INetlistDialect
             text.Line(MeasurementComment + card);
         }
 
+        if (models.Tolerance is { } tolerance && !document.Profile.Options.Keys.Contains(NgspiceOptions.Tolerance, StringComparer.OrdinalIgnoreCase)
+            && !document.RawDirectives.Any(d => d.Text.Contains(NgspiceOptions.Tolerance, StringComparison.OrdinalIgnoreCase)))
+        {
+            text.Line($".options {NgspiceOptions.Tolerance}={tolerance}");
+        }
+
         foreach (var (name, value) in document.Profile.Options.Where(o => NgspiceOptions.IsKnown(o.Key)))
         {
             text.Line($".options {name}={value}");
@@ -192,7 +202,7 @@ public sealed partial class NgspiceDialect : INetlistDialect
 
         foreach (var directive in document.RawDirectives)
         {
-            text.Line(directives[directive].Text, directive.Origin);
+            text.Line(models.WithoutLibraryFiles(directives[directive].Text), directive.Origin);
         }
 
         // After the user's own .param lines: the last value of a parameter counts.

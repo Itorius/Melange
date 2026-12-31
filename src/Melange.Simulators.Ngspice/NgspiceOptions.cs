@@ -5,6 +5,8 @@ namespace Melange.Simulators.Ngspice;
 /// <summary>The names <c>.options</c> can set in ngspice, which ignores others without a word.</summary>
 internal static class NgspiceOptions
 {
+    public const string Tolerance = "reltol";
+
     private static readonly FrozenSet<string> Known = new[]
     {
         "abstol", "absdv", "acct", "autostop", "badmos3", "bypass", "chgtol", "convabsstep", "convlimit", "convstep", "copynodesets", "cshunt",

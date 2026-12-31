@@ -16,6 +16,7 @@ public static class NgspiceCodes
     public const string UnknownMeasureVector = "ngspice.unknown-measure-vector";
     public const string UnknownOption = "ngspice.unknown-option";
     public const string MissingModel = "ngspice.missing-model";
+    public const string ModelDiffers = "ngspice.model-differs";
     public const string DirectiveConflict = "ngspice.directive-conflict";
     public const string RunsCommands = "ngspice.runs-commands";
     public const string ElementNotWritten = "ngspice.element-not-written";
