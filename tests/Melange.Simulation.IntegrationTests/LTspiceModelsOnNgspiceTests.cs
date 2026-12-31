@@ -65,7 +65,9 @@ public sealed class LTspiceModelsOnNgspiceTests : IDisposable
     public async Task Idealized_parts_have_the_curves_they_have_in_LTspice()
     {
         const string Source = """
-            .subckt Curves in diode limited load gm ota smooth level2 even oneway product pspice table
+            .subckt Curves in diode limited load gm ota smooth level2 even oneway product pspice capped table
+            D5 capped in D5
+            .model D5 D(Ron=10 Roff=100 Vrev=0 revilimit=10u)
             S4 one pspice (in,0) S4
             .model S4 VSWITCH(Ron=1 Roff=100k Von=.6 Voff=-.1)
             D1 in diode DD
@@ -90,7 +92,7 @@ public sealed class LTspiceModelsOnNgspiceTests : IDisposable
             .ends
 
             """;
-        string[] outputs = ["diode", "limited", "load", "gm", "ota", "smooth", "level2", "even", "oneway", "product", "pspice"];
+        string[] outputs = ["diode", "limited", "load", "gm", "ota", "smooth", "level2", "even", "oneway", "product", "pspice", "capped"];
         Write("sub/curves.lib", Source);
         Write("sym/Curves.asy", $"Version 4\nSymbolType CELL\nSYMATTR Prefix X\nSYMATTR Value Curves\nSYMATTR ModelFile curves.lib\n{string.Concat(((string[])["in", .. outputs, "table"]).Select((p, i) => $"PIN {i * 16} 0 NONE 0\nPINATTR PinName {p}\nPINATTR SpiceOrder {i + 1}\n"))}");
         _catalog.Add(new LTspiceLibrarySource(Path.Combine(_folder, "lib")));
@@ -118,6 +120,7 @@ public sealed class LTspiceModelsOnNgspiceTests : IDisposable
         Assert.Equal(0.1 + (0.15 / 2), Current("even"), 1e-6);
         Assert.Equal(0.267, Current("oneway"), 5e-4);
         Assert.Equal(1e-3 * 0.2 * 0.25, Math.Abs(Current("product")), 1e-9);
+        Assert.Equal(1e-5, Math.Abs(Current("capped")), 1e-9);
         Assert.Equal(1 / 316.2, Current("pspice"), 1e-6);
         Assert.Equal(1e-3, Current("smooth"), 1e-6);
         Assert.Equal(1e-3 * Math.Exp(Math.Log(1e6) / 4), Current("level2"), 1e-5);

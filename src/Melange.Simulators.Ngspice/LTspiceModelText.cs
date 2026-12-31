@@ -315,7 +315,7 @@ internal sealed partial class LTspiceModelText
 
         if (model.Type == "VDMOS" && model.Like is null)
         {
-            AddVdmosDefaults(parameters);
+            AddVdmosDefaults(parameters, isPart: _scope.Header is null);
         }
 
         Line($".model {_scope.NameOf(model)} {(model.Like is null ? "" : $"ako:{model.Like} ")}{model.Type}({string.Join(' ', parameters)})");
@@ -324,8 +324,9 @@ internal sealed partial class LTspiceModelText
     /// <summary>
     /// What ngspice assumes for a power MOSFET is not what LTspice does: LTspice has no capacitance and no subthreshold current that the
     /// model does not name. ngspice needs a little of the latter: below 0.03 it finds no solution for many of the standard models.
+    /// Those inside a subcircuit carry less current, so that much would be wrong, and a tenth of it is enough.
     /// </summary>
-    private static void AddVdmosDefaults(List<string> parameters)
+    private static void AddVdmosDefaults(List<string> parameters, bool isPart)
     {
         foreach (var name in new[] { "cgs", "cgdmin", "cgdmax", "cjo" }.Where(n => !parameters.Exists(p => p.StartsWith(n + "=", StringComparison.Ordinal))))
         {
@@ -336,9 +337,9 @@ internal sealed partial class LTspiceModelText
         var at = parameters.FindLastIndex(p => p.StartsWith(Subthreshold, StringComparison.Ordinal));
         if (at < 0)
         {
-            parameters.Add(Subthreshold + LeastSubthreshold);
+            parameters.Add(Subthreshold + (isPart ? LeastSubthreshold : "0.003"));
         }
-        else if (Term.Parse(parameters[at][Subthreshold.Length..]).Number < 0.03)
+        else if (isPart && Term.Parse(parameters[at][Subthreshold.Length..]).Number < 0.03)
         {
             parameters[at] = Subthreshold + LeastSubthreshold;
         }
@@ -979,11 +980,20 @@ internal sealed partial class LTspiceModelText
         var ron = Get("ron", 1);
         var off = (Term)1 / Get("roff", 1 / LTspiceFormula.Gmin);
 
-        // The resistance when it is off goes on in parallel, so that the slope above the threshold is that of Ron.
-        var current = (v * off) + LTspiceFormula.Conducts(v - Get("vfwd", 0), ((Term)1 / ron) - off, Maybe("epsilon"), Maybe("ilimit"));
-        if (model["vrev"] is not null && Get("vrev", 0) is var reverse)
+        // The resistance when it is off goes on in parallel, so that the slope above the threshold is that of Ron. On a side with a
+        // limit its current stays what it is at the threshold.
+        var forward = Get("vfwd", 0);
+        Term? reverse = model["vrev"] is null ? null : Get("vrev", 0);
+        var (most, least) = (Maybe("ilimit"), reverse is null ? null : Maybe("revilimit"));
+        var below = most is null ? v : new Term(null, $"min({v},{forward})");
+        below = least is null ? below : new Term(null, $"max({below},{(Term)0 - reverse!.Value})");
+        Term Side(Term u, Term resistance, Term? epsilon, Term? limit) => limit is null
+            ? LTspiceFormula.Conducts(u, ((Term)1 / resistance) - off, epsilon, null)
+            : LTspiceFormula.Conducts(u, (Term)1 / resistance, epsilon, limit, off);
+        var current = (below * off) + Side(v - forward, ron, Maybe("epsilon"), most);
+        if (reverse is { } back)
         {
-            current -= LTspiceFormula.Conducts(new Term(null, $"(-{v})") - reverse, ((Term)1 / Get("rrev", ron)) - off, Maybe("revepsilon"), Maybe("revilimit"));
+            current -= Side(new Term(null, $"(-{v})") - back, Get("rrev", ron), Maybe("revepsilon"), least);
         }
 
         Line($"B{Added}{name} {nodes[0]} {nodes[1]} I={count * current}");

@@ -70,7 +70,8 @@ public class LTspiceModelTextTests
     [Fact]
     public void A_power_MOSFET_has_only_what_its_model_names()
     {
-        Assert.Equal(".model MX VDMOS(vto=2 cgs=1n cgdmin=0 cgdmax=0 cjo=0 ksubthres=0.03)", Lines(".model MX VDMOS(Vto=2 Cgso=1n)")[0]);
+        Assert.Equal(".model MX VDMOS(vto=2 cgs=1n cgdmin=0 cgdmax=0 cjo=0 ksubthres=0.003)", Lines(".model MX VDMOS(Vto=2 Cgso=1n)")[0]);
+        Assert.Equal(".model MX VDMOS(vto=2 cgs=1n cgdmin=0 cgdmax=0 cjo=0 ksubthres=0.03)", Assert.Single(LTspiceModelText.Write(".model MX VDMOS(Vto=2 Cgso=1n)\n").Blocks).Text);
         Assert.Equal(".model MX VDMOS(cgs=1n cgdmin=1p cgdmax=2p cjo=3p ksubthres=.1)", Lines(".model MX VDMOS(cgs=1n cgdmin=1p cgdmax=2p cjo=3p ksubthres=.1)")[0]);
     }
 

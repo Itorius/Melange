@@ -51,7 +51,8 @@ internal static class LTspiceFormula
     /// <param name="g">The conductance.</param>
     /// <param name="epsilon">The range over which it sets in.</param>
     /// <param name="limit">The current it approaches.</param>
-    public static Term Conducts(Term u, Term g, Term? epsilon, Term? limit)
+    /// <param name="off">The conductance below the threshold, whose current no longer grows from there on when there is a limit.</param>
+    public static Term Conducts(Term u, Term g, Term? epsilon, Term? limit, Term? off = null)
     {
         var above = new Term(null, $"max({u},0)");
         if (epsilon is not { IsZero: false } e)
@@ -68,11 +69,12 @@ internal static class LTspiceFormula
             return (g / (e * 2) * inner * inner) + (g * outer);
         }
 
-        // Where the parabola ends: its slope there is g (1 - (end / top)²).
+        // Where the parabola ends: its slope there is g (1 - (end / top)²). It starts with the slope of the conductance when off.
+        var below = off ?? 0;
         var c = end / top;
-        var part = (Term.Call("sqrt", Math.Sqrt, (c * c * 4) + 1) - 1) / (c * 2);
+        var part = (Term.Call("sqrt", Math.Sqrt, (c * c * 4 * ((below / g) + 1)) + 1) - 1) / (c * 2);
         var start = Term.Call("ln", Math.Log, ((Term)1 + part) / ((Term)1 - part)) / 2;
-        var parabola = top * part / (e * e) * inner * inner;
+        var parabola = (((top * part) - (below * e)) / (e * e) * inner * inner) + (below * inner);
         var rest = top * (Call("tanh", start + (g * outer / top)) - part);
         return parabola + rest;
     }
