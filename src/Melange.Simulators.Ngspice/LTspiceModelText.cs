@@ -20,7 +20,7 @@ internal sealed record NgspiceModel(ImmutableArray<NgspiceBlock> Blocks, string?
 
 /// <summary>
 /// Writes a <c>.subckt</c> or <c>.model</c> of LTspice's library for ngspice: extra parameters of resistors, capacitors, inductors and
-/// sources become parts of their own, and LTspice's idealized diodes, switches and transconductance amplifiers become <c>B</c>
+/// sources become parts of their own, and LTspice's idealized diodes, switches, amplifiers, gates and varistors become <c>B</c>
 /// sources with the same curves. What cannot be written with the same behaviour is a problem; nothing is dropped silently.
 /// </summary>
 internal sealed partial class LTspiceModelText
@@ -970,12 +970,166 @@ internal sealed partial class LTspiceModelText
             throw new UnsupportedModelException($"the part {words[0]}, which is not complete");
         }
 
-        if (!words[9].Equals("OTA", StringComparison.OrdinalIgnoreCase))
+        switch (words[9].ToUpperInvariant())
         {
-            throw new UnsupportedModelException($"LTspice's special function {words[9].ToUpperInvariant()}");
+            case "OTA":
+                WriteTransconductance(name, words);
+                break;
+            case "SCHMITT" or "BUF" or "AND" or "OR" or "XOR":
+                WriteLogic(name, words);
+                break;
+            case "VARISTOR":
+                WriteVaristor(name, words);
+                break;
+            case var other:
+                throw new UnsupportedModelException($"LTspice's special function {other}");
+        }
+    }
+
+    /// <summary>
+    /// LTspice's Schmitt trigger and gates: a state of 0 or 1, and the outputs that follow it, pin 7 and the inverted pin 6, both
+    /// against pin 8. Pins on the node of pin 8 count as not connected.
+    /// </summary>
+    private void WriteLogic(string name, List<string> words)
+    {
+        var nodes = Nodes(words, 8);
+        var type = words[9].ToUpperInvariant();
+        var extras = Extras(words, words.Skip(10), "vt", "vh", "ref", "vhigh", "vlow", "rout", "rhigh", "rlow", "trise", "tfall", "tau", "cout", "td", "ic");
+        if (extras.ContainsKey("ic"))
+        {
+            // The state in which it starts, until the inputs are looked at.
+            _ignored.Add("ic");
         }
 
-        WriteTransconductance(name, words);
+        Term Get(string parameter, Term otherwise) => extras.TryGetValue(parameter, out var text) ? TermOf(text) : otherwise;
+        Term? Maybe(params string[] parameters) => parameters.Where(extras.ContainsKey).Select(p => (Term?)TermOf(extras[p])).FirstOrDefault(t => t is { IsZero: false });
+        var (high, low) = (Get("vhigh", 1), Get("vlow", 0));
+        var middle = (high + low) / 2;
+        var common = nodes[7];
+        var (rise, fall) = (Maybe("trise", "tfall"), Maybe("tfall", "trise"));
+
+        // The state follows with a short time constant, so that no step has to be infinitely short.
+        var settle = Math.Clamp(new[] { rise, fall }.Min(t => t?.Number / 50) ?? 1e-9, 1e-13, 1e-9);
+        var state = $"{Added}state_{name}";
+        if (type == "SCHMITT")
+        {
+            var threshold = Get("vt", Get("ref", middle));
+            var width = Get("vh", threshold.Number is { } t ? Math.Abs(t) * 0.05 : new Term(null, $"(0.05*abs({threshold}))"));
+            WriteComparator(state + "_in", nodes[0], nodes[1], threshold, width);
+        }
+        else
+        {
+            // Null for an input that is not connected.
+            var level = Get("ref", middle);
+            var inputs = nodes.Take(5).Where(n => n != common).Select(n => $"({new Term(null, Voltage(n, common)) - level}>=0?1:0)").ToList();
+            var value = (type, inputs.Count) switch
+            {
+                ("AND", 0) => "1",
+                (_, 0) => "0",
+                ("AND", _) => string.Join('*', inputs),
+                ("XOR", _) => $"(abs({string.Join('+', inputs)}-1)<0.5?1:0)",
+                _ => $"min({string.Join('+', inputs)},1)",
+            };
+            Line($"B{state}_in {state}_in 0 V={value}");
+        }
+
+        if (Maybe("td") is { } delay)
+        {
+            // It has to stay in the new state for that long: a ramp for each state, which starts anew when the state ends.
+            foreach (var (ramp, isHigh) in new[] { ("up", ">"), ("down", "<") })
+            {
+                var v = $"V({state}_{ramp})";
+                Line($"B{state}_{ramp} 0 {state}_{ramp} I=(V({state}_in){isHigh}0.5?{(Term)1e-9 / delay}*tanh(20*(1.5-{v})):-{v})\nC{state}_{ramp} {state}_{ramp} 0 1n");
+            }
+
+            WriteComparator(state + "_late", state + "_up", state + "_down", 0, 0.999);
+        }
+
+        Line($"B{state}_out {state}_out 0 V=V({state}_{(Maybe("td") is null ? "in" : "late")})\nR{state} {state}_out {state} 1k noisy=0\nC{state} {state} 0 {Term.Of(settle / 1e3)}");
+        foreach (var (pin, from, to) in new[] { (7, low, high), (6, high, low) })
+        {
+            if (nodes[pin - 1] != common)
+            {
+                WriteLogicOutput($"{name}_{pin}", nodes[pin - 1], common, state, from, to);
+            }
+        }
+
+        void WriteLogicOutput(string id, string node, string to8, string by, Term atZero, Term atOne)
+        {
+            var v = new Term(null, Voltage(node, to8));
+            var s = new Term(null, $"V({by})");
+            var target = atZero + ((atOne - atZero) * s);
+
+            // The resistance belongs to the level, vhigh or vlow, of this output.
+            Term? Conductance(Term? otherwise)
+            {
+                var (atHigh, atLow) = (Maybe("rhigh", "rout") is { } h ? (Term)1 / h : otherwise, Maybe("rlow", "rout") is { } l ? (Term)1 / l : otherwise);
+                if (atHigh is null && atLow is null)
+                {
+                    return null;
+                }
+
+                var (first, second) = (node == nodes[6] ? atLow : atHigh, node == nodes[6] ? atHigh : atLow);
+                return first == second ? first : (first ?? 0) + (((second ?? 0) - (first ?? 0)) * s);
+            }
+
+            if (rise is { } up && fall is { } down)
+            {
+                if (Maybe("tau") is not null)
+                {
+                    throw new UnsupportedModelException($"both tau and trise for the part {words[0]}");
+                }
+
+                // Like LTspice: 0.1 uF charged through a resistor, with a current that makes the slope.
+                const double Capacitance = 1e-7;
+                var swing = Term.Call("abs", Math.Abs, high - low);
+                var g = (up + down) * (Capacitance * 10) / (up * down);
+                var wanted = (target - v) * g;
+                var current = $"max(min({wanted},{swing * Capacitance / up}),{(Term)0 - (swing * Capacitance / down)})";
+                Line($"C{Added}{id} {node} {to8} {Capacitance.ToString(CultureInfo.InvariantCulture)}");
+                Line($"B{Added}{id} {to8} {node} I={(Conductance(null) is { } load ? $"{current}-{v * load}" : current)}");
+                return;
+            }
+
+            Line($"B{Added}{id} {to8} {node} I={(target - v) * Conductance(1)!.Value}");
+            Term capacitance = Maybe("cout") ?? 0;
+            if (Maybe("tau") is { } tau)
+            {
+                capacitance += tau / 2 * (((Term)1 / (Maybe("rhigh", "rout") ?? 1)) + ((Term)1 / (Maybe("rlow", "rout") ?? 1)));
+            }
+
+            if (!capacitance.IsZero)
+            {
+                Line($"C{Added}{id} {node} {to8} {{{capacitance}}}");
+            }
+        }
+    }
+
+    /// <summary>A node that is at 1 V from <paramref name="threshold"/> plus <paramref name="width"/> on, and at 0 V from it minus that.</summary>
+    private void WriteComparator(string node, string plus, string minus, Term threshold, Term width)
+    {
+        if (width.Number < 0)
+        {
+            throw new UnsupportedModelException("a Schmitt trigger with a negative hysteresis");
+        }
+
+        Line($"V{node} {node}_one 0 1\nS{node} {node}_one {node} {plus} {minus} {node}\nR{node} {node} 0 1Meg noisy=0\n.model {node} SW(vt={{{threshold}}} vh={{{width}}} ron=1 roff=1e12)");
+    }
+
+    /// <summary>LTspice's varistor: it conducts between the pins 7 and 8 from the voltage between the pins 1 and 2 on, both ways.</summary>
+    private void WriteVaristor(string name, List<string> words)
+    {
+        var nodes = Nodes(words, 8);
+        var table = words.Skip(10).FirstOrDefault(w => w.StartsWith("table", StringComparison.OrdinalIgnoreCase));
+        var extras = Extras(words, words.Skip(10).Where(w => w != table), "rclamp", "rout");
+        var limit = table is null ? $"abs({Voltage(nodes[0], nodes[1])})" : _expression.Table(Voltage(nodes[1], nodes[0]), Points(table["table".Length..].TrimStart('=', ' ')));
+        var v = Voltage(nodes[6], nodes[7]);
+        var g = (Term)1 / (extras.TryGetValue("rclamp", out var clamp) ? TermOf(clamp) : 1);
+        Line($"B{Added}{name} {nodes[6]} {nodes[7]} I={g * new Term(null, $"(max({v}-{limit},0)-max(-{v}-{limit},0))")}");
+        if (IsGiven(extras, "rout"))
+        {
+            Line($"R{Added}rout_{name} {nodes[6]} {nodes[7]} {Value(extras["rout"])} noisy=0");
+        }
     }
 
     /// <summary>

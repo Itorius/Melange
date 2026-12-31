@@ -124,7 +124,18 @@ public class LTspiceModelTextTests
     }
 
     [Theory]
-    [InlineData("A1 a 0 0 0 0 0 b 0 SCHMITT", "LTspice's special function SCHMITT")]
+    [InlineData("AND", "((V(a)-0.5)>=0?1:0)*((V(b)-0.5)>=0?1:0)")]
+    [InlineData("OR", "min(((V(a)-0.5)>=0?1:0)+((V(b)-0.5)>=0?1:0),1)")]
+    [InlineData("XOR", "(abs(((V(a)-0.5)>=0?1:0)+((V(b)-0.5)>=0?1:0)-1)<0.5?1:0)")]
+    [InlineData("AND ref=2", "((V(a)-2)>=0?1:0)*((V(b)-2)>=0?1:0)")]
+    [InlineData("AND vhigh=5 vlow=1", "((V(a)-3)>=0?1:0)*((V(b)-3)>=0?1:0)")]
+    public void Gates_look_at_the_pins_that_are_not_on_the_common(string gate, string value) =>
+        Assert.Contains($"Bmelange_state_A1_in melange_state_A1_in 0 V={value}", Lines($"A1 a 0 b 0 0 0 c 0 {gate}"));
+
+    [Theory]
+    [InlineData("A1 a 0 0 0 0 0 b 0 DFLOP", "LTspice's special function DFLOP")]
+    [InlineData("A1 a 0 0 0 0 0 b 0 SCHMITT vh=-1", "a Schmitt trigger with a negative hysteresis")]
+    [InlineData("A1 a 0 0 0 0 0 b 0 AND tau=1u trise=1u", "both tau and trise for the part A1")]
     [InlineData("L1 a b Flux=1m*x", "a nonlinear inductor (L1)")]
     [InlineData("B1 a b V=delay(V(c),1u)", "the function delay()")]
     [InlineData("C1 a b 1u foo=3", "'foo' for the part C1")]
