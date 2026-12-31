@@ -55,7 +55,8 @@ internal static class LTspiceFormula
     public static Term Conducts(Term u, Term g, Term? epsilon, Term? limit, Term? off = null)
     {
         var above = new Term(null, $"max({u},0)");
-        if (epsilon is not { IsZero: false } e)
+        // A negative range counts as none.
+        if (epsilon is not { IsZero: false } e || e.Number < 0)
         {
             return limit is { } most ? most * Call("tanh", g * above / most) : g * above;
         }
@@ -73,6 +74,12 @@ internal static class LTspiceFormula
         var below = off ?? 0;
         var c = end / top;
         var part = (Term.Call("sqrt", Math.Sqrt, (c * c * 4 * ((below / g) + 1)) + 1) - 1) / (c * 2);
+        if (part.Number >= 1)
+        {
+            // The conductance when off alone is more than the limit at the end of the range.
+            return new Term(null, $"({u}<{e}?{(below * inner) - (below / (e * 2) * inner * inner)}:{top})");
+        }
+
         var start = Term.Call("ln", Math.Log, ((Term)1 + part) / ((Term)1 - part)) / 2;
         var parabola = (((top * part) - (below * e)) / (e * e) * inner * inner) + (below * inner);
         var rest = top * (Call("tanh", start + (g * outer / top)) - part);
