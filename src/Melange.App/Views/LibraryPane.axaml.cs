@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Melange.App.ViewModels;
 
 namespace Melange.App.Views;
@@ -56,7 +57,7 @@ public sealed partial class LibraryPane : UserControl
     private void OnDoubleTapped(object? sender, TappedEventArgs e)
     {
         // The second of two quick clicks arrives only as a double tap; on a category it is a click like any other.
-        if (!ToggleCategory(e) && (e.Source as StyledElement)?.DataContext is LibraryPartItem)
+        if (!ToggleCategory(e) && (e.Source as StyledElement)?.DataContext is LibraryPartItem && (e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) is null)
         {
             (DataContext as LibraryPaneViewModel)?.PlaceSelected();
         }
@@ -71,6 +72,22 @@ public sealed partial class LibraryPane : UserControl
 
         pane.SetExpanded(category, !category.IsExpanded);
         return true;
+    }
+
+    private void OnUpdatePart(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is LibraryPaneViewModel pane && (sender as StyledElement)?.DataContext is LibraryPartItem part)
+        {
+            pane.Update(part);
+        }
+    }
+
+    private void OnRemovePart(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is LibraryPaneViewModel pane && (sender as StyledElement)?.DataContext is LibraryPartItem part)
+        {
+            pane.Remove(part);
+        }
     }
 
     private void OnPlace(object? sender, RoutedEventArgs e) => (DataContext as LibraryPaneViewModel)?.PlaceSelected();

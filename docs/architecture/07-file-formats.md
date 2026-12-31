@@ -4,10 +4,11 @@
 
 | File | Extension | Content |
 |---|---|---|
-| Project | `.mproj` | List of sheets, the models file, simulation profiles and the active one, preferred simulator, plot layouts, named expressions, links to other result files |
+| Project | `.mproj` | List of sheets, the models file, the part files, simulation profiles and the active one, preferred simulator, plot layouts, named expressions, links to other result files |
 | Schematic sheet | `.msch` | One sheet: parameters, components, wires, labels, ports, texts, directives |
 | Models | `library/models.lib` | The project's own `.model` and `.subckt` definitions, as plain SPICE text |
-| Symbol | `.msym` | Graphics + pins for one symbol. Used for `melange-basic`; a project has no symbols of its own yet |
+| Part | `library/parts/*.mpart` | The project's copy of an imported part: reference, netlist template, pins, parameters, its symbol (as in an `.msym`) and its model, one string per line of SPICE text |
+| Symbol | `.msym` | Graphics + pins for one symbol. Used for `melange-basic` |
 | Run data | `.melange/` folder | Runs and their results. Not for version control |
 
 A project is a folder:
@@ -20,6 +21,8 @@ MyFilter/
     opamp_stage.msch
   library/
     models.lib             only when the project has models
+    parts/                 only when the project keeps parts
+      lm358.mpart
   .melange/                not for version control
     runs/...
 ```
@@ -38,12 +41,14 @@ are in the user's own folder (`AppFolders.State`).
 - **Versioned**: every file has `"format": "melange.schematic"`, `"version": N`.
   Loading runs a chain of migrations `vN -> vN+1` on the JSON DOM before
   deserializing. A newer version than the app knows is opened read-only with a warning.
-- Version 2 of the sheet has parameters, and version 2 of the project has models. A file without them is still written as
-  version 1. A Melange that knows only version 1 opens the others read-only, instead of simulating without them.
+- Version 2 of the sheet has parameters, version 2 of the project has models and version 3 parts. A file without them is still
+  written as the older version. A Melange that knows only that one opens the others read-only, instead of simulating without them.
+- A part file that is missing or cannot be read keeps the project from opening, like a sheet. Its template can only be the line of one
+  part, so that it cannot bring other statements into the netlist.
 - Parameters and models that a project has as directives move out of them when it is opened
   ([03](03-schematic-model.md#parameters-and-models)). The files change with the next save.
 - Files are replaced only when all of them could be written.
-- Paths of sheets and of the models file are relative to the project folder and cannot leave it. Result files elsewhere have full paths.
+- Paths of sheets, parts and the models file are relative to the project folder and cannot leave it. Result files elsewhere have full paths.
 - Unknown properties are preserved on round trip (extension data), so a file
   edited by a newer version is not silently stripped by an older one.
 

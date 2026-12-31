@@ -266,7 +266,7 @@
   {
     "Name": "get_project",
     "Title": "Get project",
-    "Description": "The open project: its sheets, simulation profiles, own models, simulator and whether it has unsaved changes.",
+    "Description": "The open project: its sheets, simulation profiles, own models, its own copies of imported parts, simulator and whether it has unsaved changes.",
     "InputSchema": {
       "type": "object",
       "properties": {}

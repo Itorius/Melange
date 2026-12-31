@@ -24,11 +24,11 @@ public static partial class ModelReferences
             .Concat(document.Subcircuits.SelectMany(s => Missing(s.Elements, [.. global, .. Defined(s.RawDirectives)])));
     }
 
-    /// <summary>The texts of the models that imported parts bring along, each once.</summary>
+    /// <summary>The texts of the models that imported parts bring along, each once: the project's copy of a part and the part itself can have the same.</summary>
     public static IEnumerable<string> Imported(NetlistDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return ImportedDefinitions(document).Select(d => d.ModelText!());
+        return ImportedDefinitions(document).Select(d => d.ModelText!()).Distinct(StringComparer.Ordinal);
     }
 
     /// <summary>The file of the simulator's library that a part names, without quotes; null when it names none.</summary>

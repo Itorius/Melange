@@ -172,11 +172,19 @@ public sealed class LibraryCatalog : ISymbolCatalog
     /// ignoring case. Names that start with the first word come first, then shorter names, both without folders.
     /// An empty query gives every part.
     /// </summary>
-    public IReadOnlyList<PartInfo> Search(string query)
+    /// <param name="query">The words to look for.</param>
+    /// <param name="own">Parts of a project, which come first and take the place of those with the same reference.</param>
+    public IReadOnlyList<PartInfo> Search(string query, IReadOnlyCollection<PartInfo>? own = null)
     {
         ArgumentNullException.ThrowIfNull(query);
         var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var parts = Parts;
+        if (own is { Count: > 0 })
+        {
+            var references = own.Select(p => p.Reference).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            parts = [.. own, .. parts.Where(p => !references.Contains(p.Reference))];
+        }
+
         if (words.Length == 0)
         {
             return parts;

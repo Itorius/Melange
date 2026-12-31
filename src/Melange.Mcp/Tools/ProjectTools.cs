@@ -18,7 +18,7 @@ internal sealed class ProjectTools(ToolContext context)
     }
 
     [McpServerTool(Name = "get_project", Title = "Get project", ReadOnly = true, OpenWorld = false)]
-    [Description("The open project: its sheets, simulation profiles, own models, simulator and whether it has unsaved changes.")]
+    [Description("The open project: its sheets, simulation profiles, own models, its own copies of imported parts, simulator and whether it has unsaved changes.")]
     public string GetProject()
     {
         if (context.Host.Session is null)
@@ -42,6 +42,7 @@ internal sealed class ProjectTools(ToolContext context)
             Profiles = project.Profiles.Select(p => p.Name),
             ActiveProfile = session.ActiveProfile?.Name,
             Models = SchematicTools.Any(session.Schematic.Models.Select(m => new { m.Name, Kind = m.IsSubcircuit ? "subcircuit" : m.Type, m.Text })),
+            KeptParts = SchematicTools.Any(session.Schematic.Parts.Select(p => p.Reference.ToString())),
             Simulator = context.Host.Simulators.All.Count == 0 ? null : context.Backend().Id,
             Expressions = project.Expressions.Count == 0 ? null : project.Expressions.Select(e => new { e.Name, e.Formula }),
         });

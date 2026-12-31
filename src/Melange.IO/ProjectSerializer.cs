@@ -19,6 +19,9 @@ public sealed record ProjectFileContent(
     /// <summary>The file with the project's models, relative to its folder with <c>/</c> separators; null when it has none.</summary>
     public string? ModelsPath { get; init; }
 
+    /// <summary>The files with the project's own parts, relative to its folder with <c>/</c> separators.</summary>
+    public ImmutableArray<string> PartPaths { get; init; } = [];
+
     /// <summary>The profile picked to run, by name.</summary>
     public string? ActiveProfile { get; init; }
 
@@ -36,9 +39,9 @@ public sealed record ProjectFileContent(
 public static class ProjectSerializer
 {
     public const string Format = "melange.project";
-    public const int Version = 2;
+    public const int Version = 3;
 
-    private static readonly HashSet<string> RootKeys = ["format", "version", "name", "sheets", "models", "profiles", "activeProfile", "plotLayouts", "expressions", "resultFiles", "simulator"];
+    private static readonly HashSet<string> RootKeys = ["format", "version", "name", "sheets", "models", "parts", "profiles", "activeProfile", "plotLayouts", "expressions", "resultFiles", "simulator"];
     private static readonly HashSet<string> ProfileKeys = ["name", "analysis", "options", "saves", "sweeps", "tolerance", "measurements", "optimization", "compressWaveforms"];
 
     private static readonly Dictionary<string, AcSweepType> Sweeps = new()
@@ -57,8 +60,8 @@ public static class ProjectSerializer
             writer.WriteStartObject();
             writer.WriteString("format", Format);
 
-            // A project without anything new stays readable for older versions, which would leave the models out of the circuit.
-            writer.WriteNumber("version", content.ModelsPath is null ? 1 : Version);
+            // A project without anything new stays readable for older versions, which would leave the models and parts out of the circuit.
+            writer.WriteNumber("version", !content.PartPaths.IsEmpty ? Version : content.ModelsPath is null ? 1 : 2);
             writer.WriteString("name", content.Name);
 
             writer.WriteStartArray("sheets");
@@ -72,6 +75,17 @@ public static class ProjectSerializer
             if (content.ModelsPath is not null)
             {
                 writer.WriteString("models", content.ModelsPath);
+            }
+
+            if (!content.PartPaths.IsEmpty)
+            {
+                writer.WriteStartArray("parts");
+                foreach (var path in content.PartPaths)
+                {
+                    writer.WriteStringValue(path);
+                }
+
+                writer.WriteEndArray();
             }
 
             writer.WriteStartArray("profiles");
@@ -201,23 +215,7 @@ public static class ProjectSerializer
     {
         var preserved = PreservedJson.Empty.With(PreservedJson.Root, JsonFile.Unknown(root, RootKeys));
 
-        var sheets = ImmutableArray.CreateBuilder<string>();
-        switch (root["sheets"])
-        {
-            case null:
-                break;
-            case JsonArray array:
-                for (var i = 0; i < array.Count; i++)
-                {
-                    sheets.Add(array[i] is JsonValue v && v.TryGetValue<string>(out var path) && path.Length > 0
-                        ? path
-                        : throw new InvalidFileException("A sheet path must be a non-empty string.", $"$.sheets[{i}]"));
-                }
-
-                break;
-            default:
-                throw new InvalidFileException("'sheets' must be an array.", "$.sheets");
-        }
+        var sheets = ReadPaths(root, "sheets");
 
         var profiles = ImmutableList.CreateBuilder<SimulationProfile>();
         foreach (var (json, path) in JsonFile.Objects(root, "profiles", "$"))
@@ -234,19 +232,30 @@ public static class ProjectSerializer
 
         return new ProjectFileContent(
             JsonFile.RequireString(root, "name", "$"),
-            sheets.ToImmutable(),
+            sheets,
             profiles.ToImmutable(),
             JsonFile.OptionalString(root, "simulator", "$"),
             preserved,
             newer)
         {
             ModelsPath = JsonFile.OptionalString(root, "models", "$"),
+            PartPaths = ReadPaths(root, "parts"),
             ActiveProfile = JsonFile.OptionalString(root, "activeProfile", "$"),
             PlotLayouts = ReadPlotLayouts(root),
             Expressions = ReadExpressions(root),
             ResultFiles = root["resultFiles"] is JsonArray files ? [.. files.Select(f => f is JsonValue v && v.TryGetValue<string>(out var file) ? file : null).OfType<string>().Where(f => f.Length > 0)] : [],
         };
     }
+
+    /// <summary>A list of files.</summary>
+    private static ImmutableArray<string> ReadPaths(JsonObject root, string name) => root[name] switch
+    {
+        null => [],
+        JsonArray array => [.. array.Select((item, i) => item is JsonValue v && v.TryGetValue<string>(out var path) && path.Length > 0
+            ? path
+            : throw new InvalidFileException("A path must be a non-empty string.", $"$.{name}[{i}]"))],
+        _ => throw new InvalidFileException($"'{name}' must be an array.", $"$.{name}"),
+    };
 
     /// <summary>The named expressions; those that cannot be read, or have the name of an earlier one, are left out.</summary>
     private static ImmutableList<NamedExpression> ReadExpressions(JsonObject root) =>

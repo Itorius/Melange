@@ -39,6 +39,9 @@ public sealed record Project(string Name)
     /// <summary>The file of the project's models, relative to the project folder with <c>/</c> separators; null until there are some to save.</summary>
     public string? ModelsPath { get; init; }
 
+    /// <summary>The file of each of the project's own parts, by reference, relative to the project folder with <c>/</c> separators. Parts without one get a path on save.</summary>
+    public ImmutableDictionary<string, string> PartPaths { get; init; } = ImmutableDictionary.Create<string, string>(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Properties the files had that this version does not understand.</summary>
     public PreservedJson Preserved { get; init; } = PreservedJson.Empty;
 
