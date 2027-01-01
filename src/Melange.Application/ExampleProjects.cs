@@ -27,6 +27,8 @@ public sealed class ExampleProjects(string source, string copies)
         Project("butterworth-filter", "Butterworth filter", "Blocks inside blocks, with parameters"),
         Project("rf-filter", "RF filter", "S-parameters, on ngspice"),
         Project("opamp-stability", "Op-amp stability", "Loop gain, stability margins and Nyquist plot"),
+        Project("control-loop", "Control loop", "PID control of a motor, drawn as function blocks"),
+        Project("thermostat", "Thermostat", "Hysteresis, a slew rate and a table, on ngspice"),
         Project("buck-converter", "Buck converter", "Live plot, saved signals and power"),
         Project("flyback-converter", "Flyback converter", "Coupled inductors and leakage"),
         Project("ring-oscillator", "Ring oscillator", "One block used five times"),

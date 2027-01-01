@@ -1,0 +1,52 @@
+{
+  "format": "melange.project",
+  "version": 1,
+  "name": "thermostat",
+  "sheets": [
+    "sheets/top.msch"
+  ],
+  "profiles": [
+    {
+      "name": "Warming up",
+      "analysis": {
+        "type": "tran",
+        "stop": "600",
+        "maxStep": "100m"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "hottest",
+          "type": "max",
+          "vector": "V(temp)"
+        },
+        {
+          "name": "coolest",
+          "type": "min",
+          "vector": "V(temp)",
+          "from": "300",
+          "to": "600"
+        },
+        {
+          "name": "mean_power",
+          "type": "avg",
+          "vector": "V(power)",
+          "from": "300",
+          "to": "600"
+        }
+      ],
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Warming up",
+  "plotLayouts": {
+    "Warming up": {
+      "vectors": [
+        "V(ramp)",
+        "V(temp)"
+      ]
+    }
+  },
+  "simulator": "ngspice"
+}

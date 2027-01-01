@@ -5,7 +5,7 @@ documents; to work on the files here, use *File > Open* on the `.mproj` file. Ea
 simulation profiles, and the plots already chosen, so a run shows something at once. Pick a profile next to the run
 button and press F5.
 
-They run in LTspice and in ngspice, except `rf-filter`, whose S-parameters need ngspice. Only `current-sink` needs LTspice to be installed, also to run in ngspice, because it uses parts from its library; the
+They run in LTspice and in ngspice, except `rf-filter` and `thermostat`, whose S-parameters, hysteresis and slew rate need ngspice. Only `current-sink` needs LTspice to be installed, also to run in ngspice, because it uses parts from its library; the
 others use Melange's own parts.
 
 | Example | The circuit | What it shows |
@@ -18,6 +18,8 @@ others use Melange's own parts.
 | [butterworth-filter](butterworth-filter) | 4th-order low-pass | Blocks in blocks, block parameters, global labels, tolerances inside blocks |
 | [opamp-stability](opamp-stability) | CMOS op-amp | Loop gain with phase and gain margin, against the compensation capacitor, next to the step response; a Nyquist plot; the optimizer set up for a phase margin of 60° |
 | [rf-filter](rf-filter) | 100 MHz low-pass between 50 Ω ports | S-parameters with RF ports: what passes (`S21`) and what is reflected (`S11`), against the inductor; a Smith chart; cutoff and mismatch measured; the optimizer set up to move the cutoff to 150 MHz; *File > Export* writes a Touchstone file. Needs ngspice |
+| [control-loop](control-loop) | Speed control of a motor | Function blocks: a PID controller, a limiter and the transfer functions of a motor and its sensor; the step response with a load, next to the loop gain with its margins, against the gain of the loop |
+| [thermostat](thermostat) | An oven with a thermostat | Function blocks for what is not linear: hysteresis, a slew rate, a table, a product and a quotient. Needs ngspice |
 | [buck-converter](buck-converter) | 12 V to 5 V at 500 kHz | Live plot of a long run, saved signals, simulator options, compression, start from initial conditions, power as an expression, a capacitor with its own series resistance and inductance, a load step drawn with points (`PWL`) |
 | [flyback-converter](flyback-converter) | 12 V to 5 V at 100 kHz | Coupled inductors as a transformer, the coupling as a swept parameter, the voltage spike of the leakage inductance |
 | [ring-oscillator](ring-oscillator) | Five CMOS inverters | One block used five times, an `.ic` directive, a period measured from the 5th to the 15th edge, a swept supply |
@@ -36,7 +38,7 @@ others use Melange's own parts.
 | Smith chart | rf-filter, *Matching*; press N in any other plot of S-parameters |
 | Temperature sweep | transistor-curves, *Diode over temperature* |
 | AC, magnitude over phase | butterworth-filter, *Frequency response* |
-| Bandwidth and stability margins | opamp-stability, *Loop gain* and *Loop gain against Cc* |
+| Bandwidth and stability margins | opamp-stability, *Loop gain* and *Loop gain against Cc*; control-loop, *Loop gain* |
 | Nyquist plot | opamp-stability, *Nyquist plot*; press N in any other AC plot |
 | Transient | rlc-resonance, *Step response* |
 | Live plot | buck-converter, *Start-up* |
@@ -51,6 +53,7 @@ others use Melange's own parts.
 | Named expressions | real-passives, *Capacitors* and *Decoupling*; audio-amplifier, *Frequency response* |
 | Parasitics | real-passives; buck-converter, *Steady state* |
 | Coupled inductors | flyback-converter, *Switching* and *Coupling* |
+| Function blocks | control-loop, *Step and load*; thermostat, *Warming up* |
 | Parts kept in the project | imported-part |
 | Sheets as blocks | butterworth-filter, ring-oscillator, opamp-stability |
 | LTspice library parts | current-sink |
