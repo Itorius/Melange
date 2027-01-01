@@ -39,7 +39,7 @@ public sealed partial class PlotViewModel
             throw new InvalidOperationException("The traces are still being read.");
         }
 
-        if (!longer.Vectors.Select(v => v.Name).SequenceEqual(_all.Select(v => v.Name)))
+        if (!VectorsOf(longer).Select(v => v.Name).SequenceEqual(_all.Select(v => v.Name)))
         {
             throw new ArgumentException("These are other vectors.", nameof(longer));
         }
@@ -48,7 +48,7 @@ public sealed partial class PlotViewModel
         var grown = new Dictionary<ResultVector, ResultVector>(ReferenceEqualityComparer.Instance);
         var same = Plot.SettledCount;
         Plot = longer;
-        foreach (var (item, vector) in _all.Zip(longer.Vectors))
+        foreach (var (item, vector) in _all.Zip(VectorsOf(longer)))
         {
             Replace(item, vector);
         }

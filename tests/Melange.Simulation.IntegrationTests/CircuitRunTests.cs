@@ -82,15 +82,7 @@ public abstract class CircuitRunTests(ISimulatorBackend backend) : IDisposable
 
     protected async Task<Plot> RunAsync(SimulationAnalysis analysis, params ParameterSweep[] sweeps)
     {
-        var installation = (await backend.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
-        Assert.SkipWhen(installation is null, $"{backend.DisplayName} is not installed.");
-        var schematic = SchematicDocument.Empty.AddSheet(new Sheet(ObjectId.NewId(), "Main").With(_objects));
-        schematic = _blocks.Aggregate(schematic, (s, b) => s.AddSheet(b.Sheet));
-        var session = DocumentSession.New(new Project("test") { Schematic = schematic, Profiles = [new SimulationProfile("p", analysis) { Sweeps = [.. sweeps] }] });
-        session.Save(Path.Combine(_folder, "test.mproj"));
-        var result = await new SimulationService(new NetlistService(LibraryCatalog.CreateBasic()))
-            .RunAsync(session, "p", backend, installation!, new SimulationRunOptions(TimeSpan.FromMinutes(1)), cancellationToken: TestContext.Current.CancellationToken);
-        _data = result.Dataset;
+        var result = await RunAsync(new SimulationProfile("p", analysis) { Sweeps = [.. sweeps] });
         Assert.True(result.Outcome.Succeeded, $"{result.Outcome.Message}\n{result.Netlist.Artifact.Text}");
         Assert.DoesNotContain(result.Diagnostics, d => d.Code != NetlistCodes.UnconnectedPin);
         var plot = _data!.Plots[0];
@@ -98,6 +90,22 @@ public abstract class CircuitRunTests(ISimulatorBackend backend) : IDisposable
         // Only the user's signals: none of what stands for a block, and no current of one.
         Assert.DoesNotContain(plot.Vectors, v => v.Name.Contains("melange", StringComparison.OrdinalIgnoreCase) || v.Name.StartsWith("I(A", StringComparison.OrdinalIgnoreCase));
         return plot;
+    }
+
+    /// <summary>Runs the circuit with a profile, however that ends.</summary>
+    protected async Task<RunResult> RunAsync(SimulationProfile profile)
+    {
+        var installation = (await backend.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
+        Assert.SkipWhen(installation is null, $"{backend.DisplayName} is not installed.");
+        var schematic = SchematicDocument.Empty.AddSheet(new Sheet(ObjectId.NewId(), "Main").With(_objects));
+        schematic = _blocks.Aggregate(schematic, (s, b) => s.AddSheet(b.Sheet));
+        var session = DocumentSession.New(new Project("test") { Schematic = schematic, Profiles = [profile] });
+        session.Save(Path.Combine(_folder, "test.mproj"));
+        var result = await new SimulationService(new NetlistService(LibraryCatalog.CreateBasic()))
+            .RunAsync(session, profile.Name, backend, installation!, new SimulationRunOptions(TimeSpan.FromMinutes(1)), cancellationToken: TestContext.Current.CancellationToken);
+        _data?.Dispose();
+        _data = result.Dataset;
+        return result;
     }
 
     protected static double Near(Plot plot, string signal, double x)

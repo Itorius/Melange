@@ -1,0 +1,18 @@
+* A clock, a flip-flop that is not set at first and a driver that is switched off
+V1 clk 0 PULSE(0 5 100n 1n 1n 49n 100n)
+Aclk [clk] [melange_d_c] adc
+Aq melange_d_nq melange_d_c melange_z melange_z melange_d_q melange_d_nq ff
+Aen [clk2] [melange_d_en] adc
+V2 clk2 0 PULSE(0 5 220n 1n 1n 200n 1u)
+Atri melange_d_q melange_d_en melange_d_bus tri
+Vz zero 0 0
+Az [zero] [melange_z] adc
+.model adc adc_bridge(in_low=2.5 in_high=2.5 rise_delay=1p fall_delay=1p)
+.model ff d_dff(clk_delay=10n ic=2)
+.model tri d_tristate(delay=1n)
+.model low d_pulldown
+.tran 1n 500n
+* digital net by Melange: c 5
+* digital net by Melange: q 5
+* digital net by Melange: bus 3.3
+.end

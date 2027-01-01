@@ -244,6 +244,12 @@ internal sealed class ExpressionParser(string text, Plot plot, Func<string, Resu
 
         if (open < text.Length && text[open] == '(')
         {
+            // D(clk) is a digital signal when there is one of that name, and else the derivative.
+            if (name.Equals("d", StringComparison.OrdinalIgnoreCase) && CloseOf(open) is { } close && find($"D({text[(open + 1)..close].Trim()})") is not null)
+            {
+                return ParseVector("D", start, open);
+            }
+
             if (FunctionTable.ContainsKey(name) || TwoArguments.ContainsKey(name) || name.Equals("d", StringComparison.OrdinalIgnoreCase) || name.Equals("integ", StringComparison.OrdinalIgnoreCase))
             {
                 return ParseCall(name, start, open);
@@ -336,22 +342,7 @@ internal sealed class ExpressionParser(string text, Plot plot, Func<string, Resu
     /// </summary>
     private ExpressionNode ParseVector(string kind, int start, int open)
     {
-        var depth = 0;
-        var close = open;
-        for (; close < text.Length; close++)
-        {
-            depth += text[close] switch { '(' => 1, ')' => -1, _ => 0 };
-            if (depth == 0)
-            {
-                break;
-            }
-        }
-
-        if (close == text.Length)
-        {
-            throw Problem(ExpressionCodes.Syntax, "The '(' is not closed.", open, 1);
-        }
-
+        var close = CloseOf(open) ?? throw Problem(ExpressionCodes.Syntax, "The '(' is not closed.", open, 1);
         var inner = text[(open + 1)..close].Trim();
         var length = close + 1 - start;
         var whole = $"{kind}({inner})";
@@ -367,6 +358,22 @@ internal sealed class ExpressionParser(string text, Plot plot, Func<string, Resu
 
         Advance(close + 1 - _at);
         return node;
+    }
+
+    /// <summary>The parenthesis that closes another; null when none does.</summary>
+    private int? CloseOf(int open)
+    {
+        var depth = 0;
+        for (var at = open; at < text.Length; at++)
+        {
+            depth += text[at] switch { '(' => 1, ')' => -1, _ => 0 };
+            if (depth == 0)
+            {
+                return at;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The voltage of a node; ground is 0 V and has no vector.</summary>

@@ -119,6 +119,11 @@ public sealed partial class LTspiceDialect : INetlistDialect
 
         foreach (var measurement in document.Profile.Measurements)
         {
+            foreach (var vector in MeasurementCards.Vectors(measurement).Where(v => document.Profile.Analysis is not Noise && NetlistNames.DigitalNode(document, v) is not null))
+            {
+                diagnostics.Add(Diagnostic.Warning(UnknownMeasureVectorCode, $"Measurement {measurement.Name} uses the digital signal {vector}, and LTspice has only voltages. V{vector[1..]} works in both simulators."));
+            }
+
             foreach (var vector in MeasurementCards.Vectors(measurement).Where(v => MapResult(document, v) is null))
             {
                 diagnostics.Add(Diagnostic.Warning(UnknownMeasureVectorCode, $"Measurement {measurement.Name} uses {vector}, which {(document.Profile.Analysis is Noise ? "is not V(onoise), V(inoise) or a part, such as V(R1)" : "does not name a node or element of this circuit")}."));
@@ -295,7 +300,7 @@ public sealed partial class LTspiceDialect : INetlistDialect
     private static bool HasSaves(NetlistDocument document) => !document.Profile.Saves.IsEmpty && document.Profile.Analysis is not (TransferFunction or SParameters);
 
     private static string SaveLine(NetlistDocument document) =>
-        ".save " + string.Join(' ', document.Profile.Saves.Select(s => MapVector(document, s) ?? s));
+        ".save " + string.Join(' ', document.Profile.Saves.Select(s => NetlistNames.DigitalNode(document, s) is { } node ? $"V({node})" : MapVector(document, s) ?? s).Distinct(StringComparer.OrdinalIgnoreCase));
 
     private static bool HasSaveDirective(NetlistDocument document) =>
         document.RawDirectives.Any(d => d.Text.ReplaceLineEndings("\n").Split('\n').Any(l => l.TrimStart().StartsWith(".save", StringComparison.OrdinalIgnoreCase)));

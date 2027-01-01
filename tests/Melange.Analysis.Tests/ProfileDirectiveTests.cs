@@ -31,6 +31,7 @@ public sealed class ProfileDirectiveTests
     {
         { ".meas TRAN vavg AVG V(out)", new RangeMeasurement("vavg", RangeStatistic.Average, "V(out)") },
         { ".measure pp PP V(a,b) from = 1m TO=2m", new RangeMeasurement("pp", RangeStatistic.PeakToPeak, "V(a,b)", 0.001, 0.002) },
+        { ".meas tran duty AVG D(x1:clk)", new RangeMeasurement("duty", RangeStatistic.Average, "D(x1:clk)") },
         { ".meas ac g FIND V(out) AT=1Meg", new ValueAtMeasurement("g", "V(out)", 1e6) },
         { ".meas op q find Ib(Q1)", new ValueAtMeasurement("q", "Ib(Q1)") },
         { ".meas dc Uoc FIND V(b) WHEN I(V1)=0", new ValueWhenMeasurement("Uoc", "V(b)", new Crossing("I(V1)", 0)) },

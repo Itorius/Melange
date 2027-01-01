@@ -10,6 +10,7 @@ using Melange.Application;
 using Melange.Application.Notifications;
 using Melange.Controls.Plotting;
 using Melange.Results;
+using Melange.Results.Digital;
 using Melange.Schematic;
 using Melange.Schematic.Editing;
 
@@ -27,11 +28,13 @@ public sealed class ResultsTests : IDisposable
         }
     }
 
-    private static MainWindow Window(IReadOnlyList<MeasuredValue>? measurements = null)
+    private static MainWindow Window(IReadOnlyList<MeasuredValue>? measurements = null) => Window(new FakeBackend { WithCurrent = true, Measurements = measurements ?? [] });
+
+    private static MainWindow Window(FakeBackend backend)
     {
         var window = new MainWindow { Width = 1400, Height = 800 };
         window.DataContext = new MainWindowViewModel(new SimulatorRegistry([]), new StorageFileDialogs(window), notifications: new NotificationCenter());
-        window.LocateSimulator = _ => Task.FromResult(new SimulatorChoice(new FakeBackend { WithCurrent = true, Measurements = measurements ?? [] }, FakeBackend.Installation));
+        window.LocateSimulator = _ => Task.FromResult(new SimulatorChoice(backend, FakeBackend.Installation));
         window.Show();
         return window;
     }
@@ -206,5 +209,47 @@ public sealed class ResultsTests : IDisposable
         Assert.Equal(["V(out)*I(R1)"], layout.Expressions);
 
         window.Close();
+    });
+
+    /// <summary>An RC circuit whose net "n001" the simulator kept as a digital signal.</summary>
+    private static Plot WithDigital(bool inputIsDigital, bool hasStates = true)
+    {
+        var wave = new LogicWave.Builder();
+        wave.Add(0, LogicState.Low);
+        wave.Add(0.4e-3, LogicState.High);
+        wave.Add(1.5e-3, LogicState.Unknown);
+        ResultVector Voltage(string name, params double[] values) => new(name, VectorKind.Voltage, new FakeBackend.Storage(values));
+        return new Plot("Transient Analysis", AnalysisKind.Transient, new ResultVector("time", VectorKind.Time, new FakeBackend.Storage([0, 1e-3, 2e-3])),
+            [Voltage("V(out)", 0, 0.5, 0.75), .. inputIsDigital ? (ResultVector[])[] : [Voltage("V(n001)", 0, 5, 5)]], [new StepRange(0, 0, 3, new Dictionary<string, double>())], false)
+        {
+            Digital = inputIsDigital ? [new DigitalSignal("n001", 5, [hasStates ? wave.Build() : LogicWave.Empty])] : [],
+        };
+    }
+
+    [Fact]
+    public Task A_digital_net_is_probed_and_the_layout_finds_it_as_either_signal() => Headless.RunAsync(async () =>
+    {
+        var isDigital = true;
+        var backend = new FakeBackend { Results = _ => WithDigital(isDigital) };
+        var window = Window(backend);
+        Assert.Null(await window.OpenProjectAsync(RcProject.Create(_folder).Session.Path!));
+        await RunAsync(window);
+        var input = window.Editor.Sheet!.Objects.Values.OfType<Wire>().Single(w => w.A == new Core.Geometry.GridPoint(0, 0));
+
+        Assert.Null(window.Results.Probe(input.Id));
+        await window.Results.SelectedPlot!.Loaded;
+        window.Settle();
+
+        var name = Assert.Single(Legend(window), n => n.StartsWith("D(", StringComparison.Ordinal));
+        Assert.Contains(name, window.Editor.Session.PlotLayoutOf("Transient")!.Vectors);
+
+        // The next run has the net as a voltage, as LTspice would.
+        isDigital = false;
+        await RunAsync(window);
+        Assert.Contains("V" + name[1..], Legend(window));
+
+        isDigital = true;
+        await RunAsync(window);
+        Assert.Contains(name, Legend(window));
     });
 }

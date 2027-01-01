@@ -25,22 +25,14 @@ AQ melange_d_Q melange_d_Q2 melange_lgm_AQ
 AQN melange_d_QN melange_d_QN2 melange_lgm_AQN
 .model melange_lgm_AQN d_buffer(rise_delay=10n fall_delay=10n inertial_delay=true)
 V1 source 0 PULSE(0 5 0 1n 1n 50n 100n)
-Amelange_lgv_CLK [melange_d_CLK] [CLK] melange_lgv_CLK
-.model melange_lgv_CLK dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
-Amelange_lgv_CLR [melange_d_CLR] [CLR] melange_lgv_CLR
-.model melange_lgv_CLR dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
-Amelange_lgv_D [melange_d_D] [D] melange_lgv_D
-.model melange_lgv_D dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
-Amelange_lgv_PRE [melange_d_PRE] [PRE] melange_lgv_PRE
-.model melange_lgv_PRE dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
-Amelange_lgv_Q [melange_d_Q] [Q] melange_lgv_Q
-.model melange_lgv_Q dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
-Amelange_lgv_Q2 [melange_d_Q2] [Q2] melange_lgv_Q2
-.model melange_lgv_Q2 dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
-Amelange_lgv_QN [melange_d_QN] [QN] melange_lgv_QN
-.model melange_lgv_QN dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
-Amelange_lgv_QN2 [melange_d_QN2] [QN2] melange_lgv_QN2
-.model melange_lgv_QN2 dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
 .op
+* digital net by Melange: clk 5
+* digital net by Melange: clr 5
+* digital net by Melange: d 5
+* digital net by Melange: pre 5
+* digital net by Melange: q 5
+* digital net by Melange: q2 5
+* digital net by Melange: qn 5
+* digital net by Melange: qn2 5
 .param v=5 t=20n
 .end

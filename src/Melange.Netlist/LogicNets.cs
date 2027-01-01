@@ -8,8 +8,7 @@ namespace Melange.Netlist;
 /// Which nets are digital, for a simulator that has them apart from voltages (ngspice). A net is digital when it has pins of logic parts
 /// only; where something else is on it too, it is a voltage and each logic pin gets a converter. A net that goes through the port of a
 /// block is digital only when it is so in every use of the block, since the block is written once. Ground and global nets never are.
-/// Until results can have digital signals, a digital net also gets a converter to the voltage that the user sees, which has the
-/// net's name; the net itself is then called <c>melange_d_clk</c>.
+/// The digital net <c>clk</c> is called <c>melange_d_clk</c> in the netlist, and <c>D(clk)</c> in results.
 /// </summary>
 public sealed class LogicNets
 {
@@ -77,13 +76,12 @@ public sealed class LogicNets
         var groups = _parents.Keys.Concat(logic).Concat(analog).Distinct().GroupBy(Root).ToList();
         foreach (var nodes in groups.Where(g => g.Any(logic.Contains) && !g.Any(analog.Contains)))
         {
-            var drivers = nodes.Where(_drivers.ContainsKey).SelectMany(n => _drivers[n].Select(d => (n.Sheet, Element: d))).ToList();
+            var drivers = nodes.Where(_drivers.ContainsKey).SelectMany(n => _drivers[n]).ToList();
             var group = new Group([.. nodes], [.. drivers]);
 
-            // A level that does not reach the threshold of an input has to be a voltage, or that input would switch here.
-            // The converter to a voltage is outside the block, where the block's parameters have no value.
-            if (Visible(group).All(n => drivers.Count == 0 || DriverFor(group, n.Sheet) is not null) &&
-                !drivers.Any(d => nodes.SelectMany(n => _inputs.GetValueOrDefault(n) ?? []).Any(i => !LogicElements.Reaches(d.Element, i))))
+            // A level that does not reach the threshold of an input has to be a voltage, or that input would switch here. One that
+            // is an expression is only known to ngspice, and the results have to say which voltage the signal stands for.
+            if (group.HighLevel is not null && !drivers.Any(d => nodes.SelectMany(n => _inputs.GetValueOrDefault(n) ?? []).Any(i => !LogicElements.Reaches(d, i))))
             {
                 foreach (var node in nodes)
                 {
@@ -118,25 +116,36 @@ public sealed class LogicNets
         return subcircuit.Ports.Select(p => IsDigital(subcircuit.Sheet, p) ? DigitalPrefix + p : p);
     }
 
-    /// <summary>
-    /// What ngspice needs for the digital nets of the top level or of a block: the voltage to look at, which switches at once, at the same
-    /// time as the net, and a low level where nothing drives the net.
-    /// </summary>
+    /// <summary>What ngspice needs for the digital nets of the top level or of a block: a low level where nothing drives one.</summary>
     public IEnumerable<string> NgspiceLines(ObjectId? sheet)
     {
-        foreach (var (node, group) in _digital.Where(d => d.Key.Sheet == sheet && !IsPort(d.Key)).OrderBy(d => d.Key.Name, StringComparer.OrdinalIgnoreCase))
+        foreach (var node in _digital.Keys.Where(n => n.Sheet == sheet && !IsPort(n) && !IsDriven(n)).OrderBy(n => n.Name, StringComparer.OrdinalIgnoreCase))
         {
-            var digital = DigitalPrefix + node.Name;
-            if (!IsDriven(node))
-            {
-                var pull = $"{LogicElements.Added}p_{node.Name}";
-                yield return $"A{pull} {digital} {pull}\n.model {pull} d_pulldown(load=0)";
-            }
-
-            var view = $"{LogicElements.Added}v_{node.Name}";
-            yield return $"A{view} [{digital}] [{node.Name}] {view}\n.model {view} {LogicElements.Dac(DriverFor(group, sheet), isInstant: true)}";
+            var pull = $"{LogicElements.Added}p_{node.Name}";
+            yield return $"A{pull} {DigitalPrefix}{node.Name} {pull}\n.model {pull} d_pulldown(load=0)";
         }
     }
+
+    /// <summary>
+    /// Every digital net with its path through the blocks (<c>X1:clk</c>) and the voltage of its high level. A net at the port of a
+    /// block has its name outside.
+    /// </summary>
+    public IReadOnlyList<(string Path, double HighLevel)> Nets => _nets ??= [.. NetsIn(null, "")];
+
+    private IReadOnlyList<(string Path, double HighLevel)>? _nets;
+
+    /// <summary>The node of a digital net by its path: <c>X1:melange_d_clk</c>.</summary>
+    public static string NodeOf(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return path.Insert(path.LastIndexOf(SourceMap.PathSeparator) + 1, DigitalPrefix);
+    }
+
+    private IEnumerable<(string Path, double HighLevel)> NetsIn(ObjectId? sheet, string prefix) =>
+        _digital.Count == 0 ? [] : _digital.Where(d => d.Key.Sheet == sheet && !IsPort(d.Key)).OrderBy(d => d.Key.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(d => (prefix + d.Key.Name, d.Value.HighLevel!.Value))
+            .Concat(Scopes().First(s => s.Sheet == sheet).Elements.Where(e => e.BlockSheet is not null)
+                .SelectMany(e => NetsIn(e.BlockSheet, prefix + e.Name + SourceMap.PathSeparator)));
 
     private IEnumerable<(ObjectId? Sheet, ImmutableArray<NetlistElement> Elements)> Scopes() =>
         _document.Subcircuits.Select(s => ((ObjectId?)s.Sheet, s.Elements)).Prepend((null, _document.Elements));
@@ -146,13 +155,6 @@ public sealed class LogicNets
     private bool IsDigital(ObjectId? sheet, string node) => _digital.ContainsKey(new Node(sheet, node));
 
     private bool IsPort(Node node) => node.Sheet is { } sheet && PortsOf(sheet).Contains(node.Name, StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>Where the net is written as a voltage too: not at a port, since it has a name outside.</summary>
-    private IEnumerable<Node> Visible(Group group) => group.Nodes.Where(n => !IsPort(n));
-
-    /// <summary>The part whose levels the net has, of which those are known on a sheet.</summary>
-    private static NetlistElement? DriverFor(Group group, ObjectId? sheet) =>
-        group.Drivers.Where(d => d.Sheet == sheet || LogicElements.HasKnownLevels(d.Element)).OrderBy(d => d.Sheet == sheet ? 0 : 1).Select(d => d.Element).FirstOrDefault();
 
     private bool IsDriven(Node node) =>
         _drivers.ContainsKey(node) ||
@@ -185,5 +187,9 @@ public sealed class LogicNets
     }
 
     /// <summary>The nodes that are one net, through the ports of blocks, and the outputs on it.</summary>
-    private sealed record Group(ImmutableArray<Node> Nodes, ImmutableArray<(ObjectId? Sheet, NetlistElement Element)> Drivers);
+    private sealed record Group(ImmutableArray<Node> Nodes, ImmutableArray<NetlistElement> Drivers)
+    {
+        /// <summary>The supply of a part that drives the net, where that is a number. A net nothing drives is always low.</summary>
+        public double? HighLevel { get; } = Drivers.IsEmpty ? 1 : Drivers.Select(LogicElements.HighLevelOf).FirstOrDefault(v => v is not null);
+    }
 }

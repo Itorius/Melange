@@ -183,8 +183,8 @@ public static partial class MeasurementDirective
     [GeneratedRegex(@"\s*=\s*")]
     private static partial Regex AroundEquals();
 
-    // One signal: V(out), V(a,b), I(R1), Ib(Q1); or an S-parameter S21, also dB(S21), and the noise figure.
-    [GeneratedRegex(@"^((V|I\w*)\([^()\s=]+\)|[SYZ]\d+(_\d+)?|(dB|abs|mag|ph|re|im)\([SYZ]\d+(_\d+)?\)|NF|NFmin|Rn)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // One signal: V(out), V(a,b), I(R1), Ib(Q1), the digital D(clk); or an S-parameter S21, also dB(S21), and the noise figure.
+    [GeneratedRegex(@"^((V|D|I\w*)\([^()\s=]+\)|[SYZ]\d+(_\d+)?|(dB|abs|mag|ph|re|im)\([SYZ]\d+(_\d+)?\)|NF|NFmin|Rn)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex VectorPattern();
 
     [GeneratedRegex(@"^(RISE|FALL|CROSS)=(\w+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

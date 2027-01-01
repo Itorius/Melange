@@ -7,7 +7,14 @@ namespace Melange.Simulators.Ngspice;
 /// <summary>What ngspice has to save for a signal.</summary>
 /// <param name="Vectors">The vectors, in ngspice's names.</param>
 /// <param name="Ammeters">The ammeters behind them.</param>
-internal sealed record NgspiceSignal(IReadOnlyList<string> Vectors, IReadOnlyList<(ObjectId Part, string Kind)> Ammeters);
+/// <param name="Digital">The digital nets, by their paths: ngspice does not save them with the vectors, see <see cref="NgspiceCommands"/>.</param>
+internal sealed record NgspiceSignal(IReadOnlyList<string> Vectors, IReadOnlyList<(ObjectId Part, string Kind)> Ammeters, IReadOnlyList<string> Digital)
+{
+    public NgspiceSignal(IReadOnlyList<string> vectors, IReadOnlyList<(ObjectId Part, string Kind)> ammeters)
+        : this(vectors, ammeters, [])
+    {
+    }
+}
 
 /// <summary>
 /// The signals of a circuit in ngspice's names. ngspice knows the current through sources and inductors only, so Melange puts a
@@ -19,11 +26,13 @@ internal sealed partial class NgspiceSignals
     private readonly NetlistDocument _document;
     private readonly LogicNets _logic;
     private readonly Dictionary<ObjectId, NetlistElement> _elements;
+    private readonly HashSet<string> _digital;
 
     public NgspiceSignals(NetlistDocument document, LogicNets logic)
     {
         _logic = logic;
         _document = document;
+        _digital = new HashSet<string>(logic.Nets.Select(n => n.Path), StringComparer.OrdinalIgnoreCase);
         _elements = document.Elements.Concat(document.Subcircuits.SelectMany(s => s.Elements)).DistinctBy(e => e.Origin.Object).ToDictionary(e => e.Origin.Object);
     }
 
@@ -59,7 +68,7 @@ internal sealed partial class NgspiceSignals
     /// <summary>The node between an ammeter and its part.</summary>
     public static string AmmeterNode(string kind, string element) => kind.StartsWith(BlockKind, StringComparison.Ordinal) ? $"melange_ix_{element}__{kind[BlockKind.Length..]}" : $"melange_{kind}_{element}";
 
-    /// <summary>What to save for <c>V(a)</c>, <c>V(a,b)</c>, <c>I(R1)</c>, <c>Ic(Q1)</c>, <c>Ix(X1:out)</c> or one of these with a wildcard; null when it names nothing in the circuit.</summary>
+    /// <summary>What to save for <c>V(a)</c>, <c>V(a,b)</c>, <c>D(clk)</c>, <c>I(R1)</c>, <c>Ic(Q1)</c>, <c>Ix(X1:out)</c> or one of these with a wildcard; null when it names nothing in the circuit.</summary>
     public NgspiceSignal? Find(string signal)
     {
         if (Signal().Match(signal.Trim()) is not { Success: true } match)
@@ -70,14 +79,14 @@ internal sealed partial class NgspiceSignals
         var kind = match.Groups[1].Value.ToLowerInvariant();
         var name = match.Groups[2].Value.Trim();
         var isWildcard = name.AsSpan().IndexOfAny('*', '?') >= 0;
-        if (kind == "v")
+        if (kind is "v" or "d")
         {
             var nodes = isWildcard
-                ? Matching(name, _document.SourceMap.Nodes.Keys)
+                ? Matching(name, kind == "d" ? _digital : _document.SourceMap.Nodes.Keys)
                 : name.Split(',').Select(n => NetlistNames.FindNode(_document, n.Trim())).ToList();
-            return nodes.Count == 0 || nodes.Contains(null)
+            return nodes.Count == 0 || nodes.Contains(null) || (kind == "d" && !nodes.TrueForAll(n => _digital.Contains(n!)))
                 ? null
-                : new NgspiceSignal([.. nodes.Where(n => n != "0").Select(n => $"v({NodePath(n!)})")], []);
+                : new NgspiceSignal([.. nodes.Where(n => n != "0" && !_digital.Contains(n!)).Select(n => $"v({NodePath(n!)})")], [], [.. nodes.Where(n => _digital.Contains(n!)).Select(n => n!)]);
         }
 
         if (kind == "ix")
@@ -147,7 +156,7 @@ internal sealed partial class NgspiceSignals
         return NodePath(last == 0 ? path : $"{path[last]}.{path}");
     }
 
-    [GeneratedRegex(@"\A(V|I[a-z]?)\(([^()]+)\)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A(V|D|I[a-z]?)\(([^()]+)\)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Signal();
 
     /// <summary>What can be part of an element's name in ngspice, and of a signal's. It changes <c>~</c> and <c>|</c> in names.</summary>

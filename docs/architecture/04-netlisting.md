@@ -147,11 +147,15 @@ The parts of `LogicParts` (inverter, buffer, AND, OR, NAND, NOR, XOR, Schmitt tr
   - A net through the port of a block is digital only when it is in every use of the block, because the block is written once.
   - A net is also a voltage when the high level of its driver is below the threshold of an input, or when the driver's supply is a
     parameter of a block that the net leaves.
-  - Results have no digital signals yet, so each digital net `clk` is written as `melange_d_clk`, and a converter gives the voltage `clk`
-    to look at. Its edges are steep, at the time when the net switches.
+  - A net is also a voltage when the supply of a driver is an expression, such as `{VDD}`, as Melange does not know its high level then.
+  - The digital net `clk` is written as `melange_d_clk`. In the results it is the digital signal `D(clk)`, not a voltage
+    ([06](06-results.md#digital-signals)). A comment in the netlist names it, with the voltage of its high level.
 - **The same times in both:** the delay is from the input at its threshold to the output halfway, so it cannot be shorter than half an edge.
   A pulse shorter than the delay does not get through a gate. ngspice notices a voltage at the threshold at the end of a time step, so the
   delay from a voltage can be up to one step longer.
+- **A fault in ngspice:** a pulse a little shorter than the delay can get through, and then the output stays wrong until the next change of the
+  input. It happens when the pulse comes from an edge of a voltage and ngspice repeats a time step just then (seen with 42 and 47). A smaller maximum
+  time step makes it rare.
 - **Flip-flops** start low. Preset and clear together change nothing, and the reset of an SR flip-flop wins, as in LTspice. ngspice's models
   have an unknown output there, so Melange puts gates in front of them.
 - **Unused pins:** preset, clear and the outputs need no wire. An input that nothing drives is low, and reported.

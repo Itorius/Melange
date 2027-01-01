@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Melange.Results;
 using Melange.Results.Decimation;
 using Melange.Results.Spectra;
 
@@ -127,7 +128,8 @@ public sealed partial class PlotViewModel
             gone.IsPlotted = false;
         }
 
-        foreach (var item in Legend.Where(v => other.Legend.All(o => o.Name != v.Name)).ToList())
+        // A spectrum has no digital signals; they are still there when the waveform is shown again.
+        foreach (var item in Legend.Where(v => other.Legend.All(o => o.Name != v.Name) && (v.Vector.Kind != VectorKind.Digital || other.Find(v.Name) is not null)).ToList())
         {
             item.IsPlotted = false;
         }

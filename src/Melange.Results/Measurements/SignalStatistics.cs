@@ -4,7 +4,7 @@ namespace Melange.Results.Measurements;
 
 /// <summary>
 /// The usual numbers of a trace between two points of its x axis. The average and the RMS value are over the axis (over time in
-/// a transient), not over the samples, which lie closer together where more happens; between samples the trace is a straight line.
+/// a transient), not over the samples, which lie closer together where more happens; between samples the trace is a straight line. Gaps do not count.
 /// </summary>
 /// <param name="Start">Where the range starts.</param>
 /// <param name="Stop">Where it ends.</param>
@@ -80,11 +80,13 @@ public sealed record SignalStatistics(double Start, double Stop, double Min, dou
         private double _width;
         private double _area;
         private double _square;
+        private bool _isGap;
 
         public void Add(double x, double y)
         {
             if (!double.IsFinite(y))
             {
+                _isGap = true;
                 return;
             }
 
@@ -92,7 +94,7 @@ public sealed record SignalStatistics(double Start, double Stop, double Min, dou
             {
                 _first = (x, y);
             }
-            else
+            else if (!_isGap)
             {
                 var width = Math.Abs(x - _last.X);
                 _width += width;
@@ -100,6 +102,7 @@ public sealed record SignalStatistics(double Start, double Stop, double Min, dou
                 _square += width * ((_last.Y * _last.Y) + (_last.Y * y) + (y * y)) / 3;
             }
 
+            _isGap = false;
             _last = (x, y);
             _min = y < _min.Y ? (x, y) : _min;
             _max = y > _max.Y ? (x, y) : _max;

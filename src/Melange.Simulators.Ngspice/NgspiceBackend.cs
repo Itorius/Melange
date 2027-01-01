@@ -18,7 +18,8 @@ namespace Melange.Simulators.Ngspice;
 /// <summary>
 /// Runs ngspice in batch mode in the run folder: <c>ngspice -b -r netlist.raw -o netlist.log netlist.cir</c>. A
 /// <c>.spiceinit</c> next to the netlist, which ngspice reads instead of the user's, asks for binary results and for the syntax
-/// of LTspice and PSpice, so a run does not depend on the machine. Netlists with ngspice commands are refused, see
+/// of LTspice and PSpice, so a run does not depend on the machine. A circuit with digital nets is run by a command file instead, see
+/// <see cref="NgspiceCommands"/>. Netlists with ngspice commands are refused, see
 /// <see cref="NgspiceSafety"/>. Steps are runs of their own, see <see cref="NgspiceSteps"/>. Checked with ngspice 42, 45.2 and 47.
 /// </summary>
 public sealed partial class NgspiceBackend(HostEnvironment host, string? configuredPath = null, Func<IModelLibrary?>? library = null) : ISimulatorBackend
@@ -27,6 +28,11 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
     public const string NetlistFileName = "netlist.cir";
     public const string RawFileName = "netlist.raw";
     public const string LogFileName = "netlist.log";
+
+    /// <summary>The digital signals; only there when the circuit has digital nets.</summary>
+    public const string DigitalFileName = "netlist.vcd";
+
+    private const string CommandFileName = "netlist.control";
 
     private const string StartupFileName = ".spiceinit";
 
@@ -60,7 +66,7 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
 
     public bool CanReadResults(string path) => NgspiceRawReader.CanRead(path);
 
-    /// <summary>The raw file, with the measurements the netlist asks for.</summary>
+    /// <summary>The raw file, with the digital signals next to it and the measurements the netlist asks for.</summary>
     public Dataset OpenResults(ResultFiles files)
     {
         ArgumentNullException.ThrowIfNull(files);
@@ -78,23 +84,38 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
             .OfType<Measurement>()
             .ToList();
         var impedances = PortImpedancesOf(netlist);
-        if (measurements.Count == 0 && impedances.Count == 0)
-        {
-            return dataset;
-        }
-
         try
         {
-            return new Dataset(dataset.Path, dataset.Title, dataset.Plots, () => dataset.DataReads, dataset)
+            var plots = WithDigital(dataset.Plots, Path.ChangeExtension(raw, Path.GetExtension(DigitalFileName)), netlist, savedFrom);
+            return measurements.Count == 0 && impedances.Count == 0 && ReferenceEquals(plots, dataset.Plots) ? dataset : new Dataset(dataset.Path, dataset.Title, plots, () => dataset.DataReads, dataset)
             {
                 PortImpedances = impedances,
-                Measurements = measurements.Count == 0 ? [] : [.. NgspiceMeasurements.Evaluate(dataset.Plots, measurements)],
+                Measurements = measurements.Count == 0 ? [] : [.. NgspiceMeasurements.Evaluate(plots, measurements)],
             };
         }
         catch
         {
             dataset.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>The plots, the first one with the digital signals of the run when it has some.</summary>
+    private static IReadOnlyList<Plot> WithDigital(IReadOnlyList<Plot> plots, string vcd, IEnumerable<string> netlist, double savedFrom)
+    {
+        if (plots[0].Kind is not (AnalysisKind.OperatingPoint or AnalysisKind.Dc or AnalysisKind.Transient) || !File.Exists(vcd) || NgspiceCommands.NetsOf(netlist) is not { Count: > 0 } nets)
+        {
+            return plots;
+        }
+
+        try
+        {
+            return [NgspiceDigital.Add(plots[0], vcd, nets, savedFrom), .. plots.Skip(1)];
+        }
+        catch (RawFormatException)
+        {
+            // Cut short, so the run failed and says so. The vectors are still worth showing.
+            return plots;
         }
     }
 
@@ -190,7 +211,7 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stop.Token);
 
             // Outputs of an earlier run in a reused folder must not count as this run's.
-            foreach (var stale in new[] { raw, log }.Where(File.Exists).Concat(Directory.EnumerateFiles(Folder.Path, StepFilePrefix + "*")).ToList())
+            foreach (var stale in new[] { raw, log, Folder.File(DigitalFileName), Folder.File(CommandFileName) }.Where(File.Exists).Concat(Directory.EnumerateFiles(Folder.Path, StepFilePrefix + "*")).ToList())
             {
                 File.Delete(stale);
             }
@@ -229,6 +250,8 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
                 yield break;
             }
 
+            var arguments = ArgumentsFor(NetlistFileName, request.Netlist.Text, out var digital);
+
             // Output and the start event arrive on the runner's threads; a channel puts them in order.
             var events = Channel.CreateUnbounded<SimulationEvent>(new UnboundedChannelOptions { SingleReader = true });
             var process = Task.Run(async () =>
@@ -239,7 +262,7 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
                 {
                     return await ProcessRunner.RunAsync(
                         request.Installation.Executable,
-                        ["-b", "-r", RawFileName, "-o", LogFileName, NetlistFileName],
+                        arguments,
                         Folder.Path,
                         line => events.Writer.WriteAsync(new SimulationEvent.LogLine(line.Text, NgspiceLog.LevelOf(line.Text)), CancellationToken.None),
                         request.Options.Timeout,
@@ -287,7 +310,7 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
 
             var logText = NgspiceFiles.ReadText(log);
             var lines = (logText ?? "").ReplaceLineEndings("\n").Split('\n').Where(l => l.Trim().Length > 0).ToList();
-            var finished = result is { ExitCode: 0, TimedOut: false, Cancelled: false } && File.Exists(raw) && !lines.Exists(l => NgspiceLog.LevelOf(l) == LogLevel.Error);
+            var finished = result is { ExitCode: 0, TimedOut: false, Cancelled: false } && HasResults(NetlistFileName, lines, digital);
             foreach (var line in lines)
             {
                 yield return new SimulationEvent.LogLine(line, NgspiceLog.LevelOf(line));
@@ -307,10 +330,37 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
                 { TimedOut: true } => new RunOutcome(RunStatus.TimedOut, null, result.Duration, $"ngspice did not finish within {request.Options.Timeout}."),
                 { Cancelled: true } => new RunOutcome(RunStatus.Cancelled, null, result.Duration, "The run was cancelled."),
                 _ when finished => new RunOutcome(RunStatus.Succeeded, 0, result.Duration),
-                _ => new RunOutcome(RunStatus.Failed, result.ExitCode, result.Duration, diagnostics.FirstOrDefault(d => d.IsError)?.Message ?? $"ngspice exited with code {result.ExitCode} and wrote no results."),
+                _ => new RunOutcome(RunStatus.Failed, result.ExitCode, result.Duration, diagnostics.FirstOrDefault(d => d.IsError)?.Message ?? WithoutResults(result.ExitCode)),
             };
             yield return Complete(outcome, new ResultFiles(netlist, logText is null ? null : log, File.Exists(raw) ? [raw] : []), startedAt);
         }
+
+        /// <summary>
+        /// How to run a netlist in the run folder. One with digital nets gets a command file, as only that has ngspice write their signals; any other one is
+        /// run as it is.
+        /// </summary>
+        private string[] ArgumentsFor(string netlist, string text, out bool digital)
+        {
+            string With(string file) => Path.ChangeExtension(netlist, Path.GetExtension(file));
+            var nets = NgspiceCommands.NetsOf(text.ReplaceLineEndings("\n").Split('\n'));
+            digital = nets.Count > 0;
+            if (!digital)
+            {
+                return ["-b", "-r", With(RawFileName), "-o", With(LogFileName), netlist];
+            }
+
+            File.WriteAllText(Folder.File(With(CommandFileName)), NgspiceCommands.Text(netlist, With(RawFileName), With(DigitalFileName), nets), new UTF8Encoding(false));
+            return ["-b", "-o", With(LogFileName), With(CommandFileName)];
+        }
+
+        /// <summary>Whether a run that ended with code 0 went well: with a command file the code is 0 also when the circuit failed.</summary>
+        private bool HasResults(string netlist, IReadOnlyCollection<string> log, bool digital)
+        {
+            string With(string file) => Folder.File(Path.ChangeExtension(netlist, Path.GetExtension(file)));
+            return File.Exists(With(RawFileName)) && !log.Any(l => NgspiceLog.LevelOf(l) == LogLevel.Error) && (!digital || (File.Exists(With(DigitalFileName)) && NgspiceCommands.HasFinished(log)));
+        }
+
+        private static string WithoutResults(int? exitCode) => exitCode == 0 ? "ngspice ended before the run was complete." : $"ngspice exited with code {exitCode} and wrote no results.";
 
         private static string CompiledModelName(int index) => $"model{(index + 1).ToString(CultureInfo.InvariantCulture)}{OsdiFile.Extension}";
 
@@ -356,9 +406,10 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
         /// <summary>Reports what ngspice has written so far, until <paramref name="ended"/>.</summary>
         private Task FollowAsync(string raw, ChannelWriter<SimulationEvent> events, CancellationToken ended)
         {
-            var (sweep, savedFrom) = AxisOf(request.Netlist.Text.ReplaceLineEndings("\n").Split('\n'));
+            var netlist = request.Netlist.Text.ReplaceLineEndings("\n").Split('\n');
+            var (sweep, savedFrom) = AxisOf(netlist);
             return LiveFollower.FollowAsync(
-                new NgspiceLiveReader(raw, sweep, savedFrom, request.Options.LiveMaxBytes), raw, request, events,
+                new NgspiceLiveDigital(new NgspiceLiveReader(raw, sweep, savedFrom, request.Options.LiveMaxBytes), NgspiceCommands.NetsOf(netlist)), raw, request, events,
                 plot => new SimulationEvent.Progress(request.Options.Extent?.FractionOf(plot), null), ended);
         }
 

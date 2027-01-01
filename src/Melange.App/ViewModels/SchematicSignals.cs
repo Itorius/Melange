@@ -8,6 +8,7 @@ using Melange.Library;
 using Melange.Library.Basic;
 using Melange.Netlist;
 using Melange.Schematic;
+using Melange.Simulators.Ngspice;
 
 namespace Melange.App.ViewModels;
 
@@ -42,10 +43,11 @@ public enum SignalUse
 /// </summary>
 public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
 {
-    private (SchematicDocument Schematic, BlockCatalog Catalog)? _for;
+    private (SchematicDocument Schematic, BlockCatalog Catalog, string Dialect)? _for;
     private SourceMap _map = SourceMap.Empty;
     private Dictionary<ObjectId, ComponentDefinition> _definitions = [];
     private IReadOnlyList<string>? _adjustable;
+    private IReadOnlyList<string> _digital = [];
 
     private SParameters? Rf => editor.Session.ActiveProfile?.Analysis as SParameters;
 
@@ -66,7 +68,7 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
             SignalUse.Measurement => [.. editor.Session.ActiveProfile?.Measurements.Select(m => m.Name) ?? []],
             _ when Rf is { } rf => OfPorts(elements.Count(e => e.Path.IsRoot && IsPort(e)), rf.Noise),
             _ when IsNoise => ["V(onoise)", "V(inoise)", .. elements.Where(AddsNoise).Select(e => $"V({e.DisplayName})")],
-            _ => [.. Voltages(map), .. elements.Select(CurrentOf).OfType<string>()],
+            _ => [.. Voltages(map), .. _digital.Order(NaturalComparer.Instance).Select(d => $"D({d})"), .. elements.Select(CurrentOf).OfType<string>()],
         };
     }
 
@@ -138,13 +140,14 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
 
     private SourceMap Update()
     {
-        var now = (editor.Session.Schematic, editor.Catalog);
+        var now = (editor.Session.Schematic, editor.Catalog, editor.Simulator.Dialect.Id);
         if (_for != now)
         {
             _for = now;
             _adjustable = null;
             var document = new Elaborator(editor.Library).Elaborate(now.Schematic, new SimulationProfile("Names", new OperatingPoint()), "Names").Document;
             _map = document.SourceMap;
+            _digital = now.Id != NgspiceDialect.DialectId ? [] : [.. new LogicNets(document).Nets.Select(n => _map.NodeOf(n.Path)?.DisplayName).OfType<string>()];
             _definitions = document.Elements.Concat(document.Subcircuits.SelectMany(s => s.Elements)).DistinctBy(e => e.Origin.Object).ToDictionary(e => e.Origin.Object, e => e.Definition);
         }
 

@@ -58,6 +58,7 @@ others use Melange's own parts.
 | Coupled inductors | flyback-converter, *Switching* and *Coupling* |
 | Function blocks | control-loop, *Step and load*; thermostat, *Warming up* |
 | Logic parts | gate-driver, *Start, fault and stop* and *Dead time* |
+| Digital signals | gate-driver, *Start, fault and stop* (`D(run)`) and *Dead time* (`D(dead)`) |
 | Parts kept in the project | imported-part, tunnel-diode |
 | Verilog-A models | tunnel-diode, *Current against voltage* and *Oscillator* |
 | Sheets as blocks | butterworth-filter, ring-oscillator, opamp-stability |

@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Melange.Results;
+using Melange.Results.Digital;
 using Melange.Results.Expressions;
 
 namespace Melange.App.ViewModels;
@@ -417,7 +418,12 @@ public sealed partial class PlotViewModel
     private ResultVector? FindForUser(string name) =>
         Waveform.FindForUserItem(name)?.Vector
         ?? (string.Equals(Waveform.Plot.Scale?.Name, name, StringComparison.OrdinalIgnoreCase) ? Waveform.Plot.Scale : null)
-        ?? FindNamed(name)?.Evaluated;
+        ?? FindNamed(name)?.Evaluated
+        ?? VoltageOfDigital(name);
+
+    /// <summary>The voltage a digital signal stands for, when an expression asks for <c>V(clk)</c>.</summary>
+    private ResultVector? VoltageOfDigital(string name) => name.StartsWith("V(", StringComparison.OrdinalIgnoreCase) && OtherKind(name) is { } digital &&
+        Waveform.FindForUserItem(digital)?.Vector.Storage is DigitalStorage storage ? Waveform.Plot.Find($"V({storage.Signal.Net})") : null;
 
     private ResultVector Missing(string name) => new(name, VectorKind.Other, new MissingValues(Plot.PointCount));
 

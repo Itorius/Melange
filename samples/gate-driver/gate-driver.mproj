@@ -11,7 +11,7 @@
       "analysis": {
         "type": "tran",
         "stop": "30u",
-        "maxStep": "10n"
+        "maxStep": "5n"
       },
       "options": {},
       "saves": [],
@@ -167,7 +167,7 @@
       "vectors": [
         "V(high)",
         "V(low)",
-        "V(dead)"
+        "D(dead)"
       ]
     },
     "Dead time against RD": {
@@ -183,7 +183,7 @@
     },
     "Start, fault and stop": {
       "vectors": [
-        "V(run)",
+        "D(run)",
         "V(high)",
         "V(low)"
       ]

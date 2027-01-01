@@ -387,7 +387,7 @@
       "type": "object",
       "properties": {
         "signals": {
-          "description": "Signals such as V(out) or I(R1), or formulas such as V(out)/V(in).",
+          "description": "Signals such as V(out), I(R1) or the digital D(clk), or formulas such as V(out)/V(in).",
           "type": "array",
           "items": {
             "type": "string"
@@ -477,7 +477,7 @@
   {
     "Name": "list_vectors",
     "Title": "List result vectors",
-    "Description": "What a run's results have: plots with their axis, steps and vectors, and the values of the profile's measurements. For an operating point or a transfer function, also the values.",
+    "Description": "What a run's results have: plots with their axis, steps, vectors and digital signals, and the values of the profile's measurements. For an operating point or a transfer function, also the values.",
     "InputSchema": {
       "type": "object",
       "properties": {
@@ -505,12 +505,12 @@
   {
     "Name": "measure",
     "Title": "Measure",
-    "Description": "Measures a signal, for each step:\nfrequency_response: -3 dB cutoffs, unity gain, phase and gain margin of an AC result;\ncrossings: where the signal crosses a level;\ndistortion: fundamental, harmonics and THD of a transient result;\nnoise: the total noise of a noise result and the parts that add most to it (needs no signal).",
+    "Description": "Measures a signal, for each step:\nfrequency_response: -3 dB cutoffs, unity gain, phase and gain margin of an AC result;\ncrossings: where the signal crosses a level;\nchanges: the state of a digital signal such as D(clk) at the start, and its first changes: 0, 1, x for unknown, z for high impedance;\ndistortion: fundamental, harmonics and THD of a transient result;\nnoise: the total noise of a noise result and the parts that add most to it (needs no signal).",
     "InputSchema": {
       "type": "object",
       "properties": {
         "what": {
-          "description": "frequency_response, crossings, distortion or noise.",
+          "description": "frequency_response, crossings, changes, distortion or noise.",
           "type": "string"
         },
         "signal": {
@@ -522,7 +522,7 @@
           "default": null
         },
         "level": {
-          "description": "The level, for crossings; for an AC signal in dB.",
+          "description": "The level, for crossings; for an AC signal in dB, and not needed for a digital one.",
           "type": [
             "number",
             "null"
@@ -852,7 +852,7 @@
       "type": "object",
       "properties": {
         "signals": {
-          "description": "Signals such as V(out) or I(R1), or formulas such as V(out)/V(in).",
+          "description": "Signals such as V(out), I(R1) or the digital D(clk), or formulas such as V(out)/V(in).",
           "type": "array",
           "items": {
             "type": "string"

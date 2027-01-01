@@ -10,7 +10,6 @@ Amelange_lgwqn_A1 melange_lgoqn_A1 melange_d_loop melange_lgw_A1
 R1 melange_i_R1 0 1k
 Vmelange_i_R1 q melange_i_R1 0
 V1 clk 0 PULSE(0 5 0 1n 1n 50n 100n)
-Amelange_lgv_loop [melange_d_loop] [loop] melange_lgv_loop
-.model melange_lgv_loop dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
 .op
+* digital net by Melange: loop 5
 .end

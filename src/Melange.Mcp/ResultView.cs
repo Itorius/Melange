@@ -2,10 +2,21 @@ using System.Globalization;
 using Melange.IO;
 using Melange.Results;
 using Melange.Results.Decimation;
+using Melange.Results.Digital;
 using Melange.Results.Expressions;
 using Melange.Simulation;
 
 namespace Melange.Mcp;
+
+/// <summary>Something to read along the axis of a plot.</summary>
+/// <param name="Name">What it is called in answers.</param>
+/// <param name="Unit">Its unit.</param>
+/// <param name="Samples">Its points. Those of a digital signal are its own.</param>
+/// <param name="Steps">Where each step of the plot is in them, by its index.</param>
+internal sealed record Quantity(string Name, string Unit, TraceSamples Samples, IReadOnlyList<StepRange> Steps)
+{
+    public double? ValueAt(StepRange step, double x) => TraceLookup.ValueAt(Samples, Steps[step.Index].Start, Steps[step.Index].Count, x) is { } value && double.IsFinite(value) ? value : null;
+}
 
 /// <summary>The open results of a run, with one of its plots chosen. Dispose it to close the file.</summary>
 internal sealed class ResultView : IDisposable
@@ -97,16 +108,16 @@ internal sealed class ResultView : IDisposable
     public object? NameOf(StepRange step) => Plot.IsStepped ? new { Step = step.Index + 1, step.Parameters } : null;
 
     /// <summary>What there is to read of a vector: itself, or for a complex one its magnitude in dB and its phase in degrees.</summary>
-    public IReadOnlyList<(string Name, string Unit, TraceSamples Samples)> Quantities(ResultVector vector)
+    public IReadOnlyList<Quantity> Quantities(ResultVector vector)
     {
         var scale = RequireScale();
-        return vector.IsComplex
+        return DigitalCurve.Of(Plot, vector) is { } digital ? [new Quantity(vector.Name, vector.Unit, new TraceSamples(digital.Scale, digital.Values), digital.Steps)] : vector.IsComplex
             ?
             [
-                ($"{vector.Name} magnitude", "dB", new TraceSamples(scale, vector, TraceQuantity.MagnitudeDb)),
-                ($"{vector.Name} phase", "°", new TraceSamples(scale, ContinuousPhase.Of(vector, Plot.Steps))),
+                new($"{vector.Name} magnitude", "dB", new TraceSamples(scale, vector, TraceQuantity.MagnitudeDb), Plot.Steps),
+                new($"{vector.Name} phase", "°", new TraceSamples(scale, ContinuousPhase.Of(vector, Plot.Steps)), Plot.Steps),
             ]
-            : [(vector.Name, vector.Unit, new TraceSamples(scale, vector))];
+            : [new(vector.Name, vector.Unit, new TraceSamples(scale, vector), Plot.Steps)];
     }
 
     public void Dispose() => _dataset.Dispose();

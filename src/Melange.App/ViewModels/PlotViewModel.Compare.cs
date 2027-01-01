@@ -113,7 +113,7 @@ public sealed partial class PlotViewModel
         other.RestoreExpressions(_expressions.Where(e => e.IsNamed || shown.Contains(e)).Select(v => v.Source));
         foreach (var item in shown)
         {
-            if (other.Find(item.Name) is not { HasProblem: false } match || match.Vector.IsComplex != item.Vector.IsComplex)
+            if ((item.IsExpression ? other.Find(item.Name) : other.FindSaved(item.Name)) is not { HasProblem: false } match || match.Vector.IsComplex != item.Vector.IsComplex)
             {
                 missing.Add(item.DisplayName);
                 continue;

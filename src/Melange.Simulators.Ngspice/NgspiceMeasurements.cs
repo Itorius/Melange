@@ -2,6 +2,7 @@ using System.Numerics;
 using Melange.Analysis;
 using Melange.Netlist;
 using Melange.Results;
+using Melange.Results.Digital;
 using Melange.Results.Expressions;
 using Melange.Results.Measurements;
 
@@ -10,8 +11,8 @@ namespace Melange.Simulators.Ngspice;
 /// <summary>
 /// Takes measurements from results, as LTspice's <c>.meas</c> defines them: averages are over the axis, between samples a signal
 /// is a straight line, and AC values are in dB with a phase. S-parameters are like AC values, but a real expression of them, such as
-/// <c>dB(S21)</c>, stays as it is. What cannot be measured, such as a crossing that does not happen,
-/// has no value.
+/// <c>dB(S21)</c>, stays as it is. A digital signal is measured at its own times, and
+/// has no value while it is unknown. What cannot be measured, such as a crossing that does not happen, has no value.
 /// </summary>
 internal static class NgspiceMeasurements
 {
@@ -35,9 +36,9 @@ internal static class NgspiceMeasurements
                 {
                     RangeStatistic.Average => part.Average,
                     RangeStatistic.Rms => part.Rms,
-                    RangeStatistic.Min => part.Y.MinBy(part.Size),
-                    RangeStatistic.Max => part.Y.MaxBy(part.Size),
-                    RangeStatistic.PeakToPeak => part.Y.Max(part.Size) - part.Y.Min(part.Size),
+                    RangeStatistic.Min => part.Known.MinBy(part.Size),
+                    RangeStatistic.Max => part.Known.MaxBy(part.Size),
+                    RangeStatistic.PeakToPeak => part.Known.Max(part.Size) - part.Known.Min(part.Size),
                     _ when plot.Kind == AnalysisKind.Noise => Math.Sqrt(NoiseSummary.Power(part.X, [.. part.Y.Select(y => y.Real)])),
                     _ => part.Integral,
                 }, null, part.IsComplex);
@@ -80,9 +81,15 @@ internal static class NgspiceMeasurements
                 return null;
             }
 
+            var scale = plot.Scale;
+            if (DigitalCurve.Of(plot, vector) is { } digital && digital.Steps[step.Index] is { Count: > 0 } own)
+            {
+                (vector, scale, step) = (digital.Values, digital.Scale, own);
+            }
+
             var y = new Complex[step.Count];
             vector.ReadComplex(step.Start, y);
-            var x = plot.Scale?.ToArray(step.Start, step.Count) ?? new double[step.Count];
+            var x = scale?.ToArray(step.Start, step.Count) ?? new double[step.Count];
             if (x[0] > x[^1])
             {
                 Array.Reverse(x);
@@ -91,6 +98,9 @@ internal static class NgspiceMeasurements
 
             return new Signal(x, y, plot.Kind == AnalysisKind.SParameters ? vector.IsComplex : plot.IsComplex);
         }
+
+        /// <summary>The values where there is one; a digital signal has none while it is unknown.</summary>
+        public Complex[] Known => Array.Exists(Y, v => !double.IsNaN(v.Real)) ? Array.FindAll(Y, v => !double.IsNaN(v.Real)) : Y;
 
         /// <summary>What sorts values and crosses a level: the magnitude of a complex value.</summary>
         public double Size(Complex value) => IsComplex ? value.Magnitude : value.Real;
@@ -125,6 +135,12 @@ internal static class NgspiceMeasurements
             var after = Array.BinarySearch(X, x);
             if (after >= 0)
             {
+                // At an edge, the state after it.
+                while (after + 1 < X.Length && X[after + 1] == x)
+                {
+                    after++;
+                }
+
                 return Y[after];
             }
 
@@ -146,21 +162,25 @@ internal static class NgspiceMeasurements
             return new Signal([low, .. inside.Select(i => X[i]), high], [first, .. inside.Select(i => Y[i]), last], IsComplex);
         }
 
-        /// <summary>Where the signal crosses a level.</summary>
+        /// <summary>Where the signal crosses a level. Through a time without a value it does so at the end of it.</summary>
         public double? Find(Crossing crossing)
         {
             double? last = null;
             var count = 0;
+            var known = double.NaN;
             for (var i = 1; i < X.Length; i++)
             {
                 double a = Size(Y[i - 1]) - crossing.Level, b = Size(Y[i]) - crossing.Level;
+                var isGap = double.IsNaN(a);
+                known = isGap ? known : a;
+                a = known;
                 var isCrossed = (crossing.Edge != CrossingEdge.Fall && a < 0 && b >= 0) || (crossing.Edge != CrossingEdge.Rise && a > 0 && b <= 0);
                 if (!isCrossed)
                 {
                     continue;
                 }
 
-                last = X[i - 1] + ((X[i] - X[i - 1]) * (a / (a - b)));
+                last = isGap ? X[i] : X[i - 1] + ((X[i] - X[i - 1]) * (a / (a - b)));
                 if (++count == crossing.Occurrence)
                 {
                     return last;

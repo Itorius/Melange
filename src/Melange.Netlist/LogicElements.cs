@@ -141,7 +141,7 @@ public static class LogicElements
         if (voltages.Count > 0)
         {
             lines.Add($"A{Name("o")} [{string.Join(' ', voltages.Select(Output))}] [{string.Join(' ', voltages.Select(i => element.Nodes[i]))}] {Name("o")}");
-            lines.Add($".model {Name("o")} {Dac(element, isInstant: false)}");
+            lines.Add($".model {Name("o")} {Dac(element)}");
             if (voltages.Count < outputs.Count)
             {
                 lines.AddRange(outputs.Except(voltages).Select(i => $"A{Name("w" + definition.Pins[i].Name)} {Output(i)} {nets.NameOf(element, i)} {Name("w")}"));
@@ -222,21 +222,15 @@ public static class LogicElements
         string Name(string what) => $"{Added}{what.ToLowerInvariant()}_{element.Name}";
     }
 
-    /// <summary>Whether the levels and edges of a part are numbers, and so mean the same outside its block.</summary>
-    internal static bool HasKnownLevels(NetlistElement element) => Supply(element).Number is not null && Edge(element).Number is not null;
+    /// <summary>The voltage of a part's high level; null when it is an expression.</summary>
+    internal static double? HighLevelOf(NetlistElement element) => Supply(element).Number;
 
     /// <summary>Whether the high level of one part is above the threshold of another, as far as both are known.</summary>
     internal static bool Reaches(NetlistElement driver, NetlistElement input) => !(Supply(driver).Number <= Thresholds(input).Lower.Number);
 
-    /// <summary>The model that makes the voltage of a part's output, or that of a net nothing drives.</summary>
-    /// <param name="element">The part, or null.</param>
-    /// <param name="isInstant">To look at a digital net, which has no edges: the voltage then takes a hundredth of the part's.</param>
-    internal static string Dac(NetlistElement? element, bool isInstant)
-    {
-        var supply = element is null ? new Term(1) : Supply(element);
-        var edge = element is null ? Shortest : isInstant ? Term.Max(Edge(element) * 0.01, Shortest) : Edge(element);
-        return $"dac_bridge(out_low=0 out_high={supply.Spice} out_undef={(supply * 0.5).Spice} t_rise={edge.Spice} t_fall={edge.Spice})";
-    }
+    /// <summary>The model that makes the voltage of a part's output.</summary>
+    private static string Dac(NetlistElement element) =>
+        $"dac_bridge(out_low=0 out_high={Supply(element).Spice} out_undef={(Supply(element) * 0.5).Spice} t_rise={Edge(element).Spice} t_fall={Edge(element).Spice})";
 
     /// <summary>One threshold: with two, each edge would pass through "unknown", which confuses a clock input.</summary>
     private static string Adc(Term threshold) => $"adc_bridge(in_low={threshold.Spice} in_high={threshold.Spice} rise_delay=1p fall_delay=1p)";

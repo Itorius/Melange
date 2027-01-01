@@ -1,5 +1,6 @@
 using System.Globalization;
 using Melange.Results;
+using Melange.Results.Digital;
 using Melange.Simulation;
 
 namespace Melange.Application;
@@ -36,7 +37,7 @@ public static class ResultsService
     public static IReadOnlyList<VectorInfo> ListVectors(Plot plot)
     {
         ArgumentNullException.ThrowIfNull(plot);
-        return [.. (plot.Scale is null ? plot.Vectors : plot.Vectors.Prepend(plot.Scale))
+        return [.. (plot.Scale is null ? plot.Vectors : plot.Vectors.Prepend(plot.Scale)).Concat(plot.Digital.Select(d => plot.Find(d.Name)!))
             .Select(v => new VectorInfo(v.Name, v.Kind, v.Unit, v.Length, v.IsComplex))];
     }
 
@@ -77,6 +78,12 @@ public static class ResultsService
         }
 
         var range = plot.Steps[step];
+        if (vector.Storage is DigitalStorage digital && range.Count > 0)
+        {
+            double a = plot.Scale[range.Start], b = plot.Scale[range.Start + range.Count - 1];
+            return x >= Math.Min(a, b) && x <= Math.Max(a, b) && digital.Signal.Runs[range.Index].At(x) is { } state ? state.ToNumber() * digital.High : null;
+        }
+
         if (range.Count == 1)
         {
             return plot.Scale[range.Start] == x ? vector[range.Start] : null;

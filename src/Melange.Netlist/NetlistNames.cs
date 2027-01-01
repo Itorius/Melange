@@ -24,7 +24,7 @@ public static class NetlistNames
         ?? document.SourceMap.Nodes.Values.FirstOrDefault(n => string.Equals(n.DisplayName, name, StringComparison.OrdinalIgnoreCase))?.Node;
 
     /// <summary>
-    /// Rewrites <c>V(net)</c>, <c>V(a,b)</c> and <c>I(element)</c> with netlist names; null when a
+    /// Rewrites <c>V(net)</c>, <c>V(a,b)</c>, <c>D(net)</c> and <c>I(element)</c> with netlist names; null when a
     /// name is unknown. Other forms (wildcards, device currents such as <c>Ib(Q1)</c>) pass through.
     /// </summary>
     public static string? MapVector(NetlistDocument document, string vector)
@@ -43,6 +43,12 @@ public static class NetlistNames
             return nodes.Any(n => n is null) ? null : $"V({string.Join(',', nodes)})";
         }
 
+        // A digital signal; what has no net between the parentheses is a derivative.
+        if (DigitalNode(document, vector) is { } digital)
+        {
+            return $"D({digital})";
+        }
+
         if (kind.Equals("I", StringComparison.OrdinalIgnoreCase) && arguments.Length == 1)
         {
             var name = arguments[0].Trim();
@@ -52,6 +58,13 @@ public static class NetlistNames
         }
 
         return vector;
+    }
+
+    /// <summary>The node that <c>D(clk)</c> is the digital signal of; null for anything else.</summary>
+    public static string? DigitalNode(NetlistDocument document, string vector)
+    {
+        ArgumentNullException.ThrowIfNull(vector);
+        return vector.StartsWith("D(", StringComparison.OrdinalIgnoreCase) && vector.EndsWith(')') ? FindNode(document, vector[2..^1].Trim()) : null;
     }
 
     /// <summary>Why the output of a transfer function is not in the circuit; null when it is, or when its form is wrong, which the profile reports.</summary>

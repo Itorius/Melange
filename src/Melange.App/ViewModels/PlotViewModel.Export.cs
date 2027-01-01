@@ -10,7 +10,7 @@ public sealed partial class PlotViewModel
     public bool HasPicture => HasScale && Traces.Count > 0;
 
     /// <summary>Whether there are values to write: plotted traces, or a table.</summary>
-    public bool HasCsv => HasScale ? Legend.Any(v => !v.IsHidden && !v.HasProblem) && ExportedRuns.Count > 0 : Plot.Vectors.Count > 0;
+    public bool HasCsv => HasScale ? Legend.Any(v => !v.IsHidden && !v.HasProblem) && ExportedRuns.Count > 0 : _all.Count > 0;
 
     /// <summary>The legend as on screen: the traces, or the runs when they have the colours.</summary>
     public IReadOnlyList<PlotLegendEntry> PictureLegend
