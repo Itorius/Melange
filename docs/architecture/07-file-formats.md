@@ -150,7 +150,7 @@ files it needs next to it. The project stays as it is. `Melange.Application.Expo
 - LTspice has one top sheet: several go below each other. Names of nets stay those of Melange's netlist, and a net
   without a label gets one when a directive mentions it.
 - The models of imported parts go into `<name>-models.lib`, which the schematic loads. Encrypted ones are copied as they are.
-- Not carried over, and reported: tolerances, and parts that are in no library.
+- Not carried over, and reported: tolerances, [function blocks](04-netlisting.md#function-blocks), and parts that are in no library.
 - The files are in the Windows code page, because LTspice 26 does not open UTF-16 schematics. Characters it lacks are spelled
   out (Ω as Ohm) or replaced, and reported.
 - Files next to the schematic that were there before with other contents are only replaced after asking (`--overwrite` on the

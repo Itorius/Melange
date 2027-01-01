@@ -223,7 +223,7 @@ loaded when it is used.
 
 | Source | Content | Shipped with Melange? |
 |---|---|---|
-| `melange-basic` | A small library drawn by us: resistor, capacitor, inductor, voltage and current source, diode, NPN, PNP, N- and P-channel MOSFET, ground | Yes (same licence as Melange) |
+| `melange-basic` | A small library drawn by us: resistor, capacitor, inductor, voltage and current source, diode, NPN, PNP, N- and P-channel MOSFET, RF port, ground, and the analog function blocks ([04](04-netlisting.md#function-blocks)) | Yes (same licence as Melange) |
 | `ltspice` | Read **in place** from the user's LTspice installation: symbols (`lib/sym/**/*.asy`), standard component databases (`lib/cmp/standard.*`), models and subcircuits (`lib/sub`, vendor `.lib` files) | No, never copied or redistributed |
 | `models` | Parts made of the SPICE model files (`.lib`, `.sub`, `.mod`, ...) and folders listed in the settings, read **in place** | No, manufacturers' files keep their own licences |
 

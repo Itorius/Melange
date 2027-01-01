@@ -116,6 +116,25 @@ Those in series are inside, those in parallel are across the whole part.
 - Nodes and parts that Melange adds are not in the results. Tolerances only move the part's value.
 - An empty field or a 0 is none. Only LTspice's inductors differ: they have 1 mΩ in series unless `rser` is given.
 
+### Function blocks
+
+The parts of `FunctionBlockParts` (gain, sum, multiplier, divider, limiter, integrator, differentiator, transfer function, table, hysteresis,
+slew rate) have no template. `FunctionBlocks` writes them for each simulator. A signal is the voltage of a net against ground.
+
+- **ngspice** gets its own code models (XSPICE), an `A` line and a `.model` for each block.
+- **LTspice** gets sources that do the same: linear blocks as `E` and `G` sources, others as a `B` source with a formula. Hysteresis, slew rate
+  and an integrator with limits have no such formula, so in LTspice they are errors in the problems list that say to choose ngspice.
+- **Transfer functions** are integrators made of controlled sources and capacitors, in both. ngspice's `s_xfer` starts from rest, which
+  gives a wrong operating point and DC sweep, and LTspice's `Laplace` is inexact in a transient. The degree of the numerator cannot be above
+  that of the denominator.
+- **Noise:** blocks make none. LTspice leaves out the noise of a resistor whose node leads only to `B` sources, so it gets a resistor of
+  1 TΩ without noise next to them.
+- Values that do not go together, such as a table with more inputs than outputs, are errors in the problems list. Values in braces are only
+  known to the simulator.
+- What Melange adds for a block is named `melange_fb...` and is not in the results.
+- **No block reads a file**, as ngspice's `filesource` does. A project would then depend on a file that is not part of it. A `PWL` source has
+  points from the project itself.
+
 ## Dialects
 
 Each simulator package provides an `INetlistDialect`; there are `LTspiceDialect` and `NgspiceDialect`:
