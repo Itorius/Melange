@@ -118,8 +118,8 @@ public sealed partial class OpenVafCompiler(HostEnvironment host, string folder,
     {
         var (result, lines) = await StartAsync([], null).ConfigureAwait(false);
 
-        // On Windows it links with Visual Studio's tools. Those are often missing, and gcc can do it too.
-        if (result.ExitCode is not (0 or null) && IsLinkProblem(lines) && host.Os == HostOs.Windows)
+        // On Windows it links with Visual Studio's tools. Those are often missing, and gcc can do it too. Without a linker it still ends with code 0.
+        if (!File.Exists(Path.Combine(work, Output)) && IsLinkProblem(lines) && host.Os == HostOs.Windows)
         {
             if (OpenVafLocator.FindGcc(host) is not { } gcc || RuntimeInformation.ProcessArchitecture != Architecture.X64)
             {
@@ -144,7 +144,7 @@ public sealed partial class OpenVafCompiler(HostEnvironment host, string folder,
             : result.ExitCode == LibraryMissing && host.Os == HostOs.Windows ? [new VerilogAError(null, 0, "OpenVAF did not start, as a library of Windows is missing. Install the Visual C++ Redistributable (x64) from Microsoft.")]
             : IsLinkProblem(lines) ? [new VerilogAError(null, 0, host.Os == HostOs.Linux
                 ? "OpenVAF could not link the model. It needs the program ld, which is in the package binutils."
-                : $"OpenVAF could not link the model: {lines.LastOrDefault(l => !l.StartsWith("error:", StringComparison.Ordinal) && l.Trim().Length > 0)?.Trim()}")]
+                : $"OpenVAF could not link the model: {(lines.LastOrDefault(l => !l.StartsWith("error:", StringComparison.Ordinal) && l.Trim().Length > 0) ?? lines.First(l => l.StartsWith("error:", StringComparison.Ordinal))).Trim()}")]
             : ErrorsIn(lines, work) is { Count: > 0 } errors ? errors
             : [new VerilogAError(null, 0, $"OpenVAF could not compile {file}: {lines.LastOrDefault(l => l.Trim().Length > 0)?.Trim() ?? $"it stopped with code {result.ExitCode}"}")];
 

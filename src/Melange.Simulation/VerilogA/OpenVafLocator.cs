@@ -42,8 +42,8 @@ public static class OpenVafLocator
     }
 
     /// <summary>
-    /// A gcc for Windows, which can link a model where Visual Studio is missing; null when there is none. Both of its usual packages are looked
-    /// for: w64devkit and MSYS2.
+    /// A gcc for Windows, which can link a model where Visual Studio is missing; null when there is none. It is looked
+    /// for in its usual packages, w64devkit and MSYS2, and in CLion, which brings one along.
     /// </summary>
     public static string? FindGcc(HostEnvironment host)
     {
@@ -51,6 +51,7 @@ public static class OpenVafLocator
         return host.Os != HostOs.Windows ? null : host.SearchPath
             .Concat(new[] { @"C:\", host.LocalAppData is { } local ? Path.Combine(local, "Programs") : null, host.ProgramFiles, host.Home }.OfType<string>().Select(f => Path.Combine(f, "w64devkit", "bin")))
             .Concat([@"C:\msys64\ucrt64\bin", @"C:\msys64\mingw64\bin"])
+            .Concat(host.LocalAppData is { } data ? [Path.Combine(data, "Programs", "CLion", "bin", "mingw", "bin")] : [])
             .Select(f => Path.Combine(f, "gcc.exe")).FirstOrDefault(host.FileExists);
     }
 

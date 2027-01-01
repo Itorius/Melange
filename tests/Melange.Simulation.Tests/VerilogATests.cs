@@ -106,6 +106,8 @@ public sealed class VerilogATests : IDisposable
         Assert.Equal([known], OpenVafLocator.Find(Host(HostOs.Windows, [known])).Select(f => f.Executable));
         var gcc = At(@"C:\", "w64devkit", "bin", "gcc.exe");
         Assert.Equal(gcc, OpenVafLocator.FindGcc(Host(HostOs.Windows, [gcc])));
+        var clion = At(@"C:\local", "Programs", "CLion", "bin", "mingw", "bin", "gcc.exe");
+        Assert.Equal(clion, OpenVafLocator.FindGcc(Host(HostOs.Windows, [clion])));
         Assert.Null(OpenVafLocator.FindGcc(Host(HostOs.Linux, [gcc])));
     }
 
@@ -127,6 +129,27 @@ public sealed class VerilogATests : IDisposable
 
         Assert.Equal([new("sub/b.va", 12, "'rr' was not found in the current scope"), new(null, 0, "no place")], errors);
         Assert.Equal(["sub/b.va:12: 'rr' was not found in the current scope", "no place"], errors.Select(e => e.ToString()));
+    }
+
+    [Fact]
+    public async Task A_missing_linker_is_told_although_OpenVAF_ends_with_code_0()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("The stand-in for OpenVAF is a shell script.");
+            return;
+        }
+
+        var program = Path.Combine(Directory.CreateDirectory(_folder).FullName, "openvaf-r");
+        await File.WriteAllTextAsync(program, "#!/bin/sh\necho 'error: linker not found: program not found' >&2\necho 'error: failed to compile m.va' >&2\n", TestContext.Current.CancellationToken);
+        File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var model = VerilogAModel.FromSource("m", [new("m.va", "")]);
+
+        async Task<string> ProblemOn(HostOs os) => Assert.Single((await new OpenVafCompiler(Host(os, [program]), Path.Combine(_folder, "built"), () => program).CompileAsync(model, cancellationToken: TestContext.Current.CancellationToken)).Errors).ToString();
+
+        Assert.Contains("needs the program ld", await ProblemOn(HostOs.Linux), StringComparison.Ordinal);
+        Assert.Contains("Install w64devkit", await ProblemOn(HostOs.Windows), StringComparison.Ordinal);
+        Assert.Equal("OpenVAF could not link the model: error: linker not found: program not found", await ProblemOn(HostOs.MacOS));
     }
 
     [Fact]

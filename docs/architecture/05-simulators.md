@@ -147,7 +147,7 @@ OpenVAF-Reloaded. It is under the GPL, so it stays a program of its own that Mel
 OpenVAF-Reloaded has builds for each. Melange installs the last one for 0.4, which fits the ngspice 47 it installs. The ngspice 42 of Ubuntu 24.04 needs one for 0.3.
 
 **Linking.** OpenVAF calls a linker. On Linux that is `ld`, from the package binutils. On Windows it is the one of Visual Studio's C++ build tools. Where that is missing, Melange has it
-use a `gcc`, if there is one: [w64devkit](https://github.com/skeeto/w64devkit) in `C:\w64devkit`, `%LOCALAPPDATA%\Programs` or `PATH`, or MSYS2.
+use a `gcc`, if there is one: [w64devkit](https://github.com/skeeto/w64devkit) in `C:\w64devkit`, `%LOCALAPPDATA%\Programs` or `PATH`, MSYS2, or the one in CLion.
 
 Checked with BSIM-CMG and PSP 103.7 and the parameters that come with ngspice, and by reading the parts of 38 published models from both their source and their compiled file.
 
