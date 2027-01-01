@@ -92,7 +92,9 @@ public sealed class PartsStripTests : IDisposable
         var wire = At(window, new GridPoint(150, 64));
         var part = At(window, canvas.Sheet!.Objects.Values.OfType<ComponentInstance>().First(c => c.Designator == "R1").Position + new GridPoint(0, 32));
         var ground = At(window, canvas.Sheet.Objects.Values.OfType<ComponentInstance>().First(c => c.Designator == "G1").Position);
-        var empty = At(window, new GridPoint(300, 0));
+
+        // Between the parts, so that it is in view at any zoom.
+        var empty = At(window, new GridPoint(75, 180));
 
         // With Alt in the select tool, and at once when the key goes down or up without moving.
         window.MouseMove(wire);

@@ -112,6 +112,40 @@ public sealed record KeepParts(ImmutableArray<ProjectPart> Parts) : SchematicEdi
     }
 }
 
+/// <summary>Adds a part that was made in the project, or changes one. With another name, the sheets follow.</summary>
+/// <param name="Part">The part.</param>
+/// <param name="Old">What it was called before; null for a new one.</param>
+public sealed record SavePart(ProjectPart Part, ComponentRef? Old = null) : SchematicEdit
+{
+    public override string Label => $"{(Old is null ? "Add" : "Change")} part {Part.Reference.Name}";
+
+    public override SchematicDocument Apply(SchematicDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var index = Old is { } old ? document.Parts.FindIndex(p => p.Is(old)) : -1;
+        var clash = document.Parts.FindIndex(p => p.Is(Part.Reference));
+        if (clash >= 0 && clash != index)
+        {
+            throw new EditException($"The project already has a part {document.Parts[clash].Reference.Name}.");
+        }
+
+        var changed = index < 0 ? document with { Parts = document.Parts.Add(Part) }
+            : document.Parts[index] == Part ? document
+            : document with { Parts = document.Parts.SetItem(index, Part) };
+        if (Old is not { } before || before == Part.Reference)
+        {
+            return changed;
+        }
+
+        foreach (var sheet in document.Sheets)
+        {
+            changed = changed.UpdateSheet(sheet.Id, s => s.With(s.Components.Where(c => string.Equals(c.Definition.ToString(), before.ToString(), StringComparison.OrdinalIgnoreCase)).Select(c => c with { Definition = Part.Reference })));
+        }
+
+        return changed;
+    }
+}
+
 /// <summary>Takes the copy of a part out of the project; what uses it goes back to the part of the library.</summary>
 public sealed record RemovePart(ComponentRef Reference) : SchematicEdit
 {

@@ -4,7 +4,7 @@
 
 | Area | What there is |
 |---|---|
-| Schematic editor | Drawing, undo, blocks, parts from `melange-basic`, the installed LTspice and SPICE model files; parameters of sheets, and models and copies of imported parts in the project ([03](03-schematic-model.md)) |
+| Schematic editor | Drawing, undo, blocks, parts from `melange-basic`, the installed LTspice and SPICE model files; parameters of sheets, and models and copies of imported parts in the project; parts written in SPICE or Verilog-A in the part editor ([03](03-schematic-model.md)) |
 | Simulation | Operating point, DC, AC, transient, noise and transfer function on LTspice and ngspice, S-parameters with a Smith chart on ngspice; analog function blocks; sweeps, measurements, tolerance runs ([04](04-netlisting.md)) |
 | ngspice | Every analysis, sweeps, measurements and tolerance runs, picked for each project, and opening its raw files ([05](05-simulators.md#ngspice)) |
 | Verilog-A models | Imported as parts, compiled with OpenVAF and run on ngspice ([05](05-simulators.md#verilog-a-models)) |

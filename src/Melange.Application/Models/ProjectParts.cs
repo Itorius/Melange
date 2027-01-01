@@ -45,5 +45,39 @@ public static class ProjectParts
             .OrderBy(p => p.ShortName, StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>Whether a part was made in this project, and is in no library.</summary>
+    public static bool IsOwn(ComponentRef reference) => string.Equals(reference.Source, PartDraft.SourceId, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>How many of a part are on the sheets.</summary>
+    public static int CountOf(SchematicDocument document, ComponentRef reference)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return document.Sheets.Sum(s => s.Components.Count(c => string.Equals(c.Definition.ToString(), reference.ToString(), StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>The subcircuits and Verilog-A modules that the project has, each with what has it; without those of one part.</summary>
+    public static IReadOnlyDictionary<string, string> ModelNames(SchematicDocument document, ComponentRef? except)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var model in document.Models.Where(m => m.IsSubcircuit))
+        {
+            names.TryAdd(model.Name, "the project's models");
+        }
+
+        foreach (var part in document.Parts.Where(p => except is not { } reference || !p.Is(reference)))
+        {
+            var definition = BlockCatalog.Read(part)?.Definition;
+            IEnumerable<string> own = definition?.VerilogA is { } verilog ? [verilog.Module]
+                : definition?.ModelText is { } text ? ProjectModel.Read(text(), out _).Where(m => m.IsSubcircuit).Select(m => m.Name) : [];
+            foreach (var name in own)
+            {
+                names.TryAdd(name, $"the part {part.Reference.Name}");
+            }
+        }
+
+        return names;
+    }
+
     private static bool IsImported(ComponentRef reference) => string.Equals(reference.Source, ImportedModels.SourceId, StringComparison.OrdinalIgnoreCase);
 }

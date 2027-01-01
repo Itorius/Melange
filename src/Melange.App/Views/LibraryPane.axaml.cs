@@ -74,6 +74,14 @@ public sealed partial class LibraryPane : UserControl
         return true;
     }
 
+    private void OnEditPart(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is LibraryPaneViewModel pane && (sender as StyledElement)?.DataContext is LibraryPartItem part)
+        {
+            pane.Edit(part);
+        }
+    }
+
     private void OnUpdatePart(object? sender, RoutedEventArgs e)
     {
         if (DataContext is LibraryPaneViewModel pane && (sender as StyledElement)?.DataContext is LibraryPartItem part)
@@ -86,7 +94,7 @@ public sealed partial class LibraryPane : UserControl
     {
         if (DataContext is LibraryPaneViewModel pane && (sender as StyledElement)?.DataContext is LibraryPartItem part)
         {
-            pane.Remove(part);
+            _ = pane.RemoveAsync(part);
         }
     }
 

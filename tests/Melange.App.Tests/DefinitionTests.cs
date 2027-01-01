@@ -58,16 +58,18 @@ public sealed class DefinitionTests
     });
 
     [Fact]
-    public void Models_are_added_changed_and_offered_to_parts()
+    public async Task Models_are_added_changed_and_offered_to_parts()
     {
         var editor = Editor();
-        var models = new ProjectModelsViewModel(editor);
+        var library = new LibraryPaneViewModel(editor);
+        var models = library.Models;
+        LibraryPartItem[] Items() => [.. library.Parts.Where(p => p.Model is not null)];
         var inspector = new InspectorViewModel(editor);
         var diode = new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("melange-basic:diode"), "D1", GridPoint.Origin);
         editor.Apply(new AddObjects(editor.Sheet!.Id, [diode]));
         editor.Selection = new HashSet<ObjectId> { diode.Id };
 
-        models.AddCommand.Execute(null);
+        models.New();
         models.Text = ".param a=1";
         models.ApplyCommand.Execute(null);
         Assert.True(models is { IsOpen: true, HasProblem: true });
@@ -75,32 +77,32 @@ public sealed class DefinitionTests
         Assert.False(models.HasProblem);
         models.ApplyCommand.Execute(null);
         Assert.False(models.IsOpen);
-        Assert.Equal([("DX", "D"), ("QN", "NPN")], models.Items.Select(i => (i.Name, i.Kind)));
+        Assert.Equal([("DX", "D model"), ("QN", "NPN model")], Items().Select(i => (i.Name, i.Description)));
         var choices = inspector.Parameters.Single(p => p.IsModel).ModelChoices;
         Assert.Equal("DX", choices[0]);
         Assert.DoesNotContain("QN", choices);
 
-        models.AddCommand.Execute(null);
+        models.New();
         models.Text = ".model dx D";
         models.ApplyCommand.Execute(null);
         Assert.Contains("already", models.Problem, StringComparison.Ordinal);
         models.CancelCommand.Execute(null);
 
-        models.Items[0].EditCommand.Execute(null);
+        library.Edit(Items()[0]);
         Assert.False(models.IsChanged);
         models.Text = ".model DX D(IS=2f)";
         models.ApplyCommand.Execute(null);
         Assert.Equal(".model DX D(IS=2f)", editor.Models[0].Text);
         // Other lines that someone wrote in the models file stay with the model.
         editor.Apply(new SetModel(editor.Models[0], new("DX", ".func f(x) {x}\n.model DX D(IS=2f)")));
-        models.Items[0].EditCommand.Execute(null);
+        library.Edit(Items()[0]);
         models.Text = ".func f(x) {x}\n.model DX D(IS=3f)";
         models.ApplyCommand.Execute(null);
         Assert.Equal(".func f(x) {x}\n.model DX D(IS=3f)", editor.Models[0].Text);
         editor.Undo();
         editor.Undo();
-        models.Items[1].DeleteCommand.Execute(null);
-        Assert.Single(models.Items);
+        await library.RemoveAsync(Items()[1]);
+        Assert.Single(Items());
         editor.Undo();
         editor.Undo();
         Assert.Equal(".model DX D(IS=1f)", editor.Models[0].Text);
@@ -228,7 +230,7 @@ public sealed class DefinitionTests
         window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
         Assert.Equal([new("rload", "4k7")], window.Editor.Sheet!.Parameters);
 
-        window.LibraryPane.Models.AddCommand.Execute(null);
+        window.LibraryPane.Models.New();
         window.Settle();
         var text = window.GetVisualDescendants().OfType<ModelEditor>().Single().FindControl<TextBox>("ModelText")!;
         Assert.True(text.IsFocused);

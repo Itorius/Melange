@@ -1,0 +1,152 @@
+<!-- The part editor, over the window like the model editor: the text of the part on the left; its symbol, pins and parameters on the right. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Melange.App.ViewModels"
+             xmlns:mc="using:Melange.Controls"
+             xmlns:sch="using:Melange.Controls.Schematic"
+             x:Class="Melange.App.Views.PartEditor"
+             x:DataType="vm:PartEditorViewModel"
+             IsVisible="{Binding IsOpen, FallbackValue=False}">
+  <UserControl.Styles>
+    <Style Selector="Button.close">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="6" />
+    </Style>
+    <Style Selector="Button.problem">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="4,2" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Button.problem:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="TextBlock.problem">
+      <Setter Property="Foreground" Value="{DynamicResource MelangeWarningBrush}" />
+    </Style>
+    <Style Selector="TextBlock.problem.error">
+      <Setter Property="Foreground" Value="{DynamicResource MelangeErrorBrush}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Panel Background="{DynamicResource MelangeScrimBrush}" PointerPressed="OnScrimPressed">
+    <Border x:Name="Box" MaxWidth="1120" MaxHeight="780" Margin="8,16" ClipToBounds="True"
+            HorizontalAlignment="Stretch" VerticalAlignment="Stretch" KeyboardNavigation.TabNavigation="Cycle"
+            Background="{DynamicResource MelangeSurfaceRaisedBrush}" BorderBrush="{DynamicResource MelangeBorderBrush}"
+            BorderThickness="1" CornerRadius="{DynamicResource MelangePanelCornerRadius}" BoxShadow="{DynamicResource MelangePopupShadow}">
+      <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="20,12,12,8">
+          <Button DockPanel.Dock="Right" x:Name="ClosePart" Classes="close" Command="{Binding CancelCommand}" ToolTip.Tip="Close without saving (Esc)" AutomationProperties.Name="Close without saving">
+            <mc:Icon Data="{StaticResource Icon.X}" />
+          </Button>
+          <TextBlock Classes="subheading" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+
+        <DockPanel DockPanel.Dock="Bottom" Margin="20,12,20,16">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0">
+            <Button x:Name="CancelPart" Content="Cancel" Command="{Binding CancelCommand}" />
+            <Button x:Name="SavePart" Classes="accent" Content="Save to project" Command="{Binding SaveCommand}" ToolTip.Tip="Saves the part in the project (Ctrl+Enter)" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <Button x:Name="CheckPart" Content="Compile" Command="{Binding CheckCommand}" IsVisible="{Binding IsVerilogA}"
+                    ToolTip.Tip="Compiles the source with OpenVAF, to find its mistakes before a run does" />
+            <TextBlock x:Name="CheckResult" Classes="muted" Text="{Binding CheckText}" VerticalAlignment="Center" />
+          </StackPanel>
+        </DockPanel>
+
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,2*,12,3*" Margin="20,0,20,12">
+          <StackPanel Spacing="2" Margin="0,0,12,0" IsVisible="{Binding IsNew}">
+            <TextBlock Classes="muted" Text="Written as" />
+            <ComboBox x:Name="KindBox" Width="180" ItemsSource="{x:Static vm:PartEditorViewModel.Kinds}" SelectedIndex="{Binding KindIndex}" AutomationProperties.Name="Written as" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="2">
+            <TextBlock Classes="muted" Text="Name" />
+            <TextBox x:Name="NameBox" Text="{Binding Name}" IsEnabled="{Binding CanRename}" AutomationProperties.Name="Name" />
+          </StackPanel>
+          <StackPanel Grid.Column="3" Spacing="2">
+            <TextBlock Classes="muted" Text="Description" />
+            <TextBox x:Name="DescriptionBox" Text="{Binding Description}" PlaceholderText="{Binding Kind}" AutomationProperties.Name="Description" />
+          </StackPanel>
+        </Grid>
+
+        <Grid ColumnDefinitions="*,400" ColumnSpacing="16" Margin="20,0">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8" IsVisible="{Binding HasFiles}">
+              <TextBlock Classes="muted" Text="File" VerticalAlignment="Center" />
+              <ComboBox x:Name="FileBox" ItemsSource="{Binding FileNames}" SelectedIndex="{Binding FileIndex}" AutomationProperties.Name="File" />
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8" IsVisible="{Binding HasMembers}">
+              <TextBlock Classes="muted" Text="The part is" VerticalAlignment="Center" />
+              <ComboBox x:Name="MemberBox" ItemsSource="{Binding Members}" SelectedItem="{Binding Member}" AutomationProperties.Name="The part is" />
+            </StackPanel>
+            <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="110" Margin="0,8,0,0">
+              <ItemsControl x:Name="ProblemList" ItemsSource="{Binding Problems}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PartProblemRow">
+                    <Button Classes="problem" Command="{Binding ShowCommand}">
+                      <TextBlock Classes="problem" Classes.error="{Binding IsError}" Text="{Binding Text}" TextWrapping="Wrap" />
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+            <TextBox x:Name="SourceText" AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap" VerticalContentAlignment="Top"
+                     Text="{Binding Text}" FontFamily="{DynamicResource MelangeMonoFont}" AutomationProperties.Name="Text of the part" />
+          </DockPanel>
+
+          <Grid Grid.Column="1" RowDefinitions="2*,Auto,3*">
+            <Border CornerRadius="{DynamicResource MelangeControlCornerRadius}" ClipToBounds="True" BorderThickness="1" BorderBrush="{DynamicResource MelangeBorderBrush}">
+              <sch:SchematicCanvas x:Name="PreviewCanvas" Sheet="{Binding Preview}" Library="{Binding PreviewCatalog}" IsPreview="True" IsHitTestVisible="False" Focusable="False" />
+            </Border>
+            <DockPanel Grid.Row="1" Margin="0,8,0,4">
+              <TextBlock Classes="muted" Text="Symbol" VerticalAlignment="Center" Margin="0,0,8,0" />
+              <ComboBox x:Name="ShapeBox" HorizontalAlignment="Stretch" ItemsSource="{Binding Shapes}" SelectedItem="{Binding Shape}" AutomationProperties.Name="Symbol" />
+            </DockPanel>
+            <ScrollViewer Grid.Row="2">
+              <StackPanel Spacing="4">
+                <TextBlock Text="Pins" FontWeight="SemiBold" Margin="0,4,0,0" />
+                <ItemsControl x:Name="PinList" ItemsSource="{Binding Pins}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PartPinRow">
+                      <Grid ColumnDefinitions="*,*,112,Auto,Auto" ColumnSpacing="4" Margin="0,0,0,4">
+                        <TextBlock Text="{Binding Node}" FontFamily="{DynamicResource MelangeMonoFont}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="The pin in the text" />
+                        <TextBox Grid.Column="1" Classes="pinName" Text="{Binding Name}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="What the symbol calls the pin" AutomationProperties.Name="Name on the symbol" />
+                        <ComboBox Grid.Column="2" Classes="pinSide" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:PartPinRow.Sides}" SelectedIndex="{Binding SideIndex}"
+                                  IsVisible="{Binding HasSide}" AutomationProperties.Name="Side" />
+                        <TextBlock Grid.Column="2" Text="{Binding Place}" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="4,0" IsVisible="{Binding HasPlace}" />
+                        <Button Grid.Column="3" Classes="icon" Command="{Binding MoveUpCommand}" IsVisible="{Binding CanEdit}" ToolTip.Tip="Move the pin up, or to the left" AutomationProperties.Name="Move the pin up">
+                          <mc:Icon Data="{StaticResource Icon.ChevronUp}" />
+                        </Button>
+                        <Button Grid.Column="4" Classes="icon" Command="{Binding MoveDownCommand}" IsVisible="{Binding CanEdit}" ToolTip.Tip="Move the pin down, or to the right" AutomationProperties.Name="Move the pin down">
+                          <mc:Icon Data="{StaticResource Icon.ChevronDown}" />
+                        </Button>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="Parameters" FontWeight="SemiBold" Margin="0,8,0,0" IsVisible="{Binding HasParameters}" />
+                <ItemsControl x:Name="ParameterList" ItemsSource="{Binding Parameters}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PartParameterRow">
+                      <Grid ColumnDefinitions="2*,2*,92,3*" ColumnSpacing="4" Margin="0,0,0,4">
+                        <TextBlock Text="{Binding Name}" FontFamily="{DynamicResource MelangeMonoFont}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Default}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="The default, which is in the text" />
+                        <ComboBox Grid.Column="2" Classes="parameterUnit" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:PartParameterRow.UnitNames}" SelectedIndex="{Binding UnitIndex}"
+                                  IsVisible="{Binding CanEdit}" AutomationProperties.Name="Unit" />
+                        <TextBox Grid.Column="3" Classes="parameterDescription" Text="{Binding Description}" PlaceholderText="What it is" IsVisible="{Binding CanEdit}" AutomationProperties.Name="What it is" />
+                        <TextBlock Grid.Column="2" Grid.ColumnSpan="2" Text="{Binding Description}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding Description}" IsVisible="{Binding !CanEdit}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+          </Grid>
+        </Grid>
+      </DockPanel>
+    </Border>
+  </Panel>
+</UserControl>
