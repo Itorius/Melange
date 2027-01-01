@@ -1,6 +1,6 @@
 {
   "format": "melange.project",
-  "version": 2,
+  "version": 4,
   "name": "transistor-curves",
   "sheets": [
     "sheets/top.msch"
@@ -133,6 +133,28 @@
           "name": "vbe",
           "type": "find",
           "vector": "V(b)"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Resistance of the diode",
+      "analysis": {
+        "type": "tf",
+        "output": "V(d)",
+        "source": "ID"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "source": "ID",
+          "spacing": "list",
+          "values": [
+            "100u",
+            "1m",
+            "10m"
+          ]
         }
       ],
       "compressWaveforms": false
