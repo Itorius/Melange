@@ -69,11 +69,14 @@ options, sweeps, saves and measurements. A project can hold several profiles
 Analyses are typed records with units, not strings:
 `Tran(stop: 1ms, step?: 1us, start?: 0, maxStep?, uic: bool, startup: bool)`,
 `Ac(sweep: Dec(points: 100), start: 1Hz, stop: 10MHz)`,
-`Noise(output: V(out), source: V1, sweep, points, start, stop)`, and so on. The frequencies of `Ac` and `Noise` can also
+`Noise(output: V(out), source: V1, sweep, points, start, stop)`, `TransferFunction(output: V(out), source: V1)`, and so on. The frequencies of `Ac` and `Noise` can also
 be a list. A DC sweep has one source: the outer sources of a nested one are sweeps of the profile, which is the same
 circuit run in the same order (LTspice gives identical results). The UI binds forms
 to these records; the writers print them per dialect. Users who need something
 exotic use a raw directive on the sheet.
+
+The output of a `TransferFunction` is a voltage, `V(out)` or `V(a,b)`, or the current of a voltage source, `I(V2)`: both
+simulators take nothing else. It has no signals, so no `.save` lines and no ammeters are written for it.
 
 ### Tolerance runs
 

@@ -5,7 +5,7 @@
 | Area | What there is |
 |---|---|
 | Schematic editor | Drawing, undo, blocks, parts from `melange-basic`, the installed LTspice and SPICE model files; parameters of sheets, and models and copies of imported parts in the project ([03](03-schematic-model.md)) |
-| Simulation | Operating point, DC, AC, transient and noise on LTspice; sweeps, measurements, tolerance runs ([04](04-netlisting.md)) |
+| Simulation | Operating point, DC, AC, transient, noise and transfer function on LTspice; sweeps, measurements, tolerance runs ([04](04-netlisting.md)) |
 | ngspice | Every analysis, sweeps, measurements and tolerance runs, picked for each project, and opening its raw files ([05](05-simulators.md#ngspice)) |
 | Results | Waveforms, also while a run goes on; cursors, expressions, Bode and Nyquist plots, spectra, noise, comparing runs, cross-probing ([06](06-results.md)) |
 | Optimizer | Finds part values for a goal ([13](13-optimizer.md)) |

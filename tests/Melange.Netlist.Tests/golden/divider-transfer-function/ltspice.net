@@ -1,0 +1,7 @@
+* Divider transfer function
+R1 in out 1k
+R2 out 0 2k
+V1 in 0 10
+.tf V(out) V1
+.options plotwinsize=0
+.end

@@ -333,17 +333,26 @@ public static partial class LTspiceRawReader
         var vectors = header.Variables.Select((v, i) => kind == AnalysisKind.Noise && i > 0 ? NoiseVector(v, storages[i]) : new ResultVector(v.Name, KindOf(v), storages[i])).ToList();
 
         // An operating point or transfer function has no x axis: every variable is a result. A
-        // stepped one has the swept parameter as its first column ("param"), one point per step.
+        // stepped one has what is swept as its first column, one point per step: "r param", "id current" for a source.
         var stepped = header.Flags.Contains("stepped");
         var noAxis = kind is AnalysisKind.OperatingPoint or AnalysisKind.TransferFunction;
-        var parameterAxis = noAxis && stepped && vectors.Count > 0 && header.Variables[0].Type.Equals("param", StringComparison.OrdinalIgnoreCase);
+        var parameterAxis = noAxis && stepped && vectors.Count > 0 && IsSwept(header.Variables[0]);
         var scale = vectors.Count == 0 || (noAxis && !parameterAxis) ? null : vectors[0];
         var results = (scale is null ? vectors : vectors.Skip(1)).Where(v => !Added().IsMatch(v.Name)).ToList();
+        if (kind == AnalysisKind.TransferFunction)
+        {
+            results = TransferFunctionVectors.Of([.. results.Select(v => v.Name)], [.. results.Select(v => v.Storage)]);
+        }
+
         IReadOnlyList<StepRange> steps = parameterAxis
             ? [.. Enumerable.Range(0, points).Select(i => new StepRange(i, i, 1, new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase) { [scale!.Name] = scale[i] }))]
             : (scale is null ? null : findSteps(scale)) ?? [new StepRange(0, 0, points, new Dictionary<string, double>())];
         return new Plot(header.PlotName, kind, scale, results, steps, header.IsComplex, header.Flags.Contains("log"), settled);
     }
+
+    /// <summary>Whether a column without an x axis is what was swept, and not a result such as <c>V(out)</c> or <c>V1#input_impedance</c>.</summary>
+    private static bool IsSwept((string Name, string Type) variable) =>
+        variable.Type.ToLowerInvariant() is "param" || (variable.Type.ToLowerInvariant() is not ("transfer" or "impedance") && !variable.Name.Contains('(', StringComparison.Ordinal));
 
     /// <summary>The nodes and parts Melange adds for the parasitics of a resistor, such as <c>V(x1:melange_lser_r1)</c>.</summary>
     [GeneratedRegex(@"\A\w+\((?:[^()]*:)?(?:V\(|[LC])?melange_[lc](?:ser|par)_[^()]*\)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

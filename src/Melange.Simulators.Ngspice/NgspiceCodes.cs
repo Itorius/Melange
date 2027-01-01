@@ -12,6 +12,8 @@ public static class NgspiceCodes
     public const string UnknownStepSource = "ngspice.unknown-step-source";
     public const string UnknownNoiseSource = "ngspice.unknown-noise-source";
     public const string UnknownNoiseOutput = "ngspice.unknown-noise-output";
+    public const string UnknownTransferFunctionSource = "ngspice.unknown-tf-source";
+    public const string UnknownTransferFunctionOutput = "ngspice.unknown-tf-output";
     public const string UnknownSave = "ngspice.unknown-save";
     public const string UnknownMeasureVector = "ngspice.unknown-measure-vector";
     public const string UnknownOption = "ngspice.unknown-option";

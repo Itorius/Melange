@@ -3737,5 +3737,28 @@
    }
   ],
   "measurements": {}
+ },
+ "Gain of the buffer at DC": {
+  "outcome": "Succeeded",
+  "steps": 1,
+  "sampled": [
+   {
+    "step": 0,
+    "parameters": {},
+    "at": "",
+    "signals": {
+     "gain": {
+      "values": "0.99998"
+     },
+     "rin": {
+      "values": "1E+20"
+     },
+     "rout": {
+      "values": "4.40907"
+     }
+    }
+   }
+  ],
+  "measurements": {}
  }
 }

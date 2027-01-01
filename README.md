@@ -21,7 +21,7 @@ or [ngspice](https://ngspice.sourceforge.io), which you install separately. QSPI
 
 - **Schematics:** hierarchical sheets, and parts from Melange's own library, from your LTspice
   installation or from a manufacturer's SPICE model file.
-- **Analyses:** operating point, DC sweep, AC, transient and noise, with parameter and temperature sweeps, measurements,
+- **Analyses:** operating point, DC sweep, AC, transient, noise and transfer function, with parameter and temperature sweeps, measurements,
   random tolerances and worst case.
 - **Results:** live plots while a simulation runs, cursors, expressions, spectrum and distortion, Nyquist plots, gain and phase margin,
   and earlier runs drawn over the current one. Click a wire or a part to plot its voltage or current.
@@ -40,7 +40,7 @@ Each project picks its simulator. Drawing, plotting and exporting work the same 
 
 | | LTspice | ngspice |
 |---|---|---|
-| **Operating point, DC sweep, AC, transient, noise** | Yes | Yes |
+| **Operating point, DC sweep, AC, transient, noise, transfer function** | Yes | Yes |
 | **Sweeps, measurements, tolerances, worst case, optimizer** | Yes | Yes |
 | **Live plots during a run** | Yes | Yes |
 | **Opening `.raw` files** | Yes | Yes |

@@ -450,6 +450,21 @@ public class LTspiceGoldenTests
         Verify("divider-noise", Divider().Document(), profile, "Divider noise");
     }
 
+    [Fact]
+    public void Divider_transfer_function() =>
+        Verify("divider-transfer-function", Divider().Document(), new SimulationProfile("Gain", new TransferFunction("V(OUT)", "v1")) { Saves = ["V(out)"] }, "Divider transfer function");
+
+    [Theory]
+    [InlineData("V(nowhere)", "V1", LTspiceDialect.UnknownTransferFunctionOutputCode)]
+    [InlineData("I(R1)", "V1", LTspiceDialect.UnknownTransferFunctionOutputCode)]
+    [InlineData("V(out)", "R1", LTspiceDialect.UnknownTransferFunctionSourceCode)]
+    public void A_transfer_function_that_names_nothing_is_an_error(string output, string source, string code)
+    {
+        var profile = new SimulationProfile("Gain", new TransferFunction(output, source));
+        var diagnostic = Assert.Single(Dialect.Write(Elaborator.Elaborate(Divider().Document(), profile, "Gain").Document).Diagnostics);
+        Assert.Equal((code, true), (diagnostic.Code, diagnostic.IsError));
+    }
+
     [Theory]
     [InlineData("V(nowhere)", "V1", "V(onoise)", LTspiceDialect.UnknownNoiseOutputCode, true)]
     [InlineData("V(out)", "R1", "V(onoise)", LTspiceDialect.UnknownNoiseSourceCode, true)]

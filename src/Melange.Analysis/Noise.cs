@@ -13,6 +13,8 @@ namespace Melange.Analysis;
 /// <param name="Stop">The last frequency.</param>
 public sealed record Noise(string Output, string Source, AcSweepType Sweep, int Points, Frequency Start, Frequency Stop) : SimulationAnalysis
 {
+    public override bool HasSignals => false;
+
     /// <summary>The frequencies of a <see cref="AcSweepType.List"/>, lowest first; empty for the other sweeps.</summary>
     public ImmutableArray<Frequency> Frequencies
     {

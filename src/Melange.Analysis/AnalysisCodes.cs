@@ -16,6 +16,8 @@ public static class AnalysisCodes
     public const string Optimization = "analysis.optimization";
     public const string NoiseOutput = "analysis.noise.output";
     public const string NoiseSource = "analysis.noise.source";
+    public const string TransferFunctionOutput = "analysis.tf.output";
+    public const string TransferFunctionSource = "analysis.tf.source";
     public const string DcSource = "analysis.dc.source";
     public const string DcRange = "analysis.dc.range";
     public const string DcIncrement = "analysis.dc.increment";

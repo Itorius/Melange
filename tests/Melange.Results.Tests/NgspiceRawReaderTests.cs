@@ -32,6 +32,21 @@ public sealed class NgspiceRawReaderTests : IDisposable
         $"Title: * t\nDate: now\nPlotname: {plot}\nFlags: real\nNo. Variables: {count}\nNo. Points: {points}\nVariables:\n{variables}{data}:\n";
 
     [Theory]
+    [InlineData("v1#Input_impedance", "output_impedance_at_V(out)", "")]
+    [InlineData("v1#Input_impedance", "v2#Output_impedance", "S")]
+    [InlineData("i1#Input_impedance", "output_impedance_at_V(a,b)", "Ω")]
+    [InlineData("i1#Input_impedance", "v2#Output_impedance", "")]
+    public void A_transfer_function_has_the_names_and_units_of_what_it_is(string input, string output, string unit)
+    {
+        using var data = Write(Header("1", $"\t0\tv(Transfer_function)\tvoltage\n\t1\tv({input})\tvoltage\n\t2\tv({output})\tvoltage\n", 3, "Transfer Function"), 0.5, 2000, 500);
+
+        var plot = Assert.Single(data.Plots);
+        Assert.Equal(AnalysisKind.TransferFunction, plot.Kind);
+        Assert.Null(plot.Scale);
+        Assert.Equal([("gain", unit, 0.5), ("Rin", "Ω", 2000), ("Rout", "Ω", 500)], plot.Vectors.Select(v => (v.Name, v.Unit, v[0])));
+    }
+
+    [Theory]
     [InlineData("tran.raw")]
     [InlineData("tran-ascii.raw")]
     public void A_transient_charges_the_capacitor_in_a_block(string name)
@@ -109,6 +124,17 @@ public sealed class NgspiceRawReaderTests : IDisposable
         Assert.Equal(1, plot.PointCount);
         Assert.Equal(7.5, plot.Find("V(out)")![0], 1e-9);
         Assert.Equal(-2.5e-3, plot.Find("I(V1)")![0], 1e-12);
+    }
+
+    [Fact]
+    public void A_transfer_function_has_the_gain_and_the_resistances()
+    {
+        using var data = Open("transfer-function.raw");
+        var plot = Assert.Single(data.Plots);
+
+        Assert.Equal(AnalysisKind.TransferFunction, plot.Kind);
+        Assert.Null(plot.Scale);
+        Assert.Equal([("gain", "", 0.75), ("Rin", "Ω", 4000), ("Rout", "Ω", 750)], plot.Vectors.Select(v => (v.Name, v.Unit, Math.Round(v[0], 6))));
     }
 
     [Fact]

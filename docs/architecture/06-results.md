@@ -154,6 +154,10 @@ The decimation engine lives in `Melange.Results` (UI-free, unit-tested); the
   noise power. Between points the density is a straight line on a log-log plot, so white and 1/f noise add up
   exactly. A semiconductor also has its noise by source (`V(Q1.rb)`), which can be plotted but does not count beside the
   part's total. `sqrt(integ(V(onoise)^2))` plots the running total. Probing a part plots its noise.
+- **Transfer function:** the two simulators name its three results differently (`V1#input_impedance`, `v(v1#Input_impedance)`).
+  The readers call them `gain`, `Rin` and `Rout` (`TransferFunctionVectors`). The gain's unit follows from what the output and the
+  source are. Without steps they are a short table; with steps the table under the plot has a row per step, and the gain is
+  plotted. ngspice writes an infinite resistance as 1e20, which is shown as "infinite".
 - **`.meas` results** reported by the simulator are parsed from its log and shown in
   a table beside the plot, or under it in a narrow window: a row per measurement and
   step, steps labelled with their `.step` values. `Dataset.Measurements` carries them

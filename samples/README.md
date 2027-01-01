@@ -11,7 +11,7 @@ others use Melange's own parts.
 | Example | The circuit | What it shows |
 |---|---|---|
 | [rc-lowpass](rc-lowpass) | RC low-pass | The smallest project: a transient and an AC profile, and the optimizer set up for a cutoff of 10 kHz |
-| [transistor-curves](transistor-curves) | A transistor and a diode | Operating point, DC sweep, temperature sweep, a source stepped through a list, trace expressions (`Ic(Q1)/Ib(Q1)`) |
+| [transistor-curves](transistor-curves) | A transistor and a diode | Operating point, DC sweep, temperature sweep, a source stepped through a list, trace expressions (`Ic(Q1)/Ib(Q1)`), the small-signal resistance of a diode |
 | [rlc-resonance](rlc-resonance) | Series RLC | Parameter sweeps: list, by decade, by octave, and two at once; peak and rise time measured for each value |
 | [real-passives](real-passives) | Capacitors, an inductor and a resistor | Parasitics: series resistance and inductance, parallel resistance and capacitance; impedances as named expressions |
 | [audio-amplifier](audio-amplifier) | Common-emitter stage | Spectrum and THD, noise by part, random and worst-case tolerances, tolerances of single parts, a named expression (`gain`) |
@@ -30,6 +30,7 @@ others use Melange's own parts.
 |---|---|
 | Operating point | transistor-curves, *Operating point* |
 | DC sweep | transistor-curves, *Output curves* |
+| Transfer function | transistor-curves, *Resistance of the diode*, against its current; opamp-stability, *Gain of the buffer at DC*, with its output resistance |
 | Temperature sweep | transistor-curves, *Diode over temperature* |
 | AC, magnitude over phase | butterworth-filter, *Frequency response* |
 | Bandwidth and stability margins | opamp-stability, *Loop gain* and *Loop gain against Cc* |

@@ -22,7 +22,7 @@ internal sealed partial class ProfileTools(ToolContext context)
         """)]
     public Task<string> UpsertProfile(
         [Description("The profile's name, such as Bode.")] string name,
-        [Description("The analysis, such as .tran 5m, .ac dec 20 1 1Meg, .dc V1 0 5 0.1, .noise V(out) V1 dec 20 1 1Meg or .op. Needed for a new profile. .ac needs a source with an ac value.")] string? analysis = null,
+        [Description("The analysis, such as .tran 5m, .ac dec 20 1 1Meg, .dc V1 0 5 0.1, .noise V(out) V1 dec 20 1 1Meg, .tf V(out) V1 (gain, input and output resistance) or .op. Needed for a new profile. .ac needs a source with an ac value.")] string? analysis = null,
         [Description("Sweeps that repeat the analysis, such as .step param R list 1k 2k 5k. An empty list removes them.")] string[]? sweeps = null,
         [Description("Measurements the simulator takes, such as .meas vmax MAX V(out) or .meas t TRIG V(in)=0.5 RISE=1 TARG V(out)=0.5 RISE=1. An empty list removes them.")] string[]? measurements = null,
         [Description("Simulator options by name, such as {\"reltol\": \"1e-4\"}. They replace the ones there are.")] Dictionary<string, string>? options = null) => context.EditAsync(_ =>
@@ -38,7 +38,7 @@ internal sealed partial class ProfileTools(ToolContext context)
         else
         {
             parsed = AnalysisDirective.Parse(ToolContext.OneLine(analysis, "The analysis"), out nested, out var reason)
-                ?? throw new ToolException($"'{analysis}' is not an analysis a profile can have. {reason ?? "Use .tran, .ac, .dc, .noise or .op."}");
+                ?? throw new ToolException($"'{analysis}' is not an analysis a profile can have. {reason ?? "Use .tran, .ac, .dc, .noise, .tf or .op."}");
         }
 
         var profile = (existing ?? new SimulationProfile(name, parsed)) with { Analysis = parsed };

@@ -92,6 +92,12 @@ public abstract record Measurement
             diagnostics.Error(AnalysisCodes.MeasurementAnalysis, $"{what} needs a sweep or a time axis, which an operating point does not have; measure a value instead.");
         }
 
+        if (analysis is TransferFunction)
+        {
+            diagnostics.Error(AnalysisCodes.MeasurementAnalysis, $"{what} has nothing to measure: the results of a transfer function are its gain and resistances.");
+            return;
+        }
+
         ValidateSettings(diagnostics, analysis, what);
     }
 

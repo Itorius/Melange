@@ -105,6 +105,7 @@ public sealed class NameChangeTests : IDisposable
         {
             Measurements = [new RangeMeasurement("n", RangeStatistic.Integral, "V(V1)")],
         }));
+        _session.Execute(new AddProfile(new SimulationProfile("Gain", new TransferFunction("I(V1)", "V1"))));
         _session.SetExpressions([new NamedExpression("p", "V(in)*I(V1)")]);
         _session.SetPlotLayout("Transient", new PlotLayout(null, ["I(V1)"]));
         _session.SetPlotLayout("Noise", new PlotLayout(null, ["V(v1)", "V(V1.shot)"]));
@@ -119,6 +120,7 @@ public sealed class NameChangeTests : IDisposable
         Assert.Equal(["I(Vin)", "V(out)"], sweep.Saves);
         var noise = _session.Profiles[1];
         Assert.Equal(("V(out)", "Vin"), (((Noise)noise.Analysis).Output, ((Noise)noise.Analysis).Source));
+        Assert.Equal(new TransferFunction("I(Vin)", "Vin"), _session.Profiles[2].Analysis);
         Assert.Equal("V(Vin)", ((RangeMeasurement)noise.Measurements[0]).Vector);
         Assert.Equal(".dc Vin 0 1 0.1\n.step Vin 1 2 1\n.step param V1 1 2 1\n.tf V(out) Vin\n.meas x MAX I(Vin)\nF1 a b Vin 2\n* V1", Text());
         Assert.Equal("V=I(Vin)*I(V11)", Main.Components.Single(c => c.Designator == "V9").Properties["value"]);

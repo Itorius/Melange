@@ -58,6 +58,7 @@
             <MenuItem Header="Noise" Command="{Binding AddProfileCommand}" CommandParameter="Noise" />
             <MenuItem Header="DC sweep" Command="{Binding AddProfileCommand}" CommandParameter="DC sweep" />
             <MenuItem Header="Operating point" Command="{Binding AddProfileCommand}" CommandParameter="Operating point" />
+            <MenuItem Header="Transfer function" Command="{Binding AddProfileCommand}" CommandParameter="Transfer function" />
           </MenuFlyout>
         </Button.Flyout>
       </Button>
@@ -190,7 +191,7 @@
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="Measurements" Classes="section" />
-              <Button Grid.Column="1" Classes="row-action" ToolTip.Tip="Add a measurement" Command="{Binding AddMeasurementCommand}">
+              <Button Grid.Column="1" Classes="row-action" ToolTip.Tip="Add a measurement" Command="{Binding AddMeasurementCommand}" IsEnabled="{Binding CanMeasure}">
                 <mc:Icon Data="{StaticResource Icon.Plus}" Width="14" Height="14" />
               </Button>
             </Grid>

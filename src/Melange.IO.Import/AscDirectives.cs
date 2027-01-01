@@ -229,7 +229,7 @@ internal sealed partial class AscDirectives
         _ => "op",
     };
 
-    private static bool IsUnsupportedAnalysis(string card) => card is ".tf" or ".fra" or ".pss";
+    private static bool IsUnsupportedAnalysis(string card) => card is ".fra" or ".pss";
 
     private static string Card(string line) => line.TrimStart().Split([' ', '\t'], 2)[0].ToLowerInvariant();
 

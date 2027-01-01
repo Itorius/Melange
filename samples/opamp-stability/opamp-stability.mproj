@@ -1,6 +1,6 @@
 {
   "format": "melange.project",
-  "version": 2,
+  "version": 4,
   "name": "opamp-stability",
   "sheets": [
     "sheets/top.msch",
@@ -159,6 +159,17 @@
         "type": "tran",
         "stop": "1u",
         "maxStep": "500p"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Gain of the buffer at DC",
+      "analysis": {
+        "type": "tf",
+        "output": "V(out)",
+        "source": "V2"
       },
       "options": {},
       "saves": [],

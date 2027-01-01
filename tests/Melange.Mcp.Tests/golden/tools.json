@@ -477,7 +477,7 @@
   {
     "Name": "list_vectors",
     "Title": "List result vectors",
-    "Description": "What a run's results have: plots with their axis, steps and vectors, and the values of the profile's measurements. For an operating point, also the values.",
+    "Description": "What a run's results have: plots with their axis, steps and vectors, and the values of the profile's measurements. For an operating point or a transfer function, also the values.",
     "InputSchema": {
       "type": "object",
       "properties": {
@@ -1084,7 +1084,7 @@
           "type": "string"
         },
         "analysis": {
-          "description": "The analysis, such as .tran 5m, .ac dec 20 1 1Meg, .dc V1 0 5 0.1, .noise V(out) V1 dec 20 1 1Meg or .op. Needed for a new profile. .ac needs a source with an ac value.",
+          "description": "The analysis, such as .tran 5m, .ac dec 20 1 1Meg, .dc V1 0 5 0.1, .noise V(out) V1 dec 20 1 1Meg, .tf V(out) V1 (gain, input and output resistance) or .op. Needed for a new profile. .ac needs a source with an ac value.",
           "type": [
             "string",
             "null"

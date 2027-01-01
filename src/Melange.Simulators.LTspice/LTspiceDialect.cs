@@ -25,6 +25,8 @@ public sealed partial class LTspiceDialect : INetlistDialect
     public const string UnknownSweepSourceCode = "ltspice.unknown-sweep-source";
     public const string UnknownNoiseSourceCode = "ltspice.unknown-noise-source";
     public const string UnknownNoiseOutputCode = "ltspice.unknown-noise-output";
+    public const string UnknownTransferFunctionSourceCode = "ltspice.unknown-tf-source";
+    public const string UnknownTransferFunctionOutputCode = "ltspice.unknown-tf-output";
     public const string UnknownSaveCode = "ltspice.unknown-save";
     public const string DirectiveConflictCode = "ltspice.directive-conflict";
     public const string ElementNotWrittenCode = "ltspice.element-not-written";
@@ -71,12 +73,24 @@ public sealed partial class LTspiceDialect : INetlistDialect
                 }
 
                 break;
+            case TransferFunction tf:
+                if (FindElement(document, tf.Source) is not { Definition.SpicePrefix: "V" or "I" })
+                {
+                    diagnostics.Add(Diagnostic.Error(UnknownTransferFunctionSourceCode, $"The input {tf.Source} of the transfer function is not a voltage or current source in this circuit."));
+                }
+
+                if (TransferFunctionProblem(document, tf) is { } problem)
+                {
+                    diagnostics.Add(Diagnostic.Error(UnknownTransferFunctionOutputCode, problem));
+                }
+
+                break;
             case var other:
                 diagnostics.Add(Diagnostic.Error(UnsupportedAnalysisCode, $"LTspice netlists cannot express {other.GetType().Name}."));
                 break;
         }
 
-        foreach (var save in document.Profile.Saves.Where(s => MapVector(document, s) is null))
+        foreach (var save in document.Profile.Saves.Where(s => document.Profile.Analysis is not TransferFunction && MapVector(document, s) is null))
         {
             diagnostics.Add(Diagnostic.Warning(UnknownSaveCode, $"The saved vector {save} does not name a node or element of this circuit."));
         }
@@ -163,11 +177,11 @@ public sealed partial class LTspiceDialect : INetlistDialect
             text.Line(line);
         }
 
-        if (!document.Profile.Saves.IsEmpty)
+        if (HasSaves(document))
         {
             text.Line(SaveLine(document));
         }
-        else if (!document.Subcircuits.IsEmpty && !HasSaveDirective(document) && document.Profile.Analysis is not Noise)
+        else if (!document.Subcircuits.IsEmpty && !HasSaveDirective(document) && document.Profile.Analysis is not { HasSignals: false })
         {
             foreach (var line in SaveEverything(document))
             {
@@ -237,7 +251,7 @@ public sealed partial class LTspiceDialect : INetlistDialect
     public IReadOnlyList<string> ProfileLines(NetlistDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return [.. AnalysisLines(document), .. OutputLines(document), .. document.Profile.Saves.IsEmpty ? [] : new[] { SaveLine(document) }];
+        return [.. AnalysisLines(document), .. OutputLines(document), .. HasSaves(document) ? new[] { SaveLine(document) } : []];
     }
 
     /// <summary>The analysis and its sweeps.</summary>
@@ -250,6 +264,9 @@ public sealed partial class LTspiceDialect : INetlistDialect
         document.Profile.Measurements.Select(m => MeasurementCards.Write(document, m)).OfType<string>()
             .Concat(document.Profile.CompressWaveforms ? [] : [".options plotwinsize=0"])
             .Concat(document.Profile.Options.Where(o => document.Profile.CompressWaveforms || o.Key != "plotwinsize").Select(o => $".options {o.Key}={o.Value}"));
+
+    /// <summary>A transfer function has the same three results whatever is saved.</summary>
+    private static bool HasSaves(NetlistDocument document) => !document.Profile.Saves.IsEmpty && document.Profile.Analysis is not TransferFunction;
 
     private static string SaveLine(NetlistDocument document) =>
         ".save " + string.Join(' ', document.Profile.Saves.Select(s => MapVector(document, s) ?? s));
@@ -283,6 +300,7 @@ public sealed partial class LTspiceDialect : INetlistDialect
         DcSweep dc => $".dc {FindElement(document, dc.Source)?.Name ?? dc.Source} {Spice(dc.Start)} {Spice(dc.Stop)} {Spice(dc.Increment)}",
         Ac ac => $".ac {Frequencies(ac.Sweep, ac.Points, ac.Start, ac.Stop, ac.Frequencies)}",
         Noise noise => $".noise {MapVector(document, noise.Output) ?? noise.Output} {FindElement(document, noise.Source)?.Name ?? noise.Source} {Frequencies(noise.Sweep, noise.Points, noise.Start, noise.Stop, noise.Frequencies)}",
+        TransferFunction tf => $".tf {MapVector(document, tf.Output) ?? tf.Output} {FindElement(document, tf.Source)?.Name ?? tf.Source}",
         Tran tran => TranLine(tran),
         _ => null,
     };

@@ -321,6 +321,7 @@ public sealed partial class ChangedNames
             Analysis = profile.Analysis switch
             {
                 Noise noise => noise with { Output = Signal(noise.Output), Source = Source(noise.Source) },
+                TransferFunction tf => tf with { Output = Signal(tf.Output), Source = Source(tf.Source) },
                 DcSweep sweep => sweep with { Source = Source(sweep.Source) },
                 var other => other,
             },

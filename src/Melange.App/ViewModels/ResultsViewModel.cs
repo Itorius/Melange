@@ -374,8 +374,9 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
     /// <summary>What a layout calls a trace: by the user's names of nets and parts, which stay right when one is renamed.</summary>
     private static string SavedName(VectorItemViewModel item) => item.IsExpression ? item.Name : item.DisplayName;
 
+    /// <summary>The traces of a plot; null for a table of values, which has none, so a sweep made of it later plots the default.</summary>
     private static PlotLayout? LayoutOf(PlotViewModel? plot) =>
-        plot is null ? null : new PlotLayout(plot.Waveform.Name, [.. plot.Legend.Select(SavedName)], plot.XLogarithmic)
+        plot is not { HasScale: true } ? null : new PlotLayout(plot.Waveform.Name, [.. plot.Legend.Select(SavedName)], plot.XLogarithmic)
         {
             Expressions = [.. plot.Expressions.Where(e => ExpressionNames.Split(e).Name is null)],
             StackedAxes = plot.StackedAxes,
@@ -495,6 +496,11 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
         if (plot is null)
         {
             return $"{results.Profile} has no curves to plot; probe a transient, AC or DC sweep.";
+        }
+
+        if (plot.Plot.Kind == AnalysisKind.TransferFunction)
+        {
+            return "A transfer function has a gain and two resistances, not the voltages and currents of the circuit.";
         }
 
         // What a part adds to the noise is V(R1), like a net's voltage elsewhere.

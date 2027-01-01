@@ -167,6 +167,43 @@
               </ScrollViewer>
             </DockPanel>
           </Border>
+          <!-- The values of a transfer function, a row per step. -->
+          <Border x:Name="TransferPanel" Padding="8,6" CornerRadius="{DynamicResource MelangeControlCornerRadius}"
+                  Background="{DynamicResource MelangeSurfaceRaisedBrush}" IsVisible="{Binding TransferRows.Count, FallbackValue=False}">
+            <ScrollViewer MaxHeight="160" HorizontalScrollBarVisibility="Auto">
+              <StackPanel Grid.IsSharedSizeScope="True">
+                <Grid Margin="0,1">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="TransferStep" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="TransferGain" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="TransferInput" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="TransferOutput" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="1" Text="Gain" Classes="muted" Margin="0,0,16,0" />
+                  <TextBlock Grid.Column="2" Text="Rin" Classes="muted" Margin="0,0,16,0" ToolTip.Tip="Input resistance" />
+                  <TextBlock Grid.Column="3" Text="Rout" Classes="muted" ToolTip.Tip="Output resistance" />
+                </Grid>
+                <ItemsControl x:Name="TransferTable" ItemsSource="{Binding TransferRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TransferRow">
+                      <Grid Margin="0,1">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto" SharedSizeGroup="TransferStep" />
+                          <ColumnDefinition Width="Auto" SharedSizeGroup="TransferGain" />
+                          <ColumnDefinition Width="Auto" SharedSizeGroup="TransferInput" />
+                          <ColumnDefinition Width="Auto" SharedSizeGroup="TransferOutput" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Step}" Classes="muted" Margin="0,0,16,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding Gain}" Classes="mono" Margin="0,0,16,0" />
+                        <TextBlock Grid.Column="2" Text="{Binding InputResistance}" Classes="mono" Margin="0,0,16,0" />
+                        <TextBlock Grid.Column="3" Text="{Binding OutputResistance}" Classes="mono" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
           <!-- The totals of a noise analysis and what adds most, a row per step. -->
           <Border x:Name="NoisePanel" Padding="8,6" CornerRadius="{DynamicResource MelangeControlCornerRadius}"
                   Background="{DynamicResource MelangeSurfaceRaisedBrush}" IsVisible="{Binding NoiseRows.Count, FallbackValue=False}">

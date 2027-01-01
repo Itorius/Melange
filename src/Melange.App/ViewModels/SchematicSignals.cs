@@ -19,6 +19,9 @@ public enum SignalUse
     /// <summary>The voltage of a net, or between two.</summary>
     Voltage,
 
+    /// <summary>What a transfer function can have as its output: a voltage, or the current of a voltage source.</summary>
+    Output,
+
     /// <summary>A voltage or current source, by its name.</summary>
     Source,
 
@@ -53,6 +56,7 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
         return use switch
         {
             SignalUse.Voltage => [.. Voltages(map)],
+            SignalUse.Output => [.. Voltages(map), .. elements.Where(IsVoltageSource).Select(e => $"I({e.DisplayName})")],
             SignalUse.Source => [.. elements.Where(e => e.Path.IsRoot && IsSource(e)).Select(e => e.DisplayName), DcSweep.Temperature],
             SignalUse.Parameter => Parameters(),
             SignalUse.Adjustable => Adjustable(),
@@ -68,11 +72,12 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
         var map = Update();
         switch (editor.Sheet?.Find(id))
         {
-            case Wire or NetLabel or Port when use == SignalUse.Voltage || (use == SignalUse.Signal && !IsNoise):
+            case Wire or NetLabel or Port when use is SignalUse.Voltage or SignalUse.Output || (use == SignalUse.Signal && !IsNoise):
                 return editor.Checks?.NetOf(id) is { IsGround: false } net && map.NodeOf(editor.Path, net.Key) is { } node ? $"V({node.DisplayName})" : null;
             case ComponentInstance when map.ElementOf(editor.Path, id) is { } element:
                 return use switch
                 {
+                    SignalUse.Output => IsVoltageSource(element) ? $"I({element.DisplayName})" : null,
                     SignalUse.Source => element.Path.IsRoot && IsSource(element) ? element.DisplayName : null,
                     SignalUse.Adjustable => Adjustable().Contains(element.DisplayName, StringComparer.OrdinalIgnoreCase) ? element.DisplayName : null,
                     SignalUse.Signal when IsNoise => AddsNoise(element) ? $"V({element.DisplayName})" : null,
@@ -99,6 +104,7 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
             SignalUse.Source => "Click a voltage or current source to use it. Esc to cancel.",
             SignalUse.Adjustable => "Click a part whose value may change. Esc to cancel.",
             SignalUse.Voltage => "Click a wire or label to use its voltage. Esc to cancel.",
+            SignalUse.Output => "Click a wire or label to use its voltage, a voltage source to use its current. Esc to cancel.",
             _ when IsNoise => "Click a part to use the noise it adds. Esc to cancel.",
             _ => "Click a wire or label to use its voltage, a part to use its current. Esc to cancel.",
         };
@@ -153,6 +159,9 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
     private string Prefix(ElementInfo element) => _definitions.GetValueOrDefault(element.Component)?.SpicePrefix ?? "";
 
     private bool IsSource(ElementInfo element) => Prefix(element) is "V" or "I";
+
+    /// <summary>A voltage source at the top level.</summary>
+    private bool IsVoltageSource(ElementInfo element) => element.Path.IsRoot && Prefix(element) is "V";
 
     private bool AddsNoise(ElementInfo element) => Prefix(element) is "R" or "D" or "Q" or "M" or "J" or "X";
 

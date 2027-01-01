@@ -39,7 +39,7 @@ public sealed record ProjectFileContent(
 public static class ProjectSerializer
 {
     public const string Format = "melange.project";
-    public const int Version = 3;
+    public const int Version = 4;
 
     private static readonly HashSet<string> RootKeys = ["format", "version", "name", "sheets", "models", "parts", "profiles", "activeProfile", "plotLayouts", "expressions", "resultFiles", "simulator"];
     private static readonly HashSet<string> ProfileKeys = ["name", "analysis", "options", "saves", "sweeps", "tolerance", "measurements", "optimization", "compressWaveforms"];
@@ -60,8 +60,8 @@ public static class ProjectSerializer
             writer.WriteStartObject();
             writer.WriteString("format", Format);
 
-            // A project without anything new stays readable for older versions, which would leave the models and parts out of the circuit.
-            writer.WriteNumber("version", !content.PartPaths.IsEmpty ? Version : content.ModelsPath is null ? 1 : 2);
+            // A project without anything new stays readable for older versions, which would leave the models and parts out of the circuit and do not know the newer analyses.
+            writer.WriteNumber("version", content.Profiles.Exists(p => p.Analysis is TransferFunction) ? Version : !content.PartPaths.IsEmpty ? 3 : content.ModelsPath is null ? 1 : 2);
             writer.WriteString("name", content.Name);
 
             writer.WriteStartArray("sheets");
@@ -334,6 +334,11 @@ public static class ProjectSerializer
                 writer.WriteString("source", noise.Source);
                 WriteFrequencies(writer, noise.Sweep, noise.Points, noise.Start, noise.Stop, noise.Frequencies);
                 break;
+            case TransferFunction tf:
+                writer.WriteString("type", "tf");
+                writer.WriteString("output", tf.Output);
+                writer.WriteString("source", tf.Source);
+                break;
             case Tran tran:
                 writer.WriteString("type", "tran");
                 writer.WriteString("stop", Spice(tran.Stop.Value));
@@ -443,6 +448,9 @@ public static class ProjectSerializer
                 JsonFile.RequireInt(analysisJson, "points", analysisPath),
                 new Frequency(Number(analysisJson, "start", analysisPath)),
                 new Frequency(Number(analysisJson, "stop", analysisPath))),
+            "tf" => new TransferFunction(
+                JsonFile.RequireString(analysisJson, "output", analysisPath),
+                JsonFile.RequireString(analysisJson, "source", analysisPath)),
             "tran" => new Tran(
                 new Time(Number(analysisJson, "stop", analysisPath)),
                 OptionalTime(analysisJson, "step", analysisPath),

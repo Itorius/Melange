@@ -105,7 +105,7 @@ Designators (`R1`) are user-visible names, not identities. New and pasted parts 
 A rename (`RenameNet`) takes the other labels and ports along that are joined by the name, unless the user says not to.
 `NameChange` in `Melange.Application`, which a part's new designator goes through too, compares the nets and parts before
 and after by their keys, and changes what refers to them by name in the same undo step: measurements, swept sources, a
-noise analysis's output and source, saved signals, directives, and expressions in part
+noise analysis's and a transfer function's output and source, saved signals, directives, and expressions in part
 values. Named expressions and plot layouts are not undo steps; the session changes them along with it, and back. When
 another net or part still has the old name, what refers to it is left alone. The Inspector can also
 change just the name, for one rename at a time.

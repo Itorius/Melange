@@ -170,9 +170,9 @@ public static partial class NgspiceRawReader
             start = checked(start + points);
         }
 
-        // As in LTspice, steps of an operating point are points over the stepped value; of several, the one that changes in each step.
+        // As in LTspice, steps of an operating point or a transfer function are points over the stepped value; of several, the one that changes in each step.
         var scale = first.Scale is { } axis ? new ResultVector(axis.Name, axis.Kind, new JoinedStorage(parts.Select(p => p.Plot.Scale!.Storage)))
-            : parameters.Count > 1 && parameters[0].Count > 0 && parameters[0].Keys.First() is var name && first.Kind == AnalysisKind.OperatingPoint
+            : parameters.Count > 1 && parameters[0].Count > 0 && parameters[0].Keys.First() is var name && first.Kind is AnalysisKind.OperatingPoint or AnalysisKind.TransferFunction
                 ? new ResultVector(name, VectorKind.Other, new ArrayStorage([.. parts.Select(p => new Complex(parameters[p.Step][name], 0))], complex: false))
             : null;
         var vectors = first.Vectors.Select((v, i) => new ResultVector(v.Name, v.Kind, new JoinedStorage(parts.Select(p => p.Plot.Vectors[i].Storage)), v.Unit));
@@ -389,9 +389,9 @@ public static partial class NgspiceRawReader
         };
         var hasScale = kind is not (AnalysisKind.OperatingPoint or AnalysisKind.TransferFunction) && !name.StartsWith("integrated", StringComparison.Ordinal);
         var parts = kind == AnalysisKind.Noise ? NoiseParts(header.Variables.Select(v => v.Name)) : [];
-        var vectors = new List<ResultVector>();
+        var vectors = kind == AnalysisKind.TransferFunction ? TransferFunctionVectors.Of([.. header.Variables.Select(v => v.Name)], storages) : [];
         ResultVector? scale = null;
-        for (var i = 0; i < storages.Count; i++)
+        for (var i = 0; kind != AnalysisKind.TransferFunction && i < storages.Count; i++)
         {
             var (variable, type, _) = header.Variables[i];
             if (i == 0 && hasScale)
