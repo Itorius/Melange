@@ -125,6 +125,61 @@ public class NyquistPlotTests
     });
 
     [Fact]
+    public Task A_Smith_chart_has_impedances_as_its_grid_and_in_its_readout() => Headless.RunAsync(() =>
+    {
+        // 25 ohm and an inductor that is 50 ohm at f = 1, seen from 50 ohm: the circle of r = 0.5.
+        static Complex Reflection(double f) => (new Complex(25, 50 * f) - 50) / (new Complex(25, 50 * f) + 50);
+        var (window, plot) = Show(Make(Reflection, name: "S11"));
+        plot.Smith = new SmithChart([50, 75]);
+
+        Assert.True(plot.RealRange.Contains(-1) && plot.RealRange.Contains(1) && plot.ImaginaryRange.Contains(-1) && plot.ImaginaryRange.Contains(1));
+        var frame = plot.BuildFrame(plot.Bounds.Size);
+        Assert.Single(frame.Traces);
+        Assert.Empty(frame.XTicks);
+        Assert.Null(frame.Nyquist!.Critical);
+        Assert.Equal(["0", "∞", "0.2", "j0.2", "-j0.2"], frame.Nyquist.Smith!.Labels.Take(5).Select(l => l.Text));
+
+        // r = 1 goes through the middle, and the reactances end on the rim: j1 at the top.
+        var middle = At(plot, Complex.Zero);
+        Assert.Contains(frame.Nyquist.Smith.Lines, line => Enumerable.Range(0, line.Length / 2).Any(i => Math.Abs(line[2 * i] - middle.X) < 1 && Math.Abs(line[(2 * i) + 1] - middle.Y) < 1));
+        var top = frame.Nyquist.Smith.Labels.Single(l => l.Text == "j1").At;
+        Assert.True(Math.Abs(top.X - middle.X) < 1 && top.Y < At(plot, Complex.ImaginaryOne).Y);
+
+        using (var picture = (WriteableBitmap)window.CaptureRenderedFrame()!)
+        {
+            var at = At(plot, Reflection(1));
+            Assert.True(Pixels.IsNear(picture, at.X, at.Y, Colors.Red));
+        }
+
+        (plot.Cursor1, plot.ShowCursors) = (1, true);
+        Assert.Equal(["Cursor 1", "Re, Im at 1", "Impedance at 1", "SWR at 1", "Gain, phase at 1"], plot.Readout.Select(r => r.Label));
+        Assert.Equal("25 + j50 Ω", plot.Readout[2].Value);
+        Assert.Equal("4.26556", plot.Readout[3].Value);
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData("S11", 50.0)]
+    [InlineData("s22", 75.0)]
+    [InlineData("S33", 50.0)]
+    [InlineData("S10_10", 50.0)]
+    [InlineData("Sopt", 50.0)]
+    [InlineData("S21", null)]
+    [InlineData("S1_2", null)]
+    [InlineData("S11*2", null)]
+    [InlineData("V(out)", null)]
+    public void Only_reflections_have_an_impedance(string trace, double? reference) =>
+        Assert.Equal(reference, new SmithChart([50, 75]).ReferenceOf(trace));
+
+    [Fact]
+    public void Impedances_are_written_with_their_sign()
+    {
+        Assert.Equal("50 + j0 Ω", SmithChart.Text(SmithChart.ImpedanceOf(Complex.Zero, 50)));
+        Assert.Equal("0 - j50 Ω", SmithChart.Text(SmithChart.ImpedanceOf(-Complex.ImaginaryOne, 50)));
+        Assert.Equal("open", SmithChart.Text(SmithChart.ImpedanceOf(Complex.One, 50)));
+    }
+
+    [Fact]
     public Task Pointing_at_a_curve_tells_the_trace_and_the_frequency() => Headless.RunAsync(() =>
     {
         var trace = Make(LowPass);
@@ -186,14 +241,14 @@ public class NyquistPlotTests
 
     private static double[] Frequencies { get; } = [.. Enumerable.Range(0, 601).Select(i => Math.Pow(10, -3 + (i / 100.0)))];
 
-    private static PlotTrace Make(Func<double, Complex> response, int runs = 1)
+    private static PlotTrace Make(Func<double, Complex> response, int runs = 1, string name = "V(out)")
     {
         var frequencies = Enumerable.Repeat(Frequencies, runs).SelectMany(f => f).ToArray();
         var values = frequencies.Select(response).ToArray();
         var source = new TraceSamples(
             new ResultVector("frequency", VectorKind.Frequency, new CountingStorage(frequencies)),
-            new ResultVector("V(out)", VectorKind.Voltage, new ComplexStorage(values)), TraceQuantity.MagnitudeDb);
-        return new PlotTrace("V(out)", Colors.Red, MinMaxPyramid.Build(source, TestContext.Current.CancellationToken));
+            new ResultVector(name, name == "V(out)" ? VectorKind.Voltage : VectorKind.Other, new ComplexStorage(values)), TraceQuantity.MagnitudeDb);
+        return new PlotTrace(name, Colors.Red, MinMaxPyramid.Build(source, TestContext.Current.CancellationToken));
     }
 
     private static Point At(NyquistPlot plot, Complex value) => new(

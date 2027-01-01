@@ -70,7 +70,20 @@ internal static class PlotPainter
         }
 
         r.PushClip(area);
-        if (frame.Nyquist is { } behind)
+        if (frame.Nyquist is { Smith: { } smith } chart)
+        {
+            foreach (var line in smith.Lines)
+            {
+                r.DrawPolyline(line, theme.Grid, 1, dashed: false);
+            }
+
+            r.DrawPolyline(chart.UnitCircle, theme.Axis, 1, dashed: false);
+            foreach (var label in smith.Labels)
+            {
+                r.DrawText(label.Text, label.At - new Point(0, r.MeasureText(label.Text, FontSize).Height / 2), TextAnchor.TopCenter, theme.Foreground, FontSize);
+            }
+        }
+        else if (frame.Nyquist is { } behind)
         {
             // The axes through the origin, and the circle of gain 1.
             var (originX, originY) = (Snap(x.ToPixel(0)), Snap(y.ToPixel(0)));
@@ -137,6 +150,11 @@ internal static class PlotPainter
                 var top = Math.Max(area.Top, point.At.Y - size.Height - 8);
                 r.FillRectangle(new Rect(left, top, size.Width + 8, size.Height + 4), point.IsCursor ? theme.Cursor : theme.Background);
                 r.DrawText(point.Label, new Point(left + 4, top + 2), TextAnchor.TopLeft, point.IsCursor ? theme.Background : theme.Cursor, FontSize, bold: point.IsCursor);
+            }
+
+            if (marks.Smith is not null)
+            {
+                return;
             }
 
             r.DrawText("Re", new Point(area.Right - 6, area.Bottom - 18), TextAnchor.TopRight, theme.Foreground, FontSize);

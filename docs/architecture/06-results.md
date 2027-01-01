@@ -162,7 +162,12 @@ The decimation engine lives in `Melange.Results` (UI-free, unit-tested); the
   the same goes for `Y21` and `Z21`. A new run plots `S11` and `S21` in dB and degrees. With noise there is a second plot, "Noise
   figure": `NF` for the impedance of port 1 and the lowest possible, `NFmin`, in dB, and `Rn` in Ω; `Sopt` is the reflection that
   gives `NFmin`. The noise figure refers to the circuit's temperature (27 °C unless the profile sets it), not to the 290 K of the
-  IEEE. S-parameters have no measurements and no goals for the optimizer.
+  IEEE. ngspice has no noise figure for a circuit without noise. Measurements and goals of the
+  optimizer take the names too: `S21` is then in dB, as an AC value is, and a crossing of it is at a magnitude; `dB(S21)` crosses at
+  a level in dB.
+- **Smith chart:** S-parameters have one where AC results have a Nyquist plot, with the same curves and cursors (`NyquistPlot.Smith`,
+  `SmithGrid`). The grid is the impedance as a multiple of the port's. A cursor on a reflection, such as `S11`, also shows the
+  impedance in Ω, from the impedance of that port, and the standing wave ratio. `Y` and `Z` parameters are not drawn on it.
 - **Touchstone** (`Touchstone.Write`): S-parameters as `.s1p`, `.s2p` and so on, version 1, real and imaginary parts, in Hz, with the
   noise parameters of two ports of equal impedance. The format has one impedance for all ports, so a circuit with different ones is
   converted to that of port 1, with a comment in the file. A sweep gives a file for each selected step.

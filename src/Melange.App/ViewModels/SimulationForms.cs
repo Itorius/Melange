@@ -374,8 +374,13 @@ public sealed class MeasurementFormViewModel : FormViewModel
 
     private static readonly string[] Edges = ["Rising", "Falling", "Either way"];
 
-    public MeasurementFormViewModel(Measurement measurement)
+    private readonly string _signal;
+
+    /// <param name="measurement">The measurement.</param>
+    /// <param name="signal">What a field for a signal starts with.</param>
+    public MeasurementFormViewModel(Measurement measurement, string signal = "V(out)")
     {
+        _signal = signal;
         Remember("name", measurement.Name);
         switch (measurement)
         {
@@ -457,7 +462,7 @@ public sealed class MeasurementFormViewModel : FormViewModel
 
     private IEnumerable<FieldViewModel> CrossingFields(string prefix, string what) =>
     [
-        new($"{prefix}.vector", $"{what}: signal", FieldKind.Text, TextOf($"{prefix}.vector", "V(out)")) { Signal = SignalUse.Signal },
+        new($"{prefix}.vector", $"{what}: signal", FieldKind.Text, TextOf($"{prefix}.vector", _signal)) { Signal = SignalUse.Signal },
         new($"{prefix}.level", $"{what}: crosses", FieldKind.Number, TextOf($"{prefix}.level", "0")),
         new($"{prefix}.edge", $"{what}: going", FieldKind.Choice, TextOf($"{prefix}.edge", "Rising"), choices: Edges),
         new($"{prefix}.count", $"{what}: which crossing", FieldKind.Occurrence, TextOf($"{prefix}.count", "1"), hint: "1 for the first, or last"),
@@ -474,14 +479,14 @@ public sealed class MeasurementFormViewModel : FormViewModel
         {
             ValueAt =>
             [
-                new FieldViewModel("vector", "Signal", FieldKind.Text, TextOf("vector", "V(out)")) { Signal = SignalUse.Signal },
+                new FieldViewModel("vector", "Signal", FieldKind.Text, TextOf("vector", _signal)) { Signal = SignalUse.Signal },
                 new FieldViewModel("at", "At", FieldKind.Number, TextOf("at"), optional: true, hint: "Time, frequency or sweep value; empty for an operating point"),
             ],
-            ValueWhen => [new FieldViewModel("vector", "Signal", FieldKind.Text, TextOf("vector", "V(out)")) { Signal = SignalUse.Signal }, .. CrossingFields("when", "When")],
+            ValueWhen => [new FieldViewModel("vector", "Signal", FieldKind.Text, TextOf("vector", _signal)) { Signal = SignalUse.Signal }, .. CrossingFields("when", "When")],
             Interval => [.. CrossingFields("trig", "From"), .. CrossingFields("targ", "To")],
             _ =>
             [
-                new FieldViewModel("vector", "Signal", FieldKind.Text, TextOf("vector", "V(out)")) { Signal = SignalUse.Signal },
+                new FieldViewModel("vector", "Signal", FieldKind.Text, TextOf("vector", _signal)) { Signal = SignalUse.Signal },
                 new FieldViewModel("from", "From", FieldKind.Number, TextOf("from"), optional: true, hint: "From the start"),
                 new FieldViewModel("to", "To", FieldKind.Number, TextOf("to"), optional: true, hint: "To the end"),
             ],

@@ -50,7 +50,7 @@ public sealed class ProfileResults : IDisposable
         Finished = finished;
         SourceMap = sourceMap ?? SourceMap.Empty;
         var pyramids = new PyramidCache();
-        Plots = [.. dataset.Plots.Select(p => new PlotViewModel(p, pyramids) { Tolerance = tolerance })];
+        Plots = [.. dataset.Plots.Select(p => new PlotViewModel(p, pyramids) { Tolerance = tolerance, PortImpedances = dataset.PortImpedances })];
     }
 
     /// <summary>The profile that ran; the file's name for a result file.</summary>

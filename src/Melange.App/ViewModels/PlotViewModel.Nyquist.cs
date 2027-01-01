@@ -1,4 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Melange.Controls.Plotting;
+using Melange.Results;
 
 namespace Melange.App.ViewModels;
 
@@ -12,10 +14,23 @@ public sealed partial class PlotViewModel
     [NotifyPropertyChangedFor(nameof(CanShowBand))]
     [NotifyPropertyChangedFor(nameof(SpreadText))]
     [NotifyPropertyChangedFor(nameof(HasCriticalNote))]
+    [NotifyPropertyChangedFor(nameof(HasCriticalPoint))]
     public partial bool IsNyquist { get; set; }
 
     /// <summary>Whether the traces are drawn in the complex plane instead of over the frequency.</summary>
     public bool ShowsNyquist => IsNyquist && HasPhase;
+
+    /// <summary>The impedances of the ports of S-parameters, which the grid of their Smith chart is about; empty when not known.</summary>
+    public IReadOnlyList<double> PortImpedances { get; init; } = [];
+
+    /// <summary>S-parameters in the complex plane are a Smith chart, and other results a Nyquist plot, for which this is null.</summary>
+    public SmithChart? Smith => Plot.Kind == AnalysisKind.SParameters ? field ??= new SmithChart(PortImpedances) : null;
+
+    /// <summary>What the complex plane is called for these results.</summary>
+    public string ComplexPlaneName => Smith is null ? "_Nyquist plot" : "S_mith chart";
+
+    /// <summary>Whether the Nyquist plot is shown, with the point that matters for stability.</summary>
+    public bool HasCriticalPoint => ShowsNyquist && Smith is null;
 
     /// <summary>Whether magnitude and phase are drawn over the frequency.</summary>
     public bool ShowsBode => HasPhase && !IsNyquist;
@@ -27,7 +42,7 @@ public sealed partial class PlotViewModel
     public double CriticalPoint => IsResponseInverted ? 1 : -1;
 
     /// <summary>Whether to say why +1 is marked and not -1.</summary>
-    public bool HasCriticalNote => ShowsNyquist && IsResponseInverted;
+    public bool HasCriticalNote => HasCriticalPoint && IsResponseInverted;
 
     /// <summary>What to say when <see cref="HasCriticalNote"/>.</summary>
     public string CriticalNote => "This loop gain was measured inverted, so the point to stay clear of is +1 instead of -1.";
@@ -45,8 +60,8 @@ public sealed partial class PlotViewModel
         foreach (var item in Legend)
         {
             item.AxisNote = item.IsHidden || _axes is not { } axes ? ""
-                : ShowsNyquist ? item.Vector.IsComplex ? "" : "not in a Nyquist plot"
-                : axes.Of(item) switch { Melange.Controls.Plotting.PlotAxis.Right => "right axis", Melange.Controls.Plotting.PlotAxis.Below => "below", _ => "" };
+                : ShowsNyquist ? !item.Vector.IsComplex || (Smith is not null && item.Vector.Unit.Length > 0) ? Smith is null ? "not in a Nyquist plot" : "not in a Smith chart" : ""
+                : axes.Of(item) switch { PlotAxis.Right => "right axis", PlotAxis.Below => "below", _ => "" };
         }
     }
 }

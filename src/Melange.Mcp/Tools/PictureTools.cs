@@ -35,7 +35,7 @@ internal sealed class PictureTools(ToolContext context)
     }
 
     [McpServerTool(Name = "render_plot", Title = "Draw plot", ReadOnly = true, OpenWorld = false)]
-    [Description("A picture of signals from a run. AC signals are drawn as magnitude over phase (a Bode plot), or in the complex plane (a Nyquist plot). Signals in up to three units get an axis each.")]
+    [Description("A picture of signals from a run. AC signals are drawn as magnitude over phase (a Bode plot), or in the complex plane (a Nyquist plot, and a Smith chart for S-parameters). Signals in up to three units get an axis each.")]
     public async Task<ContentBlock> RenderPlot(
         [Description("Signals such as V(out) or I(R1), or formulas such as V(out)/V(in).")] string[] signals,
         [Description("Where to start, on the x axis.")] double? from = null,
@@ -44,7 +44,7 @@ internal sealed class PictureTools(ToolContext context)
         [Description("The run, as get_run_status names it; the newest when left out.")] string? run = null,
         [Description("The plot, when the run has several; the first when left out.")] string? plot = null,
         [Description("png or svg.")] string format = "png",
-        [Description("Draw AC signals as a Nyquist plot. from and to are then the lowest and highest frequency; a loop gain that is large at low frequencies hides what happens around -1 unless from leaves those out.")] bool nyquist = false)
+        [Description("Draw AC signals as a Nyquist plot, and S-parameters such as S11 as a Smith chart. from and to are then the lowest and highest frequency; a loop gain that is large at low frequencies hides what happens around -1 unless from leaves those out.")] bool nyquist = false)
     {
         RequireFormat(format);
         if (signals is not { Length: > 0 })
@@ -168,11 +168,17 @@ internal sealed class PictureTools(ToolContext context)
             throw new ToolException("There are no points between these frequencies.");
         }
 
-        var isInverted = FrequencyResponse.Measure(scale, vectors[0], steps).Any(r => r.IsInverted && (r.PhaseMargin ?? r.GainMargin) is not null);
-        var title = $"{context.Session.Project.Name} - {results.Run.Profile} Nyquist";
-        var picture = await context.Host.InvokeAsync(() => new NyquistPlot { Traces = traces, CriticalPoint = isInverted ? 1 : -1 }.ToPicture(title, legend,
+        var smith = results.Plot.Kind == AnalysisKind.SParameters ? new SmithChart(results.PortImpedances) : null;
+        if (smith is not null && vectors.Find(v => v.Unit.Length > 0) is { } withUnit)
+        {
+            throw new ToolException($"{withUnit.Name} is in {withUnit.Unit}, and a Smith chart shows reflections such as S11.");
+        }
+
+        var isInverted = smith is null && FrequencyResponse.Measure(scale, vectors[0], steps).Any(r => r.IsInverted && (r.PhaseMargin ?? r.GainMargin) is not null);
+        var title = $"{context.Session.Project.Name} - {results.Run.Profile} {(smith is null ? "Nyquist" : "Smith chart")}";
+        var picture = await context.Host.InvokeAsync(() => new NyquistPlot { Smith = smith, Traces = traces, CriticalPoint = isInverted ? 1 : -1 }.ToPicture(title, legend,
         [
-            "Faint: at negative frequencies. The dashed circle is a gain of 1",
+            smith is null ? "Faint: at negative frequencies. The dashed circle is a gain of 1" : "The grid is the impedance as a multiple of the port's",
             .. isInverted ? [$"{vectors[0].Name} was measured inverted, so the point to stay clear of is +1 instead of -1."] : Array.Empty<string>(),
         ])).ConfigureAwait(false);
         return Write(picture, format);

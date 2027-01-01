@@ -111,6 +111,27 @@ public class RfPortTests
     }
 
     [Fact]
+    public void Measurements_are_kept_for_ngspice_and_a_name_that_is_not_there_is_reported()
+    {
+        var (c, _) = Ports([], [("number", "2")]);
+        var profile = Profile() with { Measurements = [new RangeMeasurement("worst", RangeStatistic.Max, "S11", 1e6), new ValueWhenMeasurement("cut", "dB(S21)", new Crossing("dB(S21)", -3, CrossingEdge.Fall))] };
+
+        var artifact = Write(c, profile);
+        Assert.Empty(artifact.Diagnostics);
+        Assert.Contains(".meas SP worst MAX S11 FROM=1meg\n", artifact.Text, StringComparison.Ordinal);
+        Assert.Contains(".meas SP cut FIND dB(S21) WHEN dB(S21)=-3 FALL=1\n", artifact.Text, StringComparison.Ordinal);
+
+        foreach (var name in new[] { "S31", "V(a)", "NF" })
+        {
+            var problem = Assert.Single(Write(c, Profile() with { Measurements = [new RangeMeasurement("m", RangeStatistic.Max, name)] }).Diagnostics);
+            Assert.Equal(NgspiceCodes.UnknownMeasureVector, problem.Code);
+            Assert.Contains("S11, S21, S12, S22", problem.Message, StringComparison.Ordinal);
+        }
+
+        Assert.Empty(Write(c, Profile(noise: true) with { Measurements = [new RangeMeasurement("m", RangeStatistic.Max, "NF")] }).Diagnostics);
+    }
+
+    [Fact]
     public void A_new_port_has_the_first_free_number()
     {
         var (_, ports) = Ports([("number", "1")], [("number", "3")]);

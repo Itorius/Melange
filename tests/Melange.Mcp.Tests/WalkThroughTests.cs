@@ -1,3 +1,4 @@
+using Melange.Results;
 using ModelContextProtocol.Protocol;
 
 namespace Melange.Mcp.Tests;
@@ -89,6 +90,35 @@ public class WalkThroughTests
         string[] real = ["mag(V(out))"];
         Assert.Contains("not complex", await agent.Fails("render_plot", new { signals = real, nyquist = true }), StringComparison.Ordinal);
         Assert.Contains("no points", await agent.Fails("render_plot", new { signals, nyquist = true, from = 1e15 }), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task S_parameters_are_drawn_as_a_Smith_chart()
+    {
+        static ResultVector Vector(string name, string unit, params double[] values) => new(name, VectorKind.Other, new Complexes(values), unit);
+        var result = new Plot("SP Analysis", AnalysisKind.SParameters, new ResultVector("frequency", VectorKind.Frequency, new Complexes([1e6, 2e6, 3e6])),
+            [Vector("S11", "", 0.1, 0.2, 0.3), Vector("Z11", "Ω", 50, 60, 70)], [new StepRange(0, 0, 3, new Dictionary<string, double>())], isComplex: true);
+        await using var agent = await Agent.StartAsync(new FakeBackend { ReadsResults = true, Results = _ => result });
+        await agent.BuildRcAsync();
+        await agent.Call("run_simulation");
+
+        string[] reflection = ["S11"];
+        var svg = Agent.Text(await agent.Raw("render_plot", new { signals = reflection, format = "svg", nyquist = true }));
+        Assert.Contains("Smith chart", svg, StringComparison.Ordinal);
+        Assert.Contains("impedance as a multiple", svg, StringComparison.Ordinal);
+        string[] impedance = ["Z11"];
+        Assert.Contains("reflections", await agent.Fails("render_plot", new { signals = impedance, nyquist = true }), StringComparison.Ordinal);
+    }
+
+    private sealed class Complexes(double[] values) : IVectorStorage
+    {
+        public int Length => values.Length;
+
+        public bool IsComplex => true;
+
+        public double GetReal(int index) => values[index];
+
+        public System.Numerics.Complex GetComplex(int index) => values[index];
     }
 
     [Fact]

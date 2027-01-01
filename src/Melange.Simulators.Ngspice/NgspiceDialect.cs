@@ -125,6 +125,20 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
             diagnostics.Add(Diagnostic.Warning(NgspiceCodes.UnknownSave, $"The saved vector {save} does not name a node of this circuit or a current ngspice can give."));
         }
 
+        if (profile.Analysis is SParameters rf)
+        {
+            var names = RfPorts.ResultNames(document.Elements.Count(RfPorts.IsPort), rf.Noise).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var measurement in MeasurementsOf(document, directives))
+            {
+                foreach (var vector in MeasurementCards.Vectors(measurement).Where(v => !Word().Matches(v).Any(w => names.Contains(w.Value)) || Word().Matches(v).Any(w => Parameter().IsMatch(w.Value) && !names.Contains(w.Value))))
+                {
+                    diagnostics.Add(Diagnostic.Warning(NgspiceCodes.UnknownMeasureVector, $"Measurement {measurement.Name} uses {vector}, which these S-parameters do not have. They have {string.Join(", ", names.Take(4))}{(names.Count > 4 ? " and so on" : "")}."));
+                }
+            }
+
+            return diagnostics;
+        }
+
         foreach (var measurement in MeasurementsOf(document, directives))
         {
             foreach (var vector in MeasurementCards.Vectors(measurement).Where(v => profile.Analysis is Noise ? MapResult(document, v) is null : signals.Find(v) is null))
@@ -405,6 +419,14 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
             }
         }
     }
+
+    /// <summary>The names in an expression.</summary>
+    [GeneratedRegex(@"[A-Za-z]\w*")]
+    private static partial Regex Word();
+
+    /// <summary>The name of an S-, Y- or Z-parameter.</summary>
+    [GeneratedRegex(@"\A[SYZ]\d+(_\d+)?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Parameter();
 
     private static IEnumerable<NetlistElement> Elements(NetlistDocument document) =>
         document.Elements.Concat(document.Subcircuits.SelectMany(s => s.Elements));

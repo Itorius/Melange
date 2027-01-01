@@ -23,6 +23,15 @@ public static partial class SParameterVectors
     public static string Name(char kind, int to, int from) =>
         string.Create(CultureInfo.InvariantCulture, $"{kind}{to}{(to > 9 || from > 9 ? "_" : "")}{from}");
 
+    /// <summary>The port whose reflection a vector is: 1 for <c>S11</c>, and for the source that gives the lowest noise; null for the others.</summary>
+    public static int? ReflectionPort(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return name.Equals(OptimumSource, StringComparison.OrdinalIgnoreCase) ? 1
+            : Reflection().Match(name) is { Success: true } match ? int.Parse(match.Groups["port"].ValueSpan, CultureInfo.InvariantCulture)
+            : null;
+    }
+
     /// <summary>How many ports the results are of; 0 when they have no S-parameters.</summary>
     public static int PortCount(Plot plot)
     {
@@ -68,6 +77,9 @@ public static partial class SParameterVectors
 
     [GeneratedRegex(@"\A(?:v\()?(?<kind>[SYZ])_(?<to>\d{1,4})_(?<from>\d{1,4})\)?\z", RegexOptions.CultureInvariant)]
     private static partial Regex Parameter();
+
+    [GeneratedRegex(@"\AS(?:(?<port>[1-9])\k<port>|(?<port>\d{2,4})_\k<port>)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Reflection();
 
     private sealed class RealPartStorage(IVectorStorage values) : IVectorStorage
     {

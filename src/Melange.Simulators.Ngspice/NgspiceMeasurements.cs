@@ -1,5 +1,6 @@
 using System.Numerics;
 using Melange.Analysis;
+using Melange.Netlist;
 using Melange.Results;
 using Melange.Results.Expressions;
 using Melange.Results.Measurements;
@@ -8,7 +9,8 @@ namespace Melange.Simulators.Ngspice;
 
 /// <summary>
 /// Takes measurements from results, as LTspice's <c>.meas</c> defines them: averages are over the axis, between samples a signal
-/// is a straight line, and AC values are in dB with a phase. What cannot be measured, such as a crossing that does not happen,
+/// is a straight line, and AC values are in dB with a phase. S-parameters are like AC values, but a real expression of them, such as
+/// <c>dB(S21)</c>, stays as it is. What cannot be measured, such as a crossing that does not happen,
 /// has no value.
 /// </summary>
 internal static class NgspiceMeasurements
@@ -18,6 +20,10 @@ internal static class NgspiceMeasurements
 
     public static IEnumerable<MeasuredValue> Evaluate(Plot plot, IEnumerable<Measurement> measurements) =>
         measurements.SelectMany(m => plot.Steps.Select(s => Evaluate(plot, m, s) with { Step = plot.IsStepped ? s.Index : null }));
+
+    /// <summary>The measurements of S-parameters, each from the plot that has its signal: the noise figure is in one of its own.</summary>
+    public static IEnumerable<MeasuredValue> Evaluate(IReadOnlyList<Plot> plots, IEnumerable<Measurement> measurements) =>
+        measurements.SelectMany(m => Evaluate(plots.FirstOrDefault(p => p.Kind == plots[0].Kind && MeasurementCards.Vectors(m).All(v => Signal.Find(p, v) is not null)) ?? plots[0], [m]));
 
     private static MeasuredValue Evaluate(Plot plot, Measurement measurement, StepRange step)
     {
@@ -34,27 +40,27 @@ internal static class NgspiceMeasurements
                     RangeStatistic.PeakToPeak => part.Y.Max(part.Size) - part.Y.Min(part.Size),
                     _ when plot.Kind == AnalysisKind.Noise => Math.Sqrt(NoiseSummary.Power(part.X, [.. part.Y.Select(y => y.Real)])),
                     _ => part.Integral,
-                }, null);
+                }, null, part.IsComplex);
             case ValueAtMeasurement { At: null } at when Signal.Read(plot, at.Vector, step) is { Y.Length: > 0 } signal:
-                return Value(signal.Y[0], null);
-            case ValueAtMeasurement { At: { } point } at when Signal.Read(plot, at.Vector, step)?.At(point) is { } value:
-                return Value(value, point);
-            case ValueWhenMeasurement found when Signal.Read(plot, found.When.Vector, step)?.Find(found.When) is { } x && Signal.Read(plot, found.Vector, step)?.At(x) is { } value:
-                return Value(value, x);
+                return Value(signal.Y[0], null, signal.IsComplex);
+            case ValueAtMeasurement { At: { } point } at when Signal.Read(plot, at.Vector, step) is { } signal && signal.At(point) is { } value:
+                return Value(value, point, signal.IsComplex);
+            case ValueWhenMeasurement found when Signal.Read(plot, found.When.Vector, step)?.Find(found.When) is { } x && Signal.Read(plot, found.Vector, step) is { } signal && signal.At(x) is { } value:
+                return Value(value, x, signal.IsComplex);
             case IntervalMeasurement interval when Signal.Read(plot, interval.Trigger.Vector, step)?.Find(interval.Trigger) is { } from && Signal.Read(plot, interval.Target.Vector, step)?.Find(interval.Target) is { } to:
                 return failed with { Value = to - from };
             default:
                 return failed;
         }
 
-        MeasuredValue Value(Complex value, double? at)
+        MeasuredValue Value(Complex value, double? at, bool isComplex)
         {
-            if (!Complex.IsFinite(value) || (plot.IsComplex && value == Complex.Zero))
+            if (!Complex.IsFinite(value) || (isComplex && value == Complex.Zero))
             {
                 return failed with { At = at };
             }
 
-            return plot.IsComplex
+            return isComplex
                 ? new MeasuredValue(measurement.Name, null, 20 * Math.Log10(value.Magnitude), at, value.Phase * 180 / Math.PI)
                 : new MeasuredValue(measurement.Name, null, value.Real, at);
         }
@@ -63,9 +69,12 @@ internal static class NgspiceMeasurements
     /// <summary>A signal along a rising axis.</summary>
     private sealed record Signal(double[] X, Complex[] Y, bool IsComplex)
     {
+        public static ResultVector? Find(Plot plot, string name) =>
+            plot.Find(name) ?? (TraceExpression.TryParse(name, plot, out var expression, out _) ? expression!.Vector : null);
+
         public static Signal? Read(Plot plot, string name, StepRange step)
         {
-            var vector = plot.Find(name) ?? (TraceExpression.TryParse(name, plot, out var expression, out _) ? expression!.Vector : null);
+            var vector = Find(plot, name);
             if (vector is null || step.Count == 0)
             {
                 return null;
@@ -80,7 +89,7 @@ internal static class NgspiceMeasurements
                 Array.Reverse(y);
             }
 
-            return new Signal(x, y, plot.IsComplex);
+            return new Signal(x, y, plot.Kind == AnalysisKind.SParameters ? vector.IsComplex : plot.IsComplex);
         }
 
         /// <summary>What sorts values and crosses a level: the magnitude of a complex value.</summary>

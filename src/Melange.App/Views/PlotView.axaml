@@ -251,7 +251,7 @@
                         IsChecked="{Binding StackedAxes, FallbackValue=False}" cmd:Cmd.Id="plot.toggleBodePanes">
             <mc:Icon Data="{StaticResource Icon.Rows2}" />
           </ToggleButton>
-          <Button Classes="icon" x:Name="CriticalPointButton" IsVisible="{Binding ShowsNyquist, FallbackValue=False}" cmd:Cmd.Id="plot.zoomToCriticalPoint">
+          <Button Classes="icon" x:Name="CriticalPointButton" IsVisible="{Binding HasCriticalPoint, FallbackValue=False}" cmd:Cmd.Id="plot.zoomToCriticalPoint">
             <mc:Icon Data="{StaticResource Icon.LocateFixed}" />
           </Button>
           <ToggleButton Classes="icon" x:Name="NyquistToggle" IsVisible="{Binding HasPhase, FallbackValue=False}"
@@ -360,7 +360,7 @@
                            Y3Unit="{Binding Y3Unit, FallbackValue=''}"
                            XUnit="{Binding XUnit, FallbackValue=''}" YUnit="{Binding YUnit, FallbackValue=''}"
                            Message="{Binding Message, FallbackValue={x:Null}}" />
-        <plot:NyquistPlot x:Name="Nyquist" IsVisible="{Binding ShowsNyquist, FallbackValue=False}" Traces="{Binding Traces, FallbackValue={x:Null}}"
+        <plot:NyquistPlot x:Name="Nyquist" Smith="{Binding Smith, FallbackValue={x:Null}}" IsVisible="{Binding ShowsNyquist, FallbackValue=False}" Traces="{Binding Traces, FallbackValue={x:Null}}"
                           ShowCursors="{Binding ShowCursors, FallbackValue=False}"
                           Cursor1="{Binding #Plot.Cursor1, Mode=TwoWay}" Cursor2="{Binding #Plot.Cursor2, Mode=TwoWay}"
                           CriticalPoint="{Binding CriticalPoint, FallbackValue=-1}"

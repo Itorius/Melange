@@ -38,11 +38,15 @@ public sealed class OptimizationGoalFormViewModel : FormViewModel
     private static readonly string[] Quantities = ["Measurement", "Upper cutoff", "Lower cutoff", "Gain at", "Peak gain", "Unity gain", "Phase margin", "Gain margin"];
     private static readonly string[] Comparisons = ["Equal to", "At most", "At least"];
 
+    private readonly string _signal;
     private GoalQuantity _quantity;
 
-    public OptimizationGoalFormViewModel(OptimizationGoal goal)
+    /// <param name="goal">The goal.</param>
+    /// <param name="signal">The signal a goal for the response starts with.</param>
+    public OptimizationGoalFormViewModel(OptimizationGoal goal, string signal = "V(out)")
     {
         ArgumentNullException.ThrowIfNull(goal);
+        _signal = signal;
         Remember(goal.Quantity == GoalQuantity.Measurement ? "measurement" : "of", goal.Of);
         Remember("at", Format(goal.At ?? 1e3));
         Remember("comparison", Comparisons[(int)goal.Comparison]);
@@ -57,6 +61,7 @@ public sealed class OptimizationGoalFormViewModel : FormViewModel
         ArgumentNullException.ThrowIfNull(profile);
         return profile.Analysis is Ac
             ? new OptimizationGoal(GoalQuantity.UpperCutoff, "V(out)", GoalComparison.Equal, 10e3)
+            : profile.Analysis is SParameters ? new OptimizationGoal(GoalQuantity.UpperCutoff, "S21", GoalComparison.Equal, 100e6)
             : new OptimizationGoal(GoalQuantity.Measurement, profile.Measurements.FirstOrDefault()?.Name ?? "m1", GoalComparison.Equal, 1);
     }
 
@@ -121,7 +126,7 @@ public sealed class OptimizationGoalFormViewModel : FormViewModel
             new FieldViewModel("quantity", "Goal for", FieldKind.Choice, text, choices: Quantities),
             quantity == GoalQuantity.Measurement
                 ? new FieldViewModel("measurement", "Measurement", FieldKind.Text, TextOf("measurement", "m1"), hint: "The name of one on the Measure tab") { Signal = SignalUse.Measurement }
-                : new FieldViewModel("of", "Signal", FieldKind.Text, TextOf("of", "V(out)"), hint: "Such as V(out), or V(out)/V(in)") { Signal = SignalUse.Signal },
+                : new FieldViewModel("of", "Signal", FieldKind.Text, TextOf("of", _signal), hint: _signal == "S21" ? "Such as S21 for the gain, or S11 for the reflection" : "Such as V(out), or V(out)/V(in)") { Signal = SignalUse.Signal },
             .. quantity == GoalQuantity.GainAt ? [new FieldViewModel("at", "Frequency", FieldKind.Number, TextOf("at"), Unit.Hertz)] : Array.Empty<FieldViewModel>(),
             new FieldViewModel("comparison", "Should be", FieldKind.Choice, comparison, choices: Comparisons),
             new FieldViewModel("target", TargetLabel(quantity), FieldKind.Number, target ?? TextOf("target"), UnitOf(quantity)),

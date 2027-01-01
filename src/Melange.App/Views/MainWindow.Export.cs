@@ -208,7 +208,7 @@ public sealed partial class MainWindow
             { } run => $"{Editor.ProjectName} - {run.Profile}",
             null => "Plot",
         };
-        return plot.IsSpectrum ? name + " spectrum" : plot.ShowsNyquist ? name + " Nyquist" : name;
+        return plot.IsSpectrum ? name + " spectrum" : plot.ShowsNyquist ? name + (plot.Smith is null ? " Nyquist" : " Smith chart") : name;
     }
 
     private async Task<string?> PickAsync(string title, string name, IReadOnlyList<ExportFileType> types)

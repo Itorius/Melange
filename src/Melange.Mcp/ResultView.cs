@@ -27,6 +27,9 @@ internal sealed class ResultView : IDisposable
 
     public Plot Plot { get; }
 
+    /// <summary>The impedances of the RF ports, in the order of their numbers.</summary>
+    public IReadOnlyList<double> PortImpedances => _dataset.PortImpedances;
+
     public static ResultView Open(ToolContext context, string? run, string? plot)
     {
         var info = context.Runs.Find(context.Folder, run);

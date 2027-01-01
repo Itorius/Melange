@@ -30,7 +30,7 @@ public sealed partial class PlotViewModel
     [
         .. ShowsBode && !StackedAxes ? ["Dashed: phase, on the right axis"] : Array.Empty<string>(),
         .. !HasPhase && Legend.Where(v => v.AxisNote.StartsWith("right", StringComparison.Ordinal)).Select(v => v.DisplayName).ToList() is { Count: > 0 } right ? [$"On the right axis: {string.Join(", ", right)}"] : Array.Empty<string>(),
-        .. ShowsNyquist ? ["Faint: at negative frequencies. The dashed circle is a gain of 1"] : Array.Empty<string>(),
+        .. HasCriticalPoint ? ["Faint: at negative frequencies. The dashed circle is a gain of 1"] : ShowsNyquist ? ["The grid is the impedance as a multiple of the port's"] : Array.Empty<string>(),
         .. HasCriticalNote ? [CriticalNote] : Array.Empty<string>(),
         .. IsToleranceRun ? [SpreadText] : Array.Empty<string>(),
         .. ComparisonNote is { } note ? [note] : Array.Empty<string>(),
@@ -41,7 +41,7 @@ public sealed partial class PlotViewModel
 
     /// <summary>
     /// Writes what is shown now as CSV: every sample of the plotted traces, not only those in view, or the table of values.
-    /// Of a Nyquist plot, the real and imaginary parts instead of magnitude and phase.
+    /// Of a Nyquist plot or Smith chart, the real and imaginary parts instead of magnitude and phase.
     /// What to write is fixed at once, on the UI thread; the action can run on any other.
     /// </summary>
     public Action<Stream> PrepareCsv()

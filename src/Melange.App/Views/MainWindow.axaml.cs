@@ -147,7 +147,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         Commands.Handle(AppCommands.ToggleNyquist, new RelayCommand(
             () => ActivePlot!.IsNyquist = !ActivePlot.IsNyquist,
             () => ActivePlot?.HasPhase == true));
-        _zoomToCriticalPoint = new RelayCommand(() => ActivePlotView?.ZoomToCriticalPoint(), () => ActivePlot?.HasPhase == true);
+        _zoomToCriticalPoint = new RelayCommand(() => ActivePlotView?.ZoomToCriticalPoint(), () => ActivePlot is { HasPhase: true, Smith: null });
         Commands.Handle(AppCommands.ZoomToCriticalPoint, _zoomToCriticalPoint);
         Commands.Handle(AppCommands.ToggleSpectrum, new RelayCommand(
             () => ActivePlot!.IsSpectrum = !ActivePlot.IsSpectrum,

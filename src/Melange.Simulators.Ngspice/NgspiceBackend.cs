@@ -86,7 +86,7 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
             return new Dataset(dataset.Path, dataset.Title, dataset.Plots, () => dataset.DataReads, dataset)
             {
                 PortImpedances = impedances,
-                Measurements = measurements.Count == 0 ? [] : [.. NgspiceMeasurements.Evaluate(dataset.Plots[0], measurements)],
+                Measurements = measurements.Count == 0 ? [] : [.. NgspiceMeasurements.Evaluate(dataset.Plots, measurements)],
             };
         }
         catch

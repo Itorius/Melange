@@ -29,6 +29,17 @@ public static class RfPorts
     public static string? ImpedanceOf(NetlistElement element) =>
         IsPort(element) && element.Definition.ValueOf(ImpedanceParameter, element.Properties) is { } value ? element.Definition.SpiceText(ImpedanceParameter, value) : null;
 
+    /// <summary>
+    /// The names of the results of S-parameters, the likeliest first: <c>S11</c>, <c>S21</c>, and for the noise figure <c>NF</c>,
+    /// <c>NFmin</c> and <c>Rn</c>; then the admittances and impedances.
+    /// </summary>
+    public static IReadOnlyList<string> ResultNames(int ports, bool noise)
+    {
+        var numbers = Enumerable.Range(1, ports).ToList();
+        IEnumerable<string> Of(char kind) => numbers.SelectMany(from => numbers.Select(to => string.Create(CultureInfo.InvariantCulture, $"{kind}{to}{(to > 9 || from > 9 ? "_" : "")}{from}")));
+        return [.. Of('S'), .. noise ? ["NF", "NFmin", "Rn"] : Array.Empty<string>(), .. Of('Y'), .. Of('Z')];
+    }
+
     /// <summary>What keeps S-parameters from being measured: no ports, and those with a repeated or missing number, without an impedance or inside a block.</summary>
     public static IEnumerable<Diagnostic> Problems(NetlistDocument document, SParameters analysis)
     {

@@ -422,7 +422,7 @@ public sealed partial class PlotViewModel : ObservableObject
                 .Where(n => !IsStepped || steps.Any(s => s.Step.Index == n.Step.Index))
                 .Select(n => NoiseRow.Of(IsStepped ? Steps[n.Step.Index].Label : "", n, v => Find(v.Name)?.DisplayName ?? v.Name))];
             Response = !ShowCursors ? [] : [.. measured.Select((r, i) => ResponseRow.Of(IsStepped ? steps[i].Label : "", r))];
-            IsResponseInverted = measured.Any(r => r.IsInverted && (r.PhaseMargin ?? r.GainMargin) is not null);
+            IsResponseInverted = Smith is null && measured.Any(r => r.IsInverted && (r.PhaseMargin ?? r.GainMargin) is not null);
         }
     }
 

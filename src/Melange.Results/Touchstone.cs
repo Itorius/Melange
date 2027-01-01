@@ -122,11 +122,23 @@ public static class Touchstone
             return;
         }
 
-        writer.WriteLine("! Noise: frequency, lowest noise figure in dB, best source reflection (magnitude, angle), noise resistance / R");
+        var hasHeader = false;
         var (range, other) = (plot.Steps[step], noise.Steps[step]);
         for (var i = 0; i < Math.Min(range.Count, other.Count); i++)
         {
+            // ngspice has no numbers for a circuit without noise.
             var source = optimum.GetComplex(range.Start + i);
+            if (!Complex.IsFinite(source) || !double.IsFinite(minimum[other.Start + i]) || !double.IsFinite(resistance[other.Start + i]))
+            {
+                continue;
+            }
+
+            if (!hasHeader)
+            {
+                hasHeader = true;
+                writer.WriteLine("! Noise: frequency, lowest noise figure in dB, best source reflection (magnitude, angle), noise resistance / R");
+            }
+
             writer.WriteLine($"{Text(plot.Scale![range.Start + i])} {Text(minimum[other.Start + i])} {Text(source.Magnitude)} {Text(source.Phase * 180 / Math.PI)} {Text(resistance[other.Start + i] / reference)}");
         }
     }

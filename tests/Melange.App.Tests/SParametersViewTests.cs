@@ -1,14 +1,17 @@
 using System.Numerics;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Melange.Analysis;
+using Melange.App.Commands;
 using Melange.App.Services;
 using Melange.App.ViewModels;
 using Melange.App.Views;
 using Melange.Application;
 using Melange.Application.Notifications;
+using Melange.Controls.Plotting;
 using Melange.Controls.Schematic;
 using Melange.Core.Geometry;
 using Melange.Core.Units;
@@ -54,7 +57,14 @@ public sealed class SParametersViewTests : IDisposable
 
         window.Simulation.AddProfileCommand.Execute(AnalysisFormViewModel.SParametersType);
         Assert.Equal(new SParameters(AcSweepType.Decade, 100, new Frequency(1e6), new Frequency(1e9)), window.Editor.Session.ActiveProfile!.Analysis);
-        Assert.False(window.Simulation.CanMeasure);
+        Assert.True(window.Simulation.CanMeasure);
+        window.Simulation.AddMeasurementCommand.Execute(null);
+        window.Simulation.AddGoalCommand.Execute(null);
+        Assert.Equal(new RangeMeasurement("m1", RangeStatistic.Max, "S21"), Assert.Single(window.Editor.Session.ActiveProfile!.Measurements));
+        Assert.Equal(new OptimizationGoal(GoalQuantity.UpperCutoff, "S21", GoalComparison.Equal, 100e6), Assert.Single(window.Editor.Session.ActiveProfile!.Optimization!.Goals));
+        var signal = window.Simulation.Measurements[0].Fields.Single(f => f.Key == "vector");
+        Assert.Equal(["S11", "S21", "S12", "S22", "dB(S11)"], signal.Signals!.Names(SignalUse.Signal).Take(5));
+        Assert.False(signal.CanPick);
 
         await window.Run.RunCommand.ExecuteAsync(null);
         var plot = window.Results.SelectedPlot!;
@@ -70,6 +80,23 @@ public sealed class SParametersViewTests : IDisposable
         using (var frame = (WriteableBitmap)window.CaptureRenderedFrame()!)
         {
             Screenshots.Save(frame, "s-parameters");
+        }
+
+        // In the complex plane they are a Smith chart, with the impedance under the cursor.
+        Assert.True(window.Commands.Execute(AppCommands.ToggleNyquist));
+        Assert.True(window.Commands.Execute(AppCommands.ToggleCursors));
+        window.Settle();
+        var chart = window.Named<NyquistPlot>("Nyquist");
+        Assert.True(chart.IsVisible);
+        Assert.NotNull(chart.Smith);
+        Assert.False(window.Named<Control>("CriticalPointButton").IsVisible);
+        Assert.False(window.Commands.Execute(AppCommands.ZoomToCriticalPoint));
+        Assert.Contains(chart.Readout, r => r.Label == "Impedance at 1" && r.Value.EndsWith('Ω'));
+        Assert.Equal("not in a Smith chart", plot.Legend.Single(v => v.Name.StartsWith('1')).AxisNote);
+        Assert.Equal("S_mith chart", plot.ComplexPlaneName);
+        using (var frame = (WriteableBitmap)window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(frame, "smith-chart");
         }
 
         // The next ports of the sheet are the third and the fourth.

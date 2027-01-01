@@ -326,7 +326,11 @@ public sealed class NgspiceRunTests : IDisposable
         Part("resistor", "R3", "mid", "0", ("value", "{R}"));
         var across = 100 * k / ((k * k) - 1);
 
-        using var data = Results(await RunAsync(new SimulationProfile("p", Rf(3, 1e6, 3e6, noise: true)) { Sweeps = [ParameterSweep.List(SweepTargetKind.Parameter, "R", [across, 1e9])] }));
+        using var data = Results(await RunAsync(new SimulationProfile("p", Rf(3, 1e6, 3e6, noise: true)) 
+        {
+            Sweeps = [ParameterSweep.List(SweepTargetKind.Parameter, "R", [across, 1e9])],
+            Measurements = [new RangeMeasurement("noise", RangeStatistic.Max, "NF"), new RangeMeasurement("loss", RangeStatistic.Min, "S21")],
+        }));
 
         Assert.Equal([50, 50], data.PortImpedances);
         var (plot, noise) = (data.Plots[0], data.Plots[1]);
@@ -339,6 +343,12 @@ public sealed class NgspiceRunTests : IDisposable
             Assert.Equal(1 / k, plot.Find("S12")!.GetComplex(i).Real, 1e-6);
             Assert.Equal(6, noise.Find("NF")![i], 1e-3);
         }
+
+        // The noise figure is in a plot of its own and in dB already.
+        var (noiseFigure, loss) = (data.Measurements.First(m => m.Name == "noise"), data.Measurements.First(m => m.Name == "loss"));
+        Assert.Equal((0, null), (noiseFigure.Step, noiseFigure.Phase));
+        Assert.Equal(6, noiseFigure.Value!.Value, 1e-3);
+        Assert.Equal(-6, loss.Value!.Value, 1e-3);
 
         // Without the one across, what is left is in series: S21 = 2 Z0 / (2 Z0 + R1 + R2).
         Assert.Equal(1 / (1 + ((k - 1) / (k + 1))), plot.Find("S21")!.GetComplex(3).Real, 1e-5);
@@ -368,6 +378,40 @@ public sealed class NgspiceRunTests : IDisposable
 
         // At f0, 1 / (s + 1)(s² + s + 1) turns by 135°.
         Assert.Equal(-135, plot.Find("S21")!.GetComplex(1).Phase * 180 / Math.PI, 0.1);
+    }
+
+    [Fact]
+    public async Task S_parameters_and_the_noise_figure_are_measured()
+    {
+        // A capacitor across the line sees 25 Ω, both ports in parallel, so 1 / (2π 25 Ω C) = 100 MHz.
+        Part("rfport", "V1", "in", "0", ("number", "1"));
+        Part("rfport", "V2", "in", "0", ("number", "2"));
+        Part("capacitor", "C1", "in", "0", ("value", (1 / (2 * Math.PI * 25 * 100e6)).ToString("R", CultureInfo.InvariantCulture)));
+
+        using var data = Results(await RunAsync(new SimulationProfile("p", new SParameters(AcSweepType.Decade, 200, new Frequency(1e6), new Frequency(1e9), true))
+        {
+            Measurements =
+            [
+                new ValueAtMeasurement("through", "S21", 100e6),
+                new ValueWhenMeasurement("cut", "dB(S21)", new Crossing("dB(S21)", 20 * Math.Log10(Math.Sqrt(0.5)), CrossingEdge.Fall)),
+                new RangeMeasurement("worst", RangeStatistic.Max, "S11", null, 100e6),
+                new ValueAtMeasurement("noise", "NF", 1e6),
+            ],
+        }));
+
+        var found = data.Measurements.ToDictionary(m => m.Name);
+        Assert.Equal(-3.0103, found["through"].Value!.Value, 0.01);
+        Assert.Equal(-45, found["through"].Phase!.Value, 0.1);
+        Assert.Equal(-3.0103, found["cut"].Value!.Value, 0.001);
+        Assert.Null(found["cut"].Phase);
+        Assert.Equal(100e6, found["cut"].At!.Value, 0.5e6);
+        Assert.Equal(-3.0103, found["worst"].Value!.Value, 0.02);
+
+        // ngspice has no number for the noise figure of a circuit without noise.
+        Assert.True(found["noise"].Failed);
+        using var file = new MemoryStream();
+        Touchstone.Write(file, data, 0, []);
+        Assert.DoesNotContain("NaN", System.Text.Encoding.UTF8.GetString(file.ToArray()), StringComparison.Ordinal);
     }
 
     [Fact]

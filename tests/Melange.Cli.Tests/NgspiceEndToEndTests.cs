@@ -34,6 +34,13 @@ public sealed class NgspiceEndToEndTests : IDisposable
         Assert.Equal("# HZ S RI R 50", lines[2]);
         Assert.Equal(3 + 301, lines.Length);
 
+        // The optimizer moves the cutoff from 100 to 150 MHz and keeps the match.
+        using var optimized = new StringWriter();
+        exit = await CliApp.RunAsync(["optimize", folder, "--profile", "S-parameters"], optimized, error, TestContext.Current.CancellationToken);
+        Assert.True(exit == CliApp.Success, $"{optimized}\n{error}");
+        Assert.Contains("Upper cutoff of S21", optimized.ToString(), StringComparison.Ordinal);
+        Assert.Equal(2, optimized.ToString().Split(", reached)").Length - 1);
+
         // Not over a file that is there, and no step that is not.
         Assert.Equal(CliApp.Failure, await CliApp.RunAsync(["touchstone", raw], output, error, TestContext.Current.CancellationToken));
         Assert.Equal(CliApp.Success, await CliApp.RunAsync(["touchstone", raw, "--overwrite"], output, error, TestContext.Current.CancellationToken));

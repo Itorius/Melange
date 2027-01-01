@@ -17,6 +17,54 @@
       },
       "options": {},
       "saves": [],
+      "measurements": [
+        {
+          "name": "cutoff",
+          "type": "find",
+          "vector": "dB(S21)",
+          "when": {
+            "vector": "dB(S21)",
+            "level": "-3",
+            "edge": "fall",
+            "occurrence": 1
+          }
+        },
+        {
+          "name": "mismatch",
+          "type": "max",
+          "vector": "S11",
+          "to": "50meg"
+        }
+      ],
+      "optimization": {
+        "variables": [
+          {
+            "name": "C",
+            "values": "any"
+          },
+          {
+            "name": "L",
+            "values": "any"
+          }
+        ],
+        "goals": [
+          {
+            "quantity": "upperCutoff",
+            "of": "S21",
+            "comparison": "equal",
+            "target": "150meg",
+            "within": "1"
+          },
+          {
+            "quantity": "measurement",
+            "of": "mismatch",
+            "comparison": "atMost",
+            "target": "-20",
+            "within": "1"
+          }
+        ],
+        "maxSimulations": 300
+      },
       "compressWaveforms": false
     },
     {
@@ -42,6 +90,30 @@
         }
       ],
       "compressWaveforms": false
+    },
+    {
+      "name": "Matching",
+      "analysis": {
+        "type": "sp",
+        "sweep": "dec",
+        "points": 100,
+        "start": "1meg",
+        "stop": "300meg"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "C",
+          "spacing": "list",
+          "values": [
+            "20p",
+            "31.83p",
+            "45p"
+          ]
+        }
+      ],
+      "compressWaveforms": false
     }
   ],
   "activeProfile": "S-parameters",
@@ -51,6 +123,13 @@
         "S11"
       ],
       "logX": true
+    },
+    "Matching": {
+      "vectors": [
+        "S11"
+      ],
+      "logX": true,
+      "nyquist": true
     },
     "S-parameters": {
       "vectors": [

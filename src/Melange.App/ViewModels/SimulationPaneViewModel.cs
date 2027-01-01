@@ -136,8 +136,11 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
 
     public bool CanAddSweep => Sweeps.Count < SimulationProfile.MaxSweeps;
 
-    /// <summary>Whether the picked profile has results to take measurements from; a transfer function has values already, and S-parameters are read with the cursors.</summary>
-    public bool CanMeasure => _shown?.Analysis is not (TransferFunction or SParameters);
+    /// <summary>What a new measurement or goal is about.</summary>
+    private string DefaultSignal => _shown?.Analysis is SParameters ? "S21" : "V(out)";
+
+    /// <summary>Whether the picked profile has results to take measurements from; a transfer function has values already.</summary>
+    public bool CanMeasure => _shown?.Analysis is not TransferFunction;
 
     /// <summary>Problems with the picked profile as a whole, such as two measurements with one name.</summary>
     public ObservableCollection<string> Problems { get; } = [];
@@ -245,6 +248,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
         {
             OperatingPoint => new ValueAtMeasurement(name, "V(out)"),
             Noise => new RangeMeasurement(name, RangeStatistic.Integral, "V(onoise)"),
+            SParameters => new RangeMeasurement(name, RangeStatistic.Max, DefaultSignal),
             _ => MeasurementFormViewModel.Default(name),
         };
         Commit(_shown with { Measurements = _shown.Measurements.Add(measurement) }, merge: false);
@@ -447,7 +451,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
 
             foreach (var measurement in profile.Measurements)
             {
-                var form = new MeasurementFormViewModel(measurement) { Signals = _signals };
+                var form = new MeasurementFormViewModel(measurement, DefaultSignal) { Signals = _signals };
                 form.OnChanged(FormChanged);
                 Measurements.Add(form);
             }
@@ -464,7 +468,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
 
             foreach (var goal in optimization.Goals)
             {
-                var form = new OptimizationGoalFormViewModel(goal) { Signals = _signals };
+                var form = new OptimizationGoalFormViewModel(goal, DefaultSignal) { Signals = _signals };
                 form.OnChanged(FormChanged);
                 Goals.Add(form);
             }

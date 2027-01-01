@@ -5,6 +5,7 @@ using Melange.Controls.Schematic;
 using Melange.Controls.Schematic.Tools;
 using Melange.Core;
 using Melange.Library;
+using Melange.Library.Basic;
 using Melange.Netlist;
 using Melange.Schematic;
 
@@ -46,6 +47,8 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
     private Dictionary<ObjectId, ComponentDefinition> _definitions = [];
     private IReadOnlyList<string>? _adjustable;
 
+    private SParameters? Rf => editor.Session.ActiveProfile?.Analysis as SParameters;
+
     private bool IsNoise => editor.Session.ActiveProfile?.Analysis is Noise;
 
     /// <summary>The names a field of this kind can have, the likeliest first.</summary>
@@ -61,6 +64,7 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
             SignalUse.Parameter => Parameters(),
             SignalUse.Adjustable => Adjustable(),
             SignalUse.Measurement => [.. editor.Session.ActiveProfile?.Measurements.Select(m => m.Name) ?? []],
+            _ when Rf is { } rf => OfPorts(elements.Count(e => e.Path.IsRoot && IsPort(e)), rf.Noise),
             _ when IsNoise => ["V(onoise)", "V(inoise)", .. elements.Where(AddsNoise).Select(e => $"V({e.DisplayName})")],
             _ => [.. Voltages(map), .. elements.Select(CurrentOf).OfType<string>()],
         };
@@ -72,7 +76,7 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
         var map = Update();
         switch (editor.Sheet?.Find(id))
         {
-            case Wire or NetLabel or Port when use is SignalUse.Voltage or SignalUse.Output || (use == SignalUse.Signal && !IsNoise):
+            case Wire or NetLabel or Port when use is SignalUse.Voltage or SignalUse.Output || (use == SignalUse.Signal && !IsNoise && Rf is null):
                 return editor.Checks?.NetOf(id) is { IsGround: false } net && map.NodeOf(editor.Path, net.Key) is { } node ? $"V({node.DisplayName})" : null;
             case ComponentInstance when map.ElementOf(editor.Path, id) is { } element:
                 return use switch
@@ -80,6 +84,7 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
                     SignalUse.Output => IsVoltageSource(element) ? $"I({element.DisplayName})" : null,
                     SignalUse.Source => element.Path.IsRoot && IsSource(element) ? element.DisplayName : null,
                     SignalUse.Adjustable => Adjustable().Contains(element.DisplayName, StringComparer.OrdinalIgnoreCase) ? element.DisplayName : null,
+                    SignalUse.Signal when Rf is not null => null,
                     SignalUse.Signal when IsNoise => AddsNoise(element) ? $"V({element.DisplayName})" : null,
                     SignalUse.Signal => CurrentOf(element),
                     _ => null,
@@ -90,7 +95,7 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
     }
 
     /// <summary>Whether something on the schematic can be clicked for a field of this kind.</summary>
-    public static bool CanPick(SignalUse use) => use is not (SignalUse.Parameter or SignalUse.Measurement);
+    public bool CanPick(SignalUse use) => use is not (SignalUse.Parameter or SignalUse.Measurement) && (use != SignalUse.Signal || Rf is null);
 
     /// <summary>Lets the user click a wire or a part on the schematic and hands over its name.</summary>
     /// <param name="use">What the name is for.</param>
@@ -157,6 +162,16 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
     }
 
     private string Prefix(ElementInfo element) => _definitions.GetValueOrDefault(element.Component)?.SpicePrefix ?? "";
+
+    private bool IsPort(ElementInfo element) => _definitions.GetValueOrDefault(element.Component)?.Reference.Equals(BasicLibrary.RfPort.Reference, StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>The S-parameters, as they are and in dB, and what else there is.</summary>
+    private static IReadOnlyList<string> OfPorts(int ports, bool noise)
+    {
+        var names = RfPorts.ResultNames(ports, noise);
+        var scattering = names.Where(n => n[0] == 'S').ToList();
+        return [.. scattering, .. scattering.Select(n => $"dB({n})"), .. names.Skip(scattering.Count)];
+    }
 
     private bool IsSource(ElementInfo element) => Prefix(element) is "V" or "I";
 

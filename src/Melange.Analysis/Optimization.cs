@@ -221,14 +221,14 @@ public sealed record OptimizationSettings
         }
         else
         {
-            if (profile.Analysis is not Ac)
+            if (profile.Analysis is not (Ac or SParameters))
             {
-                error("Cutoffs, gains and margins are read from a frequency response, so they need an AC analysis. Use a measurement for other analyses.");
+                error("Cutoffs, gains and margins are read from a frequency response, so they need an AC analysis or S-parameters. Use a measurement for other analyses.");
             }
 
             if (string.IsNullOrWhiteSpace(goal.Of))
             {
-                error("A goal needs a signal, such as V(out).");
+                error(profile.Analysis is SParameters ? "A goal needs a signal, such as S21." : "A goal needs a signal, such as V(out).");
             }
         }
 
