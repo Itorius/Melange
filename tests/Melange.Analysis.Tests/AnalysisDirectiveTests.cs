@@ -135,6 +135,24 @@ public class AnalysisDirectiveTests
         Assert.Equal(AnalysisCodes.MeasurementAnalysis, Assert.Single(profile.Validate()).Code);
     }
 
+    [Fact]
+    public void S_parameters()
+    {
+        Assert.Equal(new SParameters(AcSweepType.Decade, 20, new Frequency(1e6), new Frequency(1e9)), AnalysisDirective.Parse(".sp dec 20 1Meg 1G", out _));
+        Assert.Equal(new SParameters(AcSweepType.Linear, 101, new Frequency(1e6), new Frequency(2e6), Noise: true), AnalysisDirective.Parse(".sp lin 101 1Meg 2Meg 1", out _));
+        Assert.Null(AnalysisDirective.Parse(".sp dec 20 1Meg", out var reason));
+        Assert.Contains(".sp needs", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void S_parameters_take_no_list_and_no_measurements()
+    {
+        Assert.Equal(AnalysisCodes.AcSweep, Assert.Single(new SParameters(AcSweepType.List, 1, new Frequency(1), new Frequency(2)).Validate()).Code);
+        Assert.Equal(AnalysisCodes.AcStart, Assert.Single(new SParameters(AcSweepType.Decade, 1, new Frequency(0), new Frequency(2)).Validate()).Code);
+        var profile = new SimulationProfile("p", new SParameters(AcSweepType.Decade, 10, new Frequency(1), new Frequency(2))) { Measurements = [new ValueAtMeasurement("m", "S21", 1)] };
+        Assert.Equal(AnalysisCodes.MeasurementAnalysis, Assert.Single(profile.Validate()).Code);
+    }
+
     [Theory]
     [InlineData(".pz in 0 out 0 vol pz")]
     [InlineData(".model D1 D")]

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using System.Text;
 using Melange.Results.LTspice;
@@ -30,6 +31,25 @@ public sealed class NgspiceRawReaderTests : IDisposable
 
     private static string Header(string points, string variables, int count, string plot = "Transient Analysis", string data = "Binary") =>
         $"Title: * t\nDate: now\nPlotname: {plot}\nFlags: real\nNo. Variables: {count}\nNo. Points: {points}\nVariables:\n{variables}{data}:\n";
+
+    [Theory]
+    [InlineData("v({0})")] // ngspice 42
+    [InlineData("{0}")] // ngspice 43 and later
+    public void S_parameters_have_their_usual_names_and_the_noise_figure_a_plot_of_its_own(string form)
+    {
+        string[] names = ["S_1_1", "S_1_2", "S_2_1", "S_2_2", "Y_1_1", "Z_1_1", "Cy_1_1", "NF", "SOpt", "NFmin", "Rn"];
+        var variables = $"\t0\tfrequency\tfrequency\tgrid=3\n\t1\tv(nf)\tvoltage\n{string.Concat(names.Select((n, i) => $"\t{i + 2}\t{string.Format(CultureInfo.InvariantCulture, form, n)}\tnotype\n"))}";
+        using var data = Write(Header("1", variables, names.Length + 2, "SP Analysis").Replace("real", "complex", StringComparison.Ordinal),
+            [1e6, 0, 9, 9, .. names.SelectMany((_, i) => new double[] { i + 1, -1 })]);
+
+        Assert.Equal(["SP Analysis", "Noise figure"], data.Plots.Select(p => p.Name));
+        Assert.All(data.Plots, p => Assert.Equal((AnalysisKind.SParameters, "frequency", true), (p.Kind, p.Scale!.Name, p.IsLogScale)));
+        Assert.Equal([("S11", ""), ("S12", ""), ("S21", ""), ("S22", ""), ("Y11", "S"), ("Z11", "Ω"), ("Sopt", "")], data.Plots[0].Vectors.Select(v => (v.Name, v.Unit)));
+        Assert.Equal(new Complex(3, -1), data.Plots[0].Find("S21")!.GetComplex(0));
+        Assert.Equal([("NF", "dB", 8), ("NFmin", "dB", 10), ("Rn", "Ω", 11)], data.Plots[1].Vectors.Select(v => (v.Name, v.Unit, v[0])));
+        Assert.False(data.Plots[1].IsComplex);
+        Assert.Equal(2, SParameterVectors.PortCount(data.Plots[0]));
+    }
 
     [Theory]
     [InlineData("v1#Input_impedance", "output_impedance_at_V(out)", "")]

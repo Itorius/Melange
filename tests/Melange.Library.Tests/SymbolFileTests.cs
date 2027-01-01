@@ -198,6 +198,7 @@ public class SymbolFileTests
             {
                 "ground" => [],
                 "diode" or "npn" or "pnp" or "nmos" or "pmos" => [SymbolField.Designator, "model"],
+                "rfport" => [SymbolField.Designator, "number", "z0"],
                 _ => [SymbolField.Designator, "value"],
             };
             Assert.Equal(expected, fields);

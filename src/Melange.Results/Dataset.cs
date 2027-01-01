@@ -11,6 +11,7 @@ public enum AnalysisKind
     OperatingPoint,
     Noise,
     TransferFunction,
+    SParameters,
 
     /// <summary>Worked out from a transient result (<see cref="Spectra.SpectrumPlot"/>), not read from a file.</summary>
     Spectrum,
@@ -184,6 +185,9 @@ public sealed class Dataset(string path, string title, IReadOnlyList<Plot> plots
 
     /// <summary>The run's measurements (<c>.meas</c>), in the order the simulator reported them; empty when none.</summary>
     public IReadOnlyList<MeasuredValue> Measurements { get; init; } = [];
+
+    /// <summary>The impedances of the RF ports in ohms, in the order of their numbers; empty when not known.</summary>
+    public IReadOnlyList<double> PortImpedances { get; init; } = [];
 
     public void Dispose() => resource?.Dispose();
 }

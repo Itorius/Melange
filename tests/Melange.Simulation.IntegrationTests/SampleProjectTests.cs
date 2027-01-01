@@ -28,7 +28,15 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
     /// <summary>Written by hand before Melange could save.</summary>
     private const string HandWritten = "rc-lowpass";
 
+    /// <summary>Uses an analysis that Melange runs on ngspice only.</summary>
+    private const string NeedsNgspice = "rf-filter";
+
     public static TheoryData<string> Projects { get; } = [.. Names()];
+
+    public static TheoryData<string> LTspiceProjects { get; } = [.. Names().Where(n => n != NeedsNgspice)];
+
+    /// <summary>The projects that run in both simulators.</summary>
+    public static TheoryData<string> SharedProjects { get; } = [.. Names().Where(n => n is not (NeedsLTspiceLibrary or NeedsNgspice))];
 
     public static TheoryData<string> SavedProjects { get; } = [.. Names().Where(n => n != HandWritten)];
 
@@ -70,7 +78,7 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
         Assert.NotNull(session.ActiveProfile);
         foreach (var profile in session.Profiles)
         {
-            Assert.Empty(new NetlistService(LibraryCatalog.CreateBasic()).Netlist(session.Schematic, profile, new LTspiceDialect(), name).Diagnostics);
+            Assert.Empty(new NetlistService(LibraryCatalog.CreateBasic()).Netlist(session.Schematic, profile, name == NeedsNgspice ? new NgspiceDialect() : new LTspiceDialect(), name).Diagnostics);
         }
     }
 
@@ -92,7 +100,7 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
         var measurements = profiles.SelectMany(p => p.Measurements).ToList();
         var tolerances = profiles.Select(p => p.Tolerance).OfType<ToleranceSettings>().ToList();
 
-        Covers([typeof(OperatingPoint), typeof(DcSweep), typeof(Ac), typeof(Noise), typeof(Tran)], profiles.Select(p => p.Analysis.GetType()));
+        Covers([typeof(OperatingPoint), typeof(DcSweep), typeof(Ac), typeof(Noise), typeof(Tran), typeof(SParameters)], profiles.Select(p => p.Analysis.GetType()));
         Covers(Enum.GetValues<SweepTargetKind>(), sweeps.Select(s => s.Kind));
         Covers(Enum.GetValues<SweepSpacing>(), sweeps.Select(s => s.Spacing));
         Covers([typeof(RangeMeasurement), typeof(ValueAtMeasurement), typeof(ValueWhenMeasurement), typeof(IntervalMeasurement)], measurements.Select(m => m.GetType()));
@@ -136,7 +144,7 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
 
     [Theory]
     [Trait("Requires", "ltspice")]
-    [MemberData(nameof(Projects))]
+    [MemberData(nameof(LTspiceProjects))]
     public async Task Every_profile_runs_in_LTspice(string name)
     {
         var session = Open(name);

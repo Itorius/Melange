@@ -1,0 +1,20 @@
+{
+  "format": "melange.symbol",
+  "version": 1,
+  "name": "rfport",
+  "description": "RF port for S-parameters",
+  "pins": [
+    {"name":"+","position":[0,0]},
+    {"name":"-","position":[0,64]}
+  ],
+  "graphics": [
+    {"type":"line","a":[0,0],"b":[0,16]},
+    {"type":"rect","a":[-16,16],"b":[16,48]},
+    {"type":"line","a":[0,48],"b":[0,64]},
+    {"type":"line","a":[-28,8],"b":[-20,8]},
+    {"type":"line","a":[-24,4],"b":[-24,12]},
+    {"type":"field","anchor":[24,16],"field":"designator"},
+    {"type":"field","anchor":[0,32],"field":"number","align":"center"},
+    {"type":"field","anchor":[24,48],"field":"z0"}
+  ]
+}

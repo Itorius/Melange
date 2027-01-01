@@ -39,6 +39,7 @@ internal static class Samples
             Measurements = [new RangeMeasurement("total", RangeStatistic.Integral, "V(onoise)")],
         },
         new SimulationProfile("Spots", Noise.List("V(out)", "V1", [new Frequency(1e4), new Frequency(60)])),
+        new SimulationProfile("RF", new SParameters(AcSweepType.Linear, 101, new Frequency(1e6), new Frequency(1e9), Noise: true)),
         new SimulationProfile("Gain", new TransferFunction("V(out)", "V1")),
         new SimulationProfile("Mains", Ac.List([new Frequency(50)])),
         new SimulationProfile("Divider sweep", new DcSweep("V1", 0, 5, 0.1)),

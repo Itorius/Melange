@@ -59,6 +59,7 @@
             <MenuItem Header="DC sweep" Command="{Binding AddProfileCommand}" CommandParameter="DC sweep" />
             <MenuItem Header="Operating point" Command="{Binding AddProfileCommand}" CommandParameter="Operating point" />
             <MenuItem Header="Transfer function" Command="{Binding AddProfileCommand}" CommandParameter="Transfer function" />
+            <MenuItem Header="S-parameters" Command="{Binding AddProfileCommand}" CommandParameter="S-parameters" />
           </MenuFlyout>
         </Button.Flyout>
       </Button>

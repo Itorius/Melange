@@ -129,7 +129,7 @@ public sealed class LibraryCatalogTests : IDisposable
     {
         var catalog = LibraryCatalog.CreateBasic();
 
-        Assert.Equal(["current", "voltage"], catalog.Search("source").Select(p => p.Name));
+        Assert.Equal(["rfport", "current", "voltage"], catalog.Search("source").Select(p => p.Name));
         Assert.Equal(["capacitor"], catalog.Search("cap passive").Select(p => p.Name));
         Assert.Equal("inductor", catalog.Search("IND")[0].Name);
         Assert.Equal(BasicLibrary.All.Count, catalog.Search("  ").Count);

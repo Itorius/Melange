@@ -503,6 +503,11 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
             return "A transfer function has a gain and two resistances, not the voltages and currents of the circuit.";
         }
 
+        if (plot.Plot.Kind == AnalysisKind.SParameters)
+        {
+            return "S-parameters are between the RF ports. Pick them in the list next to the plot.";
+        }
+
         // What a part adds to the noise is V(R1), like a net's voltage elsewhere.
         var isNoise = plot.Plot.Kind == AnalysisKind.Noise;
         var map = results.SourceMap;

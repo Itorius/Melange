@@ -1,0 +1,268 @@
+{
+  "format": "melange.schematic",
+  "version": 2,
+  "id": "01KEX0000E0000000000000001",
+  "name": "top",
+  "parameters": [
+    {
+      "name": "C",
+      "value": "31.83p"
+    },
+    {
+      "name": "L",
+      "value": "159.2n"
+    }
+  ],
+  "components": [
+    {
+      "id": "01KEX0000E0000000000000002",
+      "definition": "melange-basic:rfport",
+      "designator": "V1",
+      "position": [
+        0,
+        32
+      ],
+      "orientation": "R0",
+      "properties": {
+        "number": "1",
+        "z0": "50"
+      }
+    },
+    {
+      "id": "01KEX0000E0000000000000003",
+      "definition": "melange-basic:capacitor",
+      "designator": "C1",
+      "position": [
+        128,
+        32
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "{C}"
+      }
+    },
+    {
+      "id": "01KEX0000E0000000000000004",
+      "definition": "melange-basic:inductor",
+      "designator": "L1",
+      "position": [
+        192,
+        0
+      ],
+      "orientation": "R270",
+      "properties": {
+        "rser": "0",
+        "value": "{L}"
+      }
+    },
+    {
+      "id": "01KEX0000E0000000000000005",
+      "definition": "melange-basic:capacitor",
+      "designator": "C2",
+      "position": [
+        320,
+        32
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "{C}"
+      }
+    },
+    {
+      "id": "01KEX0000E0000000000000006",
+      "definition": "melange-basic:rfport",
+      "designator": "V2",
+      "position": [
+        448,
+        32
+      ],
+      "orientation": "R0",
+      "properties": {
+        "number": "2",
+        "z0": "50"
+      }
+    },
+    {
+      "id": "01KEX0000E0000000000000007",
+      "definition": "melange-basic:ground",
+      "designator": "G1",
+      "position": [
+        0,
+        96
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX0000E0000000000000008",
+      "definition": "melange-basic:ground",
+      "designator": "G2",
+      "position": [
+        128,
+        96
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX0000E0000000000000009",
+      "definition": "melange-basic:ground",
+      "designator": "G3",
+      "position": [
+        320,
+        96
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KEX0000E0000000000000010",
+      "definition": "melange-basic:ground",
+      "designator": "G4",
+      "position": [
+        448,
+        96
+      ],
+      "orientation": "R0",
+      "properties": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "01KEX0000E0000000000000011",
+      "a": [
+        0,
+        32
+      ],
+      "b": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "01KEX0000E0000000000000012",
+      "a": [
+        0,
+        0
+      ],
+      "b": [
+        128,
+        0
+      ]
+    },
+    {
+      "id": "01KEX0000E0000000000000013",
+      "a": [
+        128,
+        0
+      ],
+      "b": [
+        128,
+        32
+      ]
+    },
+    {
+      "id": "01KEX0000E0000000000000014",
+      "a": [
+        128,
+        0
+      ],
+      "b": [
+        192,
+        0
+      ]
+    },
+    {
+      "id": "01KEX0000E0000000000000015",
+      "a": [
+        256,
+        0
+      ],
+      "b": [
+        320,
+        0
+      ]
+    },
+    {
+      "id": "01KEX0000E0000000000000016",
+      "a": [
+        320,
+        0
+      ],
+      "b": [
+        320,
+        32
+      ]
+    },
+    {
+      "id": "01KEX0000E0000000000000017",
+      "a": [
+        320,
+        0
+      ],
+      "b": [
+        448,
+        0
+      ]
+    },
+    {
+      "id": "01KEX0000E0000000000000018",
+      "a": [
+        448,
+        0
+      ],
+      "b": [
+        448,
+        32
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "id": "01KEX0000E0000000000000019",
+      "anchor": [
+        64,
+        0
+      ],
+      "name": "in",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KEX0000E0000000000000020",
+      "anchor": [
+        384,
+        0
+      ],
+      "name": "out",
+      "scope": "sheet"
+    }
+  ],
+  "ports": [],
+  "texts": [
+    {
+      "id": "01KEX0000E0000000000000021",
+      "anchor": [
+        0,
+        -120
+      ],
+      "text": "3rd-order Butterworth low-pass for 50 ohm: S21 is -3 dB at 100 MHz"
+    },
+    {
+      "id": "01KEX0000E0000000000000022",
+      "anchor": [
+        0,
+        -96
+      ],
+      "text": "The RF ports drive and load the filter; their numbers give S21 its name"
+    },
+    {
+      "id": "01KEX0000E0000000000000023",
+      "anchor": [
+        0,
+        -72
+      ],
+      "text": "Export the result for other programs with File > Export > S-parameters as Touchstone"
+    }
+  ],
+  "directives": []
+}

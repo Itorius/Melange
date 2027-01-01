@@ -1,0 +1,64 @@
+{
+  "format": "melange.project",
+  "version": 4,
+  "name": "rf-filter",
+  "sheets": [
+    "sheets/top.msch"
+  ],
+  "profiles": [
+    {
+      "name": "S-parameters",
+      "analysis": {
+        "type": "sp",
+        "sweep": "dec",
+        "points": 100,
+        "start": "1meg",
+        "stop": "1g"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Against the inductor",
+      "analysis": {
+        "type": "sp",
+        "sweep": "dec",
+        "points": 100,
+        "start": "1meg",
+        "stop": "1g"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "L",
+          "spacing": "list",
+          "values": [
+            "130n",
+            "159.2n",
+            "190n"
+          ]
+        }
+      ],
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "S-parameters",
+  "plotLayouts": {
+    "Against the inductor": {
+      "vectors": [
+        "S11"
+      ],
+      "logX": true
+    },
+    "S-parameters": {
+      "vectors": [
+        "S11",
+        "S21"
+      ],
+      "logX": true
+    }
+  },
+  "simulator": "ngspice"
+}

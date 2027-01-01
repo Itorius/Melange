@@ -62,7 +62,7 @@ internal sealed class FakeBackend : ISimulatorBackend
 
     public string DisplayName => "Fake";
 
-    public INetlistDialect Dialect { get; } = new LTspiceDialect();
+    public INetlistDialect Dialect { get; init; } = new LTspiceDialect();
 
     public Task<IReadOnlyList<SimulatorInstallation>> DetectAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<SimulatorInstallation>>([Installation]);

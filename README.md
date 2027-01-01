@@ -21,13 +21,13 @@ or [ngspice](https://ngspice.sourceforge.io), which you install separately. QSPI
 
 - **Schematics:** hierarchical sheets, and parts from Melange's own library, from your LTspice
   installation or from a manufacturer's SPICE model file.
-- **Analyses:** operating point, DC sweep, AC, transient, noise and transfer function, with parameter and temperature sweeps, measurements,
+- **Analyses:** operating point, DC sweep, AC, transient, noise, transfer function and S-parameters, with parameter and temperature sweeps, measurements,
   random tolerances and worst case.
 - **Results:** live plots while a simulation runs, cursors, expressions, spectrum and distortion, Nyquist plots, gain and phase margin,
   and earlier runs drawn over the current one. Click a wire or a part to plot its voltage or current.
 - **Optimizer:** finds part values that reach a goal, such as a cutoff frequency, from standard series if you like.
 - **LTspice files:** import and export `.asc` schematics, and open any `.raw` file from LTspice or ngspice.
-- **Export:** schematics as PDF, SVG or PNG, plots as images or PDF, and data as CSV.
+- **Export:** schematics as PDF, SVG or PNG, plots as images or PDF, data as CSV, and S-parameters as Touchstone files (`.s2p`).
 - **AI agents:** an [MCP server](#ai-agents-mcp) lets an assistant such as Claude draw, simulate and measure.
 
 Projects are plain JSON files that work well in git.
@@ -41,6 +41,7 @@ Each project picks its simulator. Drawing, plotting and exporting work the same 
 | | LTspice | ngspice |
 |---|---|---|
 | **Operating point, DC sweep, AC, transient, noise, transfer function** | Yes | Yes |
+| **S-parameters and noise figure of RF circuits** | No | Yes |
 | **Sweeps, measurements, tolerances, worst case, optimizer** | Yes | Yes |
 | **Live plots during a run** | Yes | Yes |
 | **Opening `.raw` files** | Yes | Yes |

@@ -35,7 +35,7 @@ public sealed class DefinitionFilesTests : IDisposable
     private static int Version(string file) => (int)JsonNode.Parse(File.ReadAllText(file))!["version"]!;
 
     [Fact]
-    public void Only_a_project_with_a_transfer_function_is_written_as_version_4()
+    public void Only_a_project_with_an_analysis_older_versions_do_not_know_is_written_as_version_4()
     {
         ProjectStore.Save(Make() with { Profiles = [new("a", new OperatingPoint())] }, ProjectFile);
         Assert.Equal(1, Version(ProjectFile));
@@ -43,6 +43,9 @@ public sealed class DefinitionFilesTests : IDisposable
         ProjectStore.Save(Make() with { Profiles = [new("a", new TransferFunction("V(out)", "V1"))] }, ProjectFile);
         Assert.Equal(4, Version(ProjectFile));
         Assert.Empty(ProjectStore.Load(ProjectFile).Diagnostics);
+
+        ProjectStore.Save(Make() with { Profiles = [new("a", new SParameters(AcSweepType.Decade, 10, new(1e6), new(1e9)))] }, ProjectFile);
+        Assert.Equal(4, Version(ProjectFile));
     }
 
     [Fact]

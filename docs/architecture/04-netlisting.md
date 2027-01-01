@@ -69,7 +69,7 @@ options, sweeps, saves and measurements. A project can hold several profiles
 Analyses are typed records with units, not strings:
 `Tran(stop: 1ms, step?: 1us, start?: 0, maxStep?, uic: bool, startup: bool)`,
 `Ac(sweep: Dec(points: 100), start: 1Hz, stop: 10MHz)`,
-`Noise(output: V(out), source: V1, sweep, points, start, stop)`, `TransferFunction(output: V(out), source: V1)`, and so on. The frequencies of `Ac` and `Noise` can also
+`Noise(output: V(out), source: V1, sweep, points, start, stop)`, `TransferFunction(output: V(out), source: V1)`, `SParameters(sweep, points, start, stop, noise: bool)`, and so on. The frequencies of `Ac` and `Noise` can also
 be a list. A DC sweep has one source: the outer sources of a nested one are sweeps of the profile, which is the same
 circuit run in the same order (LTspice gives identical results). The UI binds forms
 to these records; the writers print them per dialect. Users who need something
@@ -77,6 +77,11 @@ exotic use a raw directive on the sheet.
 
 The output of a `TransferFunction` is a voltage, `V(out)` or `V(a,b)`, or the current of a voltage source, `I(V2)`: both
 simulators take nothing else. It has no signals, so no `.save` lines and no ammeters are written for it.
+
+`SParameters` needs ports: the part `melange-basic:rfport`, a source with a number and an impedance. `RfPorts` checks them before a
+run and names the part: the numbers have to be 1, 2, and so on, without a gap or a repeat, the impedances numbers above 0, and no
+port can be inside a block. The noise figure needs exactly two. A new port gets the first free number. In the other analyses a port
+is a source with its impedance in series, so the same circuit also has a transient and an operating point.
 
 ### Tolerance runs
 

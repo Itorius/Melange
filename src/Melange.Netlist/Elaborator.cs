@@ -27,7 +27,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
     /// <summary>Statements about the whole simulation. On a sheet used as a block they go to the top level.</summary>
     private static readonly HashSet<string> WholeCircuitCards = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".op", ".dc", ".ac", ".tran", ".noise", ".tf", ".fra", ".step", ".temp", ".four", ".net", ".end", ".backanno",
+        ".op", ".dc", ".ac", ".tran", ".noise", ".tf", ".sp", ".fra", ".step", ".temp", ".four", ".net", ".end", ".backanno",
         ".option", ".options", ".opt", ".save", ".probe", ".meas", ".measure", ".global", ".wave", ".savebias",
         ".plot", ".print", ".width", ".text",
     };

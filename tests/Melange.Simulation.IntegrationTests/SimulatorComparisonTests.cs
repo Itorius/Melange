@@ -51,7 +51,7 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
     private bool _isFmWrong;
     private IReadOnlyList<string> _imported = [];
 
-    public static TheoryData<string> Circuits { get; } = [.. SampleProjectTests.BasicProjects.Select(p => p.Data), Made];
+    public static TheoryData<string> Circuits { get; } = [.. SampleProjectTests.SharedProjects.Select(p => p.Data), Made];
 
     public void Dispose()
     {

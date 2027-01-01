@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using Melange.Analysis;
+using Melange.Core.Units;
 using Melange.Netlist;
 using Melange.Results;
 using Melange.Results.Ngspice;
@@ -73,7 +75,8 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
             .Select(l => MeasurementDirective.Parse(l[NgspiceDialect.MeasurementComment.Length..]))
             .OfType<Measurement>()
             .ToList();
-        if (measurements.Count == 0)
+        var impedances = PortImpedancesOf(netlist);
+        if (measurements.Count == 0 && impedances.Count == 0)
         {
             return dataset;
         }
@@ -82,7 +85,8 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
         {
             return new Dataset(dataset.Path, dataset.Title, dataset.Plots, () => dataset.DataReads, dataset)
             {
-                Measurements = [.. NgspiceMeasurements.Evaluate(dataset.Plots[0], measurements)],
+                PortImpedances = impedances,
+                Measurements = measurements.Count == 0 ? [] : [.. NgspiceMeasurements.Evaluate(dataset.Plots[0], measurements)],
             };
         }
         catch
@@ -96,6 +100,18 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
     private static (string? Sweep, double SavedFrom) AxisOf(IReadOnlyCollection<string> netlist) =>
         (netlist.Select(l => SweepLine().Match(l)).FirstOrDefault(m => m.Success)?.Groups[1].Value,
         netlist.Where(l => l.StartsWith(".tran", StringComparison.OrdinalIgnoreCase)).Select(l => AnalysisDirective.Parse(l, out _, out _)).OfType<Tran>().FirstOrDefault()?.Start?.Value ?? 0);
+
+    /// <summary>The impedances of the ports in the order of their numbers, which the raw file does not have; empty when they do not read.</summary>
+    private static IReadOnlyList<double> PortImpedancesOf(IEnumerable<string> netlist)
+    {
+        var ports = netlist.Select(l => PortLine().Match(l)).Where(m => m.Success)
+            .Select(m => (Number: int.Parse(m.Groups[1].ValueSpan, CultureInfo.InvariantCulture), Impedance: EngineeringNotation.TryParseNumber(m.Groups[2].Value, ScaleRules.Spice, out var z, out _) ? z : 0))
+            .OrderBy(p => p.Number).ToList();
+        return ports.Index().All(p => p.Item.Number == p.Index + 1 && p.Item.Impedance > 0) ? [.. ports.Select(p => p.Impedance)] : [];
+    }
+
+    [GeneratedRegex(@"\AV\S+ .* portnum (\d{1,4}) z0 (\S+)\s*\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PortLine();
 
     /// <summary>The steps of a netlist, which someone may have changed since.</summary>
     private static NgspiceSteps? StepsOf(string netlist)

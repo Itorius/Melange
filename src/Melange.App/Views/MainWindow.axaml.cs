@@ -127,6 +127,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         Commands.Handle(AppCommands.ExportLTspice, new RelayCommand(() => _ = ExportLTspiceAsync()));
         Commands.Handle(AppCommands.ExportPlot, new RelayCommand(() => _ = ExportPlotAsync()));
         Commands.Handle(AppCommands.ExportCsv, new RelayCommand(() => _ = ExportCsvAsync()));
+        Commands.Handle(AppCommands.ExportTouchstone, new RelayCommand(() => _ = ExportTouchstoneAsync()));
         Commands.Handle(AppCommands.Exit, new RelayCommand(() => _ = RequestCloseAsync()));
         Commands.Handle(AppCommands.New, new RelayCommand(() => _ = NewProjectAsync()));
         Commands.Handle(AppCommands.Save, new RelayCommand(() => _ = SaveProjectAsync()));

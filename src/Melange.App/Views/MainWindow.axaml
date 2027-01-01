@@ -165,6 +165,7 @@
               <Separator />
               <MenuItem Header="_Plot as image or PDF..." cmd:Cmd.Id="plot.exportImage" />
               <MenuItem Header="Plotted _data as CSV..." cmd:Cmd.Id="plot.exportCsv" />
+              <MenuItem Header="S-pa_rameters as Touchstone..." cmd:Cmd.Id="plot.exportTouchstone" />
             </MenuItem>
             <Separator />
             <MenuItem Header="E_xit" cmd:Cmd.Id="file.exit" />

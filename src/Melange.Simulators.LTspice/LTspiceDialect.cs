@@ -85,12 +85,15 @@ public sealed partial class LTspiceDialect : INetlistDialect
                 }
 
                 break;
+            case SParameters:
+                diagnostics.Add(Diagnostic.Error(UnsupportedAnalysisCode, "S-parameters need ngspice. Choose it as the simulator to run this profile."));
+                break;
             case var other:
                 diagnostics.Add(Diagnostic.Error(UnsupportedAnalysisCode, $"LTspice netlists cannot express {other.GetType().Name}."));
                 break;
         }
 
-        foreach (var save in document.Profile.Saves.Where(s => document.Profile.Analysis is not TransferFunction && MapVector(document, s) is null))
+        foreach (var save in document.Profile.Saves.Where(s => document.Profile.Analysis is not (TransferFunction or SParameters) && MapVector(document, s) is null))
         {
             diagnostics.Add(Diagnostic.Warning(UnknownSaveCode, $"The saved vector {save} does not name a node or element of this circuit."));
         }
@@ -266,7 +269,7 @@ public sealed partial class LTspiceDialect : INetlistDialect
             .Concat(document.Profile.Options.Where(o => document.Profile.CompressWaveforms || o.Key != "plotwinsize").Select(o => $".options {o.Key}={o.Value}"));
 
     /// <summary>A transfer function has the same three results whatever is saved.</summary>
-    private static bool HasSaves(NetlistDocument document) => !document.Profile.Saves.IsEmpty && document.Profile.Analysis is not TransferFunction;
+    private static bool HasSaves(NetlistDocument document) => !document.Profile.Saves.IsEmpty && document.Profile.Analysis is not (TransferFunction or SParameters);
 
     private static string SaveLine(NetlistDocument document) =>
         ".save " + string.Join(' ', document.Profile.Saves.Select(s => MapVector(document, s) ?? s));

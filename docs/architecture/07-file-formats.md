@@ -42,7 +42,7 @@ are in the user's own folder (`AppFolders.State`).
   Loading runs a chain of migrations `vN -> vN+1` on the JSON DOM before
   deserializing. A newer version than the app knows is opened read-only with a warning.
 - Version 2 of the sheet has parameters and version 3 couplings, version 2 of the project has models, version 3 parts and
-  version 4 transfer functions. A file without them is still written as the older version. A Melange that knows only that one opens the others read-only, instead of simulating without them.
+  version 4 transfer functions and S-parameters. A file without them is still written as the older version. A Melange that knows only that one opens the others read-only, instead of simulating without them.
 - A part file that is missing or cannot be read keeps the project from opening, like a sheet. Its template can only be the line of one
   part, so that it cannot bring other statements into the netlist.
 - Parameters and models that a project has as directives move out of them when it is opened
@@ -98,6 +98,7 @@ and live in run folders ([05](05-simulators.md)). They are never the source of t
 | Export | LTspice `.asc` | Hands a design to LTspice users |
 | Export | Schematics | PDF, SVG, PNG |
 | Export | Plots | CSV, PNG, SVG, PDF |
+| Export | S-parameters | Touchstone (`.s1p`, `.s2p`, ...), also with `melange touchstone` |
 
 Not built: simulating a SPICE netlist without a schematic, and importing QSPICE schematics or KiCad symbols.
 

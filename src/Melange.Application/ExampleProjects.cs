@@ -25,6 +25,7 @@ public sealed class ExampleProjects(string source, string copies)
         Project("real-passives", "Real passives", "Parasitics and named expressions"),
         Project("audio-amplifier", "Audio amplifier", "Distortion, noise and tolerances"),
         Project("butterworth-filter", "Butterworth filter", "Blocks inside blocks, with parameters"),
+        Project("rf-filter", "RF filter", "S-parameters, on ngspice"),
         Project("opamp-stability", "Op-amp stability", "Loop gain, stability margins and Nyquist plot"),
         Project("buck-converter", "Buck converter", "Live plot, saved signals and power"),
         Project("flyback-converter", "Flyback converter", "Coupled inductors and leakage"),

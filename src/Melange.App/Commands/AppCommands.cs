@@ -18,6 +18,7 @@ public static class AppCommands
     public const string ExportLTspice = "file.exportLTspice";
     public const string ExportPlot = "plot.exportImage";
     public const string ExportCsv = "plot.exportCsv";
+    public const string ExportTouchstone = "plot.exportTouchstone";
     public const string Exit = "file.exit";
     public const string ZoomToFit = "view.zoomToFit";
     public const string FrameTime = "view.frameTime";
@@ -102,6 +103,7 @@ public static class AppCommands
         new(ExportLTspice, "Export as LTspice schematic…", "File"),
         new(ExportPlot, "Export plot as image or PDF…", "Plot"),
         new(ExportCsv, "Export plotted data as CSV…", "Plot"),
+        new(ExportTouchstone, "Export S-parameters as Touchstone…", "Plot"),
         new(Settings, "Settings", "File", "Ctrl+OemComma", "Settings"),
         new(SimulatorSettings, "Set up simulators", "File"),
         new(ModelSettings, "Model libraries", "File"),

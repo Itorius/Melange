@@ -16,6 +16,31 @@ public sealed class NgspiceEndToEndTests : IDisposable
     }
 
     [Fact]
+    public async Task The_RF_filter_runs_and_its_S_parameters_become_a_Touchstone_file()
+    {
+        var installed = await new NgspiceBackend().DetectAsync(TestContext.Current.CancellationToken);
+        Assert.SkipWhen(installed.Count == 0, "ngspice is not installed.");
+        var folder = Repo.CopySample("rf-filter");
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exit = await CliApp.RunAsync(["run", folder, "--profile", "Against the inductor"], output, error, TestContext.Current.CancellationToken);
+        Assert.True(exit == CliApp.Success, $"{output}\n{error}");
+        var raw = Directory.GetFiles(Path.Combine(folder, ".melange", "runs"), "*.raw", SearchOption.AllDirectories).Single();
+
+        Assert.Equal(CliApp.Success, await CliApp.RunAsync(["touchstone", raw, "--step", "2"], output, error, TestContext.Current.CancellationToken));
+        var file = Path.ChangeExtension(raw, ".s2p");
+        var lines = await File.ReadAllLinesAsync(file, TestContext.Current.CancellationToken);
+        Assert.Equal("# HZ S RI R 50", lines[2]);
+        Assert.Equal(3 + 301, lines.Length);
+
+        // Not over a file that is there, and no step that is not.
+        Assert.Equal(CliApp.Failure, await CliApp.RunAsync(["touchstone", raw], output, error, TestContext.Current.CancellationToken));
+        Assert.Equal(CliApp.Success, await CliApp.RunAsync(["touchstone", raw, "--overwrite"], output, error, TestContext.Current.CancellationToken));
+        Assert.Equal(CliApp.Failure, await CliApp.RunAsync(["touchstone", raw, "--step", "4", "--overwrite"], output, error, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task An_imported_transfer_function_runs_and_prints_its_values()
     {
         var installed = await new NgspiceBackend().DetectAsync(TestContext.Current.CancellationToken);

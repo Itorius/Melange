@@ -324,8 +324,10 @@ public sealed class PlaceTool : PlacementTool
     /// <param name="part">What to place.</param>
     /// <param name="prefix">The designator prefix, such as R; X when empty.</param>
     /// <param name="title">The part's name for the status bar.</param>
-    public PlaceTool(ComponentRef part, string prefix, string title)
+    /// <param name="valuesOfNew">Gives the values a part placed on a sheet starts with; none when null.</param>
+    public PlaceTool(ComponentRef part, string prefix, string title, Func<Sheet, PropertyBag>? valuesOfNew = null)
     {
+        ValuesOfNew = valuesOfNew;
         Part = part;
         Prefix = string.IsNullOrWhiteSpace(prefix) ? "X" : prefix;
         Title = title;
@@ -333,6 +335,8 @@ public sealed class PlaceTool : PlacementTool
     }
 
     public ComponentRef Part { get; }
+
+    public Func<Sheet, PropertyBag>? ValuesOfNew { get; }
 
     public string Prefix { get; }
 
@@ -347,5 +351,5 @@ public sealed class PlaceTool : PlacementTool
     protected override SheetObject Ghost(Sheet sheet, GridPoint at) => new ComponentInstance(GhostId, Part, Prefix + "?", at) { Orientation = Turn };
 
     protected override Task<SheetObject?> CreateAsync(Sheet sheet, GridPoint at) =>
-        Task.FromResult<SheetObject?>(new ComponentInstance(ObjectId.NewId(), Part, Designators.Next(Prefix, sheet.Components.Select(c => c.Designator)), at) { Orientation = Turn });
+        Task.FromResult<SheetObject?>(new ComponentInstance(ObjectId.NewId(), Part, Designators.Next(Prefix, sheet.Components.Select(c => c.Designator)), at) { Orientation = Turn, Properties = ValuesOfNew?.Invoke(sheet) ?? PropertyBag.Empty });
 }

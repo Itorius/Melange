@@ -5,7 +5,7 @@ documents; to work on the files here, use *File > Open* on the `.mproj` file. Ea
 simulation profiles, and the plots already chosen, so a run shows something at once. Pick a profile next to the run
 button and press F5.
 
-They run in LTspice and in ngspice. Only `current-sink` needs LTspice to be installed, also to run in ngspice, because it uses parts from its library; the
+They run in LTspice and in ngspice, except `rf-filter`, whose S-parameters need ngspice. Only `current-sink` needs LTspice to be installed, also to run in ngspice, because it uses parts from its library; the
 others use Melange's own parts.
 
 | Example | The circuit | What it shows |
@@ -17,6 +17,7 @@ others use Melange's own parts.
 | [audio-amplifier](audio-amplifier) | Common-emitter stage | Spectrum and THD, noise by part, random and worst-case tolerances, tolerances of single parts, a named expression (`gain`) |
 | [butterworth-filter](butterworth-filter) | 4th-order low-pass | Blocks in blocks, block parameters, global labels, tolerances inside blocks |
 | [opamp-stability](opamp-stability) | CMOS op-amp | Loop gain with phase and gain margin, against the compensation capacitor, next to the step response; a Nyquist plot; the optimizer set up for a phase margin of 60° |
+| [rf-filter](rf-filter) | 100 MHz low-pass between 50 Ω ports | S-parameters with RF ports: what passes (`S21`) and what is reflected (`S11`), against the inductor; *File > Export* writes a Touchstone file. Needs ngspice |
 | [buck-converter](buck-converter) | 12 V to 5 V at 500 kHz | Live plot of a long run, saved signals, simulator options, compression, start from initial conditions, power as an expression, a capacitor with its own series resistance and inductance, a load step drawn with points (`PWL`) |
 | [flyback-converter](flyback-converter) | 12 V to 5 V at 100 kHz | Coupled inductors as a transformer, the coupling as a swept parameter, the voltage spike of the leakage inductance |
 | [ring-oscillator](ring-oscillator) | Five CMOS inverters | One block used five times, an `.ic` directive, a period measured from the 5th to the 15th edge, a swept supply |
@@ -31,6 +32,7 @@ others use Melange's own parts.
 | Operating point | transistor-curves, *Operating point* |
 | DC sweep | transistor-curves, *Output curves* |
 | Transfer function | transistor-curves, *Resistance of the diode*, against its current; opamp-stability, *Gain of the buffer at DC*, with its output resistance |
+| S-parameters | rf-filter, *S-parameters* and *Against the inductor* |
 | Temperature sweep | transistor-curves, *Diode over temperature* |
 | AC, magnitude over phase | butterworth-filter, *Frequency response* |
 | Bandwidth and stability margins | opamp-stability, *Loop gain* and *Loop gain against Cc* |

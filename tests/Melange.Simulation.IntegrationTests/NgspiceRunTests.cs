@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Melange.Analysis;
 using Melange.Application;
@@ -309,6 +310,94 @@ public sealed class NgspiceRunTests : IDisposable
         Assert.Equal("S", plot.Find("gain")!.Unit);
         Assert.Equal([1e-3, 0.5e-3], plot.Find("gain")!.ToArray().Select(v => Math.Round(v, 9)));
         Assert.Equal([1e3, 2e3], plot.Find("Rin")!.ToArray().Select(v => Math.Round(v, 3)));
+    }
+
+    private static SParameters Rf(int points, double start, double stop, bool noise = false) => new(AcSweepType.Linear, points, new Frequency(start), new Frequency(stop), noise);
+
+    [Fact]
+    public async Task A_matched_attenuator_has_no_reflection_and_its_loss_as_noise_figure()
+    {
+        // 6 dB in a T: 50 (k - 1) / (k + 1) in series, twice, and 100 k / (k² - 1) across.
+        const double k = 1.9952623149688795;
+        Part("rfport", "V1", "in", "0", ("number", "1"));
+        Part("rfport", "V2", "out", "0", ("number", "2"));
+        Part("resistor", "R1", "in", "mid", ("value", (50 * (k - 1) / (k + 1)).ToString("R", CultureInfo.InvariantCulture)));
+        Part("resistor", "R2", "mid", "out", ("value", (50 * (k - 1) / (k + 1)).ToString("R", CultureInfo.InvariantCulture)));
+        Part("resistor", "R3", "mid", "0", ("value", "{R}"));
+        var across = 100 * k / ((k * k) - 1);
+
+        using var data = Results(await RunAsync(new SimulationProfile("p", Rf(3, 1e6, 3e6, noise: true)) { Sweeps = [ParameterSweep.List(SweepTargetKind.Parameter, "R", [across, 1e9])] }));
+
+        Assert.Equal([50, 50], data.PortImpedances);
+        var (plot, noise) = (data.Plots[0], data.Plots[1]);
+        Assert.Equal([2, 2], data.Plots.Select(p => p.Steps.Count));
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.InRange(plot.Find("S11")!.GetComplex(i).Magnitude, 0, 1e-6);
+            Assert.InRange(plot.Find("S22")!.GetComplex(i).Magnitude, 0, 1e-6);
+            Assert.Equal(1 / k, plot.Find("S21")!.GetComplex(i).Real, 1e-6);
+            Assert.Equal(1 / k, plot.Find("S12")!.GetComplex(i).Real, 1e-6);
+            Assert.Equal(6, noise.Find("NF")![i], 1e-3);
+        }
+
+        // Without the one across, what is left is in series: S21 = 2 Z0 / (2 Z0 + R1 + R2).
+        Assert.Equal(1 / (1 + ((k - 1) / (k + 1))), plot.Find("S21")!.GetComplex(3).Real, 1e-5);
+    }
+
+    [Fact]
+    public async Task An_LC_filter_has_the_transmission_and_reflection_of_a_Butterworth()
+    {
+        // Third order, 100 MHz and 50 Ω: |S21|² = 1 / (1 + (f / f0)⁶).
+        const double f0 = 100e6;
+        var w = 2 * Math.PI * f0;
+        Part("rfport", "V1", "in", "0", ("number", "1"));
+        Part("rfport", "V2", "out", "0", ("number", "2"));
+        Part("capacitor", "C1", "in", "0", ("value", (1 / (w * 50)).ToString("R", CultureInfo.InvariantCulture)));
+        Part("inductor", "L1", "in", "out", ("value", (100 / w).ToString("R", CultureInfo.InvariantCulture)), ("rser", "0"));
+        Part("capacitor", "C2", "out", "0", ("value", (1 / (w * 50)).ToString("R", CultureInfo.InvariantCulture)));
+
+        using var data = await ResultsAsync(Rf(5, 50e6, 250e6));
+
+        var plot = Assert.Single(data.Plots);
+        for (var i = 0; i < 5; i++)
+        {
+            var passed = 1 / (1 + Math.Pow(plot.Scale![i] / f0, 6));
+            Assert.Equal(passed, Math.Pow(plot.Find("S21")!.GetComplex(i).Magnitude, 2), 1e-4);
+            Assert.Equal(1 - passed, Math.Pow(plot.Find("S11")!.GetComplex(i).Magnitude, 2), 1e-4);
+        }
+
+        // At f0, 1 / (s + 1)(s² + s + 1) turns by 135°.
+        Assert.Equal(-135, plot.Find("S21")!.GetComplex(1).Phase * 180 / Math.PI, 0.1);
+    }
+
+    [Fact]
+    public async Task Ports_with_different_impedances_match_through_an_attenuator_made_for_them()
+    {
+        // The least loss between 75 and 50 Ω: 75 √(1 - 50/75) in series, and 50 / √(1 - 50/75) across.
+        var root = Math.Sqrt(1 - (50.0 / 75));
+        Part("rfport", "V1", "in", "0", ("number", "1"), ("z0", "75"));
+        Part("rfport", "V2", "out", "0", ("number", "2"));
+        Part("resistor", "R1", "in", "out", ("value", (75 * root).ToString("R", CultureInfo.InvariantCulture)));
+        Part("resistor", "R2", "out", "0", ("value", (50 / root).ToString("R", CultureInfo.InvariantCulture)));
+
+        using var data = await ResultsAsync(Rf(1, 1e6, 1e6));
+
+        Assert.Equal([75, 50], data.PortImpedances);
+        Assert.InRange(data.Plots[0].Find("S11")!.GetComplex(0).Magnitude, 0, 1e-6);
+        Assert.InRange(data.Plots[0].Find("S22")!.GetComplex(0).Magnitude, 0, 1e-6);
+        Assert.Equal(5.72, -20 * Math.Log10(data.Plots[0].Find("S21")!.GetComplex(0).Magnitude), 0.005);
+    }
+
+    [Fact]
+    public async Task A_port_is_a_source_with_its_impedance_in_other_analyses()
+    {
+        Part("rfport", "V1", "in", "0", ("number", "2"), ("value", "1"));
+        Part("resistor", "R1", "in", "0", ("value", "50"));
+
+        using var data = await ResultsAsync(new OperatingPoint());
+
+        Assert.Equal(0.5, data.Plots[0].Find("V(in)")![0], 1e-9);
+        Assert.Equal(-0.01, data.Plots[0].Find("I(V1)")![0], 1e-9);
     }
 
     [Fact]

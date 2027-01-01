@@ -98,6 +98,12 @@ public abstract record Measurement
             return;
         }
 
+        if (analysis is SParameters)
+        {
+            diagnostics.Error(AnalysisCodes.MeasurementAnalysis, $"{what} cannot be taken from S-parameters. Plot them and use the cursors instead.");
+            return;
+        }
+
         ValidateSettings(diagnostics, analysis, what);
     }
 

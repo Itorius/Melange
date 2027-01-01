@@ -31,6 +31,9 @@ public class BasicLibraryTests
         { "voltage", "V1", ["in", "0"], [("value", "pulse(0, 1M, {td}, 1n)")], null, "V1 in 0 PULSE(0 1meg {td} 1n)" },
         { "voltage", "V1", ["in", "0"], [("value", "PWL(0 1 1m 1 +1n 5)")], null, "V1 in 0 PWL(0 1 1m 1 +1n 5)" },
         { "voltage", "Vin", ["in", "0"], [("ac", "1 90")], null, "Vin in 0 0 AC 1 90" },
+        { "rfport", "V1", ["in", "0"], [], "ngspice", "V1 in 0 0 portnum 1 z0 50" },
+        { "rfport", "V2", ["out", "0"], [("number", "2"), ("z0", "75"), ("value", "1")], "ngspice", "V2 out 0 1 portnum 2 z0 75" },
+        { "rfport", "V1", ["in", "0"], [("z0", "75"), ("ac", "1")], "ltspice", "V1 in 0 0 AC 1 Rser=75" },
         { "current", "I1", ["0", "out"], [("value", "1m")], null, "I1 0 out 1m" },
     };
 
