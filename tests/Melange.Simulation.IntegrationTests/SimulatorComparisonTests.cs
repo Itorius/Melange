@@ -220,7 +220,7 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
 
             foreach (var (step, other) in reference.Sampled.Zip(actual.Sampled))
             {
-                if (!step.Parameters.OrderBy(p => p.Key).SequenceEqual(other.Parameters.OrderBy(p => p.Key)))
+                if (!AreSame(step.Parameters, other.Parameters))
                 {
                     Fail(profile, $"step {step.Step} is {string.Join(' ', step.Parameters)}, but {string.Join(' ', other.Parameters)}");
                 }
@@ -299,6 +299,10 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
     /// voltage into up to a microampere. The profiles that start at 10 Hz check its current.
     /// </summary>
     private static bool IsRounding(string name, string profile, string signal) => name == "opamp-stability" && profile == "Nyquist plot" && signal is "i(c1)" or "i(v1)";
+
+    /// <summary>Whether two steps are at the same values: LTspice writes a source of 100u as 9.999999999999999e-05.</summary>
+    private static bool AreSame(IReadOnlyDictionary<string, double> a, IReadOnlyDictionary<string, double> b) =>
+        a.Count == b.Count && a.All(p => b.TryGetValue(p.Key, out var value) && Math.Abs(p.Value - value) <= 1e-9 * Math.Abs(p.Value));
 
     private static string Average(string range) => string.Join(' ', range.Split(' ').Skip(2).Take(1));
 
