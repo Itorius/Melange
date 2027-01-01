@@ -22,7 +22,7 @@ public sealed class DefinitionTests
     private static SchematicEditorViewModel Editor() => new(LibraryCatalog.CreateBasic());
 
     [Fact]
-    public void The_inspector_edits_the_parameters_of_the_sheet()
+    public Task The_inspector_edits_the_parameters_of_the_sheet() => Headless.RunAsync(() =>
     {
         var editor = Editor();
         var inspector = new InspectorViewModel(editor);
@@ -55,7 +55,7 @@ public sealed class DefinitionTests
         Assert.Empty(inspector.SheetParameters);
         editor.Undo();
         Assert.Equal("R", Assert.Single(inspector.SheetParameters).Name);
-    }
+    });
 
     [Fact]
     public void Models_are_added_changed_and_offered_to_parts()
