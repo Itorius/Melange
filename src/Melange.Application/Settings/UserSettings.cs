@@ -57,6 +57,9 @@ public sealed class UserSettings
     /// <summary>The ngspice program to run when it is not where Melange looks for it; null to find it.</summary>
     public string? NgspiceExecutable { get; set; }
 
+    /// <summary>The OpenVAF program, which compiles Verilog-A models, when it is not where Melange looks for it; null to find it.</summary>
+    public string? OpenVafExecutable { get; set; }
+
     /// <summary>SPICE model files, and folders of them, whose parts are in the library.</summary>
     public List<string> ModelLibraries { get; set; } = [];
 

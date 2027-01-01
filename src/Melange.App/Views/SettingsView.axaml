@@ -80,6 +80,7 @@
               <StackPanel Spacing="20">
                 <views:SimulatorSettingsView x:Name="LTspiceSettings" DataContext="{Binding LTspice}" />
                 <views:SimulatorSettingsView x:Name="NgspiceSettings" DataContext="{Binding Ngspice}" />
+                <views:SimulatorSettingsView x:Name="OpenVafSettings" DataContext="{Binding OpenVaf}" />
                 <StackPanel Margin="130,0,0,0" Spacing="8">
                   <CheckBox x:Name="PlotDuringRunsBox" IsChecked="{Binding PlotDuringRuns}" Content="Plot results while a simulation runs" />
                   <WrapPanel IsEnabled="{Binding PlotDuringRuns}">
@@ -103,7 +104,7 @@
               <Panel IsVisible="{Binding ShowsModels}">
               <StackPanel Spacing="12" DataContext="{Binding Models}" x:DataType="vm:ModelLibrariesViewModel">
                 <TextBlock Classes="muted" TextWrapping="Wrap"
-                           Text="SPICE model files of manufacturers, and folders of them. Their parts are in the Library pane under Imported models. Files stay where they are, and Melange reads them again at every start." />
+                           Text="SPICE model files of manufacturers and models in Verilog-A, and folders of them. Their parts are in the Library pane under Imported models. Files stay where they are, and Melange reads them again at every start." />
                 <ItemsControl x:Name="ModelLibraryList" ItemsSource="{Binding Rows}" IsVisible="{Binding Rows.Count}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:ModelLibraryRow">

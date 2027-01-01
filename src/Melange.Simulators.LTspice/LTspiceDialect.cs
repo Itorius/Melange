@@ -32,6 +32,7 @@ public sealed partial class LTspiceDialect : INetlistDialect
     public const string ElementNotWrittenCode = "ltspice.element-not-written";
     public const string UnknownStepSourceCode = "ltspice.unknown-step-source";
     public const string UnknownMeasureVectorCode = "ltspice.unknown-measure-vector";
+    public const string NeedsNgspiceCode = "ltspice.needs-ngspice";
 
     private static readonly string[] AnalysisCards = [".op", ".dc", ".ac", ".tran", ".noise", ".tf", ".fra"];
 
@@ -49,7 +50,9 @@ public sealed partial class LTspiceDialect : INetlistDialect
     public IEnumerable<Diagnostic> CheckParts(NetlistDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return document.Elements.Concat(document.Subcircuits.SelectMany(s => s.Elements)).Select(FunctionBlocks.LTspiceProblem).OfType<Diagnostic>();
+        var elements = document.Elements.Concat(document.Subcircuits.SelectMany(s => s.Elements)).ToList();
+        return elements.Select(FunctionBlocks.LTspiceProblem).OfType<Diagnostic>()
+            .Concat(elements.Where(e => e.Definition.VerilogA is not null).Select(e => Diagnostic.Error(NeedsNgspiceCode, $"The model of {e.Designator} is written in Verilog-A, which LTspice cannot use. Simulate it with ngspice.").For(e.Origin.Object)));
     }
 
     public IEnumerable<Diagnostic> Validate(NetlistDocument document)

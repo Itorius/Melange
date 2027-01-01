@@ -111,6 +111,46 @@ into a progress fraction.
 ngspice also exists as a shared library that reports data while it runs, but it has global state, and a fatal error takes its process
 down. So it would run in a worker process, never in the UI's.
 
+### Verilog-A models
+
+A part can have its model in Verilog-A, the language of the published transistor models (BSIM-CMG, PSP, HICUM). Only ngspice runs them. It loads
+a compiled model, an `.osdi` file, with its `osdi` command. The compiler is [OpenVAF](https://fides.fe.uni-lj.si/openvaf/), in its maintained version
+OpenVAF-Reloaded. It is under the GPL, so it stays a program of its own that Melange starts and does not bring along.
+
+- **Import** ([03](03-schematic-model.md#imported-model-files)) takes the `.va` source or an `.osdi` file. `VerilogASource` reads the pins and parameters from the source, with a preprocessor
+  of its own, and `OsdiFile` reads them from the bytes of a compiled one, so **nothing is compiled or loaded to show a part**.
+- **Before a run** (`VerilogAModels`), Melange asks about the models that came with the project and compiles what has to be. A compiled model is kept in the user's
+  own state folder (`compiled-models`), under the hash of its source and the compiler, so it is compiled again only when one of them changes. Mistakes are reported on
+  the part with their file and line.
+- **The run folder** gets a copy of each compiled model (`model1.osdi`) for the time of the run, and the `osdi` lines are in the `.spiceinit` that Melange writes.
+  The user's text still cannot have `.control` or `osdi`.
+- **In the netlist** the part is a device with the letter `N`. Most parameters belong to the model there and not to the device, so each part gets a `.model` of its own, unless it names one of the
+  project. A model with more than 60 parameters, as the published ones have, is given them that way: put the manufacturer's `.model` line in the project, with the module's name as its type.
+- **Names:** ngspice would take a module called `diode` or `bsim4` for its own device. Such a module is called `melange_diode` in what is compiled, and a `.model` line
+  has to say so; the description of the part's `model` has the name to use.
+
+**Consent.** A compiled model is native code with the rights of the user. So the models that come with a project are not compiled or loaded before the user agrees, in a question that names them.
+
+- The yes counts for that content (its SHA-256), and is kept in `trusted-models.txt` in the user's state folder. A model that changes is asked about again. A project cannot bring its own permission along.
+- The user's own model files, which they added in the settings, need no question, also as a copy in a project.
+- The command line asks nothing: it refuses, unless it is started with `--allow-models`. An AI agent can't agree for the user; its run fails and says to run in Melange once.
+- A project keeps the source, never a compiled file, so it also works on another system.
+
+**Versions.** An `.osdi` file is for one system, one processor and one version of its interface. Melange checks them before the run and says what does not fit:
+
+| Interface | ngspice |
+|---|---|
+| OSDI 0.3 | 39 or later |
+| OSDI 0.4 | 44 or later |
+| OSDI 0.5 | 48 or later |
+
+OpenVAF-Reloaded has builds for each. Melange installs the last one for 0.4, which fits the ngspice 47 it installs. The ngspice 42 of Ubuntu 24.04 needs one for 0.3.
+
+**Linking.** OpenVAF calls a linker. On Linux that is `ld`, from the package binutils. On Windows it is the one of Visual Studio's C++ build tools. Where that is missing, Melange has it
+use a `gcc`, if there is one: [w64devkit](https://github.com/skeeto/w64devkit) in `C:\w64devkit`, `%LOCALAPPDATA%\Programs` or `PATH`, MSYS2, or the one in CLion.
+
+Checked with BSIM-CMG and PSP 103.7 and the parameters that come with ngspice, and by reading the parts of 38 published models from both their source and their compiled file.
+
 ### Adding a simulator
 
 Implement `ISimulatorBackend` with a dialect and a reader for its result files, and add it to `KnownSimulators` and the services of the app, and to the CLI. A new project
@@ -130,6 +170,8 @@ Run does not find the simulator leads there. **This works on Windows (x64).**
   window is next activated after that, without a restart (`InstalledLibraries`).
 - ngspice comes as a `.7z` archive from its project at sourceforge.net (`NgspiceDownloads`), checked the same way and unpacked to
   `%LOCALAPPDATA%\Programs\Spice64`, with its licences. A folder that is there already is left alone.
+- OpenVAF comes as a `.zip` from fides.fe.uni-lj.si, where its makers publish it (`OpenVafDownloads`), and is unpacked to `%LOCALAPPDATA%\Programs\OpenVAF`. It needs the
+  Visual C++ Redistributable, which most computers have. Linux gets the link, and macOS too, for which there is no build.
 - The version and its hash are in the code, so a newer simulator is offered after a Melange update.
 - macOS gets a link to LTspice's download page. The package is replaced under one address, so it has no
   hash to pin, and it is signed with the Developer ID of a person, not of Analog Devices (seen with

@@ -1,0 +1,136 @@
+{
+  "format": "melange.part",
+  "version": 2,
+  "reference": "models:tunnel-diode.va/tunnel_diode",
+  "description": "Tunnel diode",
+  "prefix": "N",
+  "template": "{name} {nodes} {?model:{model} }tunnel_diode{?m: m={m}}{?ip: ip={ip}}{?vp: vp={vp}}{?is: is={is}}{?n: n={n}}{?cj: cj={cj}}",
+  "modelParameter": "model",
+  "pins": [
+    {
+      "name": "A",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "K",
+      "position": [
+        0,
+        64
+      ]
+    }
+  ],
+  "parameters": [
+    {
+      "name": "model",
+      "displayName": "Model",
+      "kind": "Text",
+      "description": "A .model of the project with the values of the model's parameters: .model <name> tunnel_diode <parameter>=<value>"
+    },
+    {
+      "name": "m",
+      "kind": "Number",
+      "inherited": "1",
+      "description": "Number of these in parallel"
+    },
+    {
+      "name": "ip",
+      "kind": "Number",
+      "unit": "ampere",
+      "inherited": "1m",
+      "description": "Current at the peak"
+    },
+    {
+      "name": "vp",
+      "kind": "Number",
+      "unit": "volt",
+      "inherited": "65m",
+      "description": "Voltage of the peak"
+    },
+    {
+      "name": "is",
+      "kind": "Number",
+      "unit": "ampere",
+      "inherited": "10p",
+      "description": "Saturation current of the junction"
+    },
+    {
+      "name": "n",
+      "kind": "Number",
+      "inherited": "1",
+      "description": "Emission coefficient of the junction"
+    },
+    {
+      "name": "cj",
+      "kind": "Number",
+      "unit": "farad",
+      "inherited": "20p",
+      "description": "Capacitance"
+    }
+  ],
+  "symbol": {
+    "format": "melange.symbol",
+    "version": 1,
+    "name": "tunnel-diode.va/tunnel_diode",
+    "description": "Tunnel diode",
+    "pins": [
+      {"name":"A","position":[0,0]},
+      {"name":"K","position":[0,64]}
+    ],
+    "graphics": [
+      {"type":"line","a":[0,0],"b":[0,22]},
+      {"type":"polygon","points":[[-12,22],[12,22],[0,42]],"closed":true,"filled":true},
+      {"type":"line","a":[-12,42],"b":[12,42]},
+      {"type":"line","a":[0,42],"b":[0,64]},
+      {"type":"field","anchor":[20,24],"field":"designator"},
+      {"type":"text","anchor":[20,40],"text":"tunnel_diode"}
+    ]
+  },
+  "verilogA": {
+    "module": "tunnel_diode",
+    "files": [
+      {
+        "name": "tunnel-diode.va",
+        "text": [
+          "// A tunnel diode, written for Melange's examples. Free to use under Melange's licence.",
+          "//",
+          "// Between the voltage of its peak and that of its valley, more voltage gives less current:",
+          "// a negative resistance, which keeps an oscillator going. SPICE's own diodes don't have that.",
+          "",
+          "`include \"constants.vams\"",
+          "`include \"disciplines.vams\"",
+          "",
+          "(* desc=\"Tunnel diode\" *)",
+          "module tunnel_diode(a, k);",
+          "    inout a, k;",
+          "    electrical a, k;",
+          "",
+          "    (* desc=\"Current at the peak\", units=\"A\" *) parameter real ip = 1m from (0:inf);",
+          "    (* desc=\"Voltage of the peak\", units=\"V\" *) parameter real vp = 65m from (0:inf);",
+          "    (* desc=\"Saturation current of the junction\", units=\"A\" *) parameter real is = 10p from [0:inf);",
+          "    (* desc=\"Emission coefficient of the junction\" *) parameter real n = 1 from (0:inf);",
+          "    (* desc=\"Capacitance\", units=\"F\" *) parameter real cj = 20p from [0:inf);",
+          "",
+          "    real vt, v, tunnel, junction;",
+          "",
+          "    analog begin",
+          "        vt = $vt;",
+          "        v = V(a, k);",
+          "",
+          "        // Electrons that tunnel through the thin junction, and the current of a normal diode.",
+          "        tunnel = ip * (v / vp) * limexp(1 - v / vp);",
+          "        junction = is * (limexp(v / (n * vt)) - 1);",
+          "",
+          "        I(a, k) <+ tunnel + junction;",
+          "        I(a, k) <+ ddt(cj * v);",
+          "        I(a, k) <+ white_noise(2 * `P_Q * abs(tunnel + junction), \"shot\");",
+          "    end",
+          "endmodule",
+          ""
+        ]
+      }
+    ]
+  }
+}

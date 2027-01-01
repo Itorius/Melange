@@ -7,6 +7,7 @@ using Melange.Formats.LTspice.Models;
 using Melange.Library;
 using Melange.Library.Basic;
 using Melange.Library.Symbols;
+using Melange.Library.VerilogA;
 
 namespace Melange.Application.Models;
 
@@ -99,20 +100,103 @@ internal sealed partial class ModelPart
         return new ModelPart(shape.Kind, definition, Symbolize(shape, name));
     }
 
+    /// <summary>
+    /// The most parameters of a model that the part itself has. The published transistor models have up to a thousand, which a manufacturer gives in a
+    /// <c>.model</c> line.
+    /// </summary>
+    private const int MostParameters = 60;
+
+    /// <summary>The parameter that names a <c>.model</c> of the project.</summary>
+    private const string ModelName = "model";
+
+    /// <summary>The number of parts in parallel, which ngspice gives every device.</summary>
+    private const string Multiplier = "m";
+
+    /// <summary>A Verilog-A module as a part. Its line here only says what it is: the dialect of ngspice, the one simulator that can use it, writes its own.</summary>
+    public static ModelPart Of(VerilogAModule module, string name, VerilogAModel model)
+    {
+        var pins = $"{module.Ports.Length.ToString(CultureInfo.InvariantCulture)} {(module.Ports.Length == 1 ? "pin" : "pins")}";
+        var shape = Draw(module.Ports, null, module.Name) with { Kind = module.Description.Length > 0 ? module.Description : $"Verilog-A model with {pins}" };
+        var ofModel = module.Parameters.Count(p => !p.IsInstance);
+        var parameters = module.Parameters
+            .Where(p => (p.IsInstance || ofModel <= MostParameters) && IsParameterName(p.Name))
+            .OrderBy(p => p.IsInstance ? 0 : 1)
+            .Select(ParameterOf).ToList();
+        var instance = module.Parameters.Where(p => p.IsInstance).Select(p => p.Name).ToList();
+        if (!module.Parameters.Any(p => p.Name.Equals(Multiplier, StringComparison.OrdinalIgnoreCase)))
+        {
+            parameters.Insert(instance.Count(IsParameterName), new ParameterDefinition(Multiplier, Description: "Number of these in parallel") { Inherited = "1" });
+            instance.Add(Multiplier);
+        }
+
+        var modelParameter = module.Parameters.Any(p => p.Name.Equals(ModelName, StringComparison.OrdinalIgnoreCase)) ? null : ModelName;
+        if (modelParameter is not null)
+        {
+            parameters.Insert(0, new ParameterDefinition(modelParameter, ParameterKind.Text, Description: $"A .model of the project with the values of the model's parameters: .model <name> {model.NetlistName} <parameter>=<value>") { DisplayName = "Model" });
+        }
+
+        var values = string.Concat(parameters.Where(p => p.Name != modelParameter).Select(p => $"{{?{p.Name}: {p.Name}={{{p.Name}}}}}"));
+        var definition = new ComponentDefinition(
+            ImportedModels.SourceId, name, "N",
+            [.. shape.Pins.Select(p => new PinDefinition(p.Name, p.Position))],
+            [.. parameters],
+            $"{{name}} {{nodes}} {(modelParameter is null ? "" : "{?model:{model} }")}{module.Name}{values}")
+        {
+            Description = shape.Kind,
+            ModelParameter = modelParameter,
+            VerilogA = model with { InstanceParameters = [.. instance] },
+        };
+        return new ModelPart(shape.Kind, definition, Symbolize(shape, name));
+    }
+
+    /// <summary>The module's parameters that the part does not have: those with names it can't have, and lists of numbers.</summary>
+    public static IReadOnlyList<string> LeftOut(VerilogAModule module) => [.. module.Parameters.Select(p => p.Name).Where(n => !IsParameterName(n)), .. module.Lists];
+
+    private static ParameterDefinition ParameterOf(VerilogAParameter parameter)
+    {
+        Unit? unit = parameter.Unit switch
+        {
+            "Ohm" or "ohm" or "Ohms" or "ohms" => Unit.Ohm,
+            "F" => Unit.Farad,
+            "H" => Unit.Henry,
+            "V" => Unit.Volt,
+            "A" => Unit.Ampere,
+            "s" => Unit.Second,
+            "Hz" => Unit.Hertz,
+            _ => null,
+        };
+        var shown = parameter.Type != VerilogAType.Text && parameter.Default is { } text && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+            ? EngineeringNotation.FormatDisplay(number)
+            : parameter.Default;
+        return new ParameterDefinition(
+            parameter.Name,
+            parameter.Type == VerilogAType.Text ? ParameterKind.Text : ParameterKind.Number,
+            unit,
+            Description: unit is null && parameter.Unit.Length > 0 ? $"{parameter.Description} ({parameter.Unit})".TrimStart() : parameter.Description)
+        {
+            Inherited = string.IsNullOrEmpty(shown) ? null : shown,
+        };
+    }
+
     private static SymbolDefinition Symbolize(Shape shape, string name) =>
         new(ImportedModels.SourceId, name, shape.Pins, shape.Graphics) { Description = shape.Kind };
 
     private static Shape Draw(SubcircuitEntry subcircuit)
     {
         var labels = subcircuit.NodeLabels is { } found && subcircuit.Nodes.All(n => n.All(char.IsAsciiDigit)) ? [.. found.Select(PinRoles.ShortName)] : subcircuit.Nodes;
+        return Draw(labels, subcircuit.TransistorType, subcircuit.Name);
+    }
+
+    private static Shape Draw(IReadOnlyList<string> labels, string? transistorType, string name)
+    {
         var roles = labels.Select(PinRoles.Of).ToList();
         if (OpAmp(roles) is { } opAmp)
         {
-            return new Shape("Op amp or comparator", opAmp, OpAmpGraphics(subcircuit.Name));
+            return new Shape("Op amp or comparator", opAmp, OpAmpGraphics(name));
         }
 
         // A MOSFET whose polarity is not known gets a box rather than the wrong arrow.
-        var like = (roles.Order().ToArray(), subcircuit.TransistorType) switch
+        var like = (roles.Order().ToArray(), transistorType) switch
         {
             ([PinRole.Drain, PinRole.Gate, PinRole.Source], "NMOS") => "nmos",
             ([PinRole.Drain, PinRole.Gate, PinRole.Source], "PMOS") => "pmos",
@@ -121,7 +205,7 @@ internal sealed partial class ModelPart
             ([PinRole.Anode, PinRole.Cathode], null) => "diode",
             _ => null,
         };
-        return like is null ? Box(labels, subcircuit.Name) : Like(like, [.. roles.Select(ShortNameOf)], subcircuit.Name);
+        return like is null ? Box(labels, name) : Like(like, [.. roles.Select(ShortNameOf)], name);
     }
 
     private static string ShortNameOf(PinRole role) => role switch

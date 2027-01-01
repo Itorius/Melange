@@ -1,0 +1,76 @@
+{
+  "format": "melange.project",
+  "version": 3,
+  "name": "tunnel-diode",
+  "sheets": [
+    "sheets/top.msch"
+  ],
+  "parts": [
+    "library/parts/tunnel_diode.mpart"
+  ],
+  "profiles": [
+    {
+      "name": "Current against voltage",
+      "analysis": {
+        "type": "dc",
+        "source": "V1",
+        "start": "0",
+        "stop": "500m",
+        "increment": "1m"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "peak",
+          "type": "max",
+          "vector": "Ix(n1:a)",
+          "from": "0",
+          "to": "300m"
+        },
+        {
+          "name": "valley",
+          "type": "min",
+          "vector": "Ix(n1:a)",
+          "from": "100m",
+          "to": "450m"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Oscillator",
+      "analysis": {
+        "type": "tran",
+        "stop": "2u",
+        "maxStep": "1n"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "swing",
+          "type": "pp",
+          "vector": "V(tank)",
+          "from": "1u",
+          "to": "2u"
+        }
+      ],
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Current against voltage",
+  "plotLayouts": {
+    "Current against voltage": {
+      "vectors": [
+        "Ix(n1:a)"
+      ]
+    },
+    "Oscillator": {
+      "vectors": [
+        "V(tank)"
+      ]
+    }
+  },
+  "simulator": "ngspice"
+}

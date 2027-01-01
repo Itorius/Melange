@@ -7,6 +7,7 @@
 | Schematic editor | Drawing, undo, blocks, parts from `melange-basic`, the installed LTspice and SPICE model files; parameters of sheets, and models and copies of imported parts in the project ([03](03-schematic-model.md)) |
 | Simulation | Operating point, DC, AC, transient, noise and transfer function on LTspice and ngspice, S-parameters with a Smith chart on ngspice; analog function blocks; sweeps, measurements, tolerance runs ([04](04-netlisting.md)) |
 | ngspice | Every analysis, sweeps, measurements and tolerance runs, picked for each project, and opening its raw files ([05](05-simulators.md#ngspice)) |
+| Verilog-A models | Imported as parts, compiled with OpenVAF and run on ngspice ([05](05-simulators.md#verilog-a-models)) |
 | Results | Waveforms, also while a run goes on; cursors, expressions, Bode and Nyquist plots, spectra, noise, comparing runs, cross-probing ([06](06-results.md)) |
 | Optimizer | Finds part values for a goal ([13](13-optimizer.md)) |
 | Import and export | LTspice schematics, SPICE models, pictures, CSV, Touchstone ([07](07-file-formats.md)) |
@@ -33,7 +34,7 @@ Without dates, and in no fixed order:
 | LTspice formats | `.asy`/`.asc`/`cmp` parser tests on small hand-written fixtures. No vendor library files are committed |
 | Serialization | Round trips, saving again gives the same bytes, migrations |
 | Installing simulators | Allowed addresses and the check of the hash, with fake downloads. CI also installs ngspice for real on Windows (`NgspiceInstallTests`, only with `MELANGE_INSTALL_NGSPICE=1`) |
-| Simulator integration | Run a real LTspice or ngspice, marked `[Trait("Requires", "ltspice")]` or `"ngspice"`. CI runs those for ngspice, on Windows with the version Melange installs and on Linux with the one of Ubuntu; it has no LTspice |
+| Simulator integration | Run a real LTspice or ngspice, marked `[Trait("Requires", "ltspice")]` or `"ngspice"`. CI runs those for ngspice, on Windows with the version Melange installs and on Linux with the one of Ubuntu; it has no LTspice. Those that also need OpenVAF are marked `"openvaf"` and run by hand |
 | UI | View-model tests; Avalonia.Headless for the canvas, its tools and whole walks through the app |
 | Architecture | Dependency rules from [02](02-solution-layout.md) and theme rules from [11](11-design-system.md) |
 | MCP | The tools called through an MCP client; golden file of the tool schemas |

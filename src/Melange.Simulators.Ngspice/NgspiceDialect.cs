@@ -37,7 +37,7 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
     public IEnumerable<Diagnostic> CheckParts(NetlistDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return Elements(document).Select(NgspiceElements.Problem).OfType<Diagnostic>().Concat(ModelsOf(document).Diagnostics);
+        return Elements(document).Select(NgspiceElements.Problem).OfType<Diagnostic>().Concat(NgspiceVerilogA.Problems(document)).Concat(ModelsOf(document).Diagnostics);
     }
 
     public IEnumerable<Diagnostic> Validate(NetlistDocument document)
@@ -116,6 +116,7 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
             .Where(o => !NgspiceOptions.IsKnown(o) && !NgspiceOptions.IsDropped(o))
             .Select(o => Diagnostic.Warning(NgspiceCodes.UnknownOption, NgspiceOptions.UnknownMessage(o))));
         diagnostics.AddRange(Elements(document).Select(NgspiceElements.Problem).OfType<Diagnostic>());
+        diagnostics.AddRange(NgspiceVerilogA.Problems(document));
         diagnostics.AddRange(models.Diagnostics);
         diagnostics.AddRange(directives.Values.SelectMany(d => d.Diagnostics));
 
@@ -254,7 +255,11 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
         }
 
         text.Line(".end");
-        return new NetlistArtifact(text.Text, ".cir", document.SourceMap.WithLines(text.Origins), diagnostics.ToList()) { Tolerance = document.Tolerance };
+        return new NetlistArtifact(text.Text, ".cir", document.SourceMap.WithLines(text.Origins), diagnostics.ToList()) 
+        {
+            Tolerance = document.Tolerance,
+            VerilogA = [.. Elements(document).Where(e => e.Definition.VerilogA is not null).Select(e => new VerilogAUse(e.Definition.VerilogA!, e.Origin.Object, e.Designator, e.Nodes.Length))],
+        };
 
         // The ammeters' nodes a net leads to, also inside blocks.
         List<string> NodesBehind(string path)
@@ -378,6 +383,16 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
             }
 
             AddSeries('R', RfPorts.ImpedanceParameter, portImpedance, end: 2);
+            if (element.Definition.VerilogA is { } verilog)
+            {
+                var (rest, modelLine) = NgspiceVerilogA.Lines(adapted, verilog);
+                words = [.. words[..(1 + element.Nodes.Length)], rest];
+                if (modelLine is not null)
+                {
+                    extra.Add(modelLine);
+                }
+            }
+
             var statement = string.Join(' ', words) + tolerances.PassedBy(element, sheet);
             if (sheet is null && sweptSources.Contains(element))
             {

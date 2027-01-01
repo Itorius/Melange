@@ -33,9 +33,10 @@ public static class CliApp
         Usage:
           melange netlist <project.mproj> [--profile <name>] [--dialect ltspice|ngspice]
               Print the netlist for a simulation profile.
-          melange run <project.mproj> [--profile <name>] [--simulator ltspice|ngspice] [--simulator-path <exe>] [--timeout <seconds>]
-              Run a profile and print a summary of the results.
-          melange optimize <project.mproj> [--profile <name>] [--save] [--simulator ltspice|ngspice] [--simulator-path <exe>] [--timeout <seconds>]
+          melange run <project.mproj> [--profile <name>] [--simulator ltspice|ngspice] [--simulator-path <exe>] [--timeout <seconds>] [--allow-models]
+              Run a profile and print a summary of the results. Verilog-A models in the project are native code:
+              --allow-models agrees to compile and load them, now and later. Only for projects you trust.
+          melange optimize <project.mproj> [--profile <name>] [--save] [--simulator ltspice|ngspice] [--simulator-path <exe>] [--timeout <seconds>] [--allow-models]
               Find the values that reach the goals of a profile's optimizer. --save puts them into the project.
           melange import <schematic.asc> [--output <folder>]
               Make a project from an LTspice schematic, in a new folder (default: next to it, with its name),
@@ -122,8 +123,8 @@ public static class CliApp
     private static readonly Dictionary<string, HashSet<string>> KnownOptions = new()
     {
         ["netlist"] = new(StringComparer.OrdinalIgnoreCase) { "profile", "dialect" },
-        ["run"] = new(StringComparer.OrdinalIgnoreCase) { "profile", "simulator", "simulator-path", "timeout" },
-        ["optimize"] = new(StringComparer.OrdinalIgnoreCase) { "profile", "save", "simulator", "simulator-path", "timeout" },
+        ["run"] = new(StringComparer.OrdinalIgnoreCase) { "profile", "simulator", "simulator-path", "timeout", "allow-models" },
+        ["optimize"] = new(StringComparer.OrdinalIgnoreCase) { "allow-models", "profile", "save", "simulator", "simulator-path", "timeout" },
         ["import"] = new(StringComparer.OrdinalIgnoreCase) { "output" },
         ["export"] = new(StringComparer.OrdinalIgnoreCase) { "output", "profile", "overwrite" },
         ["vectors"] = new(StringComparer.OrdinalIgnoreCase) { "names", "max-points" },
@@ -168,6 +169,15 @@ public static class CliApp
     private static LTspiceModelLibrary? LTspiceModels() => InstalledModels.Value;
 
     private static NetlistService Netlists() => new(Catalog());
+
+    private static SimulationService Simulation() => new(Netlists(), null, Models());
+
+    private static VerilogAModels Models() => VerilogAModels.ForUser(() => new SettingsStore(SettingsStore.DefaultPath()).Load().Settings.OpenVafExecutable);
+
+    private static SimulationRunOptions Options(Arguments arguments, TimeSpan? timeout) => new(timeout)
+    {
+        AgreeToModels = arguments.Has("allow-models") ? (_, _) => ValueTask.FromResult(true) : null,
+    };
 
     /// <summary>The built-in parts, LTspice's (from its installation, or its basic parts when it is not installed) and those of the model libraries in the app's settings.</summary>
     /// <param name="stateFolder">Where the list of LTspice's parts is kept for the next time; null to not keep it.</param>
@@ -282,10 +292,15 @@ public static class CliApp
         }
 
         error.WriteLine($"Running {profile.Name} on {backend.DisplayName} {installation.Version} ({installation.Executable})");
-        var runs = new RunController(new SimulationService(Netlists()));
-        var result = await runs.RunAsync(session, profile.Name, backend, installation, new SimulationRunOptions(timeout), cancellationToken).ConfigureAwait(false);
+        var runs = new RunController(Simulation());
+        var result = await runs.RunAsync(session, profile.Name, backend, installation, Options(arguments, timeout), cancellationToken).ConfigureAwait(false);
 
         WriteDiagnostics(result.Diagnostics, session.Schematic, error);
+        if (result.Diagnostics.Any(d => d.Code == VerilogAModels.NotAllowedCode))
+        {
+            error.WriteLine("If you trust the project, --allow-models agrees to them here.");
+        }
+
         output.WriteLine($"Outcome: {result.Outcome.Status.ToString().ToLowerInvariant()}{(result.Outcome.Message is { } m ? $" ({m})" : "")}");
         output.WriteLine($"Time: {result.Outcome.Duration.TotalSeconds.ToString("0.000", CultureInfo.InvariantCulture)} s");
         if (result.Folder is { } folder)
@@ -336,10 +351,15 @@ public static class CliApp
         }
 
         error.WriteLine($"Optimizing {profile.Name} on {backend.DisplayName} {installation.Version} ({installation.Executable})");
-        var runs = new RunController(new SimulationService(Netlists()));
-        var result = await runs.OptimizeAsync(session, profile.Name, backend, installation, new SimulationRunOptions(timeout), cancellationToken: cancellationToken).ConfigureAwait(false);
+        var runs = new RunController(Simulation());
+        var result = await runs.OptimizeAsync(session, profile.Name, backend, installation, Options(arguments, timeout), cancellationToken: cancellationToken).ConfigureAwait(false);
 
         WriteDiagnostics(result.Diagnostics, session.Schematic, error);
+        if (result.Diagnostics.Any(d => d.Code == VerilogAModels.NotAllowedCode))
+        {
+            error.WriteLine("If you trust the project, --allow-models agrees to them here.");
+        }
+
         output.WriteLine($"Outcome: {result.Status.ToString().ToLowerInvariant()}");
         output.WriteLine($"Simulations: {result.Simulations.ToString(CultureInfo.InvariantCulture)}");
         foreach (var value in result.Values)
@@ -397,7 +417,7 @@ public static class CliApp
             : File.Exists(path) ? Path.GetDirectoryName(path)!
             : throw new FailureException($"{path} does not exist.");
 
-        using var host = new HeadlessHost(folder, Catalog(AppFolders.State()), Simulators(arguments.Option("simulator-path")));
+        using var host = new HeadlessHost(folder, Catalog(AppFolders.State()), Simulators(arguments.Option("simulator-path")), Models());
         var project = folder != path ? Path.GetFileName(path) : host.Projects() is [var only] ? only : null;
         if (project is not null)
         {
@@ -649,7 +669,7 @@ public static class CliApp
     /// <summary>One positional argument, <c>--name value</c> options and flags.</summary>
     private sealed class Arguments
     {
-        private static readonly HashSet<string> Flags = new(StringComparer.OrdinalIgnoreCase) { "overwrite", "save" };
+        private static readonly HashSet<string> Flags = new(StringComparer.OrdinalIgnoreCase) { "allow-models", "overwrite", "save" };
 
         private readonly Dictionary<string, string> _options = new(StringComparer.OrdinalIgnoreCase);
 

@@ -7,6 +7,7 @@ using Melange.Application;
 using Melange.Application.Notifications;
 using Melange.Application.Optimization;
 using Melange.Core.Diagnostics;
+using Melange.Library.VerilogA;
 using Melange.Simulation;
 
 namespace Melange.App.ViewModels;
@@ -86,6 +87,9 @@ public sealed partial class RunViewModel : ObservableObject
 
     /// <summary>Whether and how to show results while a run goes on, asked at the start of each; the window's settings.</summary>
     public Func<SimulationRunOptions>? LiveOptions { get; set; }
+
+    /// <summary>Asks the user on the UI thread whether models that came with the project may run as native code. Never asked for a run of an agent's.</summary>
+    public Func<IReadOnlyList<VerilogAModel>, Task<bool>>? AgreeToModels { get; set; }
 
     /// <summary>Raised on the UI thread a few times a second during a run, with its results so far.</summary>
     public event EventHandler<RunLiveEventArgs>? RunLive;
@@ -174,7 +178,7 @@ public sealed partial class RunViewModel : ObservableObject
                 return;
             }
 
-            await SimulateAsync(profile.Name, backend, installation, null).ConfigureAwait(true);
+            await SimulateAsync(profile.Name, backend, installation, null, AskAboutModels()).ConfigureAwait(true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -201,7 +205,7 @@ public sealed partial class RunViewModel : ObservableObject
         try
         {
             _editor.Session.SetActiveProfile(profile);
-            var run = SimulateAsync(profile, backend, installation, timeout);
+            var run = SimulateAsync(profile, backend, installation, timeout, null);
             LastRun = run;
             return await run.ConfigureAwait(true);
         }
@@ -211,6 +215,10 @@ public sealed partial class RunViewModel : ObservableObject
         }
     }
 
+    /// <summary>Puts the question of a run, which works on another thread, to the user.</summary>
+    private Func<IReadOnlyList<VerilogAModel>, CancellationToken, ValueTask<bool>>? AskAboutModels() =>
+        AgreeToModels is { } ask ? async (models, _) => await Dispatcher.UIThread.InvokeAsync(() => ask(models)).ConfigureAwait(false) : null;
+
     private void EndRun()
     {
         SetStarting(false);
@@ -218,12 +226,12 @@ public sealed partial class RunViewModel : ObservableObject
         RunEnded?.Invoke(this, EventArgs.Empty);
     }
 
-    private async Task<RunResult> SimulateAsync(string profile, ISimulatorBackend backend, SimulatorInstallation installation, TimeSpan? timeout)
+    private async Task<RunResult> SimulateAsync(string profile, ISimulatorBackend backend, SimulatorInstallation installation, TimeSpan? timeout, Func<IReadOnlyList<VerilogAModel>, CancellationToken, ValueTask<bool>>? agreeToModels)
     {
         // The session may have been replaced by Save As; the run takes its snapshot now, before the first await.
         RunStarted?.Invoke(this, $"{profile} on {backend.DisplayName}");
         _liveProfile = profile;
-        var run = Runs.RunAsync(_editor.Session, profile, backend, installation, (LiveOptions?.Invoke() ?? new SimulationRunOptions { LiveResults = true }) with { Timeout = timeout });
+        var run = Runs.RunAsync(_editor.Session, profile, backend, installation, (LiveOptions?.Invoke() ?? new SimulationRunOptions { LiveResults = true }) with { Timeout = timeout, AgreeToModels = agreeToModels });
         SetStarting(false);
         RunResult result;
         try
@@ -273,7 +281,7 @@ public sealed partial class RunViewModel : ObservableObject
                 return null;
             }
 
-            var run = Runs.OptimizeAsync(_editor.Session, profile.Name, backend, installation, onProgress: p => Dispatcher.UIThread.Post(() => progress(p)));
+            var run = Runs.OptimizeAsync(_editor.Session, profile.Name, backend, installation, new SimulationRunOptions { AgreeToModels = AskAboutModels() }, p => Dispatcher.UIThread.Post(() => progress(p)));
             SetStarting(false);
             var result = await run.ConfigureAwait(true);
             LastRunText = result.Status switch

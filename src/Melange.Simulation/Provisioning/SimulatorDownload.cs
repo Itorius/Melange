@@ -27,6 +27,9 @@ public sealed record SimulatorDownload(
     /// </summary>
     public string? ArchiveFolder { get; init; }
 
+    /// <summary>Whether the archive has its files without a folder around them, and <see cref="ArchiveFolder"/> is only where they go.</summary>
+    public bool IsArchiveWithoutFolder { get; init; }
+
     /// <summary>Whether <paramref name="address"/> is HTTPS on the vendor's domain.</summary>
     public bool Allows(Uri address)
     {

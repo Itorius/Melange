@@ -1,15 +1,27 @@
+using Melange.Core;
 using Melange.Core.Diagnostics;
+using Melange.Library.VerilogA;
 
 namespace Melange.Netlist;
 
 /// <summary>Options for writing one netlist.</summary>
 public sealed record NetlistWriteOptions;
 
+/// <summary>A part whose model is written in Verilog-A, which a run has to load.</summary>
+/// <param name="Model">The model.</param>
+/// <param name="Part">The part.</param>
+/// <param name="Designator">What the part is called on the sheet.</param>
+/// <param name="Pins">How many pins the netlist gives the model.</param>
+public sealed record VerilogAUse(VerilogAModel Model, ObjectId Part, string Designator, int Pins);
+
 /// <summary>A written netlist: its text, file extension, source map with line numbers, and problems found.</summary>
 public sealed record NetlistArtifact(string Text, string FileExtension, SourceMap SourceMap, IReadOnlyList<Diagnostic> Diagnostics)
 {
     /// <summary>The values of the parts in each tolerance run; null when the profile has none.</summary>
     public ToleranceRuns? Tolerance { get; init; }
+
+    /// <summary>The parts with models in Verilog-A.</summary>
+    public IReadOnlyList<VerilogAUse> VerilogA { get; init; } = [];
 
     public bool HasErrors => Diagnostics.Any(d => d.IsError);
 }

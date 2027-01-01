@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Melange.Analysis;
+using Melange.Application.Models;
 using Melange.Core.Diagnostics;
 using Melange.Library;
 using Melange.Netlist;
@@ -48,7 +49,10 @@ public sealed class SimulatorRegistry(IEnumerable<ISimulatorBackend> backends)
 /// netlists the snapshot, creates the run folder, runs the backend, forwards its events, maps
 /// simulator errors to schematic objects through the source map, and opens the results.
 /// </summary>
-public sealed class SimulationService(NetlistService netlists, TimeProvider? time = null)
+/// <param name="netlists">Makes the netlists.</param>
+/// <param name="time">Gives the time; the system's when null.</param>
+/// <param name="models">Compiles Verilog-A models; null where circuits with them cannot run.</param>
+public sealed class SimulationService(NetlistService netlists, TimeProvider? time = null, VerilogAModels? models = null)
 {
     public const string ResultsUnreadableCode = "results.unreadable";
     public const string NoProjectFolderCode = "run.no-project-folder";
@@ -113,10 +117,23 @@ public sealed class SimulationService(NetlistService netlists, TimeProvider? tim
             return new RunResult(new RunOutcome(RunStatus.Failed, null, TimeSpan.Zero, "The project has no folder."), netlist, null, null, null, diagnostics);
         }
 
-        var folder = RunFolder.Create(projectFolder, profile.Name, backend.Id, _time.GetUtcNow(), kind);
         options ??= new SimulationRunOptions();
+        IReadOnlyList<string> compiled = [];
+        if (netlist.Artifact.VerilogA.Count > 0)
+        {
+            var prepared = await PrepareAsync(netlist.Artifact.VerilogA).ConfigureAwait(false);
+            if (prepared.Problems.Count > 0)
+            {
+                diagnostics.AddRange(prepared.Problems);
+                return new RunResult(new RunOutcome(prepared.IsCancelled ? RunStatus.Cancelled : RunStatus.Failed, null, TimeSpan.Zero, prepared.Problems[0].Message), netlist, null, null, null, diagnostics);
+            }
+
+            compiled = prepared.Paths;
+        }
+
+        var folder = RunFolder.Create(projectFolder, profile.Name, backend.Id, _time.GetUtcNow(), kind);
         options = options with { SnapshotHash = options.SnapshotHash ?? Hash(netlist.Artifact.Text), Extent = options.Extent ?? ExtentOf(profile, netlist.Artifact.Tolerance) };
-        var request = new SimulationRequest(installation, netlist.Artifact, folder, profile.Name, options);
+        var request = new SimulationRequest(installation, netlist.Artifact, folder, profile.Name, options) { CompiledModels = compiled };
 
         SimulationEvent.Completed? completed = null;
         await using (var run = backend.CreateRun(request))
@@ -165,6 +182,20 @@ public sealed class SimulationService(NetlistService netlists, TimeProvider? tim
         }
 
         return new RunResult(completed.Outcome, netlist, folder, completed.Files, dataset, diagnostics);
+
+        async Task<PreparedModels> PrepareAsync(IReadOnlyList<VerilogAUse> uses)
+        {
+            try
+            {
+                return models is null
+                    ? new PreparedModels([], [Diagnostic.Error(VerilogAModels.UnusableCode, "Verilog-A models cannot be used here.")])
+                    : await models.PrepareAsync(uses, options, onEvent, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return new PreparedModels([], [Diagnostic.Info(VerilogAModels.NotCompiledCode, "The run was cancelled.")], IsCancelled: true);
+            }
+        }
     }
 
     /// <summary>What a run that did not finish had got to; null when that is nothing to plot.</summary>

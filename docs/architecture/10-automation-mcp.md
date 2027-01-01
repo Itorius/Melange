@@ -99,6 +99,8 @@ Design notes:
 - **Nothing an agent writes can make the simulator touch files.** Directives are limited to `.param`, `.model`,
   `.func`, `.ic`, `.nodeset`, `.global` and `.temp`; a model can have only definitions inside; values and names are one line and cannot contain `file=`;
   model files can only be chosen by the user.
+- **Agents cannot agree to native code.** A project with Verilog-A models that the user has not agreed to does not run for an agent; the user runs it in Melange once.
+  There is no tool and no option for it.
 - **Simulator provisioning (downloads, installers) is not exposed over MCP.**
   Installing software stays a user action in Settings.
 - Simulations started by agents use the same run folders and limits (timeouts,

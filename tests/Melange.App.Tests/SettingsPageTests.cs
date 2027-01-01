@@ -133,6 +133,20 @@ public sealed class SettingsPageTests
     }
 
     [Fact]
+    public void OpenVAF_can_be_entered_and_is_no_problem_when_missing()
+    {
+        var settings = TempSettings();
+        var page = new SettingsViewModel(AppCommands.CreateRegistry(), settings, (_, _) => Task.FromResult<SimulatorInstallation?>(null));
+        page.Open();
+        Assert.False(page.OpenVaf.HasProblem);
+
+        page.OpenVaf.Executable = @" D:\OpenVAF ";
+
+        Assert.Equal(@"D:\OpenVAF", settings.Current.OpenVafExecutable);
+        Assert.True(page.OpenVaf.HasProblem);
+    }
+
+    [Fact]
     public void Plotting_during_a_run_is_on_until_turned_off()
     {
         var path = Path.Combine(Path.GetTempPath(), $"melange-{Guid.NewGuid():N}", "settings.json");

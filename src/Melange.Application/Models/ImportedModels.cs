@@ -1,9 +1,15 @@
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using Melange.Formats.LTspice;
 using Melange.Formats.LTspice.Models;
 using Melange.Library;
 using Melange.Library.Sources;
 using Melange.Library.Symbols;
+using Melange.Library.VerilogA;
+using Melange.Simulation;
+using Melange.Simulation.VerilogA;
 
 namespace Melange.Application.Models;
 
@@ -22,7 +28,7 @@ public sealed record ModelLibraryReport(string Path, int Files, int Parts, bool 
 /// <summary>
 /// The <c>models</c> library: parts made of SPICE model files, which are read where the user keeps them
 /// (docs/architecture/03-schematic-model.md, "Imported model files"). Every subcircuit and every diode or transistor model
-/// is a part, called <c>file/name</c> (<c>LM358.lib/LM358</c>), with the folders in front for a file in a listed folder. As
+/// is a part, and so is every module of a Verilog-A file or a compiled one, called <c>file/name</c> (<c>LM358.lib/LM358</c>), with the folders in front for a file in a listed folder. As
 /// folders differ between computers, a part is also found by its file's name alone. Thread-safe.
 /// </summary>
 public sealed class ImportedModels : ILibrarySource
@@ -34,7 +40,7 @@ public sealed class ImportedModels : ILibrarySource
 
     /// <summary>The extensions manufacturers give model files.</summary>
     public static IReadOnlyList<string> Extensions { get; } =
-        [".lib", ".mod", ".sub", ".subckt", ".cir", ".ckt", ".mdl", ".model", ".spi", ".spice", ".sp", ".fam", ".inc", ".bjt", ".dio", ".jft", ".mos", ".txt"];
+        [".lib", ".mod", ".sub", ".subckt", ".cir", ".ckt", ".mdl", ".model", ".spi", ".spice", ".sp", ".fam", ".inc", ".bjt", ".dio", ".jft", ".mos", ".txt", .. VerilogASource.Extensions, OsdiFile.Extension];
 
     private static readonly EnumerationOptions Everywhere = new() { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Hidden | FileAttributes.System };
 
@@ -102,8 +108,22 @@ public sealed class ImportedModels : ILibrarySource
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         path = Path.GetFullPath(path);
-        var main = Content.Read(new ModelFile(0, path, Path.GetFileName(path), PartCategories.Imported));
+        Content main;
+        try
+        {
+            main = Content.Read(new ModelFile(0, path, Path.GetFileName(path), PartCategories.Imported));
+        }
+        catch (InvalidDataException e)
+        {
+            return new ModelFileCheck([], [$"{Path.GetFileName(path)} can't be used: {e.Message}."]);
+        }
+
         var problems = new List<string>();
+        if (main.Library is null)
+        {
+            return new ModelFileCheck(InOrder(main), main.Parts.Count == 0 && main.Problems.Count == 0 ? ["It has no Verilog-A modules."] : main.Problems);
+        }
+
         if (main.Library.IsEncrypted && main.Parts.Count == 0)
         {
             return new ModelFileCheck([], ["It is encrypted, and its header does not say which parts and pins it has. LTspice can still use it with a symbol of its own."]);
@@ -176,7 +196,7 @@ public sealed class ImportedModels : ILibrarySource
             _files[file.Path] = new WeakReference<Content>(content);
             return content;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             // One file that cannot be read does not take the others along.
             return null;
@@ -295,7 +315,41 @@ public sealed class ImportedModels : ILibrarySource
             }
         }
 
-        public ModelLibrary Library { get; }
+        /// <summary>The parts of a Verilog-A file, or of a compiled one.</summary>
+        private Content(ModelFile source, IReadOnlyList<VerilogAModule> modules, Func<VerilogAModule, VerilogAModel> modelOf, IReadOnlyList<string> problems)
+        {
+            var file = Path.GetFileName(source.Path);
+            var parts = new List<PartInfo>();
+            List<string> found = [.. problems];
+            foreach (var module in modules)
+            {
+                if (module.Problem is { } problem)
+                {
+                    found.Add($"{module.Name} was left out: it {problem}.");
+                    continue;
+                }
+
+                var name = $"{source.Name}/{module.Name}";
+                var part = ModelPart.Of(module, name, modelOf(module));
+                _parts[module.Name] = part;
+                parts.Add(new PartInfo(SourceId, name, $"{part.Kind} · {file}", source.Heading));
+                if (ModelPart.LeftOut(module) is { Count: > 0 } names)
+                {
+                    found.Add($"Melange can't set {string.Join(", ", names.Take(5))}{(names.Count > 5 ? " and others" : "")} of {module.Name}, which {(names.Count == 1 ? "keeps its" : "keep their")} default.");
+                }
+            }
+
+            Parts = parts;
+            Problems = found;
+            Missing = [];
+            Defined = ImmutableHashSet<string>.Empty;
+        }
+
+        /// <summary>What is in a file of SPICE models; null for one with Verilog-A.</summary>
+        public ModelLibrary? Library { get; }
+
+        /// <summary>What is wrong with a file with Verilog-A, in sentences.</summary>
+        public IReadOnlyList<string> Problems { get; } = [];
 
         public IReadOnlyList<PartInfo> Parts { get; }
 
@@ -307,9 +361,59 @@ public sealed class ImportedModels : ILibrarySource
 
         public static Content Read(ModelFile file)
         {
+            var extension = Path.GetExtension(file.Path);
+            if (extension.Equals(OsdiFile.Extension, StringComparison.OrdinalIgnoreCase))
+            {
+                return ReadCompiled(file);
+            }
+
+            if (VerilogASource.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+            {
+                return ReadVerilogA(file);
+            }
+
             var library = ModelExtract.ReadLibrary(file.Path);
             var (included, missing) = ModelExtract.IncludedBy(file.Path, library);
             return new Content(library, file, included, missing);
+        }
+
+        private static Content ReadVerilogA(ModelFile file)
+        {
+            var source = ReadSource(file.Path);
+            return new Content(
+                file,
+                source.Modules,
+                m => VerilogAModel.FromSource(m.Name, source.Files) with { Reload = () => Again(m.Name) },
+                source.Missing.IsEmpty ? [] : [$"It includes {string.Join(", ", source.Missing)}, which {(source.Missing.Length == 1 ? "is" : "are")} not there. It will not compile without."]);
+
+            // As it is when a run needs it: whoever writes a model changes it and runs again.
+            VerilogAModel? Again(string module)
+            {
+                try
+                {
+                    return VerilogAModel.FromSource(module, ReadSource(file.Path).Files);
+                }
+                catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+                {
+                    return null;
+                }
+            }
+        }
+
+        private static VerilogASource ReadSource(string path) => VerilogASource.Read(path, p => File.Exists(p) ? LTspiceText.Decode(File.ReadAllBytes(p)) : null);
+
+        private static Content ReadCompiled(ModelFile file)
+        {
+            var bytes = File.ReadAllBytes(file.Path);
+            var compiled = OsdiFile.Read(bytes);
+            var hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
+            return new Content(
+                file,
+                compiled.IsForThisComputer ? compiled.Modules : [],
+                m => VerilogAModel.FromCompiled(m.Name, file.Path, hash),
+                !compiled.IsForThisComputer ? [$"It is compiled for {compiled.Platform}, and this computer is {OsdiFile.PlatformName(HostEnvironment.Current.Os, System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture)}. Import its source (.va) instead, or a file compiled for this computer."]
+                : compiled.Modules.IsEmpty ? ["Melange can't read what is in a compiled model of this system. Import its source (.va) instead."]
+                : []);
         }
 
         public ModelPart? Find(string name) => _parts.GetValueOrDefault(name);

@@ -153,6 +153,8 @@ public sealed record NetlistArtifact(
     string Text, string FileExtension, SourceMap SourceMap, IReadOnlyList<Diagnostic> Diagnostics);
 ```
 
+`NetlistArtifact.VerilogA` lists the parts whose models have to be compiled before the run.
+
 What a dialect cannot express is an error or a warning. It is never dropped silently.
 
 The LTspice dialect writes `.step` for sweeps, `.meas` for measurements and, unless the profile allows compressed waveforms,
@@ -164,6 +166,7 @@ Simulators differ in more than syntax, which is why sweeps and measurements are 
 - **Sweeps and tolerance runs** repeat the run, because ngspice has no `.step`. The netlist is the one of the first step, and comments
   give the values of the others (`NgspiceSteps`), so the file still says all that was run. Of nested sweeps the first changes fastest, as in LTspice. The parts of a tolerance run get the same
   values as in LTspice.
+- **Parts with a Verilog-A model** are devices with the letter `N` and a `.model` of their own ([05](05-simulators.md#verilog-a-models)).
 - **Tables** (`table()`) in `.param` lines are written out as sums of ramps.
 - **Measurements** are written as comments. `NgspiceMeasurements` works them out from the results, since ngspice's own `.meas` differs
   from LTspice's.

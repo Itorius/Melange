@@ -465,15 +465,17 @@ public sealed partial class InspectorViewModel : ObservableObject
     /// <summary>The models a part of this definition can use: the project's own first, then <c>.model</c> directives on the sheet, then libraries.</summary>
     public IReadOnlyList<string> ModelsFor(ComponentRef definition)
     {
-        if (!ModelTypes.TryGetValue(definition.ToString(), out var type))
+        // The type of a Verilog-A model is its module, which is no model by itself.
+        var module = _editor.Catalog.Find(definition.ToString())?.VerilogA?.NetlistName;
+        if ((module ?? ModelTypes.GetValueOrDefault(definition.ToString())) is not { } type)
         {
             return [];
         }
 
         var fromSheet = _editor.Sheet is { } sheet ? ModelDirectives(sheet, type) : [];
-        var fromLibraries = LibraryModels?.Invoke(type) ?? [];
+        var fromLibraries = module is null ? LibraryModels?.Invoke(type) ?? [] : [];
         var fromProject = _editor.Models.Where(m => m.Type.Equals(type, StringComparison.OrdinalIgnoreCase)).Select(m => m.Name);
-        return [.. fromProject.Concat(fromSheet).Concat([type]).Concat(fromLibraries).Distinct(StringComparer.OrdinalIgnoreCase)];
+        return [.. fromProject.Concat(fromSheet).Concat(module is null ? [type] : []).Concat(fromLibraries).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>The names of <c>.model NAME TYPE</c> lines in the sheet's directives whose type is <paramref name="type"/>.</summary>
@@ -492,7 +494,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         }
     }
 
-    [GeneratedRegex(@"^\s*\.model\s+(?<name>\S+)\s+(?<type>[A-Za-z]+)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    [GeneratedRegex(@"^\s*\.model\s+(?<name>\S+)\s+(?<type>[A-Za-z_]\w*)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
     private static partial Regex ModelLine();
 
     private void Refresh()

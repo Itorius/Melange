@@ -7,6 +7,7 @@ using Melange.Core;
 using Melange.Core.Geometry;
 using Melange.Library;
 using Melange.Library.Sources;
+using Melange.Library.VerilogA;
 using Melange.Netlist;
 using Melange.Schematic;
 using Melange.Schematic.Editing;
@@ -162,6 +163,7 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
     {
         if (NotKept.Select(r => ProjectParts.Copy(r, Catalog)).OfType<ProjectPart>().ToImmutableArray() is { IsEmpty: false } parts)
         {
+            Keeping(parts);
             _editor.Apply(new KeepParts(parts));
         }
     }
@@ -181,10 +183,17 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
         }
         else
         {
+            Keeping([part]);
             _editor.Apply(new KeepParts([part]));
             Report?.Invoke(true, $"Updated {item.Title}", "The project now has the part as it is in the library.");
         }
     }
+
+    /// <summary>Told which Verilog-A models of the user's own files go into the project, as a project's models need the user's permission to run.</summary>
+    public Action<IEnumerable<VerilogAModel>>? KeepingModels { get; set; }
+
+    private void Keeping(IEnumerable<ProjectPart> parts) =>
+        KeepingModels?.Invoke(parts.Select(p => BlockCatalog.Read(p)?.Definition.VerilogA).OfType<VerilogAModel>());
 
     /// <summary>Takes the project's copy of a part out of it.</summary>
     public void Remove(LibraryPartItem item)
