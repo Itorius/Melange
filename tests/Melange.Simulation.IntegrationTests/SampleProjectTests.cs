@@ -125,6 +125,7 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
         Assert.Contains(profiles, p => p.Analysis is Tran { UseInitialConditions: true });
 
         Assert.Contains(sessions, s => !s.Project.Expressions.IsEmpty);
+        Assert.Contains(sessions, s => s.Project.Expressions.Any(e => e.Formula.StartsWith("bin(logic(", StringComparison.Ordinal)));
         Assert.Contains(sessions, s => !s.Schematic.Parts.IsEmpty);
         Assert.Contains(sessions.SelectMany(s => s.Schematic.Sheets), s => !s.Couplings.IsEmpty);
         Assert.Contains(sessions.SelectMany(s => s.Project.PlotLayouts.Values), l => l.Nyquist);

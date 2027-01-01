@@ -313,6 +313,10 @@ public class ContractTests
         var stats = (await agent.Call("get_vector_stats", new { signals = new[] { "D(clk)" } })).GetProperty("signals")[0];
         Assert.Equal(0.4, stats.GetProperty("average").GetDouble(), 1e-9);
         Assert.Contains("not a digital signal", await agent.Fails("measure", new { what = "changes", signal = "time" }), StringComparison.Ordinal);
+
+        // A picture of digital signals alone has lanes and no axis for a unit.
+        var picture = Agent.Text(await agent.Raw("render_plot", new { signals = new[] { "D(clk)", "bin(D(clk), logic(time, 1m))" }, format = "svg" }));
+        Assert.Contains("D(clk)", picture, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -22,6 +22,7 @@ public sealed partial class PlotViewModel : ObservableObject
     private readonly PyramidCache _pyramids;
     private readonly List<VectorItemViewModel> _all;
     private int _loading;
+    private int _refreshes;
     private int _measuring;
 
     public PlotViewModel(Plot plot, PyramidCache pyramids)
@@ -296,6 +297,7 @@ public sealed partial class PlotViewModel : ObservableObject
     private async Task RefreshAsync(bool growing = false)
     {
         var shown = Legend.Where(v => !v.IsHidden).ToList();
+        var refresh = ++_refreshes;
         _loading++;
         if (!growing)
         {
@@ -308,14 +310,21 @@ public sealed partial class PlotViewModel : ObservableObject
             var bySteps = IsStepped && !IsToleranceRun && Legend.Count == 1;
             var steps = IsStepped ? Steps.Where(s => s.IsSelected).ToList() : null;
             var spread = (ShowsEveryRun, PickedRun);
-            var axes = AxesOf(shown);
+            var axes = AxesOf([.. shown.Where(v => !IsLane(v))]);
             var traces = new List<PlotTrace>();
+            var lanes = new List<PlotLane>();
             foreach (var item in shown)
             {
                 MinMaxPyramid pyramid;
                 MinMaxPyramid? phase;
                 try
                 {
+                    if (IsLane(item))
+                    {
+                        lanes.AddRange(await LanesOf(item, bySteps).ConfigureAwait(true));
+                        continue;
+                    }
+
                     (pyramid, phase) = await PyramidsOf(item).ConfigureAwait(true);
                 }
                 catch (Exception e) when (e is IOException or RawFormatException or ObjectDisposedException or UnauthorizedAccessException)
@@ -341,13 +350,15 @@ public sealed partial class PlotViewModel : ObservableObject
             }
 
             var compared = Compared;
-            var (overlay, note, keys) = compared.Count == 0 || traces.Count == 0 ? ([], null, []) : await CompareAsync(compared, shown, bySteps, axes).ConfigureAwait(true);
+            var (overlay, overlaid, note, keys) = compared.Count == 0 || traces.Count + lanes.Count == 0 ? ([], [], null, []) : await CompareAsync(compared, shown, bySteps, axes).ConfigureAwait(true);
 
-            // A later change may have finished first; only the newest list counts.
-            if (shown.SequenceEqual(Legend.Where(v => !v.IsHidden)) && compared.SequenceEqual(Compared) && spread == (ShowsEveryRun, PickedRun) && (steps is null || steps.SequenceEqual(Steps.Where(s => s.IsSelected))))
+            // A later change may have finished first; only the newest list counts. The same
+            // vectors can have other values by then, when an expression was changed.
+            if (refresh == _refreshes && shown.SequenceEqual(Legend.Where(v => !v.IsHidden)) && compared.SequenceEqual(Compared) && spread == (ShowsEveryRun, PickedRun) && (steps is null || steps.SequenceEqual(Steps.Where(s => s.IsSelected))))
             {
                 _comparedTraces.Clear();
                 _comparedTraces.UnionWith(overlay);
+                Lanes = [.. lanes, .. overlaid];
                 Traces = [.. traces, .. overlay];
                 ComparisonNote = note;
                 ComparedKeys = keys;

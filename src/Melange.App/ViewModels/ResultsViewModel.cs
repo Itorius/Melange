@@ -463,7 +463,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
             SaveNamedExpressions();
         }
 
-        if (e.PropertyName is nameof(PlotViewModel.Traces) or nameof(PlotViewModel.XLogarithmic) or nameof(PlotViewModel.StackedAxes) or nameof(PlotViewModel.IsNyquist) or nameof(PlotViewModel.Expressions))
+        if (e.PropertyName is nameof(PlotViewModel.Traces) or nameof(PlotViewModel.Lanes) or nameof(PlotViewModel.XLogarithmic) or nameof(PlotViewModel.StackedAxes) or nameof(PlotViewModel.IsNyquist) or nameof(PlotViewModel.Expressions))
         {
             SaveLayout();
         }

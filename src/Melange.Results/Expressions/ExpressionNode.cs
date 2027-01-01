@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Numerics;
+using Melange.Results.Digital;
 
 namespace Melange.Results.Expressions;
 
@@ -12,6 +13,9 @@ internal abstract class ExpressionNode(bool isComplex, ExpressionUnit unit)
     public bool IsComplex { get; } = isComplex;
 
     public ExpressionUnit Unit { get; } = unit;
+
+    /// <summary>The digital signals this is; null for other values.</summary>
+    public virtual LogicLane? Logic => null;
 
     /// <summary>The value when it is the same at every point, else null.</summary>
     public virtual double? Constant => null;
@@ -60,6 +64,10 @@ internal sealed class NumberNode(Complex value) : ExpressionNode(value.Imaginary
 /// <summary>A vector of the results. The scale is read as real: AC results store the frequency as a complex number.</summary>
 internal sealed class VectorNode(ResultVector vector, bool isScale) : ExpressionNode(vector.IsComplex && !isScale, ExpressionUnit.Of(vector))
 {
+    public ResultVector Vector => vector;
+
+    public override LogicLane? Logic => LogicLane.Of(vector);
+
     public override void Read(int start, Span<double> destination) => vector.ReadReal(start, destination);
 
     public override void Read(int start, Span<Complex> destination)

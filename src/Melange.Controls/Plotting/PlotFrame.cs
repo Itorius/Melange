@@ -10,15 +10,15 @@ namespace Melange.Controls.Plotting;
 /// <see cref="Light"/> and <see cref="Dark"/> values repeat the tokens for hosts without the
 /// Melange theme; a test keeps them equal.
 /// </summary>
-public sealed record PlotTheme(Color Background, Color Foreground, Color Grid, Color Axis, Color Selection, Color Cursor)
+public sealed record PlotTheme(Color Background, Color Foreground, Color Grid, Color Axis, Color Selection, Color Cursor, Color Unknown)
 {
     public static PlotTheme Light { get; } = new(
         Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0x6B, 0x62, 0x5A), Color.FromRgb(0xEC, 0xE6, 0xDF),
-        Color.FromRgb(0x6B, 0x62, 0x5A), Color.FromArgb(0x33, 0xC2, 0x41, 0x0C), Color.FromRgb(0x1C, 0x19, 0x17));
+        Color.FromRgb(0x6B, 0x62, 0x5A), Color.FromArgb(0x33, 0xC2, 0x41, 0x0C), Color.FromRgb(0x1C, 0x19, 0x17), Color.FromRgb(0xB9, 0x1C, 0x1C));
 
     public static PlotTheme Dark { get; } = new(
         Color.FromRgb(0x26, 0x22, 0x20), Color.FromRgb(0xA3, 0x9A, 0x92), Color.FromRgb(0x38, 0x33, 0x2F),
-        Color.FromRgb(0xA3, 0x9A, 0x92), Color.FromArgb(0x40, 0xF2, 0x68, 0x1C), Color.FromRgb(0xED, 0xE8, 0xE3));
+        Color.FromRgb(0xA3, 0x9A, 0x92), Color.FromArgb(0x40, 0xF2, 0x68, 0x1C), Color.FromRgb(0xED, 0xE8, 0xE3), Color.FromRgb(0xF8, 0x71, 0x71));
 
     /// <summary>The plot colours for <paramref name="variant"/> from the tokens around <paramref name="host"/>.</summary>
     public static PlotTheme Resolve(IResourceHost host, ThemeVariant variant)
@@ -29,7 +29,8 @@ public sealed record PlotTheme(Color Background, Color Foreground, Color Grid, C
 
         return new PlotTheme(
             Token("Background", fallback.Background), Token("Text", fallback.Foreground), Token("Grid", fallback.Grid),
-            Token("Axis", fallback.Axis), Token("Selection", fallback.Selection), Token("Cursor", fallback.Cursor));
+            Token("Axis", fallback.Axis), Token("Selection", fallback.Selection), Token("Cursor", fallback.Cursor),
+            Token("Unknown", fallback.Unknown));
     }
 }
 
@@ -54,6 +55,9 @@ internal enum PlotPane
 
     /// <summary>The traces of <see cref="PlotAxis.Below"/>.</summary>
     Below,
+
+    /// <summary>The lanes of digital signals.</summary>
+    Lanes,
 }
 
 /// <summary>A cursor line at pixel <paramref name="X"/>, with a marker in each pane where it crosses its trace or the paired one (NaN: none).</summary>
@@ -101,4 +105,5 @@ internal sealed record PlotFrame(
     Rect? LowerArea = null,
     IReadOnlyList<BandArea>? Bands = null,
     PaneFrame? Below = null,
-    NyquistMarks? Nyquist = null);
+    NyquistMarks? Nyquist = null,
+    LanesFrame? Lanes = null);

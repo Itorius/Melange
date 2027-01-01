@@ -8,13 +8,22 @@ internal static class PlotPainter
 {
     public const double FontSize = 11;
 
+    /// <summary>The names of lanes that have a second line for their run.</summary>
+    private const double DetailSize = 9.5;
+
+    /// <summary>In lower lanes a text could not be read.</summary>
+    private const double MinLabelSize = 7;
+
+    /// <summary>Between a lane and its name.</summary>
+    private const double LabelGap = 6;
+
     public static void Paint(ITraceRenderer r, PlotFrame frame)
     {
         var theme = frame.Theme;
         var area = frame.PlotArea;
         var lower = frame.LowerArea;
         r.FillRectangle(new Rect(frame.Size), theme.Background);
-        if (area.Width <= 0 || area.Height <= 0)
+        if (area.Width <= 0 || (area.Height <= 0 && frame.Lanes is null))
         {
             return;
         }
@@ -29,14 +38,26 @@ internal static class PlotPainter
             var px = Snap(x.ToPixel(tick.Value));
             var line = tick.IsMajor ? theme.Grid : minorGrid;
             r.DrawLine(new Point(px, area.Top), new Point(px, area.Bottom), line, 1);
-            foreach (var pane in new[] { lower, frame.Below?.Area }.OfType<Rect>())
+            foreach (var pane in new[] { lower, frame.Below?.Area, frame.Lanes?.Area }.OfType<Rect>())
             {
                 r.DrawLine(new Point(px, pane.Top), new Point(px, pane.Bottom), line, 1);
             }
 
             if (tick.IsMajor)
             {
-                r.DrawText(Ticks.Label(tick.Value, tick.Step, frame.XUnit), new Point(px, (frame.Below?.Area ?? lower ?? area).Bottom + 4), TextAnchor.TopCenter, theme.Foreground, FontSize);
+                r.DrawText(Ticks.Label(tick.Value, tick.Step, frame.XUnit), new Point(px, (frame.Lanes?.Area ?? frame.Below?.Area ?? lower ?? area).Bottom + 4), TextAnchor.TopCenter, theme.Foreground, FontSize);
+            }
+        }
+
+        if (frame.Lanes is { } lanes)
+        {
+            DrawLanes(lanes);
+            if (area.Height <= 0)
+            {
+                // Lanes alone have the whole plot.
+                DrawTags(lanes.Area);
+                DrawOver(lanes.Area);
+                return;
             }
         }
 
@@ -100,29 +121,112 @@ internal static class PlotPainter
 
         foreach (var cursor in frame.Cursors)
         {
-            var px = DrawCursor(area, cursor, cursor.MarkerY);
-            var size = r.MeasureText(cursor.Label, FontSize);
-            var tag = new Rect(px - (size.Width / 2) - 4, area.Top, size.Width + 8, size.Height + 4);
-            r.FillRectangle(tag, theme.Cursor);
-            r.DrawText(cursor.Label, new Point(px, area.Top + 2), TextAnchor.TopCenter, theme.Background, FontSize, bold: true);
+            DrawCursor(area, cursor, cursor.MarkerY);
         }
 
+        DrawTags(area);
         r.PopClip();
         r.DrawRectangle(area, theme.Axis, 1);
-        if (frame.ZoomBox is { } box)
+        DrawOver(area);
+
+        void DrawTags(Rect pane)
         {
-            r.FillRectangle(box, theme.Selection);
-            r.DrawRectangle(box, theme.Axis, 1, dashed: true);
+            foreach (var cursor in frame.Cursors)
+            {
+                var px = Math.Round(cursor.X) + 0.5;
+                var size = r.MeasureText(cursor.Label, FontSize);
+                var tag = new Rect(px - (size.Width / 2) - 4, pane.Top, size.Width + 8, size.Height + 4);
+                r.FillRectangle(tag, theme.Cursor);
+                r.DrawText(cursor.Label, new Point(px, pane.Top + 2), TextAnchor.TopCenter, theme.Background, FontSize, bold: true);
+            }
         }
 
-        if (frame.Stats is { } stats)
+        void DrawOver(Rect pane)
         {
-            r.DrawText(stats, new Point(area.Left + 6, area.Top + 4), TextAnchor.TopLeft, theme.Axis, FontSize);
+            if (frame.ZoomBox is { } box)
+            {
+                r.FillRectangle(box, theme.Selection);
+                r.DrawRectangle(box, theme.Axis, 1, dashed: true);
+            }
+
+            if (frame.Stats is { } stats)
+            {
+                r.DrawText(stats, new Point(pane.Left + 6, pane.Top + 4), TextAnchor.TopLeft, theme.Axis, FontSize);
+            }
+
+            if (frame.Message is { } message)
+            {
+                r.DrawText(message, pane.Center, TextAnchor.TopCenter, theme.Axis, FontSize + 2);
+            }
         }
 
-        if (frame.Message is { } message)
+        void DrawLanes(LanesFrame all)
         {
-            r.DrawText(message, area.Center, TextAnchor.TopCenter, theme.Axis, FontSize + 2);
+            foreach (var lane in all.Lanes)
+            {
+                var middle = lane.Area.Center.Y;
+                var size = Math.Min(FontSize, lane.Area.Height);
+                if (size >= MinLabelSize)
+                {
+                    // The run has a line of its own where there is room for two.
+                    var room = all.Area.Left - LabelGap - 2;
+                    if (lane.Detail.Length > 0 && lane.Area.Height >= 2 * DetailSize)
+                    {
+                        r.DrawText(Fit(lane.Label, room, DetailSize), new Point(all.Area.Left - LabelGap, middle - (DetailSize / 2)), TextAnchor.MiddleRight, theme.Foreground, DetailSize);
+                        r.DrawText(Fit(lane.Detail, room, DetailSize), new Point(all.Area.Left - LabelGap, middle + (DetailSize / 2)), TextAnchor.MiddleRight, theme.Foreground, DetailSize);
+                    }
+                    else
+                    {
+                        r.DrawText(Fit(lane.Label, room, size), new Point(all.Area.Left - LabelGap, middle), TextAnchor.MiddleRight, theme.Foreground, size);
+                    }
+                }
+            }
+
+            r.PushClip(all.Area);
+            foreach (var lane in all.Lanes)
+            {
+                foreach (var block in lane.Blocks)
+                {
+                    r.FillRectangle(block.Area, block.Color);
+                }
+
+                r.DrawPolyline(lane.Line, lane.Color, 1.5, antialias: false);
+                r.DrawPolyline(lane.Undriven, lane.Color, 1.5, dashed: true);
+                r.DrawPolyline(lane.Undefined, theme.Unknown, 1);
+                foreach (var text in lane.Texts)
+                {
+                    var size = Math.Min(FontSize, text.Room.Height - 2);
+                    if (size >= MinLabelSize && r.MeasureText(text.Text, size).Width + 6 <= text.Room.Width)
+                    {
+                        r.DrawText(text.Text, new Point(text.Room.Center.X - (r.MeasureText(text.Text, size).Width / 2), text.Room.Center.Y), TextAnchor.MiddleLeft, text.IsUndefined ? theme.Unknown : theme.Cursor, size);
+                    }
+                }
+            }
+
+            foreach (var cursor in frame.Cursors)
+            {
+                DrawCursor(all.Area, cursor, double.NaN);
+            }
+
+            r.PopClip();
+            r.DrawRectangle(all.Area, theme.Axis, 1);
+        }
+
+        // As much of a name as there is room for.
+        string Fit(string text, double room, double size)
+        {
+            if (r.MeasureText(text, size).Width <= room)
+            {
+                return text;
+            }
+
+            var length = text.Length - 1;
+            while (length > 1 && r.MeasureText(text[..length] + "…", size).Width > room)
+            {
+                length--;
+            }
+
+            return text[..length] + "…";
         }
 
         void DrawMarks(NyquistMarks marks)
@@ -197,8 +301,8 @@ internal static class PlotPainter
             }
         }
 
-        // Its line through a pane, and the marker on its trace; returns the pixel it is drawn at.
-        double DrawCursor(Rect pane, CursorMark cursor, double markerY)
+        // Its line through a pane, and the marker on its trace.
+        void DrawCursor(Rect pane, CursorMark cursor, double markerY)
         {
             var px = Math.Round(cursor.X) + 0.5;
             r.DrawLine(new Point(px, pane.Top), new Point(px, pane.Bottom), theme.Cursor, 1, dashed: true);
@@ -207,8 +311,6 @@ internal static class PlotPainter
                 r.FillRectangle(new Rect(px - 4, markerY - 4, 8, 8), theme.Cursor);
                 r.FillRectangle(new Rect(px - 2.5, markerY - 2.5, 5, 5), cursor.MarkerColor);
             }
-
-            return px;
         }
     }
 

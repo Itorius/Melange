@@ -66,6 +66,24 @@ times: each run has a `LogicWave` with the state at the start and every change a
 - LTspice has no digital nets. A layout or a saved signal with `D(clk)` means `V(clk)` there, and the other way round.
 - **During a run** the signals are in the list but have no states. ngspice writes them when the run is over.
 
+### Lanes
+
+The plot draws digital signals on a line each (`PlotLane`) below the traces, with the same x axis and cursors.
+
+- An unknown state is hatched in red, and high impedance is a dashed line at half the height. Both can be told apart without the colours.
+- **A voltage as a digital signal:** `logic(V(out), 2.5)` is high from 2.5 V on. Its changes are where the line between two points crosses the threshold. This
+  works with every simulator; of a net that is digital already it takes the signal itself.
+- **Buses:** `hex(D(q1), D(q0))`, `dec(...)` and `bin(...)` read signals as a number, the most significant one first. In hexadecimal and binary only the digits that are not
+  known are `x` or `z`; in decimal the whole number is.
+- These are expressions, so they are saved with the layout, can have a name, can be used in others and follow when a net is renamed. The menu of a vector makes them
+  (*Show as logic*, *Show signals as a bus*) and changes the format. The threshold it starts with is halfway between the lowest and the highest value.
+- **Cursors** read every lane together with the picked trace. Moved over a lane, they are pulled to its changes.
+- **Speed:** `LaneDrawing` walks over the changes in view while they are wider than a pixel. Where they are not, it searches for the next one pixel by pixel and draws a
+  filled block. So a frame costs at most one search for each pixel of a lane, however many changes there are. Eight signals with a million changes each and their bus take
+  about 4 ms (`lanes` in the [benchmarks](../../benchmarks/README.md)).
+- Lanes are read once, when they are shown; a voltage is read to its end for this, on another thread. During a run they stay empty until it ends.
+- Steps have a lane each, a tolerance analysis one for the nominal run and one for the picked run, and a compared run its own.
+
 ## Live data
 
 `LTspiceLiveReader` follows the raw file while LTspice writes it:
@@ -133,7 +151,7 @@ The decimation engine lives in `Melange.Results` (UI-free, unit-tested); the
 
 - **Trace expressions** (`Melange.Results.Expressions`): `V(out)-V(in)`, `V(a,b)`,
   `V(out)/I(R1)`, `db(V(out))`, `ph(...)`, `d(...)` (derivative over the x axis), `integ(...)`
-  (running integral), `abs`, `sqrt`, arithmetic with `^`, values such as `4k7`. As in LTspice,
+  (running integral), `logic(...)`, `hex(...)`, `dec(...)` and `bin(...)` for [lanes](#lanes), `abs`, `sqrt`, arithmetic with `^`, values such as `4k7`. As in LTspice,
   `log` is the natural logarithm and `log10` the decimal one. A small parser produces a tree
   that evaluates any range of points when it is read, so an expression is a `ResultVector` like
   any other: opening stays lazy and decimation, cursors and steps work unchanged. AC results stay
@@ -238,6 +256,6 @@ The decimation engine lives in `Melange.Results` (UI-free, unit-tested); the
 - Plot layouts (which traces, panes, axis ranges) are saved per simulation profile
   so re-running a simulation refreshes the same view.
 - Export: plots as PNG, SVG or PDF ([07](07-file-formats.md#schematics-and-plots-as-pictures)), and their data as CSV
-  (`CsvExport`): every sample of the plotted traces, not only those in view, and a row for each change of a digital signal. AC results are in dB and degrees. The runs of a
+  (`CsvExport`): every sample of the plotted traces, not only those in view, and a row for each change of a digital signal or a bus. AC results are in dB and degrees. The runs of a
   sweep are below each other with the swept values in columns of their own. Numbers have a decimal point in every
   locale. A run it is compared with is not included.

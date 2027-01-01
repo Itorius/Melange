@@ -193,7 +193,7 @@ public sealed class Plot(string name, AnalysisKind kind, ResultVector? scale, IR
         return new ResultVector(
             isVoltage ? $"V({signal.Net})" : signal.Name,
             isVoltage ? VectorKind.Voltage : VectorKind.Digital,
-            new DigitalStorage(signal, Scale, Steps, PointCount, isVoltage ? signal.HighLevel : 1));
+            new DigitalStorage(signal, Scale, Steps, PointCount, isVoltage ? signal.HighLevel : 1, isVoltage));
     }
 }
 

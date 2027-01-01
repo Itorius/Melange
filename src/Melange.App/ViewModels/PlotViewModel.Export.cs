@@ -7,7 +7,7 @@ namespace Melange.App.ViewModels;
 public sealed partial class PlotViewModel
 {
     /// <summary>Whether there is something to draw.</summary>
-    public bool HasPicture => HasScale && Traces.Count > 0;
+    public bool HasPicture => HasScale && Traces.Count + Lanes.Count > 0;
 
     /// <summary>Whether there are values to write: plotted traces, or a table.</summary>
     public bool HasCsv => HasScale ? Legend.Any(v => !v.IsHidden && !v.HasProblem) && ExportedRuns.Count > 0 : _all.Count > 0;

@@ -95,6 +95,10 @@ public sealed partial class PlotViewModel
             IsLive = false;
             ExpectedXRange = null;
             Measured = MeasureAsync();
+            if (Lanes.Count > 0)
+            {
+                Loaded = RefreshAsync(growing: true);
+            }
         }
     }
 

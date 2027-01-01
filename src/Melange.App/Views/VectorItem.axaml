@@ -17,10 +17,20 @@
   </UserControl.Styles>
   <DockPanel Background="Transparent">
     <DockPanel.ContextMenu>
-      <ContextMenu x:Name="ExpressionMenu">
-        <MenuItem Header="Edit" Click="OnEdit" />
+      <ContextMenu x:Name="ItemMenu">
+        <MenuItem x:Name="ShowAsLogic" Header="Show as logic" Click="OnShowAsLogic"
+                  ToolTip.Tip="Draws it as a digital signal that is high above a threshold." />
+        <MenuItem x:Name="ShowBus" Header="Show signals as a bus" Click="OnShowBus"
+                  ToolTip.Tip="Reads the digital signals that are shown as one number. The top one is the most significant." />
+        <MenuItem x:Name="BusFormats" Header="Write in">
+          <MenuItem x:Name="Hexadecimal" Header="Hexadecimal" ToggleType="Radio" Click="OnHexadecimal" />
+          <MenuItem x:Name="Decimal" Header="Decimal" ToggleType="Radio" Click="OnDecimal" />
+          <MenuItem x:Name="Binary" Header="Binary" ToggleType="Radio" Click="OnBinary" />
+        </MenuItem>
+        <Separator x:Name="LogicSeparator" />
+        <MenuItem x:Name="EditItem" Header="Edit" Click="OnEdit" />
         <MenuItem x:Name="NameExpression" Header="Name…" Click="OnName" />
-        <MenuItem Header="Remove" Click="OnRemove" />
+        <MenuItem x:Name="RemoveItem" Header="Remove" Click="OnRemove" />
       </ContextMenu>
     </DockPanel.ContextMenu>
     <Border DockPanel.Dock="Right" Width="14" Height="3" Margin="8,0,0,0" VerticalAlignment="Center"
