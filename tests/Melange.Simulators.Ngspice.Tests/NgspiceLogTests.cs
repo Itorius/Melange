@@ -125,6 +125,27 @@ public class NgspiceLogTests
         """).Message, StringComparison.Ordinal);
 
     [Fact]
+    public void Missing_code_models_are_named_with_their_file() => Assert.StartsWith("ngspice: this installation lacks the code models that function blocks need, which are in its file analog.cm.", Only("""
+        Error on line 3 or its substitute:
+          a1 in out melange_fb_a1
+          MIF-ERROR - unable to find definition of model melange_fb_a1
+            Simulation interrupted due to error!
+        """).Message, StringComparison.Ordinal);
+
+    [Fact]
+    public void A_net_named_error_is_not_an_error() => Assert.Empty(Read("""
+        Initial Transient Solution
+        --------------------------
+
+        Node                                   Voltage
+        ----                                   -------
+        error                                        0
+        warning                                 -1.5e-06
+        fatal                                      0.5
+        error#branch                               nan
+        """, succeeded: true));
+
+    [Fact]
     public void A_good_run_has_nothing_to_say() => Assert.Empty(Read("""
         Note: Compatibility modes selected: ps lt a
 

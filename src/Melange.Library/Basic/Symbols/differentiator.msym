@@ -1,0 +1,19 @@
+{
+  "format": "melange.symbol",
+  "version": 1,
+  "name": "differentiator",
+  "description": "Differentiator",
+  "pins": [
+    {"name":"in","position":[0,0]},
+    {"name":"out","position":[96,0]}
+  ],
+  "graphics": [
+    {"type":"line","a":[0,0],"b":[16,0]},
+    {"type":"polygon","points":[[16,0],[9,-4],[9,4]],"closed":true,"filled":true},
+    {"type":"rect","a":[16,-24],"b":[80,24]},
+    {"type":"line","a":[80,0],"b":[96,0]},
+    {"type":"text","anchor":[48,0],"text":"s","align":"center"},
+    {"type":"field","anchor":[48,-34],"field":"designator","align":"center"},
+    {"type":"field","anchor":[48,34],"field":"gain","align":"center"}
+  ]
+}

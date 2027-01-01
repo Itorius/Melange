@@ -1,0 +1,24 @@
+{
+  "format": "melange.symbol",
+  "version": 1,
+  "name": "table",
+  "description": "Table of points",
+  "pins": [
+    {"name":"in","position":[0,0]},
+    {"name":"out","position":[96,0]}
+  ],
+  "graphics": [
+    {"type":"line","a":[0,0],"b":[16,0]},
+    {"type":"polygon","points":[[16,0],[9,-4],[9,4]],"closed":true,"filled":true},
+    {"type":"rect","a":[16,-24],"b":[80,24]},
+    {"type":"line","a":[80,0],"b":[96,0]},
+    {"type":"line","a":[26,18],"b":[70,18]},
+    {"type":"line","a":[26,18],"b":[26,-18]},
+    {"type":"polygon","points":[[26,14],[40,8],[50,-6],[70,-14]]},
+    {"type":"ellipse","a":[38,6],"b":[42,10],"filled":true},
+    {"type":"ellipse","a":[48,-8],"b":[52,-4],"filled":true},
+    {"type":"field","anchor":[48,-34],"field":"designator","align":"center"},
+    {"type":"field","anchor":[48,34],"field":"x","align":"center"},
+    {"type":"field","anchor":[48,52],"field":"y","align":"center"}
+  ]
+}

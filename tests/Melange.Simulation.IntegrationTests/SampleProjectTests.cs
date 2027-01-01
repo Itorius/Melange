@@ -28,15 +28,15 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
     /// <summary>Written by hand before Melange could save.</summary>
     private const string HandWritten = "rc-lowpass";
 
-    /// <summary>Uses an analysis that Melange runs on ngspice only.</summary>
-    private const string NeedsNgspice = "rf-filter";
+    /// <summary>Use an analysis or function blocks that Melange runs on ngspice only.</summary>
+    private static readonly string[] NeedsNgspice = ["rf-filter", "thermostat"];
 
     public static TheoryData<string> Projects { get; } = [.. Names()];
 
-    public static TheoryData<string> LTspiceProjects { get; } = [.. Names().Where(n => n != NeedsNgspice)];
+    public static TheoryData<string> LTspiceProjects { get; } = [.. Names().Where(n => !NeedsNgspice.Contains(n))];
 
     /// <summary>The projects that run in both simulators.</summary>
-    public static TheoryData<string> SharedProjects { get; } = [.. Names().Where(n => n is not (NeedsLTspiceLibrary or NeedsNgspice))];
+    public static TheoryData<string> SharedProjects { get; } = [.. Names().Where(n => n != NeedsLTspiceLibrary && !NeedsNgspice.Contains(n))];
 
     public static TheoryData<string> SavedProjects { get; } = [.. Names().Where(n => n != HandWritten)];
 
@@ -78,7 +78,7 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
         Assert.NotNull(session.ActiveProfile);
         foreach (var profile in session.Profiles)
         {
-            Assert.Empty(new NetlistService(LibraryCatalog.CreateBasic()).Netlist(session.Schematic, profile, name == NeedsNgspice ? new NgspiceDialect() : new LTspiceDialect(), name).Diagnostics);
+            Assert.Empty(new NetlistService(LibraryCatalog.CreateBasic()).Netlist(session.Schematic, profile, NeedsNgspice.Contains(name) ? new NgspiceDialect() : new LTspiceDialect(), name).Diagnostics);
         }
     }
 

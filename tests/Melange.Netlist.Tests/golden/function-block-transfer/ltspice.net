@@ -1,0 +1,12 @@
+* Function block
+Emelange_fbs1_A1 out 0 melange_fb1_A1 0 1
+Gmelange_fb1x1_A1 0 melange_fb1_A1 in 0 1
+Gmelange_fb1x2_A1 0 melange_fb1_A1 out 0 -1
+Cmelange_fb1_A1 melange_fb1_A1 0 0.001
+Rmelange_fb1_A1 melange_fb1_A1 0 1e12 noiseless
+Rin in 0 1k
+Rout out 0 1k
+.op
+.options plotwinsize=0
+.param k=2 w=1k z=0.7
+.end

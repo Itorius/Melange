@@ -1,0 +1,9 @@
+* Function block
+Emelange_fbs1_A1 out 0 in 0 1.5
+Rin melange_i_Rin 0 1k
+Vmelange_i_Rin in melange_i_Rin 0
+Rout melange_i_Rout 0 1k
+Vmelange_i_Rout out melange_i_Rout 0
+.op
+.param k=2 w=1k z=0.7
+.end

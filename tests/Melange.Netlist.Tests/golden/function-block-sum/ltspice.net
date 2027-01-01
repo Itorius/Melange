@@ -1,0 +1,10 @@
+* Function block
+Emelange_fbs1_A1 out melange_fbs1_A1 in1 0 1
+Emelange_fbs2_A1 melange_fbs1_A1 0 in2 0 -1
+Rin1 in1 0 1k
+Rin2 in2 0 1k
+Rout out 0 1k
+.op
+.options plotwinsize=0
+.param k=2 w=1k z=0.7
+.end

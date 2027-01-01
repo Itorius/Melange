@@ -1,0 +1,148 @@
+{
+  "format": "melange.project",
+  "version": 1,
+  "name": "control-loop",
+  "sheets": [
+    "sheets/top.msch"
+  ],
+  "profiles": [
+    {
+      "name": "Step and load",
+      "analysis": {
+        "type": "tran",
+        "stop": "200m",
+        "maxStep": "20u"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "peak",
+          "type": "max",
+          "vector": "V(speed)",
+          "from": "0",
+          "to": "100m"
+        },
+        {
+          "name": "dip",
+          "type": "min",
+          "vector": "V(speed)",
+          "from": "60m",
+          "to": "200m"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Loop gain",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 50,
+        "start": "1",
+        "stop": "10k"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Loop gain against K",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 50,
+        "start": "1",
+        "stop": "10k"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "K",
+          "spacing": "list",
+          "values": [
+            "200",
+            "500",
+            "1.5k"
+          ]
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Step and load against K",
+      "analysis": {
+        "type": "tran",
+        "stop": "200m",
+        "maxStep": "20u"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "K",
+          "spacing": "list",
+          "values": [
+            "200",
+            "500",
+            "1.5k"
+          ]
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Closed loop",
+      "analysis": {
+        "type": "ac",
+        "sweep": "dec",
+        "points": 50,
+        "start": "1",
+        "stop": "10k"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Step and load",
+  "plotLayouts": {
+    "Closed loop": {
+      "vectors": [
+        "V(speed)"
+      ],
+      "logX": true
+    },
+    "Loop gain": {
+      "vectors": [
+        "loop"
+      ],
+      "logX": true
+    },
+    "Loop gain against K": {
+      "vectors": [
+        "loop"
+      ],
+      "logX": true
+    },
+    "Step and load": {
+      "vectors": [
+        "V(ref)",
+        "V(speed)"
+      ]
+    },
+    "Step and load against K": {
+      "vectors": [
+        "V(speed)"
+      ]
+    }
+  },
+  "expressions": [
+    {
+      "name": "loop",
+      "formula": "V(sense)/V(error)"
+    }
+  ],
+  "simulator": "ngspice"
+}

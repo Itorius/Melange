@@ -1,0 +1,12 @@
+* Function block
+A1 [in1 in2] out melange_fb_A1
+.model melange_fb_A1 summer(in_offset=[0 0] in_gain=[1 -1] out_gain=1 out_offset=0)
+Rin1 melange_i_Rin1 0 1k
+Vmelange_i_Rin1 in1 melange_i_Rin1 0
+Rin2 melange_i_Rin2 0 1k
+Vmelange_i_Rin2 in2 melange_i_Rin2 0
+Rout melange_i_Rout 0 1k
+Vmelange_i_Rout out melange_i_Rout 0
+.op
+.param k=2 w=1k z=0.7
+.end

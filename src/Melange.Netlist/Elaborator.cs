@@ -235,8 +235,10 @@ public sealed class Elaborator(IComponentCatalog catalog)
                 nodes.Add(_nodeNames[net.Key]);
                 _hasGround |= net.IsGround && definition.Kind == ComponentKind.Element;
 
-                // A pin alone on its net is floating, whatever wires or labels hang off it. A port of a block leads outside.
-                if (definition.Kind == ComponentKind.Element && !net.IsGround && net.Pins.Length == 1 && !net.Objects.Any(atPort.Contains))
+                // A pin alone on its net is floating, whatever wires or labels hang off it. A port of a block leads outside, and
+                // the named output of a function block is there to be looked at.
+                var isResult = FunctionBlocks.IsBlock(definition) && pin == definition.Pins.Length - 1 && net.NameSource != NetNameSource.Auto;
+                if (definition.Kind == ComponentKind.Element && !net.IsGround && net.Pins.Length == 1 && !isResult && !net.Objects.Any(atPort.Contains))
                 {
                     _diagnostics.Add(Diagnostic.Warning(NetlistCodes.UnconnectedPin,
                         $"Pin {definition.Pins[pin].Name} of {component.Designator} is not connected.").For(component.Id));
@@ -259,6 +261,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
             // parameter is used depends on the dialect, so the writer reports that one.
             var check = definition.Render(component.Id, name, nodes, component.Properties);
             _diagnostics.AddRange(check.Diagnostics.Where(d => d.Code != LibraryCodes.UnusedParameter));
+            _diagnostics.AddRange(FunctionBlocks.Problems(definition, component.Designator, component.Properties, component.Id));
 
             return new NetlistElement(name, component.Designator, definition, nodes.ToImmutable(), component.Properties, new Origin(component.Id, sheet.Id))
             {

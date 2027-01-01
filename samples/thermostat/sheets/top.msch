@@ -1,0 +1,501 @@
+{
+  "format": "melange.schematic",
+  "version": 1,
+  "id": "01KVEN0000E000000000000001",
+  "name": "top",
+  "components": [
+    {
+      "id": "01KVEN0000E000000000000002",
+      "definition": "melange-basic:voltage",
+      "designator": "V1",
+      "position": [
+        -144,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "PULSE(25 180 10 1 1 1k 2k)"
+      }
+    },
+    {
+      "id": "01KVEN0000E000000000000003",
+      "definition": "melange-basic:ground",
+      "designator": "G1",
+      "position": [
+        -144,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KVEN0000E000000000000006",
+      "definition": "melange-basic:slewrate",
+      "designator": "A1",
+      "position": [
+        64,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "fall": "2",
+        "rise": "2"
+      }
+    },
+    {
+      "id": "01KVEN0000E000000000000009",
+      "definition": "melange-basic:sum",
+      "designator": "A2",
+      "position": [
+        240,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "gain2": "-1"
+      }
+    },
+    {
+      "id": "01KVEN0000E000000000000012",
+      "definition": "melange-basic:hysteresis",
+      "designator": "A3",
+      "position": [
+        368,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "lower": "-2",
+        "max": "230",
+        "min": "0",
+        "upper": "2"
+      }
+    },
+    {
+      "id": "01KVEN0000E000000000000016",
+      "definition": "melange-basic:divider",
+      "designator": "A4",
+      "position": [
+        592,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KVEN0000E000000000000019",
+      "definition": "melange-basic:multiplier",
+      "designator": "A5",
+      "position": [
+        752,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KVEN0000E000000000000025",
+      "definition": "melange-basic:transfer",
+      "designator": "A6",
+      "position": [
+        864,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "den": "300 65 1",
+        "num": "0.25"
+      }
+    },
+    {
+      "id": "01KVEN0000E000000000000027",
+      "definition": "melange-basic:sum",
+      "designator": "A7",
+      "position": [
+        1008,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KVEN0000E000000000000028",
+      "definition": "melange-basic:voltage",
+      "designator": "V2",
+      "position": [
+        1040,
+        80
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "25"
+      }
+    },
+    {
+      "id": "01KVEN0000E000000000000029",
+      "definition": "melange-basic:ground",
+      "designator": "G2",
+      "position": [
+        1040,
+        144
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KVEN0000E000000000000036",
+      "definition": "melange-basic:table",
+      "designator": "A8",
+      "position": [
+        736,
+        240
+      ],
+      "orientation": "M0",
+      "properties": {
+        "x": "25 100 200",
+        "y": "50 52 58"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "01KVEN0000E000000000000004",
+      "a": [
+        -144,
+        0
+      ],
+      "b": [
+        64,
+        0
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000007",
+      "a": [
+        160,
+        0
+      ],
+      "b": [
+        240,
+        0
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000010",
+      "a": [
+        304,
+        0
+      ],
+      "b": [
+        368,
+        0
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000013",
+      "a": [
+        464,
+        0
+      ],
+      "b": [
+        512,
+        0
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000014",
+      "a": [
+        512,
+        0
+      ],
+      "b": [
+        592,
+        0
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000017",
+      "a": [
+        656,
+        0
+      ],
+      "b": [
+        752,
+        0
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000020",
+      "a": [
+        512,
+        0
+      ],
+      "b": [
+        512,
+        96
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000021",
+      "a": [
+        512,
+        96
+      ],
+      "b": [
+        784,
+        96
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000022",
+      "a": [
+        784,
+        96
+      ],
+      "b": [
+        784,
+        32
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000023",
+      "a": [
+        816,
+        0
+      ],
+      "b": [
+        864,
+        0
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000026",
+      "a": [
+        960,
+        0
+      ],
+      "b": [
+        1008,
+        0
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000030",
+      "a": [
+        1040,
+        32
+      ],
+      "b": [
+        1040,
+        80
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000032",
+      "a": [
+        1072,
+        0
+      ],
+      "b": [
+        1168,
+        0
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000034",
+      "a": [
+        1168,
+        0
+      ],
+      "b": [
+        1168,
+        240
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000035",
+      "a": [
+        1168,
+        240
+      ],
+      "b": [
+        736,
+        240
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000037",
+      "a": [
+        640,
+        240
+      ],
+      "b": [
+        624,
+        240
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000038",
+      "a": [
+        624,
+        240
+      ],
+      "b": [
+        624,
+        32
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000040",
+      "a": [
+        1168,
+        240
+      ],
+      "b": [
+        1168,
+        336
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000041",
+      "a": [
+        1168,
+        336
+      ],
+      "b": [
+        272,
+        336
+      ]
+    },
+    {
+      "id": "01KVEN0000E000000000000042",
+      "a": [
+        272,
+        336
+      ],
+      "b": [
+        272,
+        32
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "id": "01KVEN0000E000000000000005",
+      "anchor": [
+        -48,
+        0
+      ],
+      "name": "set",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KVEN0000E000000000000008",
+      "anchor": [
+        176,
+        0
+      ],
+      "name": "ramp",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KVEN0000E000000000000011",
+      "anchor": [
+        320,
+        0
+      ],
+      "name": "error",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KVEN0000E000000000000015",
+      "anchor": [
+        528,
+        0
+      ],
+      "name": "heater",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KVEN0000E000000000000018",
+      "anchor": [
+        672,
+        0
+      ],
+      "name": "current",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KVEN0000E000000000000024",
+      "anchor": [
+        816,
+        0
+      ],
+      "name": "power",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KVEN0000E000000000000031",
+      "anchor": [
+        1040,
+        64
+      ],
+      "name": "ambient",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KVEN0000E000000000000033",
+      "anchor": [
+        1088,
+        0
+      ],
+      "name": "temp",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KVEN0000E000000000000039",
+      "anchor": [
+        624,
+        160
+      ],
+      "name": "resistance",
+      "scope": "sheet"
+    }
+  ],
+  "ports": [],
+  "texts": [
+    {
+      "id": "01KVEN0000E000000000000043",
+      "anchor": [
+        -144,
+        -192
+      ],
+      "text": "An oven switched on and off by a thermostat. 1 V stands for 1 °C, 1 A, 1 W or 1 ohm"
+    },
+    {
+      "id": "01KVEN0000E000000000000044",
+      "anchor": [
+        -144,
+        -168
+      ],
+      "text": "The set point rises by no more than 2 °C/s (A1). The heater (230 V) goes on 2 °C below it and off 2 °C above (A3)"
+    },
+    {
+      "id": "01KVEN0000E000000000000045",
+      "anchor": [
+        -144,
+        -144
+      ],
+      "text": "Its resistance rises with the temperature (the table A8); power = heater²/resistance (A4, A5)"
+    },
+    {
+      "id": "01KVEN0000E000000000000046",
+      "anchor": [
+        -144,
+        -120
+      ],
+      "text": "A6 is the oven: 0.25 °C per watt, with time constants of 60 s and 5 s. Needs ngspice"
+    }
+  ],
+  "directives": []
+}

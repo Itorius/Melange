@@ -13,6 +13,7 @@ public static class PartCategories
     public const string DependentSources = "Dependent sources";
     public const string ControlledSwitches = "Controlled switches";
     public const string TransmissionLines = "Transmission lines";
+    public const string FunctionBlocks = "Function blocks";
 
     /// <summary>Parts from model files that the user imported.</summary>
     public const string Imported = "Imported models";
@@ -21,7 +22,7 @@ public static class PartCategories
     public const string Other = "Other";
 
     /// <summary>The categories of basic parts in the order to list them; <see cref="Other"/> is not one of them.</summary>
-    public static IReadOnlyList<string> Basic { get; } = [Passives, Sources, Ground, Semiconductors, DependentSources, ControlledSwitches, TransmissionLines];
+    public static IReadOnlyList<string> Basic { get; } = [Passives, Sources, Ground, Semiconductors, DependentSources, ControlledSwitches, TransmissionLines, FunctionBlocks];
 
     /// <summary>The category of a SPICE element, by the first letter of its prefix (<c>R</c>, <c>QN</c>).</summary>
     public static string OfPrefix(string spicePrefix)
@@ -43,7 +44,7 @@ public static class PartCategories
     public static string Of(ComponentDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        return definition.Kind switch
+        return definition.Category ?? definition.Kind switch
         {
             ComponentKind.Ground => Ground,
             ComponentKind.Element => OfPrefix(definition.SpicePrefix),

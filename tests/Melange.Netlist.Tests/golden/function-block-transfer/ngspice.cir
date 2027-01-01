@@ -1,0 +1,13 @@
+* Function block
+Emelange_fbs1_A1 out 0 melange_fb1_A1 0 1
+Gmelange_fb1x1_A1 0 melange_fb1_A1 in 0 1
+Gmelange_fb1x2_A1 0 melange_fb1_A1 out 0 -1
+Cmelange_fb1_A1 melange_fb1_A1 0 0.001
+Rmelange_fb1_A1 melange_fb1_A1 0 1e12 noisy=0
+Rin melange_i_Rin 0 1k
+Vmelange_i_Rin in melange_i_Rin 0
+Rout melange_i_Rout 0 1k
+Vmelange_i_Rout out melange_i_Rout 0
+.op
+.param k=2 w=1k z=0.7
+.end

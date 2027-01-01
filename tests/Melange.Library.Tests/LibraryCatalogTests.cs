@@ -159,6 +159,7 @@ public sealed class LibraryCatalogTests : IDisposable
         Assert.Equal(PartCategories.Sources, categories["voltage"]);
         Assert.Equal(PartCategories.Ground, categories["ground"]);
         Assert.Equal(PartCategories.Semiconductors, categories["nmos"]);
+        Assert.Equal(PartCategories.FunctionBlocks, categories["integrator"]);
         Assert.All(categories.Values, c => Assert.Contains(c, PartCategories.Basic));
     }
 

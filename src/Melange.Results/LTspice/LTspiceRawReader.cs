@@ -354,8 +354,8 @@ public static partial class LTspiceRawReader
     private static bool IsSwept((string Name, string Type) variable) =>
         variable.Type.ToLowerInvariant() is "param" || (variable.Type.ToLowerInvariant() is not ("transfer" or "impedance") && !variable.Name.Contains('(', StringComparison.Ordinal));
 
-    /// <summary>The nodes and parts Melange adds for the parasitics of a resistor, such as <c>V(x1:melange_lser_r1)</c>.</summary>
-    [GeneratedRegex(@"\A\w+\((?:[^()]*:)?(?:V\(|[LC])?melange_[lc](?:ser|par)_[^()]*\)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>The nodes and parts Melange adds for the parasitics of a resistor, such as <c>V(x1:melange_lser_r1)</c>, and for a function block.</summary>
+    [GeneratedRegex(@"\A\w+\((?:[^()]*:)?(?:V\(|[LCBREG])?melange_(?:[lc](?:ser|par)|fb[a-z0-9]*)_[^()]*\)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Added();
 
     /// <summary>

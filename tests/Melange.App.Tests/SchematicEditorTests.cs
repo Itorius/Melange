@@ -66,7 +66,7 @@ public sealed class SchematicEditorTests
 
         var search = window.Named<TextBox>("SearchBox");
         search.Focus();
-        window.KeyTextInput("resis");
+        window.KeyTextInput("resist");
         window.Settle();
         Assert.Equal("resistor", Assert.Single(window.LibraryPane.Parts).Name);
 

@@ -1,0 +1,9 @@
+* Function block
+Bmelange_fb_A1 out 0 V=table(V(in),-1,0,0,1meg,{k},2)
+Rmelange_fbr1_A1 in 0 1e12 noiseless
+Rin in 0 1k
+Rout out 0 1k
+.op
+.options plotwinsize=0
+.param k=2 w=1k z=0.7
+.end
