@@ -26,14 +26,14 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Asks whether models that came with the project may run. Their source is in the project, but nobody reads all of it.</summary>
-    private async Task<bool> AskAboutModelsAsync(IReadOnlyList<VerilogAModel> models) =>
+    private async Task<bool> AskAboutModelsAsync(IReadOnlyList<VerilogAModel> models, string yes) =>
         await ChoiceDialog.AskAsync(
             this,
             "Melange",
             models is [var one] ? $"Allow the Verilog-A model {one.Module}?" : $"Allow {models.Count} Verilog-A models?",
             $"This project brings {(models.Count == 1 ? "a model" : "models")} along ({string.Join(", ", models.Take(MostNames).Select(m => $"{m.Module} in {m.Files[0].Name}"))}{(models.Count > MostNames ? " and more" : "")}). "
                 + "To simulate, Melange compiles the source and ngspice loads the result as native code, which can do anything a program on this computer can. Allow it only if you trust where the project comes from. Melange asks again when a model changes.",
-            "Allow and run",
+            yes,
             "Cancel").ConfigureAwait(true) == 0;
 
     private const int MostNames = 5;

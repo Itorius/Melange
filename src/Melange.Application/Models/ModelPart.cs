@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.RegularExpressions;
-using Melange.Core.Geometry;
 using Melange.Core.Units;
 using Melange.Formats.LTspice.Models;
 using Melange.Library;
@@ -17,8 +16,6 @@ namespace Melange.Application.Models;
 /// </summary>
 internal sealed partial class ModelPart
 {
-    private const int Step = 16;
-
     private ModelPart(string kind, ComponentDefinition definition, SymbolDefinition symbol)
     {
         Kind = kind;
@@ -190,9 +187,11 @@ internal sealed partial class ModelPart
     private static Shape Draw(IReadOnlyList<string> labels, string? transistorType, string name)
     {
         var roles = labels.Select(PinRoles.Of).ToList();
-        if (OpAmp(roles) is { } opAmp)
+        var nodes = Unique(labels);
+        if (OpAmp(roles, nodes) is { } opAmp)
         {
-            return new Shape("Op amp or comparator", opAmp, OpAmpGraphics(name));
+            var drawing = PartSymbols.Draw(PartShape.OpAmp, opAmp, nodes, name);
+            return new Shape("Op amp or comparator", drawing.Pins, drawing.Graphics);
         }
 
         // A MOSFET whose polarity is not known gets a box rather than the wrong arrow.
@@ -224,6 +223,7 @@ internal sealed partial class ModelPart
     private static Shape Like(string basic, IReadOnlyList<string> pins, string text)
     {
         var symbol = BasicSymbols.Find(basic)!;
+        var drawing = PartSymbols.Draw(Enum.Parse<PartShape>(basic, ignoreCase: true), [.. symbol.Pins.Select(p => new PlacedPin(p.Name, p.Name))], pins, text);
         return new Shape(
             basic switch
             {
@@ -233,56 +233,18 @@ internal sealed partial class ModelPart
                 "pnp" => "PNP transistor",
                 _ => "Diode",
             },
-            [.. pins.Select(p => symbol.FindPin(p)!)],
-            [.. symbol.Graphics.Select(g => g is SymbolField { Field: not SymbolField.Designator } f ? new SymbolText(f.Anchor, text, f.Alignment, f.Vertical, f.Size) : g)]);
+            drawing.Pins,
+            drawing.Graphics);
     }
 
-    /// <summary>The pins of an op amp, when the five nodes are those; null otherwise.</summary>
-    private static ImmutableArray<SymbolPin>? OpAmp(List<PinRole> roles)
+    /// <summary>The pins of an op amp as they are placed in its symbol, when the five nodes are those; null otherwise.</summary>
+    private static ImmutableArray<PlacedPin>? OpAmp(List<PinRole> roles, IReadOnlyList<string> nodes)
     {
-        if (roles.Count != 5 || roles.Distinct().Count() != 5)
-        {
-            return null;
-        }
-
-        var pins = ImmutableArray.CreateBuilder<SymbolPin>();
-        foreach (var role in roles)
-        {
-            SymbolPin? pin = role switch
-            {
-                PinRole.InMinus => new("IN-", new GridPoint(0, 2 * Step)),
-                PinRole.InPlus => new("IN+", new GridPoint(0, 4 * Step)),
-                PinRole.SupplyPlus => new("V+", new GridPoint(3 * Step, 0)),
-                PinRole.SupplyMinus => new("V-", new GridPoint(3 * Step, 6 * Step)),
-                PinRole.Ground => new("GND", new GridPoint(3 * Step, 6 * Step)),
-                PinRole.Output => new("OUT", new GridPoint(6 * Step, 3 * Step)),
-                _ => null,
-            };
-            if (pin is null || pins.Any(p => p.Position == pin.Position))
-            {
-                return null;
-            }
-
-            pins.Add(pin);
-        }
-
-        return pins.ToImmutable();
+        var order = new[] { PinRole.InPlus, PinRole.InMinus, PinRole.SupplyPlus, roles.Contains(PinRole.Ground) ? PinRole.Ground : PinRole.SupplyMinus, PinRole.Output };
+        return roles.Count == order.Length && roles.Order().SequenceEqual(order.Order())
+            ? [.. order.Select(r => new PlacedPin(nodes[roles.IndexOf(r)], r switch { PinRole.InPlus => "IN+", PinRole.InMinus => "IN-", PinRole.SupplyPlus => "V+", PinRole.SupplyMinus => "V-", PinRole.Ground => "GND", _ => "OUT" }))]
+            : null;
     }
-
-    private static ImmutableArray<SymbolPrimitive> OpAmpGraphics(string text) =>
-    [
-        new SymbolPolygon([new GridPoint(16, 0), new GridPoint(16, 96), new GridPoint(80, 48)], closed: true),
-        new SymbolLine(new GridPoint(0, 32), new GridPoint(16, 32)),
-        new SymbolLine(new GridPoint(0, 64), new GridPoint(16, 64)),
-        new SymbolLine(new GridPoint(80, 48), new GridPoint(96, 48)),
-        new SymbolLine(new GridPoint(48, 0), new GridPoint(48, 24)),
-        new SymbolLine(new GridPoint(48, 72), new GridPoint(48, 96)),
-        new SymbolLine(new GridPoint(21, 32), new GridPoint(29, 32)),
-        new SymbolLine(new GridPoint(21, 64), new GridPoint(29, 64)),
-        new SymbolLine(new GridPoint(25, 60), new GridPoint(25, 68)),
-        new SymbolField(new GridPoint(56, 12), SymbolField.Designator),
-        new SymbolText(new GridPoint(56, 84), text),
-    ];
 
     /// <summary>A box with the pins at its sides, drawn like a block: outputs and supplies on the right, the rest on the left.</summary>
     private static Shape Box(IReadOnlyList<string> labels, string text)
@@ -314,29 +276,13 @@ internal sealed partial class ModelPart
             right.AddRange(Enumerable.Range(half, labels.Count - half).Reverse());
         }
 
-        // Around 9 units a character, and a gap between the names of both sides.
-        int Longest(List<int> side) => side.Count == 0 ? 0 : side.Max(i => names[i].Length);
-        var width = Math.Max(6 * Step, (((Longest(left) + Longest(right)) * 9) + (2 * Step) + (2 * Step) - 1) / (2 * Step) * (2 * Step));
-        var height = Math.Max(1, Math.Max(left.Count, right.Count)) * 2 * Step;
-        var pins = new SymbolPin[labels.Count];
-        var graphics = ImmutableArray.CreateBuilder<SymbolPrimitive>();
-        graphics.Add(new SymbolRect(new GridPoint(0, -Step), new GridPoint(width, height - Step)));
-        foreach (var (side, x) in new[] { (left, 0), (right, width) })
-        {
-            for (var row = 0; row < side.Count; row++)
-            {
-                var i = side[row];
-                pins[i] = new SymbolPin(names[i], new GridPoint(x, row * 2 * Step));
-                graphics.Add(x == 0
-                    ? new SymbolText(new GridPoint(6, row * 2 * Step), names[i])
-                    : new SymbolText(new GridPoint(x - 6, row * 2 * Step), names[i], TextAlignment.Right));
-            }
-        }
-
-        graphics.Add(new SymbolField(new GridPoint(0, -Step - 12), SymbolField.Designator));
-        graphics.Add(new SymbolText(new GridPoint(0, height - Step + 12), text));
+        var drawing = PartSymbols.Draw(
+            PartShape.Box,
+            [.. left.Select(i => new PlacedPin(names[i], names[i], PinSide.Left)), .. right.Select(i => new PlacedPin(names[i], names[i], PinSide.Right))],
+            names,
+            text);
         var kind = $"Subcircuit with {labels.Count.ToString(CultureInfo.InvariantCulture)} {(labels.Count == 1 ? "pin" : "pins")}";
-        return new Shape(kind, [.. pins], graphics.ToImmutable());
+        return new Shape(kind, drawing.Pins, drawing.Graphics);
 
         IEnumerable<int> Indexes(Func<PinRole, bool> which) => Enumerable.Range(0, roles.Count).Where(i => which(roles[i]));
     }
@@ -366,7 +312,7 @@ internal sealed partial class ModelPart
         !name.StartsWith(ComponentDefinition.PinPlaceholderPrefix, StringComparison.OrdinalIgnoreCase) &&
         !new[] { ComponentDefinition.NamePlaceholder, ComponentDefinition.NodesPlaceholder, ComponentDefinition.PrefixProperty }.Contains(name, StringComparer.OrdinalIgnoreCase);
 
-    private static string Literal(string text) => text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("{", "\\{", StringComparison.Ordinal).Replace("}", "\\}", StringComparison.Ordinal);
+    internal static string Literal(string text) => text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("{", "\\{", StringComparison.Ordinal).Replace("}", "\\}", StringComparison.Ordinal);
 
     /// <summary>A default as Melange writes numbers: <c>1M</c> is milli in SPICE, and mega in a field of Melange.</summary>
     private static string Shown(string value) => Milli().Replace(value, "$1m");

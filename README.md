@@ -24,6 +24,7 @@ or [ngspice](https://ngspice.sourceforge.io), which you install separately. QSPI
 - **Analyses:** operating point, DC sweep, AC, transient, noise, transfer function and S-parameters, with parameter and temperature sweeps, measurements,
   random tolerances and worst case.
 - **Verilog-A models:** use a transistor or diode model from its `.va` source, compiled with [OpenVAF](docs/architecture/05-simulators.md#verilog-a-models) for ngspice.
+- **Part editor:** write a part of your own in SPICE or Verilog-A, and choose its symbol and where its pins are.
 - **Function blocks:** gain, sum, integrator, transfer function in s, limiter, hysteresis and others, to draw a control loop as blocks.
 - **Results:** live plots while a simulation runs, cursors, expressions, spectrum and distortion, Nyquist plots, Smith charts, gain and phase margin,
   and earlier runs drawn over the current one. Click a wire or a part to plot its voltage or current.

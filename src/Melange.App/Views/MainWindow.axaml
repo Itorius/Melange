@@ -156,6 +156,7 @@
             </MenuItem>
             <Separator />
             <MenuItem Header="_Import LTspice schematic..." cmd:Cmd.Id="file.importLTspice" />
+            <MenuItem Header="New pa_rt..." cmd:Cmd.Id="file.newPart" />
             <MenuItem Header="Import SPICE _model file..." cmd:Cmd.Id="file.importModels" />
             <MenuItem Header="_Save project" cmd:Cmd.Id="file.save" />
             <MenuItem Header="Save project _as..." cmd:Cmd.Id="file.saveAs" />
@@ -410,10 +411,11 @@
     </ItemsControl.ItemTemplate>
   </ItemsControl>
 
-  <!-- Overlays: the settings, the waveform and model editors, the command palette and the shortcut sheet. -->
+  <!-- Overlays: the settings, the waveform, model and part editors, the command palette and the shortcut sheet. -->
   <views:SettingsView x:Name="SettingsOverlay" />
   <views:WaveformEditor x:Name="WaveformOverlay" />
   <views:ModelEditor x:Name="ModelOverlay" />
+  <views:PartEditor x:Name="PartOverlay" />
   <views:CommandPalette x:Name="Palette" />
   <views:ShortcutSheet x:Name="Sheet" />
   </Panel>

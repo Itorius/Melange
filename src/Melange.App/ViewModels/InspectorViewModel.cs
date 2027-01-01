@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Melange.Application.Models;
 using Melange.Core;
 using Melange.Core.Units;
 using Melange.Library;
@@ -404,6 +405,21 @@ public sealed partial class InspectorViewModel : ObservableObject
         Label = label;
     }
 
+    /// <summary>Opens a part in the part editor.</summary>
+    public Action<ComponentRef>? EditPart { get; set; }
+
+    /// <summary>Whether the part is made of a text that the part editor can change.</summary>
+    public bool CanEditPart => Component is not null && _shownDefinition is { } definition && PartDraft.CanEdit(definition);
+
+    [RelayCommand]
+    private void OpenPart()
+    {
+        if (Component is { } component)
+        {
+            EditPart?.Invoke(component.Definition);
+        }
+    }
+
     /// <summary>Shows the block's sheet in the editor.</summary>
     [RelayCommand]
     private void OpenBlock()
@@ -532,7 +548,7 @@ public sealed partial class InspectorViewModel : ObservableObject
 
         // A block's parameters come from its sheet, so they can change while the block does not.
         var definition = component is null ? null : _editor.Catalog.Find(component.Definition.ToString());
-        if (ReferenceEquals(component, _shown) && (ReferenceEquals(definition, _shownDefinition) || !IsBlock) && ReferenceEquals(_editor.Models, _shownModels))
+        if (ReferenceEquals(component, _shown) && (ReferenceEquals(definition, _shownDefinition) || !(IsBlock || CanEditPart)) && ReferenceEquals(_editor.Models, _shownModels))
         {
             foreach (var row in Parameters)
             {
@@ -585,6 +601,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         OnPropertyChanged(nameof(HasNothing));
         OnPropertyChanged(nameof(HasSummary));
         OnPropertyChanged(nameof(IsBlock));
+        OnPropertyChanged(nameof(CanEditPart));
     }
 
     private void EditWaveform(ParameterRowViewModel row) =>

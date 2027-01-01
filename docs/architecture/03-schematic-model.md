@@ -304,6 +304,28 @@ the same on a computer without the model files. The pane offers it while the pro
 - Not copied: `melange-basic` parts, which every Melange has; LTspice's, whose library is never copied, so they still need LTspice
   on the other computer; and encrypted models, which only LTspice can read and only from their own file.
 
+### Parts made in Melange
+
+*New part* (File menu, or the plus of the Library pane) opens the part editor, where a part is written as a SPICE `.subckt`, a `.model`
+of a diode or transistor, or a Verilog-A module. Saving puts it into the project as a `ProjectPart` called `project:<name>`, in one undo step.
+
+- **The text decides** which pins and parameters the part has. It is read while typing, and the symbol, the pins and the parameters beside
+  it follow. With a mistake in the text they stay as they were, and the part can't be saved.
+- **The user chooses** the symbol: a box with pins at any of its sides, or an op amp, transistor, diode, source or passive when the number
+  of pins fits. They also choose what the symbol calls each pin, the description, and units and descriptions for the parameters of a
+  subcircuit, as SPICE has no place for them. Those of a Verilog-A module are in its source.
+- `PartDraft.Build` (in `Melange.Application`) makes the part and says what is wrong, with the line. `PartSymbols` draws the same symbols
+  for imported parts. The shape is not in the file: `PartSymbols.Read` finds the one that gives the same drawing. A symbol that
+  Melange did not draw is kept as it is, until another one is chosen.
+- Of a text with several subcircuits, one that no other uses is the part, and those it needs go inside it. A text with a single definition is
+  saved as it was typed, with its comments.
+- The pencil in the Library pane, and *Edit part* in the Inspector, open the editor again. What is on the sheets uses the changed part at
+  once. When the pins moved, the editor says so, because wires do not follow them. Renaming a part renames it on the sheets.
+- An imported part (`models:<file>/<name>`) can be edited too. The project gets a changed copy under the same name, as in
+  [Parts kept in the project](#parts-kept-in-the-project), and the model file stays as it is.
+- *Compile* checks a Verilog-A module with OpenVAF. What the user wrote themselves is trusted when it is saved. A model that
+  came with the project is not, also after a change, until they agree to run it ([05](05-simulators.md#verilog-a-models)).
+
 ## Checks
 
 `DesignChecks` runs on every change and fills the Problems pane: no ground, unconnected pins, duplicate designators, missing required

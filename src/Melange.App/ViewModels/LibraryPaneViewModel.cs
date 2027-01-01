@@ -24,6 +24,12 @@ public sealed record LibraryPartItem(PartInfo Part, string SourceName, bool IsKe
 
     public string Description => Part.Description;
 
+    /// <summary>Whether the part editor can have it: a part of the project, or one of the user's model files, which is copied into the project then.</summary>
+    public bool CanEdit => IsKept || Part.Source == ImportedModels.SourceId;
+
+    /// <summary>Whether it is a copy of a part that a library may have.</summary>
+    public bool CanUpdate => IsKept && Part.Source != PartDraft.SourceId;
+
     /// <summary>
     /// The heading the part is listed under: at most two levels of its category, since LTspice's contributed parts
     /// are up to seven folders deep (<c>Contrib/Wurth/PowerMagnetics/...</c>).
@@ -195,11 +201,26 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
     private void Keeping(IEnumerable<ProjectPart> parts) =>
         KeepingModels?.Invoke(parts.Select(p => BlockCatalog.Read(p)?.Definition.VerilogA).OfType<VerilogAModel>());
 
+    /// <summary>Opens a part in the part editor.</summary>
+    public Action<ComponentRef>? EditPart { get; set; }
+
+    public void Edit(LibraryPartItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        EditPart?.Invoke(new ComponentRef(item.Part.Source, item.Part.Name));
+    }
+
     /// <summary>Takes the project's copy of a part out of it.</summary>
     public void Remove(LibraryPartItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        _editor.Apply(new RemovePart(new ComponentRef(item.Part.Source, item.Part.Name)));
+        var reference = new ComponentRef(item.Part.Source, item.Part.Name);
+        var count = ProjectParts.IsOwn(reference) ? ProjectParts.CountOf(_editor.Session.Schematic, reference) : 0;
+        _editor.Apply(new RemovePart(reference));
+        if (count > 0)
+        {
+            Report?.Invoke(false, $"Removed {item.Title}", $"{(count == 1 ? "1 of it is" : $"{count} of them are")} still on the sheets, and can't be simulated without it. Undo brings the part back.");
+        }
     }
 
     /// <summary>Shows or hides the parts of a category. Outside a search the choice is kept until the app closes.</summary>

@@ -62,16 +62,18 @@ public sealed partial class MainWindow : Window, ICommandHost
         Inspector = new InspectorViewModel(Editor);
         WaveformOverlay.DataContext = Inspector.Waveform;
         ModelOverlay.DataContext = LibraryPane.Models;
+        PartOverlay.DataContext = PartEditor = new PartEditorViewModel(Editor);
         Simulation = new SimulationPaneViewModel(Editor);
         TitleProfilePicker.DataContext = Simulation;
         TitleSimulatorPicker.DataContext = Simulation;
         FindSimulator = FindSimulatorAsync;
         _verilogA = VerilogAModels.ForUser(() => _settings?.Current.OpenVafExecutable);
         LibraryPane.KeepingModels = models => _verilogA.Trust.Add(models.Select(m => m.Hash));
+        InitializePartEditor();
         LocateSimulator = token => FindSimulator(Editor.Simulator.Id, token);
         Run = new RunViewModel(Editor, new RunController(new SimulationService(new NetlistService(Editor.Library), null, _verilogA)), ct => LocateSimulator(ct))
         {
-            AgreeToModels = AskAboutModelsAsync,
+            AgreeToModels = models => AskAboutModelsAsync(models, "Allow and run"),
             SaveProject = SaveProjectAsync,
         };
         Simulation.Optimizer = new OptimizerViewModel(Editor, Run);
@@ -126,6 +128,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         };
         Commands.Handle(AppCommands.Open, new RelayCommand(() => ViewModel?.OpenCommand.Execute(null)));
         Commands.Handle(AppCommands.ImportLTspice, new RelayCommand(() => ViewModel?.ImportCommand.Execute(null)));
+        Commands.Handle(AppCommands.NewPart, PartEditor.NewCommand);
         Commands.Handle(AppCommands.ImportModels, new RelayCommand(() => _ = PickModelsAsync()));
         Commands.Handle(AppCommands.ExportSchematic, new RelayCommand(() => _ = ExportSchematicAsync()));
         Commands.Handle(AppCommands.ExportLTspice, new RelayCommand(() => _ = ExportLTspiceAsync()));
@@ -759,7 +762,7 @@ public sealed partial class MainWindow : Window, ICommandHost
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
         // The popups leave the keys they do not use alone instead of handling them: Windows makes no text of a handled key press.
-        if (SettingsOverlay.IsVisible || WaveformOverlay.IsVisible || ModelOverlay.IsVisible)
+        if (SettingsOverlay.IsVisible || WaveformOverlay.IsVisible || ModelOverlay.IsVisible || PartOverlay.IsVisible)
         {
             return;
         }

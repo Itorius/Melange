@@ -164,8 +164,8 @@ another one lists already.
   run (`SimulationPaneViewModel.SummaryOf`).
 - **Fields that name signals** (`FieldViewModel.Signal`) suggest the names of the schematic while typing
   (`Completion`, `CompletionBehavior`) and have a target button that picks one with a click on the sheet (`PickTool`).
-- **Overlays** cover the window and close with Esc: the command palette, the settings, the shortcut sheet and the
-  waveform editor (`WaveformEditor`), which the value of a source opens from the Inspector. Its fields and its SPICE text
+- **Overlays** cover the window and close with Esc: the command palette, the settings, the shortcut sheet, the
+  part editor (`PartEditor`) and the waveform editor (`WaveformEditor`), which the value of a source opens from the Inspector. Its fields and its SPICE text
   are two views of one `SourceWaveform`; Apply is one undo step.
 
 - `Melange.App.Workbench.WorkbenchIds` names the docks and panes; saved layouts refer to them,

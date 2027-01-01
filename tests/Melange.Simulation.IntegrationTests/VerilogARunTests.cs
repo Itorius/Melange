@@ -3,10 +3,12 @@ using Melange.Application;
 using Melange.Application.Models;
 using Melange.Core;
 using Melange.IO;
+using Melange.Library;
 using Melange.Library.Sources;
 using Melange.Netlist;
 using Melange.Results;
 using Melange.Schematic;
+using Melange.Schematic.Editing;
 using Melange.Simulation.VerilogA;
 using Melange.Simulators.Ngspice;
 
@@ -151,6 +153,27 @@ public sealed class VerilogARunTests : IDisposable
         Assert.Equal(-3e-3, data.Plots[0].Find("Ix(N2:n)")![0], 1e-9);
         Assert.Equal(0, data.Plots[0].Find("Ix(N3:p)")![0], 1e-9);
         Assert.Empty(Directory.EnumerateFiles(result.Folder!.Path, "*.osdi"));
+    }
+
+    [Fact]
+    public async Task A_part_made_in_the_part_editor_is_simulated()
+    {
+        var reference = new ComponentRef(PartDraft.SourceId, "Warm");
+        var made = PartDraft.VerilogA(Resistor.Replace("`include \"disciplines.vams\"", "`include \"constants.vams\"\n`include \"disciplines.vams\"", StringComparison.Ordinal)).Build(reference).Part!;
+        var part = NewPart(reference.ToString(), "N1", 5000, 0, ("r", "2k"));
+        _objects.Add(part);
+        _objects.Add(new NetLabel(ObjectId.NewId(), part.Position + made.Definition.Pins[0].Position, "in"));
+        _objects.Add(NewPart("melange-basic:ground", "G9", 5000 + made.Definition.Pins[1].Position.X, made.Definition.Pins[1].Position.Y));
+        Part(_objects, "voltage", "V1", ["in", "0"], ("value", "1"));
+
+        Project Keep(Project p) => p with { Schematic = new SavePart(new ProjectPart(reference, PartFile.Write(made.Reference, made.Definition, made.Symbol))).Apply(p.Schematic) };
+
+        // To another user the part is one that came with the project. The editor has the one who wrote it agree by saving it.
+        Assert.Contains((await RunAsync(new OperatingPoint(), Keep)).Diagnostics, d => d.Code == "verilog-a.not-allowed");
+        _models.Trust.Add([made.Definition.VerilogA!.Hash]);
+        using var data = Results(await RunAsync(new OperatingPoint(), Keep));
+
+        Assert.Equal(0.5e-3, data.Plots[0].Find("Ix(N1:p)")![0], 1e-9);
     }
 
     [Fact]
