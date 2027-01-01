@@ -80,7 +80,7 @@ internal sealed class SchematicTools(ToolContext context)
     }
 
     [McpServerTool(Name = "search_library", Title = "Search library", ReadOnly = true, OpenWorld = false)]
-    [Description("Finds parts to place: the built-in ones (melange-basic: resistor, capacitor, inductor, voltage, current, rfport, ground, diode, npn, pnp, nmos, pmos), those of the installed simulator and imported models. Gives each part's reference, pins and parameters.")]
+    [Description("Finds parts to place: the built-in ones (melange-basic: resistor, capacitor, inductor, voltage, current, rfport, ground, diode, npn, pnp, nmos, pmos, and the function blocks gain, sum, sum3, multiplier, divider, limiter, integrator, differentiator, transfer, table, hysteresis, slewrate), those of the installed simulator and imported models. Gives each part's reference, pins and parameters.")]
     public async Task<string> SearchLibrary(
         [Description("Words in the name, description or category, such as 'opamp' or 'LT1001'.")] string query,
         [Description("The most parts to give, up to 50.")] int limit = 10,

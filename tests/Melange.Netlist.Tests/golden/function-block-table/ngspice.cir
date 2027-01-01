@@ -1,0 +1,10 @@
+* Function block
+A1 in out melange_fb_A1
+.model melange_fb_A1 pwl(x_array=[-2 -1 0 {k} {(k)+(1)}] y_array=[0 0 1meg 2 2] input_domain=1e-6 fraction=TRUE)
+Rin melange_i_Rin 0 1k
+Vmelange_i_Rin in melange_i_Rin 0
+Rout melange_i_Rout 0 1k
+Vmelange_i_Rout out melange_i_Rout 0
+.op
+.param k=2 w=1k z=0.7
+.end

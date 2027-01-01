@@ -244,6 +244,15 @@ public sealed class LTspiceExportTests : IDisposable
     }
 
     [Fact]
+    public void A_function_block_is_left_out_and_reported()
+    {
+        var export = Export(Project(new Sheet(ObjectId.NewId(), "Main").With([Part("melange-basic:gain", "A1", 0, 0), Part("melange-basic:resistor", "R1", 0, 200, ("value", "1k"))])));
+
+        Assert.StartsWith("A1 is left out: LTspice has no symbol for a function block.", Assert.Single(export.Report, d => d.Code == LTspiceExport.SkippedCode).Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("A1", export.Files[0].Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Parasitics_LTspice_has_are_exported_and_those_of_a_resistor_reported()
     {
         var sheet = new Sheet(ObjectId.NewId(), "Main").With(

@@ -110,6 +110,9 @@ public sealed partial class ComponentDefinition
 
     public string Description { get; init; } = "";
 
+    /// <summary>The library category to list it in; null for the one its SPICE prefix belongs to.</summary>
+    public string? Category { get; init; }
+
     /// <summary>The parameter that names the part's <c>.model</c>; null for parts without one.</summary>
     public string? ModelParameter { get; init; }
 
@@ -322,7 +325,7 @@ public sealed partial class ComponentDefinition
         spice = value;
         problem = null;
         var parts = new List<string>();
-        foreach (var token in value.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var token in NumberLists.Split(value))
         {
             if (!TryNumber(token, out var part, out var tokenProblem))
             {

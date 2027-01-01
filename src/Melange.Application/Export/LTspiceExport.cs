@@ -288,6 +288,12 @@ public static partial class LTspiceExport
                 return null;
             }
 
+            if (definition is not null && FunctionBlocks.IsBlock(definition))
+            {
+                _report.Add(Diagnostic.Warning(SkippedCode, $"{component.Designator} is left out: LTspice has no symbol for a function block. In a netlist for LTspice it is a source with a formula.").For(component.Id));
+                return null;
+            }
+
             var attributes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 ["InstName"] = elements.TryGetValue(component.Id, out var element) ? element.Name : definition?.ElementName(component.Designator) ?? component.Designator,

@@ -16,7 +16,7 @@ public static partial class NgspiceLog
     public static LogLevel LevelOf(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        return ErrorLine().IsMatch(line) ? LogLevel.Error : WarningLine().IsMatch(line) ? LogLevel.Warning : LogLevel.Info;
+        return NodeValue().IsMatch(line) ? LogLevel.Info : ErrorLine().IsMatch(line) ? LogLevel.Error : WarningLine().IsMatch(line) ? LogLevel.Warning : LogLevel.Info;
     }
 
     /// <summary>The errors and warnings of a run, each once, on the objects that caused them.</summary>
@@ -38,7 +38,7 @@ public static partial class NgspiceLog
                 var message = lines.Skip(i + 1).TakeWhile(l => !EndOfBlock().IsMatch(l)).ToList();
                 i += message.Count;
                 var number = LineNumber(block);
-                Add(Diagnostic.Error, Sentence(message.Count > 1 ? message.Skip(1) : message), number, message.FirstOrDefault());
+                Add(Diagnostic.Error, message.Exists(l => MissingCodeModel().IsMatch(l)) ? MissingCodeModels : Sentence(message.Count > 1 ? message.Skip(1) : message), number, message.FirstOrDefault());
             }
             else if (NetlistLine().Match(lines[i]) is { Success: true } netlistLine)
             {
@@ -126,6 +126,8 @@ public static partial class NgspiceLog
         return sourceMap.ElementOf(string.Join(SourceMap.PathSeparator, path));
     }
 
+    private const string MissingCodeModels = "this installation lacks the code models that function blocks need, which are in its file analog.cm. Install all of ngspice, or choose another installation in the settings.";
+
     private static int? LineNumber(Match match) =>
         int.TryParse(match.Groups["line"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
 
@@ -133,6 +135,10 @@ public static partial class NgspiceLog
 
     [GeneratedRegex(@"^(fatal\b|error\b|doAnalyses:|Netlist line no\.|could not find a valid modelname|.*\bsimulation\(s\) aborted|.*\binterrupted due to error)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ErrorLine();
+
+    // A row of the operating point that ngspice prints, where a net may be named "error": "error      0.5".
+    [GeneratedRegex(@"^\s*[^\s:]+\s+[-+]?(\d+(\.\d*)?(e[-+]?\d+)?|nan|inf)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NodeValue();
 
     [GeneratedRegex(@"^warning\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WarningLine();
@@ -151,6 +157,10 @@ public static partial class NgspiceLog
     [GeneratedRegex(@"^(Netlist line no\. (?<line>\d+)|Error in netlist line no\. \d+, new internal line no\. (?<line>\d+)):$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NetlistLine();
 
+    // What the .model line of a function block gets when analog.cm was not loaded.
+    [GeneratedRegex(@"unable to find definition of model melange_fb_", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex MissingCodeModel();
+
     [GeneratedRegex(@"^Error: unknown subckt: (?<text>.+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UnknownSubcircuit();
 
@@ -167,6 +177,6 @@ public static partial class NgspiceLog
     [GeneratedRegex(@"^(fatal error|error: fatal error in ngspice)|simulation\(s\) aborted|interrupted due to error", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Consequence();
 
-    [GeneratedRegex(@"\A[vrlc]melange_[a-z]+_", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[vrlceg]melange_[a-z0-9]+_", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Added();
 }

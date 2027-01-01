@@ -323,6 +323,12 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
                 return;
             }
 
+            if (FunctionBlocks.IsBlock(element.Definition))
+            {
+                text.Line(FunctionBlocks.ForNgspice(element), element.Origin);
+                return;
+            }
+
             // The line is the name, the nodes, and the rest.
             var words = line.Text.Split(' ');
             if (models.InnerNameOf(element) is { } inner && 1 + element.Nodes.Length < words.Length)

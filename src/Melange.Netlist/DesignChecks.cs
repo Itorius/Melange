@@ -17,8 +17,8 @@ public sealed record CheckResult(IReadOnlyList<Diagnostic> Diagnostics, Connecti
 
 /// <summary>
 /// The schematic checks run on every change (the Problems pane): unconnected pins, no ground, duplicate
-/// designators, missing required values, unknown parts, missing symbols, blocks (<see cref="BlockChecks"/>), couplings and
-/// parts the simulator cannot run. Each problem names the objects
+/// designators, missing required values, unknown parts, missing symbols, blocks (<see cref="BlockChecks"/>), couplings, values of
+/// function blocks that do not go together, and parts the simulator cannot run. Each problem names the objects
 /// it is about, so the pane can select them.
 /// </summary>
 public static class DesignChecks
@@ -90,6 +90,8 @@ public static class DesignChecks
                         diagnostics.Add(Diagnostic.Error(MissingValue, $"{component.Designator} needs a {parameter.Name}.").For(component.Id));
                     }
                 }
+
+                diagnostics.AddRange(FunctionBlocks.Problems(definition, component.Designator, component.Properties, component.Id));
             }
 
             if (hasSymbol is not null && component.Definition.SheetId is null && !hasSymbol(reference))

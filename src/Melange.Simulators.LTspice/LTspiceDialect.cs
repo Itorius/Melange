@@ -44,10 +44,18 @@ public sealed partial class LTspiceDialect : INetlistDialect
     [GeneratedRegex(@"^[A-Za-z0-9_+\-/.#~@!&%<>^$]*[A-Za-z0-9_+\-/.#~@!&%<>^]\z", RegexOptions.CultureInvariant)]
     private static partial Regex NodeName();
 
+    public bool ChecksParts => true;
+
+    public IEnumerable<Diagnostic> CheckParts(NetlistDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return document.Elements.Concat(document.Subcircuits.SelectMany(s => s.Elements)).Select(FunctionBlocks.LTspiceProblem).OfType<Diagnostic>();
+    }
+
     public IEnumerable<Diagnostic> Validate(NetlistDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        var diagnostics = new List<Diagnostic>();
+        List<Diagnostic> diagnostics = [.. CheckParts(document)];
 
         // A missing analysis is the profile's problem, reported by elaboration.
         switch (document.Profile.Analysis)
@@ -227,7 +235,15 @@ public sealed partial class LTspiceDialect : INetlistDialect
 
                 // Value problems were reported by elaboration; only what depends on the dialect is new here.
                 diagnostics.AddRange(line.Diagnostics.Where(d => d.Code == LibraryCodes.UnusedParameter));
-                if (line.Text is not null)
+                if (FunctionBlocks.LTspiceProblem(element) is { } problem)
+                {
+                    text.Line($"* {element.Name} not written: {problem.Message}", element.Origin);
+                }
+                else if (line.Text is not null && FunctionBlocks.IsBlock(element.Definition))
+                {
+                    text.Line(FunctionBlocks.ForLTspice(element), element.Origin);
+                }
+                else if (line.Text is not null)
                 {
                     text.Line(fixedSweeps.Apply(element.Origin.Object, line.Text) + tolerances.PassedBy(element, sheet), element.Origin);
                     if (parasitics?.SeriesInductance is { } series)

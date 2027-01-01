@@ -507,7 +507,8 @@ public static partial class NgspiceRawReader
             return $"I{kind[1..]}({path[..last]}{(kind == "ix" ? PinOf().Replace(part, ":", 1) : part)})";
         }
 
-        return path[last..].Contains(AddedPrefix, StringComparison.OrdinalIgnoreCase) ? null : $"I({path})";
+        // A code model (A) has no current; some versions write a column of zeros for it.
+        return path[last..].Contains(AddedPrefix, StringComparison.OrdinalIgnoreCase) || path[last..].StartsWith('a') || path[last..].StartsWith('A') ? null : $"I({path})";
     }
 
     /// <summary><c>r.x1.x2.r1</c>, a part inside blocks, is <c>x1:x2:r1</c>.</summary>

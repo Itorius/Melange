@@ -199,6 +199,14 @@ public class SymbolFileTests
                 "ground" => [],
                 "diode" or "npn" or "pnp" or "nmos" or "pmos" => [SymbolField.Designator, "model"],
                 "rfport" => [SymbolField.Designator, "number", "z0"],
+                "gain" or "multiplier" or "divider" or "integrator" or "differentiator" => [SymbolField.Designator, "gain"],
+                "sum" => [SymbolField.Designator, "gain1", "gain2"],
+                "sum3" => [SymbolField.Designator, "gain1", "gain2", "gain3"],
+                "limiter" => [SymbolField.Designator, "max", "min"],
+                "transfer" => [SymbolField.Designator, "num", "den"],
+                "table" => [SymbolField.Designator, "x", "y"],
+                "hysteresis" => [SymbolField.Designator, "upper", "lower"],
+                "slewrate" => [SymbolField.Designator, "rise", "fall"],
                 _ => [SymbolField.Designator, "value"],
             };
             Assert.Equal(expected, fields);

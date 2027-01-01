@@ -1,0 +1,24 @@
+{
+  "format": "melange.symbol",
+  "version": 1,
+  "name": "divider",
+  "description": "Divider: input 1 divided by input 2",
+  "pins": [
+    {"name":"in1","position":[0,0]},
+    {"name":"in2","position":[32,32]},
+    {"name":"out","position":[64,0]}
+  ],
+  "graphics": [
+    {"type":"line","a":[0,0],"b":[16,0]},
+    {"type":"polygon","points":[[16,0],[9,-4],[9,4]],"closed":true,"filled":true},
+    {"type":"line","a":[32,32],"b":[32,16]},
+    {"type":"polygon","points":[[32,16],[36,23],[28,23]],"closed":true,"filled":true},
+    {"type":"ellipse","a":[16,-16],"b":[48,16]},
+    {"type":"line","a":[48,0],"b":[64,0]},
+    {"type":"line","a":[24,0],"b":[40,0]},
+    {"type":"ellipse","a":[30,-9],"b":[34,-5],"filled":true},
+    {"type":"ellipse","a":[30,5],"b":[34,9],"filled":true},
+    {"type":"field","anchor":[40,-26],"field":"designator"},
+    {"type":"field","anchor":[52,14],"field":"gain"}
+  ]
+}

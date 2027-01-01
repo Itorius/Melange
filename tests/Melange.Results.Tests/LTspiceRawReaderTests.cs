@@ -43,9 +43,9 @@ public class LTspiceRawReaderTests
     }
 
     [Fact]
-    public void What_Melange_adds_for_parasitics_is_left_out()
+    public void What_Melange_adds_for_parasitics_and_function_blocks_is_left_out()
     {
-        string[] names = ["V(out)", "V(melange_lser_r1)", "V(x1:melange_lser_r1)", "I(Lmelange_lser_R1)", "I(x1:Cmelange_cpar_r1)", "I(R1)", "V(melange_out)"];
+        string[] names = ["V(out)", "V(melange_lser_r1)", "V(x1:melange_lser_r1)", "I(Lmelange_lser_R1)", "I(x1:Cmelange_cpar_r1)", "I(R1)", "V(melange_out)", "V(melange_fb1_a1)", "I(Bmelange_fb_A1)", "I(x1:Gmelange_fb1x2_a1)", "I(Rmelange_fbr1_A1)"];
         var path = Path.Combine(Path.GetTempPath(), $"melange-{Guid.NewGuid():N}.raw");
         try
         {

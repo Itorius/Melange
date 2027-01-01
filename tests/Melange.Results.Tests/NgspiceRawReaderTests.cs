@@ -202,6 +202,8 @@ public sealed class NgspiceRawReaderTests : IDisposable
     [InlineData("i(vmelange_i_r1)", "I(r1)")]
     [InlineData("i(v.x1.vmelange_ic_q_out)", "Ic(x1:q_out)")]
     [InlineData("i(@r1[i])", "I(r1)")]
+    [InlineData("i(a1)", null)]
+    [InlineData("v(melange_fb1_a1)", null)]
     [InlineData("@m.x1.m1[id]", "Id(x1:m1)")]
     [InlineData("@m1[gm]", "@m1[gm]")]
     public void Names_are_those_of_LTspice(string name, string? expected) => Assert.Equal(expected, NgspiceRawReader.NameOf(name));
