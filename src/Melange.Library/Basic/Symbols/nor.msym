@@ -1,0 +1,20 @@
+{
+  "format": "melange.symbol",
+  "version": 1,
+  "name": "nor",
+  "description": "NOR gate",
+  "pins": [
+    {"name":"A","position":[0,0]},
+    {"name":"B","position":[0,32]},
+    {"name":"Y","position":[96,16]}
+  ],
+  "graphics": [
+    {"type":"line","a":[0,0],"b":[22,0]},
+    {"type":"line","a":[0,32],"b":[22,32]},
+    {"type":"arc","a":[8,-8],"b":[24,40],"start":[16,40],"end":[16,-8]},
+    {"type":"polygon","points":[[16,-8],[28,-8],[36,-7],[44,-5],[51,-3],[58,1],[63,5],[68,11],[72,16],[68,21],[63,27],[58,31],[51,35],[44,37],[36,39],[28,40],[16,40]]},
+    {"type":"ellipse","a":[72,12],"b":[80,20]},
+    {"type":"line","a":[80,16],"b":[96,16]},
+    {"type":"field","anchor":[68,-14],"field":"designator"}
+  ]
+}

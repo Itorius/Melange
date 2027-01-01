@@ -1,13 +1,6 @@
 using System.Numerics;
 using Melange.Analysis;
-using Melange.Application;
-using Melange.Core;
 using Melange.Core.Units;
-using Melange.IO;
-using Melange.Library.Basic;
-using Melange.Library.Sources;
-using Melange.Netlist;
-using Melange.Results;
 using Melange.Schematic;
 using Melange.Simulators.LTspice;
 using Melange.Simulators.Ngspice;
@@ -15,79 +8,8 @@ using Melange.Simulators.Ngspice;
 namespace Melange.Simulation.IntegrationTests;
 
 /// <summary>Runs the function blocks in the installed simulators and compares them with what they calculate.</summary>
-public abstract class FunctionBlockRunTests(ISimulatorBackend backend) : IDisposable
+public abstract class FunctionBlockRunTests(ISimulatorBackend backend) : CircuitRunTests(backend)
 {
-    private readonly string _folder = Path.Combine(Path.GetTempPath(), "melange-blocks", Guid.NewGuid().ToString("N"));
-    private List<SheetObject> _objects = [];
-    private Sheet? _inner;
-    private Dataset? _data;
-    private int _x;
-
-    public void Dispose()
-    {
-        _data?.Dispose();
-        for (var tries = 1; Directory.Exists(_folder); tries++)
-        {
-            try
-            {
-                Directory.Delete(_folder, recursive: true);
-            }
-            catch (Exception e) when (tries < 40 && e is (IOException or UnauthorizedAccessException))
-            {
-                Thread.Sleep(50);
-            }
-        }
-
-        GC.SuppressFinalize(this);
-    }
-
-    /// <summary>A part with a net at each pin, in the order of its pins; "0" is ground.</summary>
-    protected void Part(string kind, string name, string[] nets, params (string, string)[] properties)
-    {
-        _x += 320;
-        _objects.Add(New(ComponentRef.Parse("melange-basic:" + kind), name, _x, 0, properties));
-        foreach (var (pin, net) in BasicLibrary.Find(kind)!.Pins.Zip(nets))
-        {
-            Net(net, _x + pin.Position.X, pin.Position.Y);
-        }
-    }
-
-    private static ComponentInstance New(ComponentRef kind, string name, int x, int y, params (string, string)[] properties) =>
-        new(ObjectId.NewId(), kind, name, new(x, y)) { Properties = PropertyBag.Create(properties) };
-
-    private void Net(string net, int x, int y) =>
-        _objects.Add(net == "0" ? New(ComponentRef.Parse("melange-basic:ground"), $"G{_objects.Count}", x, y) : new NetLabel(ObjectId.NewId(), new(x, y), net));
-
-    protected void Directive(string text) => _objects.Add(new Directive(ObjectId.NewId(), new(0, 500), text));
-
-    protected async Task<Plot> RunAsync(SimulationAnalysis analysis, params ParameterSweep[] sweeps)
-    {
-        var installation = (await backend.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
-        Assert.SkipWhen(installation is null, $"{backend.DisplayName} is not installed.");
-        var schematic = SchematicDocument.Empty.AddSheet(new Sheet(ObjectId.NewId(), "Main").With(_objects));
-        schematic = _inner is null ? schematic : schematic.AddSheet(_inner);
-        var session = DocumentSession.New(new Project("test") { Schematic = schematic, Profiles = [new SimulationProfile("p", analysis) { Sweeps = [.. sweeps] }] });
-        session.Save(Path.Combine(_folder, "test.mproj"));
-        var result = await new SimulationService(new NetlistService(LibraryCatalog.CreateBasic()))
-            .RunAsync(session, "p", backend, installation!, new SimulationRunOptions(TimeSpan.FromMinutes(1)), cancellationToken: TestContext.Current.CancellationToken);
-        _data = result.Dataset;
-        Assert.True(result.Outcome.Succeeded, $"{result.Outcome.Message}\n{result.Netlist.Artifact.Text}");
-        Assert.DoesNotContain(result.Diagnostics, d => d.Code != NetlistCodes.UnconnectedPin);
-        var plot = _data!.Plots[0];
-
-        // Only the user's signals: none of what stands for a block, and no current of one.
-        Assert.DoesNotContain(plot.Vectors, v => v.Name.Contains("melange", StringComparison.OrdinalIgnoreCase) || v.Name.StartsWith("I(A", StringComparison.OrdinalIgnoreCase));
-        return plot;
-    }
-
-    protected static double Near(Plot plot, string signal, double x)
-    {
-        var scale = plot.Scale!;
-        var i = Enumerable.Range(1, plot.PointCount - 1).First(p => scale[p] >= x || p == plot.PointCount - 1);
-        var v = plot.Find(signal)!;
-        return v[i - 1] + ((v[i] - v[i - 1]) * (x - scale[i - 1]) / (scale[i] - scale[i - 1]));
-    }
-
     [Fact]
     public async Task Blocks_calculate_at_the_operating_point()
     {
@@ -225,22 +147,14 @@ public abstract class FunctionBlockRunTests(ISimulatorBackend backend) : IDispos
     [Fact]
     public async Task A_block_on_a_sheet_used_as_a_block_takes_its_parameters()
     {
-        var outer = _objects;
-        _objects = [];
-        Part("transfer", "A1", ["in", "x"], ("num", "{K}"), ("den", "{1/W} 1"));
-        Part("gain", "A2", ["x", "out"], ("gain", "{K}"));
-        _objects.Add(new Port(ObjectId.NewId(), new(0, 1000), "in", PortDirection.Input));
-        _objects.Add(new Port(ObjectId.NewId(), new(0, 1100), "out", PortDirection.Output));
-        _objects.Add(new Directive(ObjectId.NewId(), new(0, 500), ".param K=1 W=1k"));
-        _inner = new Sheet(ObjectId.NewId(), "Inner").With(_objects);
-        _objects = outer;
-        Part("voltage", "V1", ["in", "0"], ("value", "1"), ("ac", "1"));
-        _objects.Add(New(ComponentRef.ForSheet(_inner.Id), "X1", 2000, 2000, ("K", "{k0}")));
-        foreach (var pin in Melange.Schematic.Hierarchy.BlockPins.Of(_inner))
+        Block("Inner", [("in", PortDirection.Input), ("out", PortDirection.Output)], () =>
         {
-            Net(pin.Name, 2000 + pin.Position.X, 2000 + pin.Position.Y);
-        }
-
+            Part("transfer", "A1", ["in", "x"], ("num", "{K}"), ("den", "{1/W} 1"));
+            Part("gain", "A2", ["x", "out"], ("gain", "{K}"));
+            Directive(".param K=1 W=1k");
+        });
+        Part("voltage", "V1", ["in", "0"], ("value", "1"), ("ac", "1"));
+        Use("Inner", "X1", ["in", "out"], ("K", "{k0}"));
         Directive(".param k0=1");
 
         var plot = await RunAsync(new Ac(AcSweepType.Decade, 1, new Frequency(1000 / (2 * Math.PI)), new Frequency(2000)), ParameterSweep.List(SweepTargetKind.Parameter, "k0", [1, 3]));

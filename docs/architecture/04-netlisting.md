@@ -135,6 +135,31 @@ slew rate) have no template. `FunctionBlocks` writes them for each simulator. A 
 - **No block reads a file**, as ngspice's `filesource` does. A project would then depend on a file that is not part of it. A `PWL` source has
   points from the project itself.
 
+### Logic parts
+
+The parts of `LogicParts` (inverter, buffer, AND, OR, NAND, NOR, XOR, Schmitt trigger, D and SR flip-flop) have no template either.
+`LogicElements` writes them. They have no supply pins: the supply voltage, input threshold, delay and edge time are values.
+
+- **LTspice** gets its A-devices, which work with voltages.
+- **ngspice** gets its event-driven models. There a net is either digital or a voltage, and nobody draws which: `LogicNets` works it out.
+  - A net with pins of logic parts only is digital. Where anything else is on it, it is a voltage, and each logic pin gets a converter
+    with the threshold or the levels of its part. Ground and global nets are voltages, and so is the input of a Schmitt trigger.
+  - A net through the port of a block is digital only when it is in every use of the block, because the block is written once.
+  - A net is also a voltage when the high level of its driver is below the threshold of an input, or when the driver's supply is a
+    parameter of a block that the net leaves.
+  - Results have no digital signals yet, so each digital net `clk` is written as `melange_d_clk`, and a converter gives the voltage `clk`
+    to look at. Its edges are steep, at the time when the net switches.
+- **The same times in both:** the delay is from the input at its threshold to the output halfway, so it cannot be shorter than half an edge.
+  A pulse shorter than the delay does not get through a gate. ngspice notices a voltage at the threshold at the end of a time step, so the
+  delay from a voltage can be up to one step longer.
+- **Flip-flops** start low. Preset and clear together change nothing, and the reset of an SR flip-flop wins, as in LTspice. ngspice's models
+  have an unknown output there, so Melange puts gates in front of them.
+- **Unused pins:** preset, clear and the outputs need no wire. An input that nothing drives is low, and reported.
+- **Loops without a rest state**, such as a ring of inverters, do not start in ngspice, and the message says what helps: an `.ic` on the
+  capacitor of the loop, or a gate that holds it.
+- Two outputs on one net are an error in ngspice.
+- What Melange adds for a part is named `melange_lg...` and is not in the results.
+
 ## Dialects
 
 Each simulator package provides an `INetlistDialect`; there are `LTspiceDialect` and `NgspiceDialect`:

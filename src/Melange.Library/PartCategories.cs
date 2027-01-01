@@ -15,6 +15,8 @@ public static class PartCategories
     public const string TransmissionLines = "Transmission lines";
     public const string FunctionBlocks = "Function blocks";
 
+    public const string Logic = "Logic";
+
     /// <summary>Parts from model files that the user imported.</summary>
     public const string Imported = "Imported models";
 
@@ -22,7 +24,7 @@ public static class PartCategories
     public const string Other = "Other";
 
     /// <summary>The categories of basic parts in the order to list them; <see cref="Other"/> is not one of them.</summary>
-    public static IReadOnlyList<string> Basic { get; } = [Passives, Sources, Ground, Semiconductors, DependentSources, ControlledSwitches, TransmissionLines, FunctionBlocks];
+    public static IReadOnlyList<string> Basic { get; } = [Passives, Sources, Ground, Semiconductors, DependentSources, ControlledSwitches, TransmissionLines, FunctionBlocks, Logic];
 
     /// <summary>The category of a SPICE element, by the first letter of its prefix (<c>R</c>, <c>QN</c>).</summary>
     public static string OfPrefix(string spicePrefix)

@@ -1,0 +1,7 @@
+* Logic
+Amelange_lg_A1 loop 0 clk 0 0 loop q 0 DFLOP Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+R1 q 0 1k
+V1 clk 0 PULSE(0 5 0 1n 1n 50n 100n)
+.op
+.options plotwinsize=0
+.end

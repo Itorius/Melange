@@ -1,0 +1,16 @@
+* Logic
+Amelange_lg_A1 start 0 0 0 0 0 a 0 BUF Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+Amelange_lg_A2 b 0 0 0 0 other 0 0 BUF Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+Amelange_lg_A3 c 0 0 0 0 0 end 0 BUF Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+V1 start 0 PULSE(0 5 0 1n 1n 50n 100n)
+X1 a b Inner
+X2 other c Inner
+.subckt Inner in out
+Amelange_lg_A1 in 0 0 0 0 out 0 0 BUF Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+.ends Inner
+.op
+.options plotwinsize=0
+.save V(*) I(*) Ix(*)
+.save V(X1:*) I(X1:*) Ix(X1:*)
+.save V(X2:*) I(X2:*) Ix(X2:*)
+.end

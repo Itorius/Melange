@@ -62,7 +62,7 @@ public sealed class LibraryPaneTests
 
         Assert.Equal(pane.Catalog.Parts.Count, pane.Parts.Count);
         Assert.Equal(
-            [PartCategories.Passives, PartCategories.Sources, PartCategories.Ground, PartCategories.Semiconductors, PartCategories.FunctionBlocks, "Contrib/Wurth", "OpAmps", "PowerProducts", PartCategories.Other],
+            [PartCategories.Passives, PartCategories.Sources, PartCategories.Ground, PartCategories.Semiconductors, PartCategories.FunctionBlocks, PartCategories.Logic, "Contrib/Wurth", "OpAmps", "PowerProducts", PartCategories.Other],
             pane.Rows.OfType<LibraryCategoryItem>().Select(c => c.Category));
         Assert.Equal(["resistor", "capacitor", "inductor", "res"], Category(pane, PartCategories.Passives).Parts.Select(p => p.Title));
 
@@ -114,7 +114,7 @@ public sealed class LibraryPaneTests
         Assert.True(Category(pane, PartCategories.Passives).IsExpanded);
         Assert.Null(window.Editor.Tool);
 
-        foreach (var name in new[] { PartCategories.Passives, PartCategories.Sources, PartCategories.Ground, PartCategories.Semiconductors, PartCategories.FunctionBlocks })
+        foreach (var name in new[] { PartCategories.Passives, PartCategories.Sources, PartCategories.Ground, PartCategories.Semiconductors, PartCategories.FunctionBlocks, PartCategories.Logic })
         {
             pane.SetExpanded(Category(pane, name), false);
         }

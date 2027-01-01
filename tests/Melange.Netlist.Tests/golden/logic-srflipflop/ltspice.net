@@ -1,0 +1,10 @@
+* Logic
+Amelange_lg_A1 S R 0 0 0 QN Q 0 SRFLOP Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+RQ Q 0 1k
+RQN QN 0 1k
+RR R 0 1k
+RS S 0 1k
+.op
+.options plotwinsize=0
+.param v=5 t=20n
+.end

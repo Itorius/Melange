@@ -56,7 +56,7 @@ public static class DesignChecks
                 if (components.Find(c => c.Id == pin.Component) is { } component &&
                     catalog.Find(component.Definition.ToString()) is { Kind: ComponentKind.Element } definition &&
                     pin.Index < definition.Pins.Length &&
-                    !(definition.UnconnectedNode is not null && net.Objects.IsEmpty))
+                    !((definition.UnconnectedNode is not null || definition.Pins[pin.Index].IsOptional) && net.Objects.IsEmpty))
                 {
                     diagnostics.Add(Diagnostic.Warning(UnconnectedPin, $"{component.Designator} pin {definition.Pins[pin.Index].Name} is not connected.").For(component.Id));
                 }
@@ -92,6 +92,7 @@ public static class DesignChecks
                 }
 
                 diagnostics.AddRange(FunctionBlocks.Problems(definition, component.Designator, component.Properties, component.Id));
+                diagnostics.AddRange(LogicElements.Problems(definition, component.Designator, component.Properties, component.Id));
             }
 
             if (hasSymbol is not null && component.Definition.SheetId is null && !hasSymbol(reference))

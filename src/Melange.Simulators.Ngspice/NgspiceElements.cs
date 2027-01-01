@@ -14,7 +14,7 @@ internal static class NgspiceElements
     {
         var definition = element.Definition;
         var problem =
-            definition.SpicePrefix.Equals("A", StringComparison.OrdinalIgnoreCase) && !FunctionBlocks.IsBlock(definition) ? (NgspiceCodes.UnsupportedPart, $"{element.Designator} is one of LTspice's own special functions; ngspice does not have it.") :
+            definition.SpicePrefix.Equals("A", StringComparison.OrdinalIgnoreCase) && !FunctionBlocks.IsBlock(definition) && !LogicElements.IsLogic(definition) ? (NgspiceCodes.UnsupportedPart, $"{element.Designator} is one of LTspice's own special functions; ngspice does not have it.") :
             definition.ModelPath is not null ? (NgspiceCodes.UnsupportedPart, $"The model of {element.Designator} is encrypted, so only LTspice can read it.") :
             SourceValue(element) is { } value ? (NgspiceCodes.UnsupportedWaveform, WaveformProblem(element, value)) :
             default;

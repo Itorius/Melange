@@ -1,0 +1,193 @@
+{
+  "format": "melange.project",
+  "version": 1,
+  "name": "gate-driver",
+  "sheets": [
+    "sheets/top.msch"
+  ],
+  "profiles": [
+    {
+      "name": "Start, fault and stop",
+      "analysis": {
+        "type": "tran",
+        "stop": "30u",
+        "maxStep": "10n"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "on_time",
+          "type": "interval",
+          "trig": {
+            "vector": "V(run)",
+            "level": "2.5",
+            "edge": "rise",
+            "occurrence": 1
+          },
+          "targ": {
+            "vector": "V(run)",
+            "level": "2.5",
+            "edge": "fall",
+            "occurrence": 1
+          }
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Dead time",
+      "analysis": {
+        "type": "tran",
+        "stop": "6u",
+        "maxStep": "2n"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "period",
+          "type": "interval",
+          "trig": {
+            "vector": "V(high)",
+            "level": "2.5",
+            "edge": "rise",
+            "occurrence": 1
+          },
+          "targ": {
+            "vector": "V(high)",
+            "level": "2.5",
+            "edge": "rise",
+            "occurrence": 2
+          }
+        },
+        {
+          "name": "dead_time",
+          "type": "interval",
+          "trig": {
+            "vector": "V(low)",
+            "level": "2.5",
+            "edge": "fall",
+            "occurrence": 2
+          },
+          "targ": {
+            "vector": "V(high)",
+            "level": "2.5",
+            "edge": "rise",
+            "occurrence": 2
+          }
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Dead time against RD",
+      "analysis": {
+        "type": "tran",
+        "stop": "6u",
+        "maxStep": "2n"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "RD",
+          "spacing": "list",
+          "values": [
+            "300",
+            "1k",
+            "3k"
+          ]
+        }
+      ],
+      "measurements": [
+        {
+          "name": "dead_time",
+          "type": "interval",
+          "trig": {
+            "vector": "V(low)",
+            "level": "2.5",
+            "edge": "fall",
+            "occurrence": 2
+          },
+          "targ": {
+            "vector": "V(high)",
+            "level": "2.5",
+            "edge": "rise",
+            "occurrence": 2
+          }
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Frequency against RT",
+      "analysis": {
+        "type": "tran",
+        "stop": "10u",
+        "maxStep": "5n"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "RT",
+          "spacing": "list",
+          "values": [
+            "500",
+            "1k",
+            "2k"
+          ]
+        }
+      ],
+      "measurements": [
+        {
+          "name": "period",
+          "type": "interval",
+          "trig": {
+            "vector": "V(high)",
+            "level": "2.5",
+            "edge": "rise",
+            "occurrence": 1
+          },
+          "targ": {
+            "vector": "V(high)",
+            "level": "2.5",
+            "edge": "rise",
+            "occurrence": 2
+          }
+        }
+      ],
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Start, fault and stop",
+  "plotLayouts": {
+    "Dead time": {
+      "vectors": [
+        "V(high)",
+        "V(low)",
+        "V(dead)"
+      ]
+    },
+    "Dead time against RD": {
+      "vectors": [
+        "V(high)",
+        "V(low)"
+      ]
+    },
+    "Frequency against RT": {
+      "vectors": [
+        "V(clock)"
+      ]
+    },
+    "Start, fault and stop": {
+      "vectors": [
+        "V(run)",
+        "V(high)",
+        "V(low)"
+      ]
+    }
+  },
+  "simulator": "ngspice"
+}

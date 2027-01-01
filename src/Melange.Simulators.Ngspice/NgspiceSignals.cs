@@ -17,10 +17,12 @@ internal sealed record NgspiceSignal(IReadOnlyList<string> Vectors, IReadOnlyLis
 internal sealed partial class NgspiceSignals
 {
     private readonly NetlistDocument _document;
+    private readonly LogicNets _logic;
     private readonly Dictionary<ObjectId, NetlistElement> _elements;
 
-    public NgspiceSignals(NetlistDocument document)
+    public NgspiceSignals(NetlistDocument document, LogicNets logic)
     {
+        _logic = logic;
         _document = document;
         _elements = document.Elements.Concat(document.Subcircuits.SelectMany(s => s.Elements)).DistinctBy(e => e.Origin.Object).ToDictionary(e => e.Origin.Object);
     }
@@ -37,12 +39,13 @@ internal sealed partial class NgspiceSignals
 
     /// <summary>
     /// The currents to measure at the nodes of a part, null where there is none. Those of a block are called by the pin: <c>ix__out</c>.
+    /// There is no current into a digital net.
     /// </summary>
-    public static IEnumerable<string?> AmmetersOf(NetlistElement element) =>
+    public IEnumerable<string?> AmmetersOf(NetlistElement element) =>
         element.Definition.SpicePrefix.Equals("L", StringComparison.OrdinalIgnoreCase) && Parasitics.Of(element).HasParallel ? ["i"]
         : !IsBlock(element) ? AmmetersOf(element.Definition.SpicePrefix)
         : element.Definition.Pins.Length != element.Nodes.Length ? []
-        : element.Definition.Pins.Select((p, i) => PinName().IsMatch(p.Name) && !element.Definition.Pins.Take(i).Any(o => o.Name.Equals(p.Name, StringComparison.OrdinalIgnoreCase)) ? BlockKind + p.Name : null);
+        : element.Definition.Pins.Select((p, i) => !_logic.IsDigital(element, i) && PinName().IsMatch(p.Name) && !element.Definition.Pins.Take(i).Any(o => o.Name.Equals(p.Name, StringComparison.OrdinalIgnoreCase)) ? BlockKind + p.Name : null);
 
     private const string BlockKind = "ix__";
 

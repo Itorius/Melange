@@ -1,0 +1,30 @@
+{
+  "format": "melange.symbol",
+  "version": 1,
+  "name": "dflipflop",
+  "description": "D flip-flop",
+  "pins": [
+    {"name":"D","position":[0,0]},
+    {"name":"CLK","position":[0,32]},
+    {"name":"PRE","position":[48,-32]},
+    {"name":"CLR","position":[48,64]},
+    {"name":"Q","position":[96,0]},
+    {"name":"QN","position":[96,32]}
+  ],
+  "graphics": [
+    {"type":"line","a":[0,0],"b":[16,0]},
+    {"type":"line","a":[0,32],"b":[16,32]},
+    {"type":"line","a":[80,0],"b":[96,0]},
+    {"type":"line","a":[80,32],"b":[96,32]},
+    {"type":"rect","a":[16,-16],"b":[80,48]},
+    {"type":"line","a":[48,-32],"b":[48,-16]},
+    {"type":"line","a":[48,48],"b":[48,64]},
+    {"type":"polygon","points":[[16,26],[26,32],[16,38]]},
+    {"type":"text","anchor":[20,0],"text":"D","size":12},
+    {"type":"text","anchor":[48,-8],"text":"PRE","align":"center","size":12},
+    {"type":"text","anchor":[48,40],"text":"CLR","align":"center","size":12},
+    {"type":"text","anchor":[76,0],"text":"Q","align":"right","size":12},
+    {"type":"text","anchor":[76,32],"text":"Q","align":"right","size":12,"overline":true},
+    {"type":"field","anchor":[84,-22],"field":"designator"}
+  ]
+}

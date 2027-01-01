@@ -1,0 +1,8 @@
+* Logic
+Amelange_lg_A1 A 0 0 0 0 0 Y 0 SCHMITT Vhigh=5 Vt={((1)+(v/2))*(0.5)} Vh={((v/2)-(1))*(0.5)} Td=7.5E-09 Trise=5n Tfall=5n
+RA A 0 1k
+RY Y 0 1k
+.op
+.options plotwinsize=0
+.param v=5 t=20n
+.end

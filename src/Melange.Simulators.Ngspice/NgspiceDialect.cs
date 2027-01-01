@@ -37,7 +37,7 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
     public IEnumerable<Diagnostic> CheckParts(NetlistDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return Elements(document).Select(NgspiceElements.Problem).OfType<Diagnostic>().Concat(NgspiceVerilogA.Problems(document)).Concat(ModelsOf(document).Diagnostics);
+        return Elements(document).Select(NgspiceElements.Problem).OfType<Diagnostic>().Concat(JoinedOutputs(document)).Concat(NgspiceVerilogA.Problems(document)).Concat(ModelsOf(document).Diagnostics);
     }
 
     public IEnumerable<Diagnostic> Validate(NetlistDocument document)
@@ -45,6 +45,10 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
         ArgumentNullException.ThrowIfNull(document);
         return Validate(document, Read(document), ModelsOf(document));
     }
+
+    /// <summary>Two outputs on a net make it unknown in ngspice, or two voltage sources in parallel.</summary>
+    private static IEnumerable<Diagnostic> JoinedOutputs(NetlistDocument document) => new LogicNets(document).JoinedOutputs.Select(o =>
+        Diagnostic.Error(LogicElements.JoinedOutputsCode, $"The outputs of {o.First.Designator} and {o.Second.Designator} are connected to each other, which ngspice cannot simulate.").For(o.First.Origin.Object, o.Second.Origin.Object));
 
     private NgspiceModels ModelsOf(NetlistDocument document) => new(document, library?.Invoke());
 
@@ -116,11 +120,12 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
             .Where(o => !NgspiceOptions.IsKnown(o) && !NgspiceOptions.IsDropped(o))
             .Select(o => Diagnostic.Warning(NgspiceCodes.UnknownOption, NgspiceOptions.UnknownMessage(o))));
         diagnostics.AddRange(Elements(document).Select(NgspiceElements.Problem).OfType<Diagnostic>());
+        diagnostics.AddRange(JoinedOutputs(document));
         diagnostics.AddRange(NgspiceVerilogA.Problems(document));
         diagnostics.AddRange(models.Diagnostics);
         diagnostics.AddRange(directives.Values.SelectMany(d => d.Diagnostics));
 
-        var signals = new NgspiceSignals(document);
+        var signals = new NgspiceSignals(document, new LogicNets(document));
         foreach (var save in SavesOf(document, directives).Where(s => profile.Analysis is not { HasSignals: false } && signals.Find(s) is null))
         {
             diagnostics.Add(Diagnostic.Warning(NgspiceCodes.UnknownSave, $"The saved vector {save} does not name a node of this circuit or a current ngspice can give."));
@@ -161,7 +166,8 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
 
         var analysis = document.Profile.Analysis;
         var measurements = MeasurementsOf(document, directives).ToList();
-        var signals = new NgspiceSignals(document);
+        var logic = new LogicNets(document);
+        var signals = new NgspiceSignals(document, logic);
         var saved = SavesOf(document, directives).ToList();
         var toSave = saved.Count == 0 || analysis is { HasSignals: false }
             ? null
@@ -180,13 +186,15 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
         var text = new NetlistTextBuilder();
         text.Line("* " + OneLine(document.Title));
         WriteElements(document.Elements, null);
+        WriteDigitalNets(null);
         WriteCouplings(document.Couplings);
         foreach (var subcircuit in document.Subcircuits)
         {
             List<string> parameters = [.. subcircuit.Parameters.Select(p => $"{p.Name}={p.Default}"), .. tolerances.ParametersOf(subcircuit)];
-            text.Line(string.Join(' ', [".subckt", subcircuit.Name, .. subcircuit.Ports])
+            text.Line(string.Join(' ', [".subckt", subcircuit.Name, .. logic.PortNames(subcircuit)])
                 + (parameters.Count == 0 ? "" : " params: " + string.Join(' ', parameters)));
             WriteElements(subcircuit.Elements, subcircuit.Sheet);
+            WriteDigitalNets(subcircuit.Sheet);
             WriteCouplings(subcircuit.Couplings);
             foreach (var directive in subcircuit.RawDirectives)
             {
@@ -287,6 +295,14 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
             IEnumerable<NetlistElement> ElementsOf(ObjectId? sheet) => sheet is null ? document.Elements : document.Subcircuits.First(s => s.Sheet == sheet).Elements;
         }
 
+        void WriteDigitalNets(ObjectId? sheet)
+        {
+            foreach (var line in logic.NgspiceLines(sheet))
+            {
+                text.Line(line);
+            }
+        }
+
         void WriteCouplings(IEnumerable<NetlistCoupling> couplings)
         {
             foreach (var coupling in couplings)
@@ -334,8 +350,22 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
                 return;
             }
 
+            if (LogicElements.IsLogic(element.Definition))
+            {
+                text.Line(LogicElements.ValueProblem(element) is { } wrong ? $"* {element.Name} not written: {wrong.Message}" : LogicElements.ForNgspice(element, logic), element.Origin);
+                return;
+            }
+
             // The line is the name, the nodes, and the rest.
             var words = line.Text.Split(' ');
+            if (element.BlockSheet is not null)
+            {
+                for (var i = 0; i < element.Nodes.Length && i + 1 < words.Length; i++)
+                {
+                    words[i + 1] = logic.NameOf(element, i);
+                }
+            }
+
             if (models.InnerNameOf(element) is { } inner && 1 + element.Nodes.Length < words.Length)
             {
                 words[1 + element.Nodes.Length] = inner;
@@ -351,7 +381,7 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
 
             if (analysis is not { HasSignals: false })
             {
-                foreach (var (i, kind) in NgspiceSignals.AmmetersOf(element).Index())
+                foreach (var (i, kind) in signals.AmmetersOf(element).Index())
                 {
                     // The word after the nodes is a model or a value.
                     if (kind is not null && i + 2 < words.Length && element.Nodes.Contains(words[i + 1]) && ammeters?.Contains((element.Origin.Object, kind)) != false)

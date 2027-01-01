@@ -26,6 +26,7 @@ or [ngspice](https://ngspice.sourceforge.io), which you install separately. QSPI
 - **Verilog-A models:** use a transistor or diode model from its `.va` source, compiled with [OpenVAF](docs/architecture/05-simulators.md#verilog-a-models) for ngspice.
 - **Part editor:** write a part of your own in SPICE or Verilog-A, and choose its symbol and where its pins are.
 - **Function blocks:** gain, sum, integrator, transfer function in s, limiter, hysteresis and others, to draw a control loop as blocks.
+- **Logic parts:** gates, a Schmitt trigger and flip-flops with a delay, to simulate digital control together with analog parts.
 - **Results:** live plots while a simulation runs, cursors, expressions, spectrum and distortion, Nyquist plots, Smith charts, gain and phase margin,
   and earlier runs drawn over the current one. Click a wire or a part to plot its voltage or current.
 - **Optimizer:** finds part values that reach a goal, such as a cutoff frequency, from standard series if you like.
@@ -46,6 +47,7 @@ Each project picks its simulator. Drawing, plotting and exporting work the same 
 | **Operating point, DC sweep, AC, transient, noise, transfer function** | Yes | Yes |
 | **S-parameters and noise figure of RF circuits** | No | Yes |
 | **Function blocks** | Yes, except hysteresis, slew rate and limits of an integrator | Yes |
+| **Logic parts** | Yes | Yes |
 | **Sweeps, measurements, tolerances, worst case, optimizer** | Yes | Yes |
 | **Live plots during a run** | Yes | Yes |
 | **Opening `.raw` files** | Yes | Yes |

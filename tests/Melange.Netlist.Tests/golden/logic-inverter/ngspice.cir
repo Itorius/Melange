@@ -1,0 +1,14 @@
+* Logic
+A1 melange_lgia_A1 melange_lgoy_A1 melange_lgm_A1
+.model melange_lgm_A1 d_inverter(rise_delay=7.5E-09 fall_delay=7.5E-09 inertial_delay=true)
+Amelange_lgi_A1 [A] [melange_lgia_A1] melange_lgi_A1
+.model melange_lgi_A1 adc_bridge(in_low=2.5 in_high=2.5 rise_delay=1p fall_delay=1p)
+Amelange_lgo_A1 [melange_lgoy_A1] [Y] melange_lgo_A1
+.model melange_lgo_A1 dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5n t_fall=5n)
+RA melange_i_RA 0 1k
+Vmelange_i_RA A melange_i_RA 0
+RY melange_i_RY 0 1k
+Vmelange_i_RY Y melange_i_RY 0
+.op
+.param v=5 t=20n
+.end

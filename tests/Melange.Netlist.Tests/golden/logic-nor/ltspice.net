@@ -1,0 +1,9 @@
+* Logic
+Amelange_lg_A1 A B 0 0 0 Y 0 0 OR Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+RA A 0 1k
+RB B 0 1k
+RY Y 0 1k
+.op
+.options plotwinsize=0
+.param v=5 t=20n
+.end

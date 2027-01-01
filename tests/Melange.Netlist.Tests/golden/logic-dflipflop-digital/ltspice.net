@@ -1,0 +1,13 @@
+* Logic
+Amelange_lg_A1 D 0 CLK PRE CLR QN Q 0 DFLOP Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+Amelange_lg_ACLK source 0 0 0 0 0 CLK 0 BUF Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+Amelange_lg_ACLR source 0 0 0 0 0 CLR 0 BUF Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+Amelange_lg_AD source 0 0 0 0 0 D 0 BUF Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+Amelange_lg_APRE source 0 0 0 0 0 PRE 0 BUF Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+Amelange_lg_AQ Q 0 0 0 0 0 Q2 0 BUF Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+Amelange_lg_AQN QN 0 0 0 0 0 QN2 0 BUF Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+V1 source 0 PULSE(0 5 0 1n 1n 50n 100n)
+.op
+.options plotwinsize=0
+.param v=5 t=20n
+.end

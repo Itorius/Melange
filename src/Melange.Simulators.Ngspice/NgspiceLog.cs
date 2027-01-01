@@ -69,6 +69,10 @@ public static partial class NgspiceLog
                 // Only on Windows, before the run. The lines after it say how it got there.
                 Add(Diagnostic.Error, $"the results need {memory.Groups["size"].Value} of memory, more than there is. Use a larger time step or a shorter time, or save fewer signals.", null, null);
             }
+            else if (NoStateToStart().IsMatch(lines[i]) && !succeeded)
+            {
+                Add(Diagnostic.Error, NoState, null, null);
+            }
             else if (lines[i].StartsWith("doAnalyses:", StringComparison.OrdinalIgnoreCase))
             {
                 Add(Diagnostic.Error, lines[i]["doAnalyses:".Length..].Trim(), null, null);
@@ -126,7 +130,9 @@ public static partial class NgspiceLog
         return sourceMap.ElementOf(string.Join(SourceMap.PathSeparator, path));
     }
 
-    private const string MissingCodeModels = "this installation lacks the code models that function blocks need, which are in its file analog.cm. Install all of ngspice, or choose another installation in the settings.";
+    private const string MissingCodeModels = "this installation lacks the code models that function blocks and logic parts need, which are in its files analog.cm and digital.cm. Install all of ngspice, or choose another installation in the settings.";
+
+    private const string NoState = "the logic parts have no state to start from, as in an oscillator. If the loop has a capacitor, give its net a voltage with an .ic directive; if not, put a gate in it that holds it until the circuit has started.";
 
     private static int? LineNumber(Match match) =>
         int.TryParse(match.Groups["line"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
@@ -157,8 +163,8 @@ public static partial class NgspiceLog
     [GeneratedRegex(@"^(Netlist line no\. (?<line>\d+)|Error in netlist line no\. \d+, new internal line no\. (?<line>\d+)):$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NetlistLine();
 
-    // What the .model line of a function block gets when analog.cm was not loaded.
-    [GeneratedRegex(@"unable to find definition of model melange_fb_", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // What the .model line of a function block or a logic part gets when analog.cm or digital.cm was not loaded.
+    [GeneratedRegex(@"unable to find definition of model melange_(fb|lg[a-z]*)_", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex MissingCodeModel();
 
     [GeneratedRegex(@"^Error: unknown subckt: (?<text>.+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -170,6 +176,10 @@ public static partial class NgspiceLog
     [GeneratedRegex(@"^Error: memory required \((?<size>[^)]+)\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex MemoryNeeded();
 
+    // Logic parts that keep changing each other, alone or by way of a voltage.
+    [GeneratedRegex(@"^Warning: Too many (iteration passes in event-driven circuits|analog/event-driven solution alternations)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NoStateToStart();
+
     // Steps on the way to an operating point, and what every waveform without a DC value gives. A model that cannot be found is an error of its own.
     [GeneratedRegex(@"stepping failed|no DC value|can't find model|has no value, DC 0 assumed", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Harmless();
@@ -177,6 +187,6 @@ public static partial class NgspiceLog
     [GeneratedRegex(@"^(fatal error|error: fatal error in ngspice)|simulation\(s\) aborted|interrupted due to error", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Consequence();
 
-    [GeneratedRegex(@"\A[vrlceg]melange_[a-z0-9]+_", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[avrlceg]melange_[a-z0-9]+_", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Added();
 }

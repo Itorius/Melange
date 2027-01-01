@@ -75,8 +75,8 @@ into a progress fraction.
 - **Detection** (`NgspiceLocator`): the given location, then `PATH`, then the usual places. On Windows it is `ngspice_con.exe`, since
   `ngspice.exe` opens a window.
 - **Errors** in the log are put on the parts they name (`NgspiceLog`).
-- **Code models:** function blocks need `analog.cm`, which ngspice loads when it starts. When an installation lacks it, a run with such a
-  block says so. Other circuits run without it.
+- **Code models:** function blocks need `analog.cm` and logic parts also `digital.cm`, which ngspice loads when it starts. When an installation
+  lacks them, a run with such a part says so. Other circuits run without it.
 - **Steps:** every step of a sweep or tolerance run is a run of ngspice, with up to eight at a time. Their results are joined in one raw
   file and one log. The timeout and cancelling are for all of them together. When a step fails, the run counts as failed and
   names the step, but the others are kept, and so is the netlist of the step (`netlist.step3.cir`).
