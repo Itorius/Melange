@@ -1,3 +1,4 @@
+using System.Text;
 using Melange.Results.LTspice;
 
 namespace Melange.Results.Tests;
@@ -192,6 +193,31 @@ public class LTspiceRawReaderTests
         Assert.Equal([1000.0, 2000, 4000], plot.Steps.Select(s => s.Parameters["R"]));
         var vout = plot.Find("V(out)")!;
         Assert.Equal([10 * 2 / 3.0, 10 * 2 / 4.0, 10 * 2 / 6.0], vout.ToArray(), (a, b) => Math.Abs(a - b) < 1e-5);
+    }
+
+    [Theory]
+    [InlineData("id\tcurrent", "id")]
+    [InlineData("v1\tvoltage", "v1")]
+    public void A_stepped_source_is_what_the_steps_are_over(string column, string name)
+    {
+        // For a source, LTspice gives the first column its type and not "param".
+        var file = File.ReadAllBytes(Fixtures.LTspice("stepped-op.raw"));
+        var (old, changed) = (Encoding.Unicode.GetBytes("\t0\tr\tparam\n"), Encoding.Unicode.GetBytes($"\t0\t{column}\n"));
+        var at = file.AsSpan().IndexOf(old);
+        Assert.True(at > 0);
+        var path = Path.Combine(Path.GetTempPath(), $"melange-source-{Guid.NewGuid():N}.raw");
+        File.WriteAllBytes(path, [.. file[..at], .. changed, .. file[(at + old.Length)..]]);
+        try
+        {
+            using var data = LTspiceRawReader.Open(path);
+            var plot = Assert.Single(data.Plots);
+            Assert.Equal([1000.0, 2000, 4000], plot.Steps.Select(s => s.Parameters[name]));
+            Assert.DoesNotContain(plot.Vectors, v => v.Name == name);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]
