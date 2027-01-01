@@ -36,6 +36,9 @@ public sealed partial class OpenVafCompiler(HostEnvironment host, string folder,
     private const string Output = "model" + OsdiFile.Extension;
     private const int MaxErrors = 20;
 
+    // STATUS_DLL_NOT_FOUND.
+    private const int LibraryMissing = unchecked((int)0xC0000135);
+
     // The largest published models take a few seconds.
     private static readonly TimeSpan CompileTimeout = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan VersionTimeout = TimeSpan.FromSeconds(10);
@@ -138,6 +141,7 @@ public sealed partial class OpenVafCompiler(HostEnvironment host, string folder,
 
         cancellationToken.ThrowIfCancellationRequested();
         return result.TimedOut ? [new VerilogAError(null, 0, $"OpenVAF did not finish {file} within {CompileTimeout.TotalMinutes:0} minutes.")]
+            : result.ExitCode == LibraryMissing && host.Os == HostOs.Windows ? [new VerilogAError(null, 0, "OpenVAF did not start, as a library of Windows is missing. Install the Visual C++ Redistributable (x64) from Microsoft.")]
             : IsLinkProblem(lines) ? [new VerilogAError(null, 0, host.Os == HostOs.Linux
                 ? "OpenVAF could not link the model. It needs the program ld, which is in the package binutils."
                 : $"OpenVAF could not link the model: {lines.LastOrDefault(l => !l.StartsWith("error:", StringComparison.Ordinal) && l.Trim().Length > 0)?.Trim()}")]

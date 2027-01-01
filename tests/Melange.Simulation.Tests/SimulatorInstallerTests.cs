@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
 using Melange.Simulation.Provisioning;
@@ -158,11 +159,11 @@ public sealed class SimulatorInstallerTests : IDisposable
     private static readonly byte[] Archive = Convert.FromBase64String(
         "N3q8ryccAAQWT+/HnQAAAAAAAAAiAAAAAAAAAPL3n1ABAAtub3Rlc3Byb2dyYW0AAACBMweuD87ysgwHyEN/QbH6/duItu9skp+Z4mN8Wi62TBEKHgDOXDcpevbj5VgFKsWLzUS7Iqhkn0DsC9wrVbI6WhLAlQeH0HewGnxYLgNpB2c1Ce3JLJZimaRSAvHkDJzY2lmqd9ZIdmpnw93Ic5wfZ38bz05LgGDXalUCf15/DV1pnWVCtTl9IAAAFwYQAQmAjQAHCwEAASMDAQEFXQAQAAAMgO4KAbi9mr0AAA==");
 
-    private Task<InstallResult> InstallArchive(string programs, IProgress<InstallProgress>? progress = null, string folder = "Spice64", byte[]? content = null)
+    private Task<InstallResult> InstallArchive(string programs, IProgress<InstallProgress>? progress = null, string folder = "Spice64", byte[]? content = null, string file = "fake.7z")
     {
         var bytes = content ?? Archive;
         var http = new HttpClient(new Server(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) }));
-        var download = new SimulatorDownload("fake", "Fake", "Fake Inc.", "1.2", new Uri("https://files.example.com/fake.7z"), "example.com", bytes.Length, Convert.ToHexString(SHA256.HashData(bytes))) { ArchiveFolder = folder };
+        var download = new SimulatorDownload("fake", "Fake", "Fake Inc.", "1.2", new Uri("https://files.example.com/" + file), "example.com", bytes.Length, Convert.ToHexString(SHA256.HashData(bytes))) { ArchiveFolder = folder, IsArchiveWithoutFolder = file == "fake.zip" };
         return new SimulatorInstaller(http, _folder.FullName, (_, _) => throw new InvalidOperationException("Nothing may be run."), programs).InstallAsync(download, progress, Token);
     }
 
@@ -179,6 +180,25 @@ public sealed class SimulatorInstallerTests : IDisposable
         Assert.Equal(["Spice64"], Directory.EnumerateFileSystemEntries(programs).Select(Path.GetFileName));
         Assert.Empty(_folder.GetFiles());
         Assert.Equal([InstallStage.Downloading, InstallStage.Checking, InstallStage.Unpacking], reports.All.Select(r => r.Stage).Distinct());
+    }
+
+    [Theory]
+    [InlineData("tool.exe", true)]
+    [InlineData("../tool.exe", false)]
+    public async Task A_zip_without_a_folder_gets_one(string name, bool isGood)
+    {
+        using var content = new MemoryStream();
+        using (var zip = new ZipArchive(content, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            await using var entry = await zip.CreateEntry(name).OpenAsync(Token);
+            await entry.WriteAsync("program"u8.ToArray(), Token);
+        }
+
+        var programs = Path.Combine(_folder.FullName, "Programs");
+        var result = await InstallArchive(programs, folder: "Tool", content: content.ToArray(), file: "fake.zip");
+
+        Assert.Equal(isGood ? InstallStatus.Finished : InstallStatus.Failed, result.Status);
+        Assert.Equal(isGood ? [Path.Combine("Tool", "tool.exe")] : [], Directory.EnumerateFiles(programs, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(programs, f)));
     }
 
     [Fact]

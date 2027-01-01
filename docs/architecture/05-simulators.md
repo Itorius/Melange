@@ -144,7 +144,7 @@ OpenVAF-Reloaded. It is under the GPL, so it stays a program of its own that Mel
 | OSDI 0.4 | 44 or later |
 | OSDI 0.5 | 48 or later |
 
-The present OpenVAF-Reloaded compiles for 0.4, so the ngspice 42 of Ubuntu 24.04 can't load its models.
+OpenVAF-Reloaded has builds for each. Melange installs the last one for 0.4, which fits the ngspice 47 it installs. The ngspice 42 of Ubuntu 24.04 needs one for 0.3.
 
 **Linking.** OpenVAF calls a linker. On Linux that is `ld`, from the package binutils. On Windows it is the one of Visual Studio's C++ build tools. Where that is missing, Melange has it
 use a `gcc`, if there is one: [w64devkit](https://github.com/skeeto/w64devkit) in `C:\w64devkit`, `%LOCALAPPDATA%\Programs` or `PATH`, or MSYS2.
@@ -170,6 +170,8 @@ Run does not find the simulator leads there. **This works on Windows (x64).**
   window is next activated after that, without a restart (`InstalledLibraries`).
 - ngspice comes as a `.7z` archive from its project at sourceforge.net (`NgspiceDownloads`), checked the same way and unpacked to
   `%LOCALAPPDATA%\Programs\Spice64`, with its licences. A folder that is there already is left alone.
+- OpenVAF comes as a `.zip` from fides.fe.uni-lj.si, where its makers publish it (`OpenVafDownloads`), and is unpacked to `%LOCALAPPDATA%\Programs\OpenVAF`. It needs the
+  Visual C++ Redistributable, which most computers have. Linux gets the link, and macOS too, for which there is no build.
 - The version and its hash are in the code, so a newer simulator is offered after a Melange update.
 - macOS gets a link to LTspice's download page. The package is replaced under one address, so it has no
   hash to pin, and it is signed with the Developer ID of a person, not of Analog Devices (seen with

@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
 using SharpCompress.Archives.SevenZip;
@@ -241,29 +242,18 @@ public sealed class SimulatorInstaller(HttpClient http, string folder, ProgramRu
         try
         {
             var root = Path.GetFullPath(Directory.CreateDirectory(unpacked).FullName + Path.DirectorySeparatorChar);
-            using var archive = SevenZipArchive.OpenArchive(file);
-            using var reader = archive.ExtractAllEntries();
-            while (reader.MoveToNextEntry())
+            if (Path.GetExtension(file).Equals(".zip", StringComparison.OrdinalIgnoreCase))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var path = Path.GetFullPath(Path.Combine(root, reader.Entry.Key ?? ""));
-                if (!path.StartsWith(root, StringComparison.Ordinal))
-                {
-                    throw new InvalidDataException("it has a file that belongs outside of it");
-                }
-
-                if (reader.Entry.IsDirectory)
-                {
-                    Directory.CreateDirectory(path);
-                    continue;
-                }
-
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                reader.WriteEntryTo(output);
+                // It refuses names that lead out of the folder.
+                ZipFile.ExtractToDirectory(file, root);
+            }
+            else
+            {
+                UnpackSevenZip(file, root, cancellationToken);
             }
 
-            Directory.Move(Path.Combine(root, archiveFolder), target);
+            cancellationToken.ThrowIfCancellationRequested();
+            Directory.Move(download.IsArchiveWithoutFolder ? unpacked : Path.Combine(root, archiveFolder), target);
             return new InstallResult(InstallStatus.Finished);
         }
         catch (Exception e) when (e is SharpCompressException or InvalidDataException or InvalidOperationException)
@@ -274,12 +264,40 @@ public sealed class SimulatorInstaller(HttpClient http, string folder, ProgramRu
         {
             try
             {
-                Directory.Delete(unpacked, recursive: true);
+                if (Directory.Exists(unpacked))
+                {
+                    Directory.Delete(unpacked, recursive: true);
+                }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 // Left behind; it has a name nothing looks for.
             }
+        }
+    }
+
+    private static void UnpackSevenZip(string file, string root, CancellationToken cancellationToken)
+    {
+        using var archive = SevenZipArchive.OpenArchive(file);
+        using var reader = archive.ExtractAllEntries();
+        while (reader.MoveToNextEntry())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var path = Path.GetFullPath(Path.Combine(root, reader.Entry.Key ?? ""));
+            if (!path.StartsWith(root, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("it has a file that belongs outside of it");
+            }
+
+            if (reader.Entry.IsDirectory)
+            {
+                Directory.CreateDirectory(path);
+                continue;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            reader.WriteEntryTo(output);
         }
     }
 
