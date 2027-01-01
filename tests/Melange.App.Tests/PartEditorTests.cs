@@ -1,7 +1,9 @@
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using Melange.App.Commands;
 using Melange.App.Services;
 using Melange.App.ViewModels;
@@ -251,5 +253,71 @@ public sealed class PartEditorTests : IDisposable
         Assert.False(editor.IsOpen);
         Assert.Empty(window.Editor.Parts);
         window.Close();
+    });
+
+    [Fact]
+    public Task A_part_and_a_model_are_deleted_only_after_a_yes() => Headless.RunAsync(async () =>
+    {
+        var window = await Window();
+        window.PartEditor.New();
+        window.PartEditor.SaveCommand.Execute(null);
+        var sheet = window.Editor.Sheet!.Id;
+        var part = new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("project:LowPass"), "X1", GridPoint.Origin);
+        var diode = new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("melange-basic:diode"), "D1", new(400, 0));
+        window.Editor.Apply(new AddObjects(sheet, [part, diode]));
+        window.Editor.Selection = new HashSet<ObjectId> { diode.Id };
+        window.Settle();
+
+        // The pencil at the model of a part writes one for it.
+        var model = window.Inspector.Parameters.Single(p => p.IsModel);
+        Assert.True(model.CanEditModel);
+        model.EditModelCommand!.Execute(null);
+        var models = window.LibraryPane.Models;
+        Assert.Equal(".model MyD D()", models.Text);
+        Assert.False(models.IsChanged);
+        models.ApplyCommand.Execute(null);
+        Assert.Equal("MyD", ((ComponentInstance)window.Editor.Sheet!.Objects[diode.Id]).Properties["model"]);
+        window.Inspector.Parameters.Single(p => p.IsModel).EditModelCommand!.Execute(null);
+        Assert.Equal("Model MyD", models.Title);
+        models.CancelCommand.Execute(null);
+
+        // It is listed with the parts, but is not one.
+        var pane = window.LibraryPane;
+        Assert.Equal(["LowPass", "MyD"], pane.Rows.OfType<LibraryCategoryItem>().First().Parts.Select(p => p.Name));
+        pane.SelectedRow = pane.Parts[1];
+        Assert.False(pane.PlaceSelected());
+        window.Workbench!.Show(Workbench.WorkbenchIds.Inspector);
+        window.Settle();
+        using (var frame = window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(frame, "library-project-parts");
+        }
+
+        await Delete(pane.Parts[1], "Cancel");
+        Assert.Single(window.Editor.Models);
+        await Delete(pane.Parts[1], "Delete");
+        Assert.Empty(window.Editor.Models);
+        await Delete(pane.Parts[0], "Cancel");
+        Assert.Single(window.Editor.Parts);
+        await Delete(pane.Parts[0], "Delete");
+        Assert.Empty(window.Editor.Parts);
+        window.Editor.Undo();
+        Assert.Single(window.Editor.Parts);
+        window.Close();
+
+        async Task Delete(LibraryPartItem item, string answer)
+        {
+            var deleting = pane.RemoveAsync(item);
+            var dialog = Assert.Single(window.OwnedWindows.OfType<ChoiceDialog>());
+            dialog.Settle();
+            if (item.Model is null)
+            {
+                using var frame = dialog.CaptureRenderedFrame()!;
+                Screenshots.Save(frame, "delete-part");
+            }
+
+            dialog.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, answer)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await deleting;
+        }
     });
 }

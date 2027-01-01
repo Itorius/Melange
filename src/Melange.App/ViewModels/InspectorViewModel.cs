@@ -60,6 +60,11 @@ public sealed partial class ParameterRowViewModel : ObservableObject
     /// <summary>Suggests parameters while typing; null for a value that is no number.</summary>
     public Func<string, int, bool, Completion>? Complete { get; }
 
+    /// <summary>Opens the text of the model, or a new one; null when the part's kind of model is not known.</summary>
+    public IRelayCommand? EditModelCommand { get; init; }
+
+    public bool CanEditModel => EditModelCommand is not null;
+
     /// <summary>Opens the waveform editor on the value.</summary>
     [RelayCommand]
     private void EditWaveform() => _editWaveform?.Invoke(this);
@@ -494,6 +499,26 @@ public sealed partial class InspectorViewModel : ObservableObject
         return [.. fromProject.Concat(fromSheet).Concat(module is null ? [type] : []).Concat(fromLibraries).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
+    /// <summary>The editor for the project's models.</summary>
+    public ProjectModelsViewModel? ModelEditor { get; set; }
+
+    /// <summary>Opens the project's model that a part has, or else a new one for the part.</summary>
+    private void EditModel(ObjectId id, ParameterDefinition parameter, string type)
+    {
+        var name = Parameters.FirstOrDefault(p => p.IsModel)?.Text?.Trim();
+        if (_editor.Models.Find(m => !m.IsSubcircuit && string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)) is { } model)
+        {
+            ModelEditor?.Open(model);
+        }
+        else if (_editor.Sheet is { } sheet)
+        {
+            ModelEditor?.New($".model My{type} {type}()", m => new SetProperty(sheet.Id, id, parameter.Name, m.Name) { NameInText = parameter.NameInText });
+        }
+    }
+
+    /// <summary>The type of the <c>.model</c> that a part takes; null when it takes none, or any.</summary>
+    private string? ModelTypeOf(ComponentRef definition) => _editor.Catalog.Find(definition.ToString())?.VerilogA?.NetlistName ?? ModelTypes.GetValueOrDefault(definition.ToString());
+
     /// <summary>The names of <c>.model NAME TYPE</c> lines in the sheet's directives whose type is <paramref name="type"/>.</summary>
     public static IEnumerable<string> ModelDirectives(Sheet sheet, string type)
     {
@@ -574,6 +599,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         Title = definition?.Description ?? component.Definition.ToString();
         Designator = component.Designator;
         var models = ModelsFor(component.Definition);
+        var modelType = ModelTypeOf(component.Definition);
         var parameters = (definition?.For(component.Properties) ?? definition)?.Parameters ?? [];
         if (definition?.WithPrefix is not null && component.Properties.ContainsKey(ComponentDefinition.PrefixProperty))
         {
@@ -589,6 +615,7 @@ public sealed partial class InspectorViewModel : ObservableObject
             Parameters.Add(new ParameterRowViewModel(parameter, value, choices, (name, text) => SetParameter(component.Id, name, text, parameter.NameInText), EditWaveform, Evaluate, CompleteValue)
             {
                 Heading = isFirst ? parameter.Group : null,
+                EditModelCommand = modelType is not null && parameter.Name.Equals("model", StringComparison.OrdinalIgnoreCase) ? new RelayCommand(() => EditModel(component.Id, parameter, modelType)) : null,
             });
         }
 

@@ -140,7 +140,18 @@ public sealed class ImportModelsTests : IDisposable
         pane.Update(kept);
         Assert.Equal("AMP was not updated", Last(window).Title);
 
-        pane.Remove(kept);
+        var answer = false;
+        List<string> asked = [];
+        pane.ConfirmRemove = (question, detail, _) =>
+        {
+            asked.Add($"{question} {detail}");
+            return Task.FromResult(answer);
+        };
+        await pane.RemoveAsync(kept);
+        Assert.Contains(pane.Parts, p => p.Name == "amp.lib/AMP");
+        Assert.Equal("Delete AMP? 1 is on the sheets, and can't be simulated without it.", Assert.Single(asked));
+        answer = true;
+        await pane.RemoveAsync(kept);
         Assert.DoesNotContain(pane.Parts, p => p.Name == "amp.lib/AMP");
         Assert.Contains(editor.Checks!.Diagnostics, d => d.Code == DesignChecks.MissingSymbol);
         editor.Undo();

@@ -94,7 +94,7 @@ public sealed partial class LibraryPane : UserControl
     {
         if (DataContext is LibraryPaneViewModel pane && (sender as StyledElement)?.DataContext is LibraryPartItem part)
         {
-            pane.Remove(part);
+            _ = pane.RemoveAsync(part);
         }
     }
 

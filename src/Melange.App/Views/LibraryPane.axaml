@@ -1,10 +1,11 @@
-<!-- The Library pane: search, the matching parts by category, each with its library, a symbol preview, and Place; below them the models of the project. -->
+<!-- The Library pane: search, the matching parts by category, each with its library, a symbol preview, and Place. The models of the project are among its parts. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Melange.App.ViewModels"
              xmlns:sch="using:Melange.Controls.Schematic"
              xmlns:cmd="using:Melange.App.Commands"
              xmlns:mc="using:Melange.Controls"
+             xmlns:views="using:Melange.App.Views"
              x:Class="Melange.App.Views.LibraryPane"
              x:DataType="vm:LibraryPaneViewModel">
   <DockPanel Margin="8">
@@ -17,34 +18,6 @@
         <mc:Icon Data="{StaticResource Icon.FilePlus}" />
       </Button>
     </Grid>
-    <!-- Not in the list of parts: a model is what a part is given, not something to place. -->
-    <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" DataContext="{Binding Models}" x:DataType="vm:ProjectModelsViewModel">
-      <DockPanel>
-        <Button x:Name="AddModelButton" DockPanel.Dock="Right" Classes="icon" Command="{Binding AddCommand}" ToolTip.Tip="Add a model to the project" AutomationProperties.Name="Add a model to the project">
-          <mc:Icon Data="{StaticResource Icon.Plus}" />
-        </Button>
-        <TextBlock Text="Project models" FontWeight="SemiBold" VerticalAlignment="Center" />
-      </DockPanel>
-      <TextBlock Classes="muted" TextWrapping="Wrap" Text="Models added here are saved with the project, and every sheet can use them." IsVisible="{Binding IsEmpty}" />
-      <ScrollViewer MaxHeight="150">
-        <ItemsControl x:Name="ModelList" ItemsSource="{Binding Items}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:ProjectModelItem">
-              <Grid ColumnDefinitions="*,Auto,Auto,Auto" Background="Transparent" ToolTip.Tip="{Binding Text}">
-                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="1" Text="{Binding Kind}" Classes="muted" FontSize="11" VerticalAlignment="Center" Margin="6,0" />
-                <Button Grid.Column="2" Classes="icon editModel" Command="{Binding EditCommand}" ToolTip.Tip="Edit the model" AutomationProperties.Name="Edit the model">
-                  <mc:Icon Data="{StaticResource Icon.Pencil}" />
-                </Button>
-                <Button Grid.Column="3" Classes="icon deleteModel" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete the model" AutomationProperties.Name="Delete the model">
-                  <mc:Icon Data="{StaticResource Icon.Trash}" />
-                </Button>
-              </Grid>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </ScrollViewer>
-    </StackPanel>
     <Border x:Name="NotKeptBar" DockPanel.Dock="Bottom" IsVisible="{Binding HasNotKept}" Margin="0,10,0,0" Padding="8" CornerRadius="{DynamicResource MelangeControlCornerRadius}"
             Background="{DynamicResource MelangeSurfaceRaisedBrush}">
       <StackPanel Spacing="6">
@@ -72,7 +45,7 @@
             </Grid>
           </DataTemplate>
           <DataTemplate DataType="vm:LibraryPartItem">
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="20,0,0,0" ToolTip.Tip="{Binding Detail}">
+            <Grid ColumnDefinitions="*,Auto,Auto" Margin="20,0,0,0" ToolTip.Tip="{Binding Detail}">
               <StackPanel>
                 <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{Binding Detail}" Classes="muted" TextTrimming="CharacterEllipsis"
@@ -82,15 +55,17 @@
                       Background="{DynamicResource MelangeSurfaceRaisedBrush}">
                 <TextBlock Text="{Binding SourceName}" Classes="muted" FontSize="11" />
               </Border>
-              <Button Grid.Column="2" Classes="icon editPart" IsVisible="{Binding CanEdit}" Click="OnEditPart" ToolTip.Tip="Edit the part" AutomationProperties.Name="Edit the part">
-                <mc:Icon Data="{StaticResource Icon.Pencil}" />
-              </Button>
-              <Button Grid.Column="3" Classes="icon updatePart" IsVisible="{Binding CanUpdate}" Click="OnUpdatePart" ToolTip.Tip="Update from the library" AutomationProperties.Name="Update from the library">
-                <mc:Icon Data="{StaticResource Icon.RefreshCw}" />
-              </Button>
-              <Button Grid.Column="4" Classes="icon removePart" IsVisible="{Binding IsKept}" Click="OnRemovePart" ToolTip.Tip="Remove from the project" AutomationProperties.Name="Remove from the project">
-                <mc:Icon Data="{StaticResource Icon.Trash}" />
-              </Button>
+              <StackPanel Grid.Column="2" Orientation="Horizontal" IsVisible="{Binding $parent[views:LibraryPane].((vm:LibraryPaneViewModel)DataContext).CanManage, FallbackValue=False}">
+                <Button Classes="icon editPart" IsVisible="{Binding CanEdit}" Click="OnEditPart" ToolTip.Tip="Edit" AutomationProperties.Name="Edit">
+                  <mc:Icon Data="{StaticResource Icon.Pencil}" />
+                </Button>
+                <Button Classes="icon updatePart" IsVisible="{Binding CanUpdate}" Click="OnUpdatePart" ToolTip.Tip="Update from the library" AutomationProperties.Name="Update from the library">
+                  <mc:Icon Data="{StaticResource Icon.RefreshCw}" />
+                </Button>
+                <Button Classes="icon removePart" IsVisible="{Binding IsKept}" Click="OnRemovePart" ToolTip.Tip="Delete from the project" AutomationProperties.Name="Delete from the project">
+                  <mc:Icon Data="{StaticResource Icon.Trash}" />
+                </Button>
+              </StackPanel>
             </Grid>
           </DataTemplate>
         </ListBox.DataTemplates>
@@ -100,7 +75,7 @@
       <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="Transparent" />
       <DockPanel Grid.Row="2">
         <Button x:Name="PlaceButton" DockPanel.Dock="Bottom" Content="Place" HorizontalAlignment="Right" Margin="0,8,0,0"
-                Click="OnPlace" IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                Click="OnPlace" IsEnabled="{Binding Selected.CanPlace, FallbackValue=False}" />
         <Border CornerRadius="{DynamicResource MelangeControlCornerRadius}" ClipToBounds="True" BorderThickness="1" BorderBrush="{DynamicResource MelangeBorderBrush}">
           <sch:SchematicCanvas x:Name="PreviewCanvas" Sheet="{Binding Preview}" Library="{Binding Symbols}" IsPreview="True" IsHitTestVisible="False" Focusable="False" />
         </Border>

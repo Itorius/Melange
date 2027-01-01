@@ -130,7 +130,7 @@ public static class ProjectStore
 
         if (!move.Models.IsEmpty)
         {
-            parts.Add($"{(move.Models.Length == 1 ? "The model" : "The models")} {string.Join(", ", move.Models.Distinct(StringComparer.OrdinalIgnoreCase))} {(move.Models.Length == 1 ? "is" : "are")} now in the Library, under Project models.");
+            parts.Add($"{(move.Models.Length == 1 ? "The model" : "The models")} {string.Join(", ", move.Models.Distinct(StringComparer.OrdinalIgnoreCase))} {(move.Models.Length == 1 ? "is" : "are")} now in the Library, under Project parts.");
         }
 
         if (!move.Couplings.IsEmpty)

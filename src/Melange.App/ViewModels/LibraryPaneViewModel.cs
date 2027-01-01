@@ -15,7 +15,7 @@ using Melange.Schematic.Editing;
 namespace Melange.App.ViewModels;
 
 /// <summary>One part in the Library pane.</summary>
-public sealed record LibraryPartItem(PartInfo Part, string SourceName, bool IsKept = false)
+public sealed record LibraryPartItem(PartInfo Part, string SourceName, bool IsKept = false, ProjectModel? Model = null)
 {
     public string Name => Part.Name;
 
@@ -28,7 +28,10 @@ public sealed record LibraryPartItem(PartInfo Part, string SourceName, bool IsKe
     public bool CanEdit => IsKept || Part.Source == ImportedModels.SourceId;
 
     /// <summary>Whether it is a copy of a part that a library may have.</summary>
-    public bool CanUpdate => IsKept && Part.Source != PartDraft.SourceId;
+    public bool CanUpdate => IsKept && Model is null && Part.Source != PartDraft.SourceId;
+
+    /// <summary>Whether it goes on a sheet. A model is what a part is given.</summary>
+    public bool CanPlace => Model is null;
 
     /// <summary>
     /// The heading the part is listed under: at most two levels of its category, since LTspice's contributed parts
@@ -74,6 +77,7 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
             switch (e.PropertyName)
             {
                 case nameof(SchematicEditorViewModel.Parts):
+                case nameof(SchematicEditorViewModel.Models):
                     Refresh();
                     break;
                 case nameof(SchematicEditorViewModel.Catalog):
@@ -90,7 +94,10 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
 
     public bool OnlyIcs { get; }
 
-    /// <summary>The project's own models.</summary>
+    /// <summary>Whether parts are edited and deleted here; the list of ICs is only to pick from.</summary>
+    public bool CanManage => !OnlyIcs;
+
+    /// <summary>The editor for the project's models.</summary>
     public ProjectModelsViewModel Models { get; }
 
     public LibraryCatalog Catalog => _editor.Library;
@@ -154,7 +161,7 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
     /// <summary>Starts placing the selected part in the editor; false when no part is selected.</summary>
     public bool PlaceSelected()
     {
-        if (Selected is not { } item)
+        if (Selected is not { CanPlace: true } item)
         {
             return false;
         }
@@ -207,19 +214,52 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
     public void Edit(LibraryPartItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (item.Model is { } model)
+        {
+            Models.Open(model);
+            return;
+        }
+
         EditPart?.Invoke(new ComponentRef(item.Part.Source, item.Part.Name));
     }
 
-    /// <summary>Takes the project's copy of a part out of it.</summary>
-    public void Remove(LibraryPartItem item)
+    /// <summary>Asks whether to delete something from the project: the question, what it means, and what the button says.</summary>
+    public Func<string, string, string, Task<bool>>? ConfirmRemove { get; set; }
+
+    /// <summary>Takes a part or a model out of the project, when the user agrees.</summary>
+    public async Task RemoveAsync(LibraryPartItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        var document = _editor.Session.Schematic;
         var reference = new ComponentRef(item.Part.Source, item.Part.Name);
-        var count = ProjectParts.IsOwn(reference) ? ProjectParts.CountOf(_editor.Session.Schematic, reference) : 0;
-        _editor.Apply(new RemovePart(reference));
-        if (count > 0)
+        var (question, answer) = ($"Delete {item.Title}?", "Delete");
+        string detail;
+        SchematicEdit edit;
+        if (item.Model is { } model)
         {
-            Report?.Invoke(false, $"Removed {item.Title}", $"{(count == 1 ? "1 of it is" : $"{count} of them are")} still on the sheets, and can't be simulated without it. Undo brings the part back.");
+            edit = new SetModel(model, null);
+            var count = model.IsSubcircuit ? 0 : document.Sheets.Sum(s => s.Components.Count(c => c.Properties.TryGetValue("model", out var used) && string.Equals(used, model.Name, StringComparison.OrdinalIgnoreCase)));
+            detail = count == 0 ? "It is deleted from the project."
+                : $"{(count == 1 ? "1 part uses" : $"{count} parts use")} this model, and can't be simulated without it.";
+        }
+        else
+        {
+            edit = new RemovePart(reference);
+            var count = ProjectParts.CountOf(document, reference);
+            var isInLibrary = !ProjectParts.IsOwn(reference) && Catalog.Find(reference.ToString()) is not null;
+            if (isInLibrary)
+            {
+                (question, answer) = ($"Remove {item.Title} from the project?", "Remove");
+            }
+
+            detail = isInLibrary ? "The project's copy is deleted, with any changes to it. The part stays in your model library, and the sheets use that one."
+                : count == 0 ? "It is only in this project."
+                : $"{(count == 1 ? "1 is" : $"{count} are")} on the sheets, and can't be simulated without it.";
+        }
+
+        if (ConfirmRemove is not { } confirm || await confirm(question, detail, answer).ConfigureAwait(true))
+        {
+            _editor.Apply(edit);
         }
     }
 
@@ -272,7 +312,7 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
     partial void OnQueryChanged(string value) => Refresh();
 
     partial void OnSelectedRowChanged(object? value) =>
-        Preview = value is LibraryPartItem { Part: var part }
+        Preview = value is LibraryPartItem { CanPlace: true, Part: var part }
             ? new Sheet(ObjectId.NewId(), "Preview").With(new ComponentInstance(ObjectId.NewId(), new ComponentRef(part.Source, part.Name), "", GridPoint.Origin))
             : null;
 
@@ -290,8 +330,16 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
         var keep = SelectedRow;
         var names = Catalog.Sources.ToDictionary(s => s.Id, s => s.DisplayName, StringComparer.Ordinal);
         var own = ProjectParts.List(_editor.Session.Schematic).ToList();
+        var models = new Dictionary<PartInfo, ProjectModel>();
+        foreach (var model in _editor.Models.Where(_ => !OnlyIcs).OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            var (source, kind) = model.IsSubcircuit ? ("subcircuit", "Subcircuit") : ("model", $"{model.Type} model".Trim());
+            models[new PartInfo(source, model.Name, kind, ProjectParts.Category)] = model;
+        }
+
+        own.AddRange(models.Keys);
         var groups = Catalog.Search(Query.Trim(), own)
-            .Select(p => p.Category == ProjectParts.Category ? new LibraryPartItem(p, "Project", true) : new LibraryPartItem(p, names.GetValueOrDefault(p.Source, p.Source)))
+            .Select(p => p.Category == ProjectParts.Category ? new LibraryPartItem(p, "Project", true, models.GetValueOrDefault(p)) : new LibraryPartItem(p, names.GetValueOrDefault(p.Source, p.Source)))
             .Where(p => !OnlyIcs || (p.Heading != PartCategories.Other && !PartCategories.Basic.Contains(p.Heading.Split('/')[0], StringComparer.OrdinalIgnoreCase)))
             .GroupBy(p => p.Heading, StringComparer.OrdinalIgnoreCase);
 

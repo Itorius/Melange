@@ -119,8 +119,14 @@
                   </Button>
                   <TextBox Classes="parameter" views:Complete.With="{Binding Complete}" Text="{Binding Text}" />
                 </DockPanel>
-                <AutoCompleteBox Classes="parameter" Text="{Binding Text}" ItemsSource="{Binding ModelChoices}"
-                                 FilterMode="ContainsOrdinal" MinimumPrefixLength="0" IsVisible="{Binding IsModel}" />
+                <DockPanel IsVisible="{Binding IsModel}">
+                  <Button DockPanel.Dock="Right" Classes="icon editModel" Margin="4,0,0,0" IsVisible="{Binding CanEditModel}" Command="{Binding EditModelCommand}"
+                          ToolTip.Tip="Edit the model, or write one" AutomationProperties.Name="Edit the model, or write one">
+                    <mc:Icon Data="{StaticResource Icon.Pencil}" />
+                  </Button>
+                  <AutoCompleteBox Classes="parameter" Text="{Binding Text}" ItemsSource="{Binding ModelChoices}"
+                                   FilterMode="ContainsOrdinal" MinimumPrefixLength="0" />
+                </DockPanel>
                 <TextBlock Text="{Binding Interpreted}" Classes="muted" FontSize="11" TextWrapping="Wrap"
                            Classes.error="{Binding HasError}" />
               </StackPanel>

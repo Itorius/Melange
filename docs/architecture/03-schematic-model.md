@@ -122,7 +122,8 @@ Neither is text on the schematic.
   Melange's notation (`1M` is mega, as in part values) or an expression. The Inspector lists those of the sheet when nothing
   is selected.
 - A **model** (`ProjectModel`), a `.model` or a `.subckt`, belongs to the project and every sheet can use it. It stays SPICE
-  text. The Library pane lists them under *Project models*, and the Inspector offers them for the `model` of a part.
+  text. The Library pane lists them with the *Project parts*, to edit and delete.
+  The Inspector offers them for the `model` of a part, and its pencil opens the one the part has or writes a new one for it.
 - Values that use parameters are worked out before a run, for the Inspector and the preview of a waveform: `ParameterScope` has
   the parameters that the shown sheet can use, as the block it was opened through sets them, and `ScalarExpression` the
   arithmetic that every simulator reads the same way. The simulator still gets the expression as it is written, and what
@@ -296,8 +297,8 @@ the same on a computer without the model files. The pane offers it while the pro
   needs. `PartFile` (in `Melange.Library`) reads and writes it; the file is in [07](07-file-formats.md).
 - Sheets refer to the part as before (`models:<file>/<name>`). `BlockCatalog` looks at the project's parts first and at the
   libraries then, so everything that draws, checks or netlists a sheet uses the copy.
-- A copy does not follow the model file. *Update from the library* on the part takes it over again, and *Remove from the project*
-  goes back to the library's part. Each is an undo step.
+- A copy does not follow the model file. *Update from the library* on the part takes it over again, and *Delete from the project*
+  goes back to the library's part, after a question. Each is an undo step.
 - The Library pane lists the copies under *Project parts*, instead of the same parts of the libraries.
 - Copying is up to the user, because manufacturers' files keep their own licences, and whoever gets the project gets the copies.
 - A part with a Verilog-A model is copied with its source and the files that includes. One that came compiled (`.osdi`) is not copied: it would only run on the same system.

@@ -23,6 +23,8 @@ public sealed partial class MainWindow
             LibraryPane.Show(part);
         };
         LibraryPane.EditPart = EditPart;
+        LibraryPane.ConfirmRemove = async (question, detail, answer) => await ChoiceDialog.AskAsync(this, "Melange", question, detail, answer, "Cancel").ConfigureAwait(true) == 0;
+        Inspector.ModelEditor = LibraryPane.Models;
         Inspector.EditPart = EditPart;
     }
 

@@ -113,7 +113,7 @@ public static class BasicLibrary
     { Description = "Ground (node 0)" };
 
     private static ParameterDefinition Model(string defaultModel, string what) =>
-        new("model", ParameterKind.Text, Required: true, Default: defaultModel, Description: $"The {what} .model to use; pick one in the Inspector, or add your own to the project in the Library pane") { DisplayName = "Model" };
+        new("model", ParameterKind.Text, Required: true, Default: defaultModel, Description: $"The {what} .model to use; pick one, or write your own with the pencil") { DisplayName = "Model" };
 
     private static ParameterDefinition Area { get; } = new("area", Description: "Area factor") { DisplayName = "Area factor" };
 

@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Melange.Schematic;
@@ -7,50 +6,18 @@ using Melange.Schematic.Editing;
 
 namespace Melange.App.ViewModels;
 
-/// <summary>A model of the project in the Library pane.</summary>
-public sealed partial class ProjectModelItem(ProjectModel model, Action<ProjectModel> edit, Action<ProjectModel> delete)
-{
-    public ProjectModel Model { get; } = model;
-
-    public string Name => Model.Name;
-
-    /// <summary>The type of a <c>.model</c>, such as <c>NPN</c>.</summary>
-    public string Kind => Model.IsSubcircuit ? "Subcircuit" : Model.Type;
-
-    public string Text => Model.Text;
-
-    [RelayCommand]
-    private void Edit() => edit(Model);
-
-    [RelayCommand]
-    private void Delete() => delete(Model);
-}
-
 /// <summary>
-/// The models the project has of its own (Library pane, Project models), and the editor for their text, which is shown over the
-/// window. Each change is one undo step.
+/// The editor for the text of a model of the project, which is shown over the window. The Library pane lists the models with the project's
+/// parts, and the Inspector opens the one that a part uses. Each change is one undo step.
 /// </summary>
 public sealed partial class ProjectModelsViewModel : ObservableObject
 {
     private readonly SchematicEditorViewModel _editor;
     private ProjectModel? _edited;
+    private string _start = "";
+    private Func<ProjectModel, SchematicEdit>? _use;
 
-    public ProjectModelsViewModel(SchematicEditorViewModel editor)
-    {
-        _editor = editor ?? throw new ArgumentNullException(nameof(editor));
-        editor.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(SchematicEditorViewModel.Models))
-            {
-                Refresh();
-            }
-        };
-        Refresh();
-    }
-
-    public ObservableCollection<ProjectModelItem> Items { get; } = [];
-
-    public bool IsEmpty => Items.Count == 0;
+    public ProjectModelsViewModel(SchematicEditorViewModel editor) => _editor = editor ?? throw new ArgumentNullException(nameof(editor));
 
     /// <summary>Whether the text editor is open.</summary>
     [ObservableProperty]
@@ -69,17 +36,27 @@ public sealed partial class ProjectModelsViewModel : ObservableObject
 
     public bool HasProblem => Problem is not null;
 
-    public bool IsChanged => Text != (_edited?.Text ?? "");
+    public bool IsChanged => Text != _start;
 
-    /// <summary>Opens the editor for new models.</summary>
-    [RelayCommand]
-    private void Add() => Open(null);
+    /// <summary>Opens the editor for a new model.</summary>
+    /// <param name="text">What to start with.</param>
+    /// <param name="use">Has a part use the model, in the same undo step; null for none.</param>
+    public void New(string text = "", Func<ProjectModel, SchematicEdit>? use = null) => Open(null, "New model", text, use);
 
-    public void Open(ProjectModel? model)
+    /// <summary>Opens the editor for a model of the project.</summary>
+    public void Open(ProjectModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        Open(model, model.IsSubcircuit ? $"Subcircuit {model.Name}" : $"Model {model.Name}", model.Text, null);
+    }
+
+    private void Open(ProjectModel? model, string title, string text, Func<ProjectModel, SchematicEdit>? use)
     {
         _edited = model;
-        Title = model is null ? "New model" : model.IsSubcircuit ? $"Subcircuit {model.Name}" : $"Model {model.Name}";
-        Text = model?.Text ?? "";
+        _start = text;
+        _use = use;
+        Title = title;
+        Text = text;
         Problem = null;
         IsOpen = true;
     }
@@ -111,27 +88,22 @@ public sealed partial class ProjectModelsViewModel : ObservableObject
         }
         else if (_edited is not null && models.Count > 1)
         {
-            Problem = "This is more than one model. Add the others with the + button.";
+            Problem = "This is more than one model. Only one can be here.";
         }
         else
         {
             var edits = models.Select(m => new SetModel(_edited, m)).ToImmutableArray<SchematicEdit>();
-            _editor.Apply(edits.Length == 1 ? edits[0] : new CompositeEdit($"Add {edits.Length} models", edits));
+            var label = edits.Length == 1 ? edits[0].Label : $"Add {edits.Length} models";
+            if (_use is { } use)
+            {
+                edits = edits.Add(use(models[0]));
+            }
+
+            _editor.Apply(edits.Length == 1 ? edits[0] : new CompositeEdit(label, edits));
             Problem = _editor.Error;
             IsOpen = Problem is not null;
         }
     }
 
     partial void OnTextChanged(string value) => Problem = null;
-
-    private void Refresh()
-    {
-        Items.Clear();
-        foreach (var model in _editor.Models.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase))
-        {
-            Items.Add(new ProjectModelItem(model, Open, m => _editor.Apply(new SetModel(m, null))));
-        }
-
-        OnPropertyChanged(nameof(IsEmpty));
-    }
 }
