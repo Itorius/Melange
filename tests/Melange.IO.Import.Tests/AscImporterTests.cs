@@ -272,7 +272,7 @@ public sealed class AscImporterTests
     }
 
     [Theory]
-    [InlineData(".tf V(out) V1")]
+    [InlineData(".tf out V1")]
     [InlineData(".dc V1 0 5 1 V2 0 5")]
     [InlineData(".dc V1 0 5 1 V2 5 0 1")]
     [InlineData(".tran {later}")]
@@ -284,6 +284,14 @@ public sealed class AscImporterTests
         Assert.Empty(SheetOf(result).Directives);
         Assert.Equal(card, Assert.Single(SheetOf(result).Texts).Text);
         Assert.Contains(result.Report, d => d.Code == AscImporter.AnalysisCode && d.Severity == DiagnosticSeverity.Warning && d.Location?.Line == 23);
+    }
+
+    [Fact]
+    public void A_transfer_function_becomes_a_profile()
+    {
+        var profile = Assert.Single(Import(Rc + "\nTEXT 0 240 Left 2 !.tf V(out) V1\n").Project.Profiles);
+
+        Assert.Equal(("Transfer function", new TransferFunction("V(out)", "V1")), (profile.Name, profile.Analysis));
     }
 
     [Fact]

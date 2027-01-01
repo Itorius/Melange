@@ -339,6 +339,11 @@ public static partial class LTspiceRawReader
         var parameterAxis = noAxis && stepped && vectors.Count > 0 && header.Variables[0].Type.Equals("param", StringComparison.OrdinalIgnoreCase);
         var scale = vectors.Count == 0 || (noAxis && !parameterAxis) ? null : vectors[0];
         var results = (scale is null ? vectors : vectors.Skip(1)).Where(v => !Added().IsMatch(v.Name)).ToList();
+        if (kind == AnalysisKind.TransferFunction)
+        {
+            results = TransferFunctionVectors.Of([.. results.Select(v => v.Name)], [.. results.Select(v => v.Storage)]);
+        }
+
         IReadOnlyList<StepRange> steps = parameterAxis
             ? [.. Enumerable.Range(0, points).Select(i => new StepRange(i, i, 1, new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase) { [scale!.Name] = scale[i] }))]
             : (scale is null ? null : findSteps(scale)) ?? [new StepRange(0, 0, points, new Dictionary<string, double>())];

@@ -45,7 +45,11 @@ public sealed partial class PlotViewModel : ObservableObject
 
         if (plot.Scale is null)
         {
-            Rows = [.. plot.Vectors.Select(v => new ValueRow(v.Name, Format(v)))];
+            Rows = plot.Kind == AnalysisKind.TransferFunction ? [.. TransferRow.Values(plot)] : [.. plot.Vectors.Select(v => new ValueRow(v.Name, Format(v)))];
+        }
+        else if (plot.Kind == AnalysisKind.TransferFunction)
+        {
+            TransferRows = [.. plot.Steps.Select(s => TransferRow.Of(plot, s))];
         }
     }
 
@@ -69,6 +73,9 @@ public sealed partial class PlotViewModel : ObservableObject
     public ObservableCollection<VectorItemViewModel> Legend { get; } = [];
 
     public IReadOnlyList<ValueRow> Rows { get; } = [];
+
+    /// <summary>The values of each step of a transfer function; empty when not stepped.</summary>
+    public IReadOnlyList<TransferRow> TransferRows { get; } = [];
 
     /// <summary>The runs of a stepped analysis, to choose which are drawn; empty when not stepped.</summary>
     public IReadOnlyList<StepItemViewModel> Steps { get; private set; } = [];
@@ -207,10 +214,10 @@ public sealed partial class PlotViewModel : ObservableObject
     /// <summary>A vector by the name the user sees or the simulator's, or an expression by its text; what a layout names.</summary>
     public VectorItemViewModel? FindSaved(string name) => FindForUserItem(name) ?? Find(name);
 
-    /// <summary>Plots the output node when the result has one: <c>V(out)</c>, or the noise there.</summary>
+    /// <summary>Plots the output node when the result has one: <c>V(out)</c>, or the noise there; the gain of a transfer function.</summary>
     public void PlotDefault()
     {
-        if (HasScale && Find(NoiseSummary.OutputOf(Plot)?.Name ?? "V(out)") is { } output)
+        if (HasScale && Find(Plot.Kind == AnalysisKind.TransferFunction ? TransferFunctionVectors.Gain : NoiseSummary.OutputOf(Plot)?.Name ?? "V(out)") is { } output)
         {
             output.IsPlotted = true;
         }

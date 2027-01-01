@@ -54,6 +54,14 @@ public static class NetlistNames
         return vector;
     }
 
+    /// <summary>Why the output of a transfer function is not in the circuit; null when it is, or when its form is wrong, which the profile reports.</summary>
+    public static string? TransferFunctionProblem(NetlistDocument document, TransferFunction tf) =>
+        tf.OutputSource is { } source
+            ? FindElement(document, source) is { } element && element.Definition.SpicePrefix.Equals("V", StringComparison.OrdinalIgnoreCase) ? null
+                : $"The output {tf.Output} of the transfer function is not the current of a voltage source at the top level of this circuit."
+            : Noise.Nets(tf.Output) is not null && MapVector(document, tf.Output) is null ? $"The output {tf.Output} of the transfer function does not name a net of this circuit."
+            : null;
+
     /// <summary>
     /// A vector of the profile's results in netlist names. Noise results have the names of parts where others have those of
     /// nets: <c>V(R1)</c> is what R1 adds to the output noise.

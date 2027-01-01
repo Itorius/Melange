@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Melange.Analysis;
 using Melange.Core;
 using Melange.IO.Json;
 using Melange.Core.Geometry;
@@ -32,6 +33,17 @@ public sealed class DefinitionFilesTests : IDisposable
     private static ProjectModel Diode(string text = ".model DX D(IS=1f)") => new("DX", text);
 
     private static int Version(string file) => (int)JsonNode.Parse(File.ReadAllText(file))!["version"]!;
+
+    [Fact]
+    public void Only_a_project_with_a_transfer_function_is_written_as_version_4()
+    {
+        ProjectStore.Save(Make() with { Profiles = [new("a", new OperatingPoint())] }, ProjectFile);
+        Assert.Equal(1, Version(ProjectFile));
+
+        ProjectStore.Save(Make() with { Profiles = [new("a", new TransferFunction("V(out)", "V1"))] }, ProjectFile);
+        Assert.Equal(4, Version(ProjectFile));
+        Assert.Empty(ProjectStore.Load(ProjectFile).Diagnostics);
+    }
 
     [Fact]
     public void Parameters_and_models_round_trip()

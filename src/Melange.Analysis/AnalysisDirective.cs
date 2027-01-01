@@ -4,13 +4,13 @@ using Melange.Core.Units;
 namespace Melange.Analysis;
 
 /// <summary>
-/// Reads an analysis card typed as a SPICE directive (<c>.op</c>, <c>.dc</c>, <c>.ac</c>, <c>.tran</c>, <c>.noise</c>) into an
+/// Reads an analysis card typed as a SPICE directive (<c>.op</c>, <c>.dc</c>, <c>.ac</c>, <c>.tran</c>, <c>.noise</c>, <c>.tf</c>) into an
 /// analysis, so a directive placed on the sheet can become a profile. Values use SPICE's notation, where
 /// <c>M</c> is milli, because the directive was written for the simulator.
 /// </summary>
 public static class AnalysisDirective
 {
-    private static readonly string[] Cards = [".op", ".dc", ".ac", ".tran", ".noise"];
+    private static readonly string[] Cards = [".op", ".dc", ".ac", ".tran", ".noise", ".tf"];
 
     /// <summary>Whether the line starts with one of the analysis cards this class reads.</summary>
     public static bool IsAnalysisCard(string line)
@@ -99,6 +99,19 @@ public static class AnalysisDirective
 
                 return FrequencySweep(settings[1..], ref reason) is var (type, count, first, last) ? new Noise(output, settings[0], type, count, first, last) : null;
 
+            case ".tf":
+                // As above, the output may have spaces.
+                var end = line.IndexOf(')', StringComparison.Ordinal);
+                var wanted = end < 0 ? "" : string.Concat(line[..(end + 1)].Trim()[".tf".Length..].Where(c => !char.IsWhiteSpace(c)));
+                var input = line[(end + 1)..].Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+                if (!TransferFunction.IsOutput(wanted) || input.Length != 1)
+                {
+                    reason = ".tf needs an output such as V(out) or I(V2), and an input source.";
+                    return null;
+                }
+
+                return new TransferFunction(wanted, input[0]);
+
             case ".tran":
                 var uic = false;
                 var startup = false;
@@ -143,7 +156,7 @@ public static class AnalysisDirective
                 };
 
             default:
-                reason = "This is not an .op, .dc, .ac, .tran or .noise directive.";
+                reason = "This is not an .op, .dc, .ac, .tran, .noise or .tf directive.";
                 return null;
         }
     }
@@ -161,12 +174,13 @@ public static class AnalysisDirective
         return analysis;
     }
 
-    /// <summary>A profile name for the analysis: "Transient", "AC", "Noise", "DC sweep" or "Operating point".</summary>
+    /// <summary>A profile name for the analysis: "Transient", "AC", "Noise", "Transfer function", "DC sweep" or "Operating point".</summary>
     public static string DefaultProfileName(SimulationAnalysis analysis) => analysis switch
     {
         Tran => "Transient",
         Ac => "AC",
         Noise => "Noise",
+        TransferFunction => "Transfer function",
         DcSweep => "DC sweep",
         _ => "Operating point",
     };

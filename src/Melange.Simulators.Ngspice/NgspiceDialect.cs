@@ -81,6 +81,18 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
                 }
 
                 break;
+            case TransferFunction tf:
+                if (FindElement(document, tf.Source) is not { } driven || !IsSource(driven))
+                {
+                    diagnostics.Add(Diagnostic.Error(NgspiceCodes.UnknownTransferFunctionSource, $"The input {tf.Source} of the transfer function is not a voltage or current source in this circuit."));
+                }
+
+                if (TransferFunctionProblem(document, tf) is { } problem)
+                {
+                    diagnostics.Add(Diagnostic.Error(NgspiceCodes.UnknownTransferFunctionOutput, problem));
+                }
+
+                break;
             case var other:
                 diagnostics.Add(Diagnostic.Error(NgspiceCodes.UnsupportedAnalysis, $"ngspice netlists cannot express {other.GetType().Name}."));
                 break;
@@ -105,7 +117,7 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
         diagnostics.AddRange(directives.Values.SelectMany(d => d.Diagnostics));
 
         var signals = new NgspiceSignals(document);
-        foreach (var save in SavesOf(document, directives).Where(s => profile.Analysis is not Noise && signals.Find(s) is null))
+        foreach (var save in SavesOf(document, directives).Where(s => profile.Analysis is not { HasSignals: false } && signals.Find(s) is null))
         {
             diagnostics.Add(Diagnostic.Warning(NgspiceCodes.UnknownSave, $"The saved vector {save} does not name a node of this circuit or a current ngspice can give."));
         }
@@ -133,7 +145,7 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
         var measurements = MeasurementsOf(document, directives).ToList();
         var signals = new NgspiceSignals(document);
         var saved = SavesOf(document, directives).ToList();
-        var toSave = saved.Count == 0 || analysis is Noise
+        var toSave = saved.Count == 0 || analysis is { HasSignals: false }
             ? null
             : saved.Concat(measurements.SelectMany(MeasurementCards.Vectors)).Select(signals.Find).OfType<NgspiceSignal>().ToList();
         var ammeters = toSave?.SelectMany(s => s.Ammeters).ToHashSet();
@@ -306,7 +318,7 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
                 AddParallel();
             }
 
-            if (analysis is not Noise)
+            if (analysis is not { HasSignals: false })
             {
                 foreach (var (i, kind) in NgspiceSignals.AmmetersOf(element).Index())
                 {
@@ -429,6 +441,7 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
 
         // The 1 at the end asks for what each part adds.
         Noise noise => $".noise {MapVector(document, noise.Output) ?? noise.Output} {FindElement(document, noise.Source)?.Name ?? noise.Source} {Frequencies(noise.Sweep, noise.Points, noise.Start, noise.Stop)} 1",
+        TransferFunction tf => $".tf {NodePathsIn(MapVector(document, tf.Output) ?? tf.Output)} {FindElement(document, tf.Source)?.Name ?? tf.Source}",
         Tran tran => TranLine(tran),
         _ => null,
     };
@@ -466,6 +479,9 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
         };
         return $"{type} {points.ToString(CultureInfo.InvariantCulture)} {Spice(start.Value)} {Spice(stop.Value)}";
     }
+
+    /// <summary>A voltage with the names of nets in blocks as ngspice writes them: <c>V(x1.out)</c>.</summary>
+    private static string NodePathsIn(string vector) => vector.Contains(SourceMap.PathSeparator, StringComparison.Ordinal) ? $"V({NgspiceSignals.NodePath(vector[2..^1])})" : vector;
 
     private static string Spice(double value) => EngineeringNotation.FormatSpice(value);
 

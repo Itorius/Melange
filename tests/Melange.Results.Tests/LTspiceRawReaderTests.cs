@@ -174,8 +174,11 @@ public class LTspiceRawReaderTests
         var plot = Assert.Single(data.Plots);
         Assert.Equal(AnalysisKind.TransferFunction, plot.Kind);
         Assert.Null(plot.Scale);
-        Assert.Equal(2.0 / 3, plot.Find("transfer_function")![0], 9); // 2k / (1k + 2k)
-        Assert.Equal(3000, plot.Find("V1#input_impedance")![0], 3);
+        Assert.Equal(["gain", "Rin", "Rout"], plot.Vectors.Select(v => v.Name));
+        Assert.Equal(["", "Ω", "Ω"], plot.Vectors.Select(v => v.Unit));
+        Assert.Equal(2.0 / 3, plot.Find("gain")![0], 9); // 2k / (1k + 2k)
+        Assert.Equal(3000, plot.Find("Rin")![0], 3);
+        Assert.Equal(2000.0 / 3, plot.Find("Rout")![0], 3);
     }
 
     [Fact]

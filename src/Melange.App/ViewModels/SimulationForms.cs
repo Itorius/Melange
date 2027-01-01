@@ -81,9 +81,10 @@ public sealed class AnalysisFormViewModel : FormViewModel
     public const string DcType = "DC sweep";
     public const string AcType = "AC";
     public const string NoiseType = "Noise";
+    public const string TransferFunctionType = "Transfer function";
     public const string TranType = "Transient";
 
-    public static IReadOnlyList<string> Types { get; } = [TranType, AcType, NoiseType, DcType, OperatingPointType];
+    public static IReadOnlyList<string> Types { get; } = [TranType, AcType, NoiseType, DcType, OperatingPointType, TransferFunctionType];
 
     private static readonly string[] AcSweeps = ["Decade", "Octave", "Linear", "List"];
 
@@ -106,6 +107,10 @@ public sealed class AnalysisFormViewModel : FormViewModel
                 Remember("output", noise.Output);
                 Remember("input", noise.Source);
                 RememberFrequencies(noise.Sweep, noise.Points, noise.Start, noise.Stop, noise.Frequencies);
+                break;
+            case TransferFunction tf:
+                Remember("tfoutput", tf.Output);
+                Remember("input", tf.Source);
                 break;
             case DcSweep dc:
                 Remember("source", dc.Source);
@@ -138,6 +143,7 @@ public sealed class AnalysisFormViewModel : FormViewModel
         Tran => TranType,
         Ac => AcType,
         Noise => NoiseType,
+        TransferFunction => TransferFunctionType,
         DcSweep => DcType,
         _ => OperatingPointType,
     };
@@ -163,6 +169,7 @@ public sealed class AnalysisFormViewModel : FormViewModel
             AcType => new Ac((AcSweepType)Array.IndexOf(AcSweeps, Text("sweep")), (int)Number("points"), new Frequency(Number("fstart")), new Frequency(Number("fstop"))),
             NoiseType when IsList => Noise.List(Text("output"), Text("input"), Frequencies),
             NoiseType => new Noise(Text("output"), Text("input"), (AcSweepType)Array.IndexOf(AcSweeps, Text("sweep")), (int)Number("points"), new Frequency(Number("fstart")), new Frequency(Number("fstop"))),
+            TransferFunctionType => new TransferFunction(Text("tfoutput"), Text("input")),
             DcType => new DcSweep(Text("source"), Number("dcstart"), Number("dcstop"), Number("increment")),
             _ => new OperatingPoint(),
         };
@@ -232,6 +239,11 @@ public sealed class AnalysisFormViewModel : FormViewModel
                 new FieldViewModel("output", "Output", FieldKind.Text, TextOf("output", "V(out)"), hint: "Where to measure the noise: V(out), or V(a,b) between two nets") { Signal = SignalUse.Voltage },
                 new FieldViewModel("input", "Input source", FieldKind.Text, TextOf("input", TextOf("source", "V1")), hint: "The source the noise is referred to, such as V1") { Signal = SignalUse.Source },
                 .. FrequencySweep(),
+            ],
+            TransferFunctionType =>
+            [
+                new FieldViewModel("tfoutput", "Output", FieldKind.Text, TextOf("tfoutput", TextOf("output", "V(out)")), hint: "A voltage, V(out) or V(a,b), or the current of a voltage source, I(V2)") { Signal = SignalUse.Output },
+                new FieldViewModel("input", "Input source", FieldKind.Text, TextOf("input", TextOf("source", "V1")), hint: "The source that drives the circuit, such as V1") { Signal = SignalUse.Source },
             ],
             DcType =>
             [

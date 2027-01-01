@@ -12,6 +12,12 @@ public abstract record SimulationAnalysis
     {
     }
 
+    /// <summary>
+    /// Whether the results are the voltages and currents of the circuit, which a profile can choose from to save. Others, such as a
+    /// noise analysis, have results of their own.
+    /// </summary>
+    public virtual bool HasSignals => true;
+
     /// <summary>Checks the settings; an empty result means the analysis can be netlisted.</summary>
     public IReadOnlyList<Diagnostic> Validate()
     {

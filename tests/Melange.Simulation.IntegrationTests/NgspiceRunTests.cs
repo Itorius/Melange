@@ -282,6 +282,36 @@ public sealed class NgspiceRunTests : IDisposable
     }
 
     [Fact]
+    public async Task A_transfer_function_gives_the_gain_and_the_resistances_of_a_divider()
+    {
+        Part("voltage", "V1", "in", "0", ("value", "10"));
+        Part("resistor", "R1", "in", "out", ("value", "1k"));
+        Part("resistor", "R2", "out", "0", ("value", "3k"));
+
+        using var data = await ResultsAsync(new TransferFunction("V(out)", "V1"));
+
+        var plot = Assert.Single(data.Plots);
+        Assert.Null(plot.Scale);
+        Assert.Equal([0.75, 4000, 750], plot.Vectors.Select(v => Math.Round(v[0], 6)));
+    }
+
+    [Fact]
+    public async Task A_transfer_function_to_a_current_is_a_conductance_for_each_step()
+    {
+        Part("voltage", "V1", "in", "0", ("value", "1"));
+        Part("resistor", "R1", "in", "out", ("value", "{R}"));
+        Part("voltage", "V2", "out", "0", ("value", "0"));
+
+        using var data = Results(await RunAsync(new SimulationProfile("p", new TransferFunction("I(V2)", "V1")) { Sweeps = [ParameterSweep.List(SweepTargetKind.Parameter, "R", [1e3, 2e3])] }));
+
+        var plot = Assert.Single(data.Plots);
+        Assert.Equal([1e3, 2e3], plot.Steps.Select(s => s.Parameters["R"]));
+        Assert.Equal("S", plot.Find("gain")!.Unit);
+        Assert.Equal([1e-3, 0.5e-3], plot.Find("gain")!.ToArray().Select(v => Math.Round(v, 9)));
+        Assert.Equal([1e3, 2e3], plot.Find("Rin")!.ToArray().Select(v => Math.Round(v, 3)));
+    }
+
+    [Fact]
     public async Task Points_after_each_other_are_where_LTspice_has_them()
     {
         Part("voltage", "V1", "a", "0", ("value", "PWL(0 0 +1m 1 +1m 1 +{t} 0)"));

@@ -266,6 +266,18 @@ public sealed class LTspiceProfileTests : IDisposable
     }
 
     [Fact]
+    public async Task A_transfer_function_gives_the_resistances_of_each_step()
+    {
+        var (result, _) = await RunAsync(Project(new SimulationProfile("Gain", new TransferFunction("V(out)", "V1")) { Sweeps = [Sweep] }), "Gain");
+
+        using var dataset = result.Dataset!;
+        var plot = Assert.Single(dataset.Plots);
+        Assert.Equal(Resistances.Length, plot.Steps.Count);
+        Assert.All(plot.Find("gain")!.ToArray(), gain => Assert.Equal(1, gain, 3));
+        Assert.Equal(Resistances, plot.Find("Rout")!.ToArray().Select(r => Math.Round(r, 1)));
+    }
+
+    [Fact]
     public async Task Stepped_transient_measures_the_rise_time_of_each_step()
     {
         var profile = new SimulationProfile("Transient", new Tran(new Time(5e-3)))

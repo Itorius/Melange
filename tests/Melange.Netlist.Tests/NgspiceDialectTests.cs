@@ -169,6 +169,9 @@ public class NgspiceDialectTests
         { new("s", new DcSweep("R1", 0, 1, 0.1)), NgspiceCodes.UnknownSweepSource },
         { new("s", new Noise("V(in)", "R1", AcSweepType.Decade, 5, new Frequency(1), new Frequency(10))), NgspiceCodes.UnknownNoiseSource },
         { new("s", new Noise("V(x)", "V1", AcSweepType.Decade, 5, new Frequency(1), new Frequency(10))), NgspiceCodes.UnknownNoiseOutput },
+        { new("s", new TransferFunction("V(in)", "R1")), NgspiceCodes.UnknownTransferFunctionSource },
+        { new("s", new TransferFunction("V(x)", "V1")), NgspiceCodes.UnknownTransferFunctionOutput },
+        { new("s", new TransferFunction("I(R1)", "V1")), NgspiceCodes.UnknownTransferFunctionOutput },
         { Bias with { Sweeps = [ParameterSweep.Linear(SweepTargetKind.Source, "R1", 1, 2, 1)] }, NgspiceCodes.UnknownStepSource },
         { Bias with { Sweeps = [ParameterSweep.Linear(SweepTargetKind.Parameter, "a", 1, 1000, 1), ParameterSweep.Linear(SweepTargetKind.Parameter, "b", 1, 1000, 1)] }, NgspiceCodes.UnsupportedSweep },
     };

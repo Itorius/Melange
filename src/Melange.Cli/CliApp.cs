@@ -297,13 +297,17 @@ public static class CliApp
                     output.WriteLine($"{plot.Name}: {plot.PointCount} points{(plot.IsStepped ? $" in {plot.Steps.Count} steps" : "")}");
                     foreach (var vector in ResultsService.ListVectors(plot))
                     {
-                        output.WriteLine($"  {vector.Name,-24} {vector.Kind.ToString().ToLowerInvariant(),-9} {vector.Unit,-2} {(vector.IsComplex ? "complex" : "")}".TrimEnd());
+                        output.WriteLine($"  {vector.Name,-24} {vector.Kind.ToString().ToLowerInvariant(),-9} {vector.Unit,-2} {(vector.IsComplex ? "complex" : Value(plot, vector.Name))}".TrimEnd());
                     }
                 }
             }
         }
 
         return result.Outcome.Succeeded && result.Dataset is not null ? Success : Failure;
+
+        // An operating point and a transfer function are values, not curves.
+        static string Value(Plot plot, string name) =>
+            plot is { Scale: null, PointCount: 1 } && plot.Find(name) is { } vector ? vector[0].ToString("G6", CultureInfo.InvariantCulture) : "";
     }
 
     private static async Task<int> OptimizeAsync(Arguments arguments, TextWriter output, TextWriter error, CancellationToken cancellationToken)

@@ -152,6 +152,7 @@ internal sealed partial record NgspiceDirective(string Text)
         Ac => "ac",
         Tran => "tran",
         Noise => "noise",
+        TransferFunction => "tf",
         _ => null,
     };
 }

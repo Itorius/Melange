@@ -105,10 +105,41 @@ public class AnalysisDirectiveTests
     }
 
     [Theory]
-    [InlineData(".tf V(out) V1")]
+    [InlineData(".tf V(out) V1", "V(out)")]
+    [InlineData(" .TF V( a, b ) V1", "V(a,b)")]
+    [InlineData(".tf I(V2) V1", "I(V2)")]
+    public void Transfer_function(string line, string output)
+    {
+        Assert.True(AnalysisDirective.IsAnalysisCard(line));
+        Assert.Equal(new TransferFunction(output, "V1"), AnalysisDirective.Parse(line, out var reason));
+        Assert.Null(reason);
+    }
+
+    [Theory]
+    [InlineData(".tf V(out)")]
+    [InlineData(".tf out V1")]
+    [InlineData(".tf I(V1,V2) V1")]
+    [InlineData(".tf V(out) V1 V2")]
+    public void A_transfer_function_that_does_not_read_gives_a_reason(string line)
+    {
+        Assert.Null(AnalysisDirective.Parse(line, out var reason));
+        Assert.Contains(".tf needs", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_transfer_function_needs_an_output_and_a_source_and_has_nothing_to_measure()
+    {
+        Assert.Empty(new TransferFunction("V(a,b)", "I1").Validate());
+        Assert.Equal([AnalysisCodes.TransferFunctionOutput, AnalysisCodes.TransferFunctionSource], new TransferFunction("Ic(Q1)", " ").Validate().Select(d => d.Code));
+        var profile = new SimulationProfile("p", new TransferFunction("V(out)", "V1")) { Measurements = [new ValueAtMeasurement("m", "V(out)")] };
+        Assert.Equal(AnalysisCodes.MeasurementAnalysis, Assert.Single(profile.Validate()).Code);
+    }
+
+    [Theory]
+    [InlineData(".pz in 0 out 0 vol pz")]
     [InlineData(".model D1 D")]
     [InlineData("* .tran 1m")]
-    public void Only_op_dc_ac_tran_and_noise_are_analysis_cards(string line)
+    public void Other_lines_are_no_analysis_cards(string line)
     {
         Assert.False(AnalysisDirective.IsAnalysisCard(line));
     }

@@ -23,7 +23,7 @@ internal sealed class ResultTools(ToolContext context)
     private const string SignalHelp = "Signals such as V(out) or I(R1), or formulas such as V(out)/V(in).";
 
     [McpServerTool(Name = "list_vectors", Title = "List result vectors", ReadOnly = true, OpenWorld = false)]
-    [Description("What a run's results have: plots with their axis, steps and vectors, and the values of the profile's measurements. For an operating point, also the values.")]
+    [Description("What a run's results have: plots with their axis, steps and vectors, and the values of the profile's measurements. For an operating point or a transfer function, also the values.")]
     public string ListVectors(
         [Description(RunHelp)] string? run = null,
         [Description("Only vectors whose name contains this.")] string? filter = null)

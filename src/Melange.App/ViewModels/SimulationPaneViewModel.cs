@@ -136,6 +136,9 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
 
     public bool CanAddSweep => Sweeps.Count < SimulationProfile.MaxSweeps;
 
+    /// <summary>Whether the picked profile has results to take measurements from; those of a transfer function are values already.</summary>
+    public bool CanMeasure => _shown?.Analysis is not TransferFunction;
+
     /// <summary>Problems with the picked profile as a whole, such as two measurements with one name.</summary>
     public ObservableCollection<string> Problems { get; } = [];
 
@@ -152,6 +155,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
             AnalysisFormViewModel.AcType => new Ac(AcSweepType.Decade, 100, new Frequency(1), new Frequency(1e6)),
             AnalysisFormViewModel.NoiseType => new Noise("V(out)", FirstSource() ?? "V1", AcSweepType.Decade, 100, new Frequency(10), new Frequency(100e3)),
             AnalysisFormViewModel.DcType => new DcSweep(FirstSource() ?? "V1", 0, 5, 0.1),
+            AnalysisFormViewModel.TransferFunctionType => new TransferFunction("V(out)", FirstSource() ?? "V1"),
             AnalysisFormViewModel.OperatingPointType => new OperatingPoint(),
             _ => new Tran(new Time(10e-3)),
         };
@@ -506,6 +510,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
                 Tran t => $"Transient, {Show(t.Stop.Value, Unit.Second)}",
                 Ac ac => $"AC, {Frequencies(ac.Sweep, ac.Start, ac.Stop, ac.Frequencies.Count())}",
                 Noise n => $"Noise at {n.Output}, {Frequencies(n.Sweep, n.Start, n.Stop, n.Frequencies.Count())}",
+                TransferFunction tf => $"Transfer function from {tf.Source} to {tf.Output}",
                 DcSweep dc => $"DC sweep of {dc.Source}, {Show(dc.Start)} to {Show(dc.Stop)}",
                 _ => "Operating point",
             },
@@ -551,6 +556,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(CanAddSweep));
+        OnPropertyChanged(nameof(CanMeasure));
         OnPropertyChanged(nameof(LeavesOutRepeats));
     }
 }
