@@ -325,7 +325,7 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
 
             if (FunctionBlocks.IsBlock(element.Definition))
             {
-                text.Line(FunctionBlocks.ForNgspice(element), element.Origin);
+                text.Line(FunctionBlocks.ValueProblem(element) is { } wrong ? $"* {element.Name} not written: {wrong.Message}" : FunctionBlocks.ForNgspice(element), element.Origin);
                 return;
             }
 

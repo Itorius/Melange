@@ -149,6 +149,31 @@ public abstract class FunctionBlockRunTests(ISimulatorBackend backend) : IDispos
     }
 
     [Fact]
+    public async Task A_coefficient_may_be_a_parameter_that_is_0_in_one_step()
+    {
+        Part("voltage", "V1", ["in", "0"], ("value", "0"), ("ac", "1"));
+        Part("transfer", "A1", ["in", "out"], ("den", "1m {a}"));
+        Part("transfer", "A2", ["in", "second"], ("den", "{b} 1m {a}"));
+        Directive(".param a=1 b=1u");
+
+        var plot = await RunAsync(new Ac(AcSweepType.Decade, 5, new Frequency(1), new Frequency(1e4)), new ParameterSweep(SweepTargetKind.Parameter, "a", SweepSpacing.List) { Values = [0, 1, 100] });
+
+        Assert.Equal(3, plot.Steps.Count);
+        foreach (var step in plot.Steps)
+        {
+            for (var p = step.Start; p < step.Start + step.Count; p++)
+            {
+                var (s, a) = (new Complex(0, 2 * Math.PI * plot.Scale![p]), step.Parameters["a"]);
+                Is("out", 1 / ((1e-3 * s) + a));
+                Is("second", 1 / ((1e-6 * s * s) + (1e-3 * s) + a));
+
+                void Is(string signal, Complex expected) =>
+                    Assert.True(Complex.Abs(plot.Find($"V({signal})")!.GetComplex(p) - expected) <= 1e-4 * Complex.Abs(expected), $"V({signal}) at {plot.Scale[p]} Hz with a={a} is {plot.Find($"V({signal})")!.GetComplex(p)}, not {expected}");
+            }
+        }
+    }
+
+    [Fact]
     public async Task Blocks_follow_a_step_in_time()
     {
         Part("voltage", "V1", ["in", "0"], ("value", "PULSE(0 1 1m 1u 1u 1 2)"));

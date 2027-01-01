@@ -49,7 +49,14 @@ public static class FunctionBlocks
             : Diagnostic.Error(NeedsNgspiceCode, $"{element.Designator} is {what}, which LTspice cannot run. Choose ngspice as the simulator.").For(element.Origin.Object);
     }
 
-    /// <summary>Values that are valid one by one but not together. Expressions in braces are not known here.</summary>
+    /// <summary>Why a block cannot be written for any simulator; null when it can, and for other parts. Elaboration reports it.</summary>
+    public static Diagnostic? ValueProblem(NetlistElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return Problems(element.Definition, element.Designator, element.Properties, element.Origin.Object).FirstOrDefault();
+    }
+
+    /// <summary>Values that are valid one by one but not together. The value of an expression in braces is not known here, but that it is there is.</summary>
     public static IEnumerable<Diagnostic> Problems(ComponentDefinition definition, string designator, IReadOnlyDictionary<string, string> properties, ObjectId id)
     {
         ArgumentNullException.ThrowIfNull(definition);
@@ -108,6 +115,11 @@ public static class FunctionBlocks
                 }
             }
 
+            else if (definition == FunctionBlockParts.Integrator && (Number("ic") < Number("min") || Number("ic") > Number("max")))
+            {
+                yield return "the initial value has to be between the lowest and the highest output.";
+            }
+
             foreach (var (low, high) in new[] { ("min", "max"), ("lower", "upper") })
             {
                 if (Number(low) >= Number(high))
@@ -121,7 +133,7 @@ public static class FunctionBlocks
 
         // Null when a value does not read, which is reported elsewhere.
         List<Term>? List(string name) =>
-            definition.ValueOf(name, properties) is { } value && NumberLists.Split(value) is { Count: > 0 } words && words.TrueForAll(w => EngineeringNotation.TryParse(w, out _, out _))
+            definition.ValueOf(name, properties) is { } value && NumberLists.Split(value) is { Count: > 0 } words && words.TrueForAll(w => w.StartsWith('{') || EngineeringNotation.TryParse(w, out _, out _))
                 ? Terms(definition.SpiceText(name, value)) : null;
     }
 
@@ -247,8 +259,7 @@ public static class FunctionBlocks
         }
 
         var order = den.Count - 1;
-        var lowest = den.FindIndex(c => !c.IsZero);
-        var time = lowest == order ? new Term(1) : (den[order] / den[lowest]).Root(order - lowest);
+        var time = TimeOf(den);
         var gain = Term.Parse(Text(element, "gain")!);
         var (input, output) = (element.Nodes[0], element.Nodes[1]);
         List<string> lines = [.. Voltage(element, (Scaled(num, order) * gain, input), (order > 0 ? new Term(1) : new Term(0), State(1)))];
@@ -268,6 +279,23 @@ public static class FunctionBlocks
             power >= coefficients.Count ? new Term(0) : coefficients[power] * time.Power(order - power) / den[order];
 
         string State(int k) => Name(k.ToString(CultureInfo.InvariantCulture), element);
+    }
+
+    /// <summary>
+    /// The time that the coefficients of a denominator, the lowest power first, amount to. It only has to be of the right size. An
+    /// expression may turn out to be 0, so it is not divided by: with it the time is at most 1 s.
+    /// </summary>
+    private static Term TimeOf(List<Term> den)
+    {
+        var (order, highest) = (den.Count - 1, den[^1]);
+        if (den.FindIndex(0, order, c => c.Number is { } n && n != 0) is >= 0 and var known)
+        {
+            return (highest / den[known]).Root(order - known);
+        }
+
+        return den.FindIndex(0, order, c => c.Number is null) is >= 0 and var unknown
+            ? (highest.Size / (highest.Size + den[unknown].Size)).Root(order - unknown)
+            : new Term(1);
     }
 
     /// <summary>The output as a sum of voltages, each with a gain: one source for each, on top of each other.</summary>
@@ -319,6 +347,8 @@ public static class FunctionBlocks
         public static Term operator -(Term a, double b) => a - new Term(b);
 
         public static Term operator *(Term a, double b) => a * new Term(b);
+
+        public Term Size => Number is { } number ? new Term(Math.Abs(number)) : new Term(null, $"abs({Expression})");
 
         public Term Power(int exponent) => exponent == 0 ? new Term(1) : exponent == 1 ? this
             : Number is { } number ? new Term(Math.Pow(number, exponent))

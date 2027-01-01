@@ -235,7 +235,7 @@ public sealed partial class LTspiceDialect : INetlistDialect
 
                 // Value problems were reported by elaboration; only what depends on the dialect is new here.
                 diagnostics.AddRange(line.Diagnostics.Where(d => d.Code == LibraryCodes.UnusedParameter));
-                if (FunctionBlocks.LTspiceProblem(element) is { } problem)
+                if ((FunctionBlocks.LTspiceProblem(element) ?? FunctionBlocks.ValueProblem(element)) is { } problem)
                 {
                     text.Line($"* {element.Name} not written: {problem.Message}", element.Origin);
                 }

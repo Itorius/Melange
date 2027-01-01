@@ -99,6 +99,11 @@ public class FunctionBlockTests
     [InlineData("transfer", "num", "1 0 0", "a higher power of s (s^2) than the denominator (s^1)")]
     [InlineData("transfer", "den", "0 1", "starts with 0")]
     [InlineData("transfer", "den", "0 0", "the denominator is 0")]
+    [InlineData("transfer", "num", "{a} 1 1", "a higher power of s (s^2) than the denominator (s^1)")]
+    [InlineData("transfer", "den", "0 {a}", "starts with 0")]
+    [InlineData("table", "x", "0 1 {k}", "3 inputs but 2 outputs")]
+    [InlineData("integrator", "min", "1", "the initial value has to be between")]
+    [InlineData("integrator", "max", "-1", "the initial value has to be between")]
     [InlineData("table", "x", "0 1 2", "3 inputs but 2 outputs")]
     [InlineData("table", "x", "1 1m", "1m comes after 1")]
     [InlineData("limiter", "min", "2", "the lowest output has to be below the highest output")]
@@ -108,7 +113,8 @@ public class FunctionBlockTests
     {
         var circuit = With(block, [(parameter, value)], out var part).Document();
 
-        var elaborated = Assert.Single(new Elaborator(ComponentCatalog.Basic).Elaborate(circuit, Profile, "Bad").Diagnostics);
+        var result = new Elaborator(ComponentCatalog.Basic).Elaborate(circuit, Profile, "Bad");
+        var elaborated = Assert.Single(result.Diagnostics);
         var check = Assert.Single(DesignChecks.Run(circuit, ComponentCatalog.Basic).Diagnostics);
 
         foreach (var problem in new[] { elaborated, check })
@@ -116,6 +122,12 @@ public class FunctionBlockTests
             Assert.Equal((FunctionBlocks.ValueCode, DiagnosticSeverity.Error), (problem.Code, problem.Severity));
             Assert.Equal([part.Id], problem.Objects);
             Assert.Contains(message, problem.Message, StringComparison.Ordinal);
+        }
+
+        // The netlist is written all the same, to look at.
+        foreach (var dialect in new INetlistDialect[] { new LTspiceDialect(), new NgspiceDialect() })
+        {
+            Assert.Contains("\n* A1 not written: ", dialect.Write(result.Document).Text, StringComparison.Ordinal);
         }
     }
 
