@@ -504,5 +504,66 @@
    "ic": "0.00965018",
    "vbe": "0.719115"
   }
+ },
+ "Resistance of the diode": {
+  "outcome": "Succeeded",
+  "steps": 3,
+  "sampled": [
+   {
+    "step": 0,
+    "parameters": {
+     "id": 9.999999999999999E-05
+    },
+    "at": "",
+    "signals": {
+     "gain": {
+      "values": "466.045"
+     },
+     "rin": {
+      "values": "466.045"
+     },
+     "rout": {
+      "values": "466.045"
+     }
+    }
+   },
+   {
+    "step": 1,
+    "parameters": {
+     "id": 0.001
+    },
+    "at": "",
+    "signals": {
+     "gain": {
+      "values": "47.0567"
+     },
+     "rin": {
+      "values": "47.0567"
+     },
+     "rout": {
+      "values": "47.0567"
+     }
+    }
+   },
+   {
+    "step": 2,
+    "parameters": {
+     "id": 0.01
+    },
+    "at": "",
+    "signals": {
+     "gain": {
+      "values": "5.15569"
+     },
+     "rin": {
+      "values": "5.15569"
+     },
+     "rout": {
+      "values": "5.15569"
+     }
+    }
+   }
+  ],
+  "measurements": {}
  }
 }
