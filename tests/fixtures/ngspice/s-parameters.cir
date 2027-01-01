@@ -1,0 +1,11 @@
+* 3 dB pad - Pad
+R1 in 0 292.4
+R2 out 0 292.4
+R3 in out {R}
+V1 in 0 0 portnum 1 z0 50
+V2 out 0 0 portnum 2 z0 50
+.sp dec 1 1meg 100meg 1
+.param R=17.615
+* stepped by Melange: R 17.615 100
+.param R=17.615
+.end

@@ -136,7 +136,10 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
 
     public bool CanAddSweep => Sweeps.Count < SimulationProfile.MaxSweeps;
 
-    /// <summary>Whether the picked profile has results to take measurements from; those of a transfer function are values already.</summary>
+    /// <summary>What a new measurement or goal is about.</summary>
+    private string DefaultSignal => _shown?.Analysis is SParameters ? "S21" : "V(out)";
+
+    /// <summary>Whether the picked profile has results to take measurements from; a transfer function has values already.</summary>
     public bool CanMeasure => _shown?.Analysis is not TransferFunction;
 
     /// <summary>Problems with the picked profile as a whole, such as two measurements with one name.</summary>
@@ -156,6 +159,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
             AnalysisFormViewModel.NoiseType => new Noise("V(out)", FirstSource() ?? "V1", AcSweepType.Decade, 100, new Frequency(10), new Frequency(100e3)),
             AnalysisFormViewModel.DcType => new DcSweep(FirstSource() ?? "V1", 0, 5, 0.1),
             AnalysisFormViewModel.TransferFunctionType => new TransferFunction("V(out)", FirstSource() ?? "V1"),
+            AnalysisFormViewModel.SParametersType => new SParameters(AcSweepType.Decade, 100, new Frequency(1e6), new Frequency(1e9)),
             AnalysisFormViewModel.OperatingPointType => new OperatingPoint(),
             _ => new Tran(new Time(10e-3)),
         };
@@ -244,6 +248,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
         {
             OperatingPoint => new ValueAtMeasurement(name, "V(out)"),
             Noise => new RangeMeasurement(name, RangeStatistic.Integral, "V(onoise)"),
+            SParameters => new RangeMeasurement(name, RangeStatistic.Max, DefaultSignal),
             _ => MeasurementFormViewModel.Default(name),
         };
         Commit(_shown with { Measurements = _shown.Measurements.Add(measurement) }, merge: false);
@@ -446,7 +451,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
 
             foreach (var measurement in profile.Measurements)
             {
-                var form = new MeasurementFormViewModel(measurement) { Signals = _signals };
+                var form = new MeasurementFormViewModel(measurement, DefaultSignal) { Signals = _signals };
                 form.OnChanged(FormChanged);
                 Measurements.Add(form);
             }
@@ -463,7 +468,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
 
             foreach (var goal in optimization.Goals)
             {
-                var form = new OptimizationGoalFormViewModel(goal) { Signals = _signals };
+                var form = new OptimizationGoalFormViewModel(goal, DefaultSignal) { Signals = _signals };
                 form.OnChanged(FormChanged);
                 Goals.Add(form);
             }
@@ -511,6 +516,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
                 Ac ac => $"AC, {Frequencies(ac.Sweep, ac.Start, ac.Stop, ac.Frequencies.Count())}",
                 Noise n => $"Noise at {n.Output}, {Frequencies(n.Sweep, n.Start, n.Stop, n.Frequencies.Count())}",
                 TransferFunction tf => $"Transfer function from {tf.Source} to {tf.Output}",
+                SParameters sp => $"S-parameters, {Frequencies(sp.Sweep, sp.Start, sp.Stop, 0)}",
                 DcSweep dc => $"DC sweep of {dc.Source}, {Show(dc.Start)} to {Show(dc.Stop)}",
                 _ => "Operating point",
             },

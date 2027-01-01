@@ -45,6 +45,9 @@ public static class CliApp
               blocks it needs in files beside it. The profile becomes its analysis (default: the active one).
           melange vectors <file.raw> [--names <a,b,...>] [--max-points <n>]
               Print vectors from a result file, sampled to at most n points per step (default 50).
+          melange touchstone <file.raw> [--output <file.s2p>] [--step <n>] [--overwrite]
+              Write the S-parameters of a result file as Touchstone (default: next to it, with its name). Of a
+              sweep, one step: the first, or the one --step names.
           melange mcp [--project <folder or project.mproj>] [--simulator-path <exe>]
               Serve the project to an AI agent over MCP on standard input and output, until the agent leaves.
               The agent can work only in that folder (default: the current one).
@@ -92,6 +95,7 @@ public static class CliApp
                 "import" => Import(arguments, output, error),
                 "export" => Export(arguments, output, error),
                 "vectors" => Vectors(arguments, output, error),
+                "touchstone" => WriteTouchstone(arguments, output, error),
                 "mcp" => await ServeAgentAsync(arguments, error, cancellationToken).ConfigureAwait(false),
                 _ => UsageError(error, $"Unknown command '{args[0]}'."),
             };
@@ -123,6 +127,7 @@ public static class CliApp
         ["import"] = new(StringComparer.OrdinalIgnoreCase) { "output" },
         ["export"] = new(StringComparer.OrdinalIgnoreCase) { "output", "profile", "overwrite" },
         ["vectors"] = new(StringComparer.OrdinalIgnoreCase) { "names", "max-points" },
+        ["touchstone"] = new(StringComparer.OrdinalIgnoreCase) { "output", "step", "overwrite" },
         ["mcp"] = new(StringComparer.OrdinalIgnoreCase) { "project", "simulator-path" },
     };
 
@@ -537,6 +542,57 @@ public static class CliApp
         }
 
         return Success;
+    }
+
+    private static int WriteTouchstone(Arguments arguments, TextWriter output, TextWriter error)
+    {
+        var path = arguments.Positional ?? throw new UsageException("Give a result file.");
+        var step = 1;
+        if (arguments.Option("step") is { } text && (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out step) || step < 1))
+        {
+            throw new UsageException($"'{text}' is not the number of a step; the first is 1.");
+        }
+
+        if (!File.Exists(path))
+        {
+            throw new FailureException($"{path} does not exist.");
+        }
+
+        try
+        {
+            using var dataset = ResultsService.Open(path, Simulators()) ?? throw new FailureException($"{path} is not a result file any supported simulator writes.");
+            if (Touchstone.PlotOf(dataset) is not { } plot)
+            {
+                throw new FailureException($"{path} has no S-parameters.");
+            }
+
+            if (step > plot.Steps.Count)
+            {
+                throw new FailureException($"{path} has {plot.Steps.Count} {(plot.Steps.Count == 1 ? "step" : "steps")}.");
+            }
+
+            var file = Path.GetFullPath(arguments.Option("output") ?? Path.ChangeExtension(path, Touchstone.Extension(SParameterVectors.PortCount(plot))));
+            if (File.Exists(file) && !arguments.Has("overwrite"))
+            {
+                throw new FailureException($"{file} is there already. Replace it with --overwrite, or give another file with --output.");
+            }
+
+            if (dataset.PortImpedances.Count == 0)
+            {
+                error.WriteLine($"The impedance of the ports is not known, because the netlist is not next to the results; the file says {Touchstone.DefaultImpedance:0} ohm.");
+            }
+
+            var parameters = plot.Steps[step - 1].Parameters;
+            var title = dataset.Title.TrimStart('*', ' ');
+            string[] comments = parameters.Count == 0 ? [title] : [title, string.Join(' ', parameters.Select(p => $"{p.Key}={ResultsService.Format(p.Value)}"))];
+            OutputFile.Write(file, stream => Touchstone.Write(stream, dataset, step - 1, comments));
+            output.WriteLine(file);
+            return Success;
+        }
+        catch (Exception e) when (e is RawFormatException or IOException or UnauthorizedAccessException)
+        {
+            throw new FailureException($"{path} could not be exported: {e.Message}");
+        }
     }
 
     private static DocumentSession? OpenProject(Arguments arguments, TextWriter error)

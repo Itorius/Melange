@@ -706,7 +706,7 @@
   {
     "Name": "render_plot",
     "Title": "Draw plot",
-    "Description": "A picture of signals from a run. AC signals are drawn as magnitude over phase (a Bode plot), or in the complex plane (a Nyquist plot). Signals in up to three units get an axis each.",
+    "Description": "A picture of signals from a run. AC signals are drawn as magnitude over phase (a Bode plot), or in the complex plane (a Nyquist plot, and a Smith chart for S-parameters). Signals in up to three units get an axis each.",
     "InputSchema": {
       "type": "object",
       "properties": {
@@ -763,7 +763,7 @@
           "default": "png"
         },
         "nyquist": {
-          "description": "Draw AC signals as a Nyquist plot. from and to are then the lowest and highest frequency; a loop gain that is large at low frequencies hides what happens around -1 unless from leaves those out.",
+          "description": "Draw AC signals as a Nyquist plot, and S-parameters such as S11 as a Smith chart. from and to are then the lowest and highest frequency; a loop gain that is large at low frequencies hides what happens around -1 unless from leaves those out.",
           "type": "boolean",
           "default": false
         }
@@ -930,7 +930,7 @@
   {
     "Name": "search_library",
     "Title": "Search library",
-    "Description": "Finds parts to place: the built-in ones (melange-basic: resistor, capacitor, inductor, voltage, current, ground, diode, npn, pnp, nmos, pmos), those of the installed simulator and imported models. Gives each part's reference, pins and parameters.",
+    "Description": "Finds parts to place: the built-in ones (melange-basic: resistor, capacitor, inductor, voltage, current, rfport, ground, diode, npn, pnp, nmos, pmos), those of the installed simulator and imported models. Gives each part's reference, pins and parameters.",
     "InputSchema": {
       "type": "object",
       "properties": {
@@ -1084,7 +1084,7 @@
           "type": "string"
         },
         "analysis": {
-          "description": "The analysis, such as .tran 5m, .ac dec 20 1 1Meg, .dc V1 0 5 0.1, .noise V(out) V1 dec 20 1 1Meg, .tf V(out) V1 (gain, input and output resistance) or .op. Needed for a new profile. .ac needs a source with an ac value.",
+          "description": "The analysis, such as .tran 5m, .ac dec 20 1 1Meg, .dc V1 0 5 0.1, .noise V(out) V1 dec 20 1 1Meg, .tf V(out) V1 (gain, input and output resistance), .sp dec 20 1Meg 1G (S-parameters between melange-basic:rfport parts, only on ngspice; a 1 at the end adds the noise figure) or .op. Needed for a new profile. .ac needs a source with an ac value.",
           "type": [
             "string",
             "null"

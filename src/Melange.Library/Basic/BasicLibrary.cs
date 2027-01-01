@@ -86,6 +86,28 @@ public static class BasicLibrary
         "{name} {nodes} {value}")
     { Description = "Independent current source" };
 
+    /// <summary>
+    /// Where a circuit is driven and loaded for S-parameters. In any other analysis it is a voltage source with its impedance in series;
+    /// the plain template has the source alone, for a dialect that writes the impedance as a part.
+    /// </summary>
+    public static ComponentDefinition RfPort { get; } = new(
+        SourceId, "rfport", "V", SourcePins,
+        [
+            new("number", Required: true, Default: "1", Description: "The port's number for S-parameters: the ports of a circuit are 1, 2, and so on") { DisplayName = "Port number", IsWritten = false },
+            new("z0", Unit: Unit.Ohm, Required: true, Default: "50", Description: "The impedance of the port") { DisplayName = "Impedance" },
+            new("value", ParameterKind.SourceValue, Unit.Volt, Required: true, Default: "0", Description: "DC value, or a waveform, of the source behind the impedance; for other analyses, and as a bias") { DisplayName = "Source voltage" },
+            new("ac", ParameterKind.NumberList, Unit.Volt, Description: "AC magnitude and optional phase in degrees of the source behind the impedance, for AC analysis") { DisplayName = "AC magnitude and phase" },
+        ],
+        "{name} {nodes} {value}{?ac: AC {ac}}")
+    {
+        Description = "RF port for S-parameters: a signal with an impedance",
+        DialectTemplates = ImmutableDictionary.CreateRange(
+        [
+            KeyValuePair.Create("ltspice", SpiceTemplate.Parse("{name} {nodes} {value}{?ac: AC {ac}} Rser={z0}")),
+            KeyValuePair.Create("ngspice", SpiceTemplate.Parse("{name} {nodes} {value} portnum {number} z0 {z0}")),
+        ]),
+    };
+
     public static ComponentDefinition Ground { get; } = new(
         SourceId, "ground", "", [new("0", GridPoint.Origin)], [], "", ComponentKind.Ground)
     { Description = "Ground (node 0)" };
@@ -137,7 +159,7 @@ public static class BasicLibrary
         "{name} {nodes} {pin_S} {model}{?l: l={l}}{?w: w={w}}")
     { Description = "P-channel MOSFET (three-terminal)", ModelParameter = "model" };
 
-    public static IReadOnlyList<ComponentDefinition> All { get; } = [Resistor, Capacitor, Inductor, VoltageSource, CurrentSource, Ground, Diode, Npn, Pnp, Nmos, Pmos];
+    public static IReadOnlyList<ComponentDefinition> All { get; } = [Resistor, Capacitor, Inductor, VoltageSource, CurrentSource, RfPort, Ground, Diode, Npn, Pnp, Nmos, Pmos];
 
     public static ComponentDefinition? Find(string name) =>
         All.FirstOrDefault(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase));

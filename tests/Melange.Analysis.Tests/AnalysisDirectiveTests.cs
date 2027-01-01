@@ -135,6 +135,40 @@ public class AnalysisDirectiveTests
         Assert.Equal(AnalysisCodes.MeasurementAnalysis, Assert.Single(profile.Validate()).Code);
     }
 
+    [Fact]
+    public void S_parameters()
+    {
+        Assert.Equal(new SParameters(AcSweepType.Decade, 20, new Frequency(1e6), new Frequency(1e9)), AnalysisDirective.Parse(".sp dec 20 1Meg 1G", out _));
+        Assert.Equal(new SParameters(AcSweepType.Linear, 101, new Frequency(1e6), new Frequency(2e6), Noise: true), AnalysisDirective.Parse(".sp lin 101 1Meg 2Meg 1", out _));
+        Assert.Null(AnalysisDirective.Parse(".sp dec 20 1Meg", out var reason));
+        Assert.Contains(".sp needs", reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(".meas sp worst MAX S11 FROM=1Meg TO=2Meg")]
+    [InlineData(".meas sp cut FIND dB(S21) WHEN dB(S21)=-3 FALL=1")]
+    [InlineData(".meas sp nf FIND NF AT=1Meg")]
+    [InlineData(".meas sp far MIN S10_1")]
+    public void Measurements_of_S_parameters(string line)
+    {
+        Assert.NotNull(MeasurementDirective.Parse(line));
+        Assert.Equal("sp", MeasurementDirective.AnalysisOf(line));
+        Assert.Null(MeasurementDirective.Parse(line.Replace("S", "Q", StringComparison.Ordinal).Replace("FIND NF", "FIND Nothing", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void S_parameters_take_no_list_but_measurements_and_goals()
+    {
+        Assert.Equal(AnalysisCodes.AcSweep, Assert.Single(new SParameters(AcSweepType.List, 1, new Frequency(1), new Frequency(2)).Validate()).Code);
+        Assert.Equal(AnalysisCodes.AcStart, Assert.Single(new SParameters(AcSweepType.Decade, 1, new Frequency(0), new Frequency(2)).Validate()).Code);
+        var profile = new SimulationProfile("p", new SParameters(AcSweepType.Decade, 10, new Frequency(1), new Frequency(2))) { Measurements = [new ValueAtMeasurement("m", "S21", 1)] };
+        Assert.Empty(profile.Validate());
+        Assert.Equal(AnalysisCodes.MeasurementValue, Assert.Single((profile with { Measurements = [new ValueAtMeasurement("m", "S21")] }).Validate()).Code);
+
+        var goals = new OptimizationSettings { Variables = [new OptimizationVariable("C1")], Goals = [new OptimizationGoal(GoalQuantity.GainAt, "S11", GoalComparison.AtMost, -20) { At = 1e6 }, new OptimizationGoal(GoalQuantity.Measurement, "m", GoalComparison.AtLeast, -3)] };
+        Assert.Empty(goals.Validate(profile));
+    }
+
     [Theory]
     [InlineData(".pz in 0 out 0 vol pz")]
     [InlineData(".model D1 D")]

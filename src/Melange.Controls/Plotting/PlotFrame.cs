@@ -68,7 +68,8 @@ internal sealed record PaneFrame(Rect Area, AxisRange Y, IReadOnlyList<Tick> Tic
 /// <param name="CriticalLabel">Its value.</param>
 /// <param name="Arrows">Triangles on the curves that point to higher frequencies.</param>
 /// <param name="Points">Marked points of curves: the cursors, and the one under the pointer.</param>
-internal sealed record NyquistMarks(float[] UnitCircle, Point? Critical, string CriticalLabel, IReadOnlyList<(float[] Corners, Color Color)> Arrows, IReadOnlyList<PointMark> Points);
+/// <param name="Smith">The grid of a Smith chart, in place of the axes through the origin.</param>
+internal sealed record NyquistMarks(float[] UnitCircle, Point? Critical, string CriticalLabel, IReadOnlyList<(float[] Corners, Color Color)> Arrows, IReadOnlyList<PointMark> Points, SmithGrid? Smith = null);
 
 /// <summary>A marked point of a curve. A cursor's label is on a tag, and a frequency's beside the point.</summary>
 internal sealed record PointMark(Point At, string Label, Color Color, bool IsCursor);

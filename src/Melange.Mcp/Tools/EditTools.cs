@@ -65,7 +65,7 @@ internal sealed class EditTools(ToolContext context)
         var name = designator is null
             ? Designators.Next(definition.Kind == ComponentKind.Ground ? "GND" : definition.SpicePrefix.Length > 0 ? definition.SpicePrefix : "X", view.Document)
             : ToolContext.OneLine(designator, "A designator");
-        var values = PropertyBag.Empty;
+        var values = RfPorts.ValuesOfNew(reference, on.Components);
         foreach (var (key, value) in properties ?? [])
         {
             values = values.Set(Parameter(definition, name, key, value).Name, value.Trim());

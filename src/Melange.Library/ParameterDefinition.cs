@@ -37,7 +37,7 @@ public sealed partial record ParameterDefinition(
     /// <summary>For display: the value that applies when none is given, if that is decided elsewhere (by a block's sheet).</summary>
     public string? Inherited { get; init; }
 
-    /// <summary>False for a parameter that Melange itself uses, so that no dialect writes it on the part's line (its tolerance, or the file with its model).</summary>
+    /// <summary>False for a parameter that Melange itself uses, so that a dialect may leave it off the part's line (its tolerance, the file with its model, or the number of an RF port).</summary>
     public bool IsWritten { get; init; } = true;
 
     /// <summary>For display: a name in words, such as <c>Series resistance</c> for <c>rser</c>; null when <see cref="Name"/> is shown.</summary>

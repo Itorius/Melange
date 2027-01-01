@@ -93,6 +93,9 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
                 }
 
                 break;
+            case SParameters parameters:
+                diagnostics.AddRange(RfPorts.Problems(document, parameters));
+                break;
             case var other:
                 diagnostics.Add(Diagnostic.Error(NgspiceCodes.UnsupportedAnalysis, $"ngspice netlists cannot express {other.GetType().Name}."));
                 break;
@@ -120,6 +123,20 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
         foreach (var save in SavesOf(document, directives).Where(s => profile.Analysis is not { HasSignals: false } && signals.Find(s) is null))
         {
             diagnostics.Add(Diagnostic.Warning(NgspiceCodes.UnknownSave, $"The saved vector {save} does not name a node of this circuit or a current ngspice can give."));
+        }
+
+        if (profile.Analysis is SParameters rf)
+        {
+            var names = RfPorts.ResultNames(document.Elements.Count(RfPorts.IsPort), rf.Noise).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var measurement in MeasurementsOf(document, directives))
+            {
+                foreach (var vector in MeasurementCards.Vectors(measurement).Where(v => !Word().Matches(v).Any(w => names.Contains(w.Value)) || Word().Matches(v).Any(w => Parameter().IsMatch(w.Value) && !names.Contains(w.Value))))
+                {
+                    diagnostics.Add(Diagnostic.Warning(NgspiceCodes.UnknownMeasureVector, $"Measurement {measurement.Name} uses {vector}, which these S-parameters do not have. They have {string.Join(", ", names.Take(4))}{(names.Count > 4 ? " and so on" : "")}."));
+                }
+            }
+
+            return diagnostics;
         }
 
         foreach (var measurement in MeasurementsOf(document, directives))
@@ -289,8 +306,11 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
             var problem = NgspiceElements.Problem(element);
             var adapted = NgspiceElements.Adapt(tolerances.Apply(element, sheet));
             var parasitics = Parasitics.Of(adapted);
-            var line = adapted.Definition.Render(element.Origin.Object, element.Name, element.Nodes, Parasitics.Remove(adapted).Properties, DialectId);
-            diagnostics.AddRange(line.Diagnostics.Where(d => d.Code == LibraryCodes.UnusedParameter));
+
+            // ngspice counts the ports in every analysis, so a port is one only for S-parameters and else a source with its impedance in series.
+            var portImpedance = analysis is SParameters ? null : RfPorts.ImpedanceOf(element);
+            var line = adapted.Definition.Render(element.Origin.Object, element.Name, element.Nodes, Parasitics.Remove(adapted).Properties, portImpedance is null ? DialectId : null);
+            diagnostics.AddRange(line.Diagnostics.Where(d => d.Code == LibraryCodes.UnusedParameter && !RfPorts.IsPort(element)));
             if (line.Text is null || problem is not null)
             {
                 // Never drop a part silently: mark the gap in the text and make the artifact an error.
@@ -351,6 +371,7 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
                 AddSeries('L', Parasitics.SeriesInductanceParameter, parasitics.SeriesInductance, end: 2);
             }
 
+            AddSeries('R', RfPorts.ImpedanceParameter, portImpedance, end: 2);
             var statement = string.Join(' ', words) + tolerances.PassedBy(element, sheet);
             if (sheet is null && sweptSources.Contains(element))
             {
@@ -387,7 +408,7 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
                 var node = $"{Parasitics.Added}{kind}_{element.Name}";
                 var (first, second) = end == 1 ? (words[1], node) : (node, words[2]);
 
-                // LTspice's parasitic resistances make no noise.
+                // LTspice's parasitic resistances make no noise, and neither does that of a source.
                 extra.Add($"{letter}{node} {first} {second} {value}{(letter == 'R' ? " noisy=0" : "")}");
                 if (end == 1)
                 {
@@ -398,6 +419,14 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
             }
         }
     }
+
+    /// <summary>The names in an expression.</summary>
+    [GeneratedRegex(@"[A-Za-z]\w*")]
+    private static partial Regex Word();
+
+    /// <summary>The name of an S-, Y- or Z-parameter.</summary>
+    [GeneratedRegex(@"\A[SYZ]\d+(_\d+)?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Parameter();
 
     private static IEnumerable<NetlistElement> Elements(NetlistDocument document) =>
         document.Elements.Concat(document.Subcircuits.SelectMany(s => s.Elements));
@@ -442,6 +471,7 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
         // The 1 at the end asks for what each part adds.
         Noise noise => $".noise {MapVector(document, noise.Output) ?? noise.Output} {FindElement(document, noise.Source)?.Name ?? noise.Source} {Frequencies(noise.Sweep, noise.Points, noise.Start, noise.Stop)} 1",
         TransferFunction tf => $".tf {NodePathsIn(MapVector(document, tf.Output) ?? tf.Output)} {FindElement(document, tf.Source)?.Name ?? tf.Source}",
+        SParameters sp => $".sp {Frequencies(sp.Sweep, sp.Points, sp.Start, sp.Stop)}{(sp.Noise ? " 1" : "")}",
         Tran tran => TranLine(tran),
         _ => null,
     };

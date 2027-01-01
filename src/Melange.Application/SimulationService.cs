@@ -197,6 +197,7 @@ public sealed class SimulationService(NetlistService netlists, TimeProvider? tim
             Tran t => (t.Start?.Value ?? 0, t.Stop.Value),
             Ac a => (a.Start.Value, a.Stop.Value),
             Noise n => (n.Start.Value, n.Stop.Value),
+            SParameters s => (s.Start.Value, s.Stop.Value),
             DcSweep d => (d.Start, d.Stop),
             _ => null,
         };

@@ -81,6 +81,9 @@ into a progress fraction.
 - **Checked against LTspice:** `SimulatorComparisonTests` runs the samples, and a circuit with every waveform, and compares the
   steps, signals and measurements with those LTspice 26.2.1 gave (`tests/fixtures/comparison`). Averages and RMS values are within 2 %.
   Single points of a fast switching circuit are not compared, since the two choose other time steps.
+- **S-parameters** (`.sp`) exist only here. LTspice's `.net` works on an AC analysis with one source and one load and has other names,
+  so a profile with S-parameters is an error in LTspice that says to choose ngspice. ngspice counts ports in every analysis, so a port
+  is written as one (`portnum 1 z0 50`) only for S-parameters, and else as a source with a resistor without noise.
 - **Time axis:** when a transient is saved from a time on, LTspice's results start at 0 and ngspice's at that time. Melange starts both at 0, and
   the times in its measurements refer to that axis.
 - **Before a run**, the problems list already names the parts ngspice cannot run (`INetlistDialect.CheckParts`) when the project runs on it.

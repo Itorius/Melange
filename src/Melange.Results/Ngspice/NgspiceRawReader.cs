@@ -80,7 +80,13 @@ public static partial class NgspiceRawReader
                     file.Position = stopped ? file.Length : start + length;
                 }
 
-                plots.Add(PlotOf(header, storages, sweep, savedFrom));
+                var plot = PlotOf(header, storages, sweep, savedFrom);
+                plots.Add(plot);
+                if (plot.Kind == AnalysisKind.SParameters && SParameterVectors.NoiseOf([.. header.Variables.Select(v => v.Name)], storages, plot) is { } noise)
+                {
+                    plots.Add(noise);
+                    steps.Add(steps[^1]);
+                }
             }
 
             if (plots.Count == 0)
@@ -385,6 +391,7 @@ public static partial class NgspiceRawReader
             _ when name.StartsWith("operating point", StringComparison.Ordinal) => AnalysisKind.OperatingPoint,
             _ when name.StartsWith("noise", StringComparison.Ordinal) || name.StartsWith("integrated noise", StringComparison.Ordinal) => AnalysisKind.Noise,
             _ when name.StartsWith("transfer function", StringComparison.Ordinal) => AnalysisKind.TransferFunction,
+            _ when name.StartsWith("sp analysis", StringComparison.Ordinal) => AnalysisKind.SParameters,
             _ => AnalysisKind.Unknown,
         };
         var hasScale = kind is not (AnalysisKind.OperatingPoint or AnalysisKind.TransferFunction) && !name.StartsWith("integrated", StringComparison.Ordinal);
@@ -397,6 +404,13 @@ public static partial class NgspiceRawReader
             if (i == 0 && hasScale)
             {
                 scale = new ResultVector(ScaleName(variable, sweep), KindOf(type), kind == AnalysisKind.Transient && savedFrom != 0 ? new ShiftedStorage(storages[i], savedFrom) : storages[i]);
+            }
+            else if (kind == AnalysisKind.SParameters)
+            {
+                if (SParameterVectors.Of(variable, storages[i]) is { } parameter)
+                {
+                    vectors.Add(parameter);
+                }
             }
             else if (kind == AnalysisKind.Noise)
             {

@@ -31,7 +31,7 @@ internal static partial class GoalReader
                 continue;
             }
 
-            var plot = dataset.Plots.FirstOrDefault(p => p.Kind == AnalysisKind.Ac && p.Scale is not null);
+            var plot = dataset.Plots.FirstOrDefault(p => p.Kind is AnalysisKind.Ac or AnalysisKind.SParameters && p.Scale is not null);
             if (plot is null)
             {
                 continue;

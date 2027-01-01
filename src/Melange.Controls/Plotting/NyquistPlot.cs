@@ -25,6 +25,9 @@ public sealed class NyquistPlot : Control
     public static readonly StyledProperty<double> CriticalPointProperty =
         AvaloniaProperty.Register<NyquistPlot, double>(nameof(CriticalPoint), -1);
 
+    public static readonly StyledProperty<SmithChart?> SmithProperty =
+        AvaloniaProperty.Register<NyquistPlot, SmithChart?>(nameof(Smith));
+
     public static readonly StyledProperty<string?> MessageProperty =
         AvaloniaProperty.Register<NyquistPlot, string?>(nameof(Message));
 
@@ -57,6 +60,9 @@ public sealed class NyquistPlot : Control
 
     private const double FitPadding = 1.1;
 
+    /// <summary>The same for a Smith chart, which has labels around it.</summary>
+    private const double SmithPadding = 1.18;
+
     private List<Curve>? _curves;
     private Bounds2? _extent;
     private View? _view;
@@ -74,7 +80,7 @@ public sealed class NyquistPlot : Control
 
     static NyquistPlot()
     {
-        AffectsRender<NyquistPlot>(TracesProperty, CriticalPointProperty, MessageProperty, ShowCursorsProperty, Cursor1Property, Cursor2Property, CursorTraceProperty);
+        AffectsRender<NyquistPlot>(TracesProperty, CriticalPointProperty, SmithProperty, MessageProperty, ShowCursorsProperty, Cursor1Property, Cursor2Property, CursorTraceProperty);
         FocusableProperty.OverrideDefaultValue<NyquistPlot>(true);
         ClipToBoundsProperty.OverrideDefaultValue<NyquistPlot>(true);
     }
@@ -110,6 +116,16 @@ public sealed class NyquistPlot : Control
     {
         get => GetValue(CriticalPointProperty);
         set => SetValue(CriticalPointProperty, value);
+    }
+
+    /// <summary>
+    /// Set to draw a Smith chart: the grid of impedances instead of a square one, no critical point, no negative frequencies, and only
+    /// traces without a unit, since reflections have none.
+    /// </summary>
+    public SmithChart? Smith
+    {
+        get => GetValue(SmithProperty);
+        set => SetValue(SmithProperty, value);
     }
 
     /// <summary>Shown in the middle of the plot, for example while traces load.</summary>
@@ -246,7 +262,11 @@ public sealed class NyquistPlot : Control
                 var trace = curve.Trace;
                 var color = curve.IsRun ? Faded(trace.Color, RunStrength) : trace.Color;
                 var thickness = curve.IsRun ? 1 : trace.Thickness;
-                Add(NyquistPath.Of(curve.Values, true, x, y, area), Faded(color, MirrorStrength), 1);
+                if (Smith is null)
+                {
+                    Add(NyquistPath.Of(curve.Values, true, x, y, area), Faded(color, MirrorStrength), 1);
+                }
+
                 var path = NyquistPath.Of(curve.Values, false, x, y, area);
                 Add(path, color, thickness);
                 if (thickness > 1 && !trace.Dashed && NyquistPath.Arrow(path) is { } arrow)
@@ -270,11 +290,12 @@ public sealed class NyquistPlot : Control
         var critical = new Point(x.ToPixel(CriticalPoint), y.ToPixel(0));
         var marks = new NyquistMarks(
             area.Width > 1 && area.Height > 1 ? NyquistPath.UnitCircle(x, y, area) : [],
-            area.Contains(critical) ? critical : null, CriticalPoint > 0 ? "+1" : "-1", arrows, PointMarks(x, y, area));
+            Smith is null && area.Contains(critical) ? critical : null, CriticalPoint > 0 ? "+1" : "-1", arrows, PointMarks(x, y, area),
+            Smith is null ? null : SmithGrid.Of(x, y, area));
         return new PlotFrame(size, area, re, im, false, TicksOf(re), TicksOf(im), unit, unit, lines, PlotColours, _zoomBox,
-            Message ?? (Traces is { Count: > 0 } && Curves.Count == 0 ? "Only complex signals, such as V(out), have a Nyquist plot." : null), [], Nyquist: marks);
+            Message ?? (Traces is { Count: > 0 } && Curves.Count == 0 ? Smith is null ? "Only complex signals, such as V(out), have a Nyquist plot." : "A Smith chart shows reflections, such as S11." : null), [], Nyquist: marks);
 
-        IReadOnlyList<Tick> TicksOf(AxisRange range) => [.. Ticks.Linear(range, step).Select(v => new Tick(v, true, step))];
+        IReadOnlyList<Tick> TicksOf(AxisRange range) => Smith is not null ? [] : [.. Ticks.Linear(range, step).Select(v => new Tick(v, true, step))];
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -286,7 +307,7 @@ public sealed class NyquistPlot : Control
             InvalidateVisual();
         }
 
-        if (change.Property == TracesProperty)
+        if (change.Property == TracesProperty || change.Property == SmithProperty)
         {
             (_curves, _extent, _hover) = (null, null, null);
             HoveredTrace = Traces is { } now ? WaveformPlot.Same(now, HoveredTrace) : null;
@@ -297,7 +318,7 @@ public sealed class NyquistPlot : Control
             _chosenTrace = trace;
         }
 
-        if (change.Property == TracesProperty || change.Property == CursorTraceProperty || change.Property == ShowCursorsProperty ||
+        if (change.Property == TracesProperty || change.Property == CursorTraceProperty || change.Property == ShowCursorsProperty || change.Property == SmithProperty ||
             change.Property == Cursor1Property || change.Property == Cursor2Property || change.Property == IsVisibleProperty)
         {
             Readout = ReadCursors();
@@ -401,7 +422,7 @@ public sealed class NyquistPlot : Control
         e.Handled = true;
     }
 
-    private static bool IsCurve(PlotTrace trace) => trace.Source.Vector.IsComplex;
+    private bool IsCurve(PlotTrace trace) => trace.Source.Vector.IsComplex && (Smith is null || trace.Source.Vector.Unit.Length == 0);
 
     private static Rect AreaFor(Size size) => new Rect(size).Deflate(WaveformPlot.Margins);
 
@@ -459,13 +480,18 @@ public sealed class NyquistPlot : Control
 
         var (min, max, high) = _extent ??= ExtentOf(Curves);
         var size = Math.Max(Math.Abs(min), Math.Max(Math.Abs(max), high));
-        if (size == 0 || size >= SmallCurve)
+        if (Smith is not null)
+        {
+            // All of the chart, and more only for an active circuit, which reflects more than it gets.
+            (min, max, high) = (Math.Min(min, -1), Math.Max(max, 1), Math.Max(high, 1));
+        }
+        else if (size == 0 || size >= SmallCurve)
         {
             (min, max) = (Math.Min(min, Math.Min(CriticalPoint, 0)), Math.Max(max, Math.Max(CriticalPoint, 0)));
             high = size == 0 ? 1 : high;
         }
 
-        var perPixel = Math.Max((max - min) / Math.Max(1, area.Width), 2 * high / Math.Max(1, area.Height)) * FitPadding;
+        var perPixel = Math.Max((max - min) / Math.Max(1, area.Width), 2 * high / Math.Max(1, area.Height)) * (Smith is null ? FitPadding : SmithPadding);
         return new View((min + max) / 2, 0, double.IsFinite(perPixel) && perPixel > 0 ? perPixel : 1e-2);
     }
 
@@ -519,7 +545,7 @@ public sealed class NyquistPlot : Control
         var (x, y) = Maps();
         Hover? best = null;
         var values = curve.Values;
-        foreach (var mirrored in new[] { false, true })
+        foreach (var mirrored in Smith is null ? new[] { false, true } : [false])
         {
             Point? last = null;
             for (var i = 0; i < values.Length; i++)
@@ -623,7 +649,8 @@ public sealed class NyquistPlot : Control
         {
             var value = curve.Values[hover.Index];
             var frequency = hover.Trace.Source.X(hover.Trace.Start + hover.Index);
-            Add(hover.Mirrored ? Complex.Conjugate(value) : value, CursorReadout.Format(hover.Mirrored ? -frequency : frequency, hover.Trace.Source.Scale.Unit), hover.Trace.Color, false);
+            var label = CursorReadout.Format(hover.Mirrored ? -frequency : frequency, hover.Trace.Source.Scale.Unit);
+            Add(hover.Mirrored ? Complex.Conjugate(value) : value, ImpedanceAt(hover.Trace, value) is { } z ? $"{label}: {SmithChart.Text(z)}" : label, hover.Trace.Color, false);
         }
 
         if (ShowCursors && EffectiveCursorTrace is { } trace)
@@ -649,6 +676,10 @@ public sealed class NyquistPlot : Control
         }
     }
 
+    /// <summary>The impedance that a value on a Smith chart means; null when it is not a reflection.</summary>
+    private Complex? ImpedanceAt(PlotTrace trace, Complex value) =>
+        Smith?.ReferenceOf(trace.Name) is { } reference ? SmithChart.ImpedanceOf(value, reference) : null;
+
     private IReadOnlyList<ReadoutRow> ReadCursors()
     {
         // Another view of the traces may be shown; reading the values would be for nothing.
@@ -670,6 +701,12 @@ public sealed class NyquistPlot : Control
             var value = ValueAt(trace, f);
             yield return new($"Cursor {name}", CursorReadout.Format(f, trace.Source.Scale.Unit));
             yield return new($"Re, Im at {name}", $"{CursorReadout.Format(value?.Real, unit)}, {CursorReadout.Format(value?.Imaginary, unit)}");
+
+            if (value is { } reflection && ImpedanceAt(trace, reflection) is { } z)
+            {
+                yield return new($"Impedance at {name}", SmithChart.Text(z));
+                yield return new($"SWR at {name}", reflection.Magnitude < 1 ? CursorReadout.Format((1 + reflection.Magnitude) / (1 - reflection.Magnitude), "") : "—");
+            }
 
             // The phase as the Bode plot shows it: continuous, so it may be below -180°.
             var phase = trace.Paired is { } paired ? TraceLookup.ValueAt(paired.Source, paired.Start, paired.Count, f) : value?.Phase * (180 / Math.PI);

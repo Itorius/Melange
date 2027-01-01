@@ -214,9 +214,19 @@ public sealed partial class PlotViewModel : ObservableObject
     /// <summary>A vector by the name the user sees or the simulator's, or an expression by its text; what a layout names.</summary>
     public VectorItemViewModel? FindSaved(string name) => FindForUserItem(name) ?? Find(name);
 
-    /// <summary>Plots the output node when the result has one: <c>V(out)</c>, or the noise there; the gain of a transfer function.</summary>
+    /// <summary>Plots the output node when the result has one: <c>V(out)</c>, or the noise there; the gain of a transfer function; S11 and S21.</summary>
     public void PlotDefault()
     {
+        if (HasScale && Plot.Kind == AnalysisKind.SParameters)
+        {
+            foreach (var parameter in new[] { Find("S11"), Find("S21"), Find(SParameterVectors.NoiseFigure) }.OfType<VectorItemViewModel>())
+            {
+                parameter.IsPlotted = true;
+            }
+
+            return;
+        }
+
         if (HasScale && Find(Plot.Kind == AnalysisKind.TransferFunction ? TransferFunctionVectors.Gain : NoiseSummary.OutputOf(Plot)?.Name ?? "V(out)") is { } output)
         {
             output.IsPlotted = true;
@@ -412,7 +422,7 @@ public sealed partial class PlotViewModel : ObservableObject
                 .Where(n => !IsStepped || steps.Any(s => s.Step.Index == n.Step.Index))
                 .Select(n => NoiseRow.Of(IsStepped ? Steps[n.Step.Index].Label : "", n, v => Find(v.Name)?.DisplayName ?? v.Name))];
             Response = !ShowCursors ? [] : [.. measured.Select((r, i) => ResponseRow.Of(IsStepped ? steps[i].Label : "", r))];
-            IsResponseInverted = measured.Any(r => r.IsInverted && (r.PhaseMargin ?? r.GainMargin) is not null);
+            IsResponseInverted = Smith is null && measured.Any(r => r.IsInverted && (r.PhaseMargin ?? r.GainMargin) is not null);
         }
     }
 

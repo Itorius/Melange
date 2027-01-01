@@ -50,7 +50,7 @@ public sealed class ProfileResults : IDisposable
         Finished = finished;
         SourceMap = sourceMap ?? SourceMap.Empty;
         var pyramids = new PyramidCache();
-        Plots = [.. dataset.Plots.Select(p => new PlotViewModel(p, pyramids) { Tolerance = tolerance })];
+        Plots = [.. dataset.Plots.Select(p => new PlotViewModel(p, pyramids) { Tolerance = tolerance, PortImpedances = dataset.PortImpedances })];
     }
 
     /// <summary>The profile that ran; the file's name for a result file.</summary>
@@ -501,6 +501,11 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
         if (plot.Plot.Kind == AnalysisKind.TransferFunction)
         {
             return "A transfer function has a gain and two resistances, not the voltages and currents of the circuit.";
+        }
+
+        if (plot.Plot.Kind == AnalysisKind.SParameters)
+        {
+            return "S-parameters are between the RF ports. Pick them in the list next to the plot.";
         }
 
         // What a part adds to the noise is V(R1), like a net's voltage elsewhere.

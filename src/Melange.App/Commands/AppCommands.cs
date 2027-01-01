@@ -18,6 +18,7 @@ public static class AppCommands
     public const string ExportLTspice = "file.exportLTspice";
     public const string ExportPlot = "plot.exportImage";
     public const string ExportCsv = "plot.exportCsv";
+    public const string ExportTouchstone = "plot.exportTouchstone";
     public const string Exit = "file.exit";
     public const string ZoomToFit = "view.zoomToFit";
     public const string FrameTime = "view.frameTime";
@@ -102,6 +103,7 @@ public static class AppCommands
         new(ExportLTspice, "Export as LTspice schematic…", "File"),
         new(ExportPlot, "Export plot as image or PDF…", "Plot"),
         new(ExportCsv, "Export plotted data as CSV…", "Plot"),
+        new(ExportTouchstone, "Export S-parameters as Touchstone…", "Plot"),
         new(Settings, "Settings", "File", "Ctrl+OemComma", "Settings"),
         new(SimulatorSettings, "Set up simulators", "File"),
         new(ModelSettings, "Model libraries", "File"),
@@ -112,7 +114,7 @@ public static class AppCommands
         new(ToggleCursors, "Measurement cursors", "Plot", "C", "Crosshair"),
         new(ToggleLogX, "Logarithmic x axis", "Plot", "L"),
         new(ToggleBodePanes, "Magnitude and phase in two panes", "Plot", icon: "Rows2"),
-        new(ToggleNyquist, "Nyquist plot", "Plot", "N", "Orbit"),
+        new(ToggleNyquist, "Nyquist plot, or Smith chart of S-parameters", "Plot", "N", "Orbit"),
         new(ZoomToCriticalPoint, "Zoom to the critical point of the Nyquist plot", "Plot", icon: "LocateFixed"),
         new(ToggleSpectrum, "Spectrum (FFT) and distortion", "Plot", "F", "AudioLines"),
         new(ToggleEveryRun, "Every run of a tolerance analysis", "Plot", icon: "ChartArea"),

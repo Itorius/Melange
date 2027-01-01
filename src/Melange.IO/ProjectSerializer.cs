@@ -61,7 +61,7 @@ public static class ProjectSerializer
             writer.WriteString("format", Format);
 
             // A project without anything new stays readable for older versions, which would leave the models and parts out of the circuit and do not know the newer analyses.
-            writer.WriteNumber("version", content.Profiles.Exists(p => p.Analysis is TransferFunction) ? Version : !content.PartPaths.IsEmpty ? 3 : content.ModelsPath is null ? 1 : 2);
+            writer.WriteNumber("version", content.Profiles.Exists(p => p.Analysis is TransferFunction or SParameters) ? Version : !content.PartPaths.IsEmpty ? 3 : content.ModelsPath is null ? 1 : 2);
             writer.WriteString("name", content.Name);
 
             writer.WriteStartArray("sheets");
@@ -339,6 +339,15 @@ public static class ProjectSerializer
                 writer.WriteString("output", tf.Output);
                 writer.WriteString("source", tf.Source);
                 break;
+            case SParameters sp:
+                writer.WriteString("type", "sp");
+                WriteFrequencies(writer, sp.Sweep, sp.Points, sp.Start, sp.Stop, []);
+                if (sp.Noise)
+                {
+                    writer.WriteBoolean("noise", true);
+                }
+
+                break;
             case Tran tran:
                 writer.WriteString("type", "tran");
                 writer.WriteString("stop", Spice(tran.Stop.Value));
@@ -451,6 +460,12 @@ public static class ProjectSerializer
             "tf" => new TransferFunction(
                 JsonFile.RequireString(analysisJson, "output", analysisPath),
                 JsonFile.RequireString(analysisJson, "source", analysisPath)),
+            "sp" => new SParameters(
+                JsonFile.ParseEnum(JsonFile.RequireString(analysisJson, "sweep", analysisPath), Sweeps, $"{analysisPath}.sweep"),
+                JsonFile.RequireInt(analysisJson, "points", analysisPath),
+                new Frequency(Number(analysisJson, "start", analysisPath)),
+                new Frequency(Number(analysisJson, "stop", analysisPath)),
+                JsonFile.OptionalBool(analysisJson, "noise", analysisPath)),
             "tran" => new Tran(
                 new Time(Number(analysisJson, "stop", analysisPath)),
                 OptionalTime(analysisJson, "step", analysisPath),

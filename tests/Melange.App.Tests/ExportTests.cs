@@ -41,7 +41,7 @@ public sealed class ExportTests
     private MainWindow Window(FakeDialogs dialogs)
     {
         var window = new MainWindow { Width = 1200, Height = 760, RequestedThemeVariant = ThemeVariant.Dark };
-        window.DataContext = new MainWindowViewModel(new SimulatorRegistry([new Melange.Simulators.LTspice.LTspiceBackend(Melange.Simulation.HostEnvironment.Current)]), dialogs,
+        window.DataContext = new MainWindowViewModel(new SimulatorRegistry([new Melange.Simulators.LTspice.LTspiceBackend(Melange.Simulation.HostEnvironment.Current), new Melange.Simulators.Ngspice.NgspiceBackend()]), dialogs,
             new SettingsService(new SettingsStore(Path.Combine(_folder, "settings", "settings.json"))));
         window.Show();
         window.Settle();
@@ -184,6 +184,42 @@ public sealed class ExportTests
         var lines = await File.ReadAllLinesAsync(dialogs.Export!);
         Assert.Equal(1 + plot.Steps.Skip(1).Sum(s => s.Step.Count), lines.Length);
         Assert.DoesNotContain("V(in)", lines[0], StringComparison.OrdinalIgnoreCase);
+        window.Close();
+    });
+
+    [Fact]
+    public Task S_parameters_become_a_Touchstone_file_for_each_run() => Headless.RunAsync(async () =>
+    {
+        var dialogs = new FakeDialogs { Export = Out("pad.s2p") };
+        var window = Window(dialogs);
+        Assert.False(await window.ExportTouchstoneAsync());
+        Assert.Equal("Nothing to export", LastNotification(window));
+
+        await ViewModel(window).OpenAsync(Fixtures.Ngspice("s-parameters.raw"));
+        window.Settle();
+        Assert.Equal(["SP Analysis", "Noise figure"], window.Results.Current!.Plots.Select(p => p.Name));
+        Assert.Equal(["S11", "S21"], window.Results.SelectedPlot!.Legend.Select(v => v.Name));
+
+        File.Delete(Out("pad_1.s2p"));
+        await File.WriteAllTextAsync(Out("pad_2.s2p"), "mine");
+        IReadOnlyList<string> asked = [];
+        window.ConfirmReplace = files =>
+        {
+            asked = files;
+            return Task.FromResult(false);
+        };
+        Assert.False(await window.ExportTouchstoneAsync());
+        Assert.Equal(["pad_2.s2p"], asked);
+        Assert.Equal([".s2p"], dialogs.Types.Select(t => t.Extension));
+
+        window.ConfirmReplace = _ => Task.FromResult(true);
+        Assert.True(await window.ExportTouchstoneAsync());
+        Assert.Contains("# HZ S RI R 50", await File.ReadAllTextAsync(Path.Combine(_folder, "pad_1.s2p")), StringComparison.Ordinal);
+        Assert.Contains("! R=100", await File.ReadAllTextAsync(Path.Combine(_folder, "pad_2.s2p")), StringComparison.Ordinal);
+
+        window.Results.SelectedPlot!.Steps[0].IsSelected = false;
+        Assert.True(await window.ExportTouchstoneAsync());
+        Assert.Contains("! R=100", await File.ReadAllTextAsync(dialogs.Export!), StringComparison.Ordinal);
         window.Close();
     });
 

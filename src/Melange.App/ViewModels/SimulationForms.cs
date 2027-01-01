@@ -82,9 +82,10 @@ public sealed class AnalysisFormViewModel : FormViewModel
     public const string AcType = "AC";
     public const string NoiseType = "Noise";
     public const string TransferFunctionType = "Transfer function";
+    public const string SParametersType = "S-parameters";
     public const string TranType = "Transient";
 
-    public static IReadOnlyList<string> Types { get; } = [TranType, AcType, NoiseType, DcType, OperatingPointType, TransferFunctionType];
+    public static IReadOnlyList<string> Types { get; } = [TranType, AcType, NoiseType, DcType, OperatingPointType, TransferFunctionType, SParametersType];
 
     private static readonly string[] AcSweeps = ["Decade", "Octave", "Linear", "List"];
 
@@ -111,6 +112,10 @@ public sealed class AnalysisFormViewModel : FormViewModel
             case TransferFunction tf:
                 Remember("tfoutput", tf.Output);
                 Remember("input", tf.Source);
+                break;
+            case SParameters sp:
+                RememberFrequencies(sp.Sweep, sp.Points, sp.Start, sp.Stop, []);
+                Remember("noise", sp.Noise ? "true" : "false");
                 break;
             case DcSweep dc:
                 Remember("source", dc.Source);
@@ -144,6 +149,7 @@ public sealed class AnalysisFormViewModel : FormViewModel
         Ac => AcType,
         Noise => NoiseType,
         TransferFunction => TransferFunctionType,
+        SParameters => SParametersType,
         DcSweep => DcType,
         _ => OperatingPointType,
     };
@@ -170,6 +176,7 @@ public sealed class AnalysisFormViewModel : FormViewModel
             NoiseType when IsList => Noise.List(Text("output"), Text("input"), Frequencies),
             NoiseType => new Noise(Text("output"), Text("input"), (AcSweepType)Array.IndexOf(AcSweeps, Text("sweep")), (int)Number("points"), new Frequency(Number("fstart")), new Frequency(Number("fstop"))),
             TransferFunctionType => new TransferFunction(Text("tfoutput"), Text("input")),
+            SParametersType => new SParameters((AcSweepType)Array.IndexOf(AcSweeps, Text("sweep")), (int)Number("points"), new Frequency(Number("fstart")), new Frequency(Number("fstop")), Text("noise") == "true"),
             DcType => new DcSweep(Text("source"), Number("dcstart"), Number("dcstop"), Number("increment")),
             _ => new OperatingPoint(),
         };
@@ -208,13 +215,13 @@ public sealed class AnalysisFormViewModel : FormViewModel
         Remember("fstop", Format(stop.Value));
     }
 
-    private FieldViewModel[] FrequencySweep() => TextOf("sweep") == AcSweeps[(int)AcSweepType.List] ?
+    private FieldViewModel[] FrequencySweep(bool lists = true) => lists && TextOf("sweep") == AcSweeps[(int)AcSweepType.List] ?
     [
         new("sweep", "Sweep", FieldKind.Choice, TextOf("sweep"), choices: AcSweeps),
         new("frequencies", "Frequencies", FieldKind.NumberList, TextOf("frequencies", "1k, 10k, 100k"), Unit.Hertz),
     ] :
     [
-        new("sweep", "Sweep", FieldKind.Choice, TextOf("sweep", "Decade"), choices: AcSweeps),
+        new("sweep", "Sweep", FieldKind.Choice, !lists && TextOf("sweep") == AcSweeps[(int)AcSweepType.List] ? "Decade" : TextOf("sweep", "Decade"), choices: lists ? AcSweeps : AcSweeps[..(int)AcSweepType.List]),
         new("points", "Points", FieldKind.Integer, TextOf("points", "100"), hint: "Per decade or octave, or in total for a linear sweep"),
         new("fstart", "Start frequency", FieldKind.Number, TextOf("fstart", "1"), Unit.Hertz),
         new("fstop", "Stop frequency", FieldKind.Number, TextOf("fstop", "1M"), Unit.Hertz),
@@ -244,6 +251,11 @@ public sealed class AnalysisFormViewModel : FormViewModel
             [
                 new FieldViewModel("tfoutput", "Output", FieldKind.Text, TextOf("tfoutput", TextOf("output", "V(out)")), hint: "A voltage, V(out) or V(a,b), or the current of a voltage source, I(V2)") { Signal = SignalUse.Output },
                 new FieldViewModel("input", "Input source", FieldKind.Text, TextOf("input", TextOf("source", "V1")), hint: "The source that drives the circuit, such as V1") { Signal = SignalUse.Source },
+            ],
+            SParametersType =>
+            [
+                .. FrequencySweep(lists: false),
+                new FieldViewModel("noise", "Noise figure (two ports)", FieldKind.Toggle, TextOf("noise", "false")),
             ],
             DcType =>
             [
@@ -362,8 +374,13 @@ public sealed class MeasurementFormViewModel : FormViewModel
 
     private static readonly string[] Edges = ["Rising", "Falling", "Either way"];
 
-    public MeasurementFormViewModel(Measurement measurement)
+    private readonly string _signal;
+
+    /// <param name="measurement">The measurement.</param>
+    /// <param name="signal">What a field for a signal starts with.</param>
+    public MeasurementFormViewModel(Measurement measurement, string signal = "V(out)")
     {
+        _signal = signal;
         Remember("name", measurement.Name);
         switch (measurement)
         {
@@ -445,7 +462,7 @@ public sealed class MeasurementFormViewModel : FormViewModel
 
     private IEnumerable<FieldViewModel> CrossingFields(string prefix, string what) =>
     [
-        new($"{prefix}.vector", $"{what}: signal", FieldKind.Text, TextOf($"{prefix}.vector", "V(out)")) { Signal = SignalUse.Signal },
+        new($"{prefix}.vector", $"{what}: signal", FieldKind.Text, TextOf($"{prefix}.vector", _signal)) { Signal = SignalUse.Signal },
         new($"{prefix}.level", $"{what}: crosses", FieldKind.Number, TextOf($"{prefix}.level", "0")),
         new($"{prefix}.edge", $"{what}: going", FieldKind.Choice, TextOf($"{prefix}.edge", "Rising"), choices: Edges),
         new($"{prefix}.count", $"{what}: which crossing", FieldKind.Occurrence, TextOf($"{prefix}.count", "1"), hint: "1 for the first, or last"),
@@ -462,14 +479,14 @@ public sealed class MeasurementFormViewModel : FormViewModel
         {
             ValueAt =>
             [
-                new FieldViewModel("vector", "Signal", FieldKind.Text, TextOf("vector", "V(out)")) { Signal = SignalUse.Signal },
+                new FieldViewModel("vector", "Signal", FieldKind.Text, TextOf("vector", _signal)) { Signal = SignalUse.Signal },
                 new FieldViewModel("at", "At", FieldKind.Number, TextOf("at"), optional: true, hint: "Time, frequency or sweep value; empty for an operating point"),
             ],
-            ValueWhen => [new FieldViewModel("vector", "Signal", FieldKind.Text, TextOf("vector", "V(out)")) { Signal = SignalUse.Signal }, .. CrossingFields("when", "When")],
+            ValueWhen => [new FieldViewModel("vector", "Signal", FieldKind.Text, TextOf("vector", _signal)) { Signal = SignalUse.Signal }, .. CrossingFields("when", "When")],
             Interval => [.. CrossingFields("trig", "From"), .. CrossingFields("targ", "To")],
             _ =>
             [
-                new FieldViewModel("vector", "Signal", FieldKind.Text, TextOf("vector", "V(out)")) { Signal = SignalUse.Signal },
+                new FieldViewModel("vector", "Signal", FieldKind.Text, TextOf("vector", _signal)) { Signal = SignalUse.Signal },
                 new FieldViewModel("from", "From", FieldKind.Number, TextOf("from"), optional: true, hint: "From the start"),
                 new FieldViewModel("to", "To", FieldKind.Number, TextOf("to"), optional: true, hint: "To the end"),
             ],

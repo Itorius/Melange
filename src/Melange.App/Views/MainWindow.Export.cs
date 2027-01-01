@@ -10,7 +10,7 @@ using Melange.Simulators.LTspice;
 
 namespace Melange.App.Views;
 
-/// <summary>Exports: the schematic as a picture or for LTspice, plots as pictures, and their data as CSV.</summary>
+/// <summary>Exports: the schematic as a picture or for LTspice, plots as pictures, and their data as CSV or Touchstone.</summary>
 public sealed partial class MainWindow
 {
     private static readonly ExportFileType Pdf = new("PDF document", ".pdf");
@@ -19,7 +19,7 @@ public sealed partial class MainWindow
     private static readonly ExportFileType Csv = new("CSV table", ".csv");
     private static readonly ExportFileType LTspice = new("LTspice schematic", ".asc");
 
-    /// <summary>Asks whether files next to an exported LTspice schematic may be replaced. Tests replace it.</summary>
+    /// <summary>Asks whether files next to the exported one may be replaced. Tests replace it.</summary>
     public Func<IReadOnlyList<string>, Task<bool>> ConfirmReplace { get; set; }
 
     private async Task<bool> AskReplaceAsync(IReadOnlyList<string> files) =>
@@ -27,7 +27,7 @@ public sealed partial class MainWindow
             this,
             "Melange",
             files.Count == 1 ? $"Replace {files[0]}?" : $"Replace {files.Count} files?",
-            $"The export needs its own symbols and blocks next to the schematic, and the folder has other files with these names: {string.Join(", ", files)}.",
+            $"The export writes more files next to the one you chose, and the folder has other files with these names: {string.Join(", ", files)}.",
             "Replace",
             "Cancel").ConfigureAwait(true) == 0;
 
@@ -146,6 +146,59 @@ public sealed partial class MainWindow
             && await WriteAsync(path, write, note).ConfigureAwait(true);
     }
 
+    /// <summary>
+    /// Exports the S-parameters that are shown as a Touchstone file, or of a sweep a file for each run that is drawn; false when
+    /// cancelled or it failed.
+    /// </summary>
+    public async Task<bool> ExportTouchstoneAsync()
+    {
+        if (Results.Current is not { Dataset: var dataset } || Results.SelectedPlot is not { } shown || Touchstone.PlotOf(dataset) is not { PointCount: > 0 } plot)
+        {
+            return NothingToExport("Run an S-parameter profile first.");
+        }
+
+        var name = NameOf(shown);
+        var runs = shown.IsStepped ? shown.Steps.Where(s => s.IsSelected).Select(s => (s.Step.Index, s.Label)).ToList() : [.. plot.Steps.Select(s => (s.Index, Label: ""))];
+        if (runs.Count == 0)
+        {
+            return NothingToExport("Choose at least one run of the sweep.");
+        }
+
+        var type = new ExportFileType("Touchstone file", Touchstone.Extension(SParameterVectors.PortCount(plot)));
+        if (await PickAsync("Export S-parameters", name, [type]).ConfigureAwait(true) is not { } path)
+        {
+            return false;
+        }
+
+        // The format holds one run.
+        var files = runs.Count == 1 ? [path] : runs.Select(r => Path.ChangeExtension(path, null) + $"_{r.Index + 1}{type.Extension}").ToList();
+        if (runs.Count > 1 && files.Where(File.Exists).Select(f => Path.GetFileName(f)).ToList() is { Count: > 0 } conflicts && !await ConfirmReplace(conflicts).ConfigureAwait(true))
+        {
+            return false;
+        }
+
+        var notes = new List<string>();
+        if (dataset.PortImpedances.Count == 0)
+        {
+            notes.Add($"The results do not say the impedance of the ports, so the file says {Touchstone.DefaultImpedance:0} Ω.");
+        }
+        else if (dataset.PortImpedances.Distinct().Count() > 1)
+        {
+            notes.Add("The ports have different impedances, which the format cannot hold, so all were converted to that of port 1.");
+        }
+
+        foreach (var ((index, label), file) in runs.Zip(files))
+        {
+            string[] comments = label.Length == 0 ? [name] : [name, label];
+            if (!await WriteAsync(file, output => Touchstone.Write(output, dataset, index, comments), file == files[^1] ? string.Join(' ', notes) : null, notify: file == files[^1]).ConfigureAwait(true))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>What a plot is of: the project and the profile, or the result file.</summary>
     private string NameOf(PlotViewModel plot)
     {
@@ -155,7 +208,7 @@ public sealed partial class MainWindow
             { } run => $"{Editor.ProjectName} - {run.Profile}",
             null => "Plot",
         };
-        return plot.IsSpectrum ? name + " spectrum" : plot.ShowsNyquist ? name + " Nyquist" : name;
+        return plot.IsSpectrum ? name + " spectrum" : plot.ShowsNyquist ? name + (plot.Smith is null ? " Nyquist" : " Smith chart") : name;
     }
 
     private async Task<string?> PickAsync(string title, string name, IReadOnlyList<ExportFileType> types)
@@ -189,7 +242,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Writes a file off the UI thread and says how it went.</summary>
-    private async Task<bool> WriteAsync(string path, Action<Stream> write, string? note = null)
+    private async Task<bool> WriteAsync(string path, Action<Stream> write, string? note = null, bool notify = true)
     {
         try
         {
@@ -201,7 +254,11 @@ public sealed partial class MainWindow
         }
 
         ViewModel?.ShowError(null);
-        ViewModel?.Notifications.Success($"Exported {Path.GetFileName(path)}", note);
+        if (notify)
+        {
+            ViewModel?.Notifications.Success($"Exported {Path.GetFileName(path)}", string.IsNullOrEmpty(note) ? null : note);
+        }
+
         return true;
     }
 

@@ -30,6 +30,7 @@ public static class MeasurementCards
             Ac => "AC",
             Tran => "TRAN",
             Noise => "NOISE",
+            SParameters => "SP",
             _ => null,
         };
         string Vector(string vector) => NetlistNames.MapResult(document, vector) ?? vector;

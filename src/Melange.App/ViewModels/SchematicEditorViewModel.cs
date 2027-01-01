@@ -430,7 +430,7 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(part);
         var reference = new ComponentRef(part.Source, part.Name);
         var prefix = Catalog.Find(reference.ToString()) is { } definition ? definition.SpicePrefix : "X";
-        _lastPlacement = new PlaceTool(reference, prefix, part.Name);
+        _lastPlacement = new PlaceTool(reference, prefix, part.Name, sheet => Melange.Netlist.RfPorts.ValuesOfNew(reference, sheet.Components));
         Tool = _lastPlacement;
     }
 
@@ -458,7 +458,7 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
             return false;
         }
 
-        _lastPlacement = new PlaceTool(_lastPlacement.Part, _lastPlacement.Prefix, _lastPlacement.Title);
+        _lastPlacement = new PlaceTool(_lastPlacement.Part, _lastPlacement.Prefix, _lastPlacement.Title, _lastPlacement.ValuesOfNew);
         Tool = _lastPlacement;
         return true;
     }

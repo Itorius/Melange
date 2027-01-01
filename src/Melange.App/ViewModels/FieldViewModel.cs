@@ -116,7 +116,7 @@ public sealed partial class FieldViewModel : ObservableObject
     public partial SchematicSignals? Signals { get; set; }
 
     /// <summary>Whether what the field names can be clicked on the schematic.</summary>
-    public bool CanPick => Signals is not null && Signal is { } use && SchematicSignals.CanPick(use);
+    public bool CanPick => Signals is { } signals && Signal is { } use && signals.CanPick(use);
 
     /// <summary>Whether the schematic waits for a click for this field.</summary>
     [ObservableProperty]
