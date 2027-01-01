@@ -1,0 +1,1090 @@
+{
+  "format": "melange.schematic",
+  "version": 2,
+  "id": "01KDXG0000E000000000000001",
+  "name": "top",
+  "parameters": [
+    {
+      "name": "RT",
+      "value": "1k"
+    },
+    {
+      "name": "CT",
+      "value": "680p"
+    },
+    {
+      "name": "RD",
+      "value": "1k"
+    }
+  ],
+  "components": [
+    {
+      "id": "01KDXG0000E000000000000006",
+      "definition": "melange-basic:voltage",
+      "designator": "V1",
+      "position": [
+        -320,
+        -64
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "PULSE(0 5 1u 10n 10n 500n 15u)"
+      }
+    },
+    {
+      "id": "01KDXG0000E000000000000007",
+      "definition": "melange-basic:ground",
+      "designator": "G1",
+      "position": [
+        -320,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KDXG0000E000000000000010",
+      "definition": "melange-basic:voltage",
+      "designator": "V2",
+      "position": [
+        -16,
+        -64
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "PULSE(0 5 26u 10n 10n 500n)"
+      }
+    },
+    {
+      "id": "01KDXG0000E000000000000011",
+      "definition": "melange-basic:ground",
+      "designator": "G2",
+      "position": [
+        -16,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KDXG0000E000000000000014",
+      "definition": "melange-basic:voltage",
+      "designator": "V3",
+      "position": [
+        288,
+        -64
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "PULSE(0 5 12u 10n 10n 500n)"
+      }
+    },
+    {
+      "id": "01KDXG0000E000000000000015",
+      "definition": "melange-basic:ground",
+      "designator": "G3",
+      "position": [
+        288,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KDXG0000E000000000000018",
+      "definition": "melange-basic:or",
+      "designator": "A1",
+      "position": [
+        -160,
+        96
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KDXG0000E000000000000023",
+      "definition": "melange-basic:srflipflop",
+      "designator": "A2",
+      "position": [
+        16,
+        80
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KDXG0000E000000000000029",
+      "definition": "melange-basic:inverter",
+      "designator": "A3",
+      "position": [
+        208,
+        80
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KDXG0000E000000000000032",
+      "definition": "melange-basic:schmitt",
+      "designator": "A4",
+      "position": [
+        -192,
+        240
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KDXG0000E000000000000033",
+      "definition": "melange-basic:nand",
+      "designator": "A5",
+      "position": [
+        0,
+        224
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KDXG0000E000000000000043",
+      "definition": "melange-basic:resistor",
+      "designator": "R1",
+      "position": [
+        -64,
+        352
+      ],
+      "orientation": "R270",
+      "properties": {
+        "value": "{RT}"
+      }
+    },
+    {
+      "id": "01KDXG0000E000000000000049",
+      "definition": "melange-basic:capacitor",
+      "designator": "C1",
+      "position": [
+        -256,
+        352
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "{CT}"
+      }
+    },
+    {
+      "id": "01KDXG0000E000000000000050",
+      "definition": "melange-basic:ground",
+      "designator": "G4",
+      "position": [
+        -256,
+        416
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KDXG0000E000000000000051",
+      "definition": "melange-basic:dflipflop",
+      "designator": "A6",
+      "position": [
+        352,
+        208
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KDXG0000E000000000000061",
+      "definition": "melange-basic:resistor",
+      "designator": "R2",
+      "position": [
+        -256,
+        544
+      ],
+      "orientation": "R270",
+      "properties": {
+        "value": "{RD}"
+      }
+    },
+    {
+      "id": "01KDXG0000E000000000000067",
+      "definition": "melange-basic:capacitor",
+      "designator": "C2",
+      "position": [
+        -144,
+        576
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "300p"
+      }
+    },
+    {
+      "id": "01KDXG0000E000000000000069",
+      "definition": "melange-basic:ground",
+      "designator": "G5",
+      "position": [
+        -144,
+        640
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KDXG0000E000000000000070",
+      "definition": "melange-basic:buffer",
+      "designator": "A7",
+      "position": [
+        -96,
+        544
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KDXG0000E000000000000073",
+      "definition": "melange-basic:and",
+      "designator": "A8",
+      "position": [
+        224,
+        496
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KDXG0000E000000000000078",
+      "definition": "melange-basic:resistor",
+      "designator": "R3",
+      "position": [
+        368,
+        512
+      ],
+      "orientation": "R270",
+      "properties": {
+        "value": "10"
+      }
+    },
+    {
+      "id": "01KDXG0000E000000000000081",
+      "definition": "melange-basic:capacitor",
+      "designator": "C3",
+      "position": [
+        480,
+        512
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "1n"
+      }
+    },
+    {
+      "id": "01KDXG0000E000000000000082",
+      "definition": "melange-basic:ground",
+      "designator": "G6",
+      "position": [
+        480,
+        576
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KDXG0000E000000000000084",
+      "definition": "melange-basic:nor",
+      "designator": "A9",
+      "position": [
+        224,
+        640
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KDXG0000E000000000000089",
+      "definition": "melange-basic:resistor",
+      "designator": "R4",
+      "position": [
+        368,
+        656
+      ],
+      "orientation": "R270",
+      "properties": {
+        "value": "10"
+      }
+    },
+    {
+      "id": "01KDXG0000E000000000000092",
+      "definition": "melange-basic:capacitor",
+      "designator": "C4",
+      "position": [
+        480,
+        656
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "1n"
+      }
+    },
+    {
+      "id": "01KDXG0000E000000000000093",
+      "definition": "melange-basic:ground",
+      "designator": "G7",
+      "position": [
+        480,
+        720
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KDXG0000E000000000000095",
+      "definition": "melange-basic:xor",
+      "designator": "A10",
+      "position": [
+        224,
+        784
+      ],
+      "orientation": "R0",
+      "properties": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "01KDXG0000E000000000000008",
+      "a": [
+        -320,
+        -64
+      ],
+      "b": [
+        -320,
+        -80
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000012",
+      "a": [
+        -16,
+        -64
+      ],
+      "b": [
+        -16,
+        -80
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000016",
+      "a": [
+        288,
+        -64
+      ],
+      "b": [
+        288,
+        -80
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000019",
+      "a": [
+        -192,
+        96
+      ],
+      "b": [
+        -160,
+        96
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000021",
+      "a": [
+        -192,
+        128
+      ],
+      "b": [
+        -160,
+        128
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000024",
+      "a": [
+        -64,
+        112
+      ],
+      "b": [
+        16,
+        112
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000025",
+      "a": [
+        -16,
+        80
+      ],
+      "b": [
+        16,
+        80
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000027",
+      "a": [
+        112,
+        80
+      ],
+      "b": [
+        208,
+        80
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000030",
+      "a": [
+        288,
+        80
+      ],
+      "b": [
+        320,
+        80
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000034",
+      "a": [
+        -112,
+        240
+      ],
+      "b": [
+        -48,
+        240
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000035",
+      "a": [
+        -48,
+        240
+      ],
+      "b": [
+        -48,
+        256
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000036",
+      "a": [
+        -48,
+        256
+      ],
+      "b": [
+        0,
+        256
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000037",
+      "a": [
+        -32,
+        224
+      ],
+      "b": [
+        0,
+        224
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000039",
+      "a": [
+        96,
+        240
+      ],
+      "b": [
+        160,
+        240
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000040",
+      "a": [
+        160,
+        240
+      ],
+      "b": [
+        352,
+        240
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000042",
+      "a": [
+        160,
+        240
+      ],
+      "b": [
+        160,
+        352
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000044",
+      "a": [
+        0,
+        352
+      ],
+      "b": [
+        160,
+        352
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000045",
+      "a": [
+        -64,
+        352
+      ],
+      "b": [
+        -256,
+        352
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000046",
+      "a": [
+        -256,
+        352
+      ],
+      "b": [
+        -256,
+        240
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000047",
+      "a": [
+        -256,
+        240
+      ],
+      "b": [
+        -192,
+        240
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000052",
+      "a": [
+        448,
+        240
+      ],
+      "b": [
+        480,
+        240
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000053",
+      "a": [
+        480,
+        240
+      ],
+      "b": [
+        480,
+        352
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000054",
+      "a": [
+        480,
+        352
+      ],
+      "b": [
+        304,
+        352
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000055",
+      "a": [
+        304,
+        352
+      ],
+      "b": [
+        304,
+        208
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000056",
+      "a": [
+        304,
+        208
+      ],
+      "b": [
+        352,
+        208
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000057",
+      "a": [
+        400,
+        272
+      ],
+      "b": [
+        400,
+        304
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000059",
+      "a": [
+        448,
+        208
+      ],
+      "b": [
+        528,
+        208
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000062",
+      "a": [
+        -288,
+        544
+      ],
+      "b": [
+        -256,
+        544
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000064",
+      "a": [
+        -192,
+        544
+      ],
+      "b": [
+        -144,
+        544
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000065",
+      "a": [
+        -144,
+        544
+      ],
+      "b": [
+        -96,
+        544
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000068",
+      "a": [
+        -144,
+        544
+      ],
+      "b": [
+        -144,
+        576
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000071",
+      "a": [
+        -16,
+        544
+      ],
+      "b": [
+        64,
+        544
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000074",
+      "a": [
+        192,
+        496
+      ],
+      "b": [
+        224,
+        496
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000076",
+      "a": [
+        192,
+        528
+      ],
+      "b": [
+        224,
+        528
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000079",
+      "a": [
+        320,
+        512
+      ],
+      "b": [
+        368,
+        512
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000080",
+      "a": [
+        432,
+        512
+      ],
+      "b": [
+        480,
+        512
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000085",
+      "a": [
+        192,
+        640
+      ],
+      "b": [
+        224,
+        640
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000087",
+      "a": [
+        192,
+        672
+      ],
+      "b": [
+        224,
+        672
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000090",
+      "a": [
+        320,
+        656
+      ],
+      "b": [
+        368,
+        656
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000091",
+      "a": [
+        432,
+        656
+      ],
+      "b": [
+        480,
+        656
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000096",
+      "a": [
+        192,
+        784
+      ],
+      "b": [
+        224,
+        784
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000098",
+      "a": [
+        192,
+        816
+      ],
+      "b": [
+        224,
+        816
+      ]
+    },
+    {
+      "id": "01KDXG0000E000000000000100",
+      "a": [
+        320,
+        800
+      ],
+      "b": [
+        368,
+        800
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "id": "01KDXG0000E000000000000009",
+      "anchor": [
+        -320,
+        -80
+      ],
+      "name": "start",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000013",
+      "anchor": [
+        -16,
+        -80
+      ],
+      "name": "stop",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000017",
+      "anchor": [
+        288,
+        -80
+      ],
+      "name": "fault",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000020",
+      "anchor": [
+        -192,
+        96
+      ],
+      "name": "stop",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000022",
+      "anchor": [
+        -192,
+        128
+      ],
+      "name": "fault",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000026",
+      "anchor": [
+        -16,
+        80
+      ],
+      "name": "start",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000028",
+      "anchor": [
+        144,
+        80
+      ],
+      "name": "run",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000031",
+      "anchor": [
+        320,
+        80
+      ],
+      "name": "rest",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000038",
+      "anchor": [
+        -32,
+        224
+      ],
+      "name": "run",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000041",
+      "anchor": [
+        192,
+        240
+      ],
+      "name": "clock",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000048",
+      "anchor": [
+        -256,
+        240
+      ],
+      "name": "ramp",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000058",
+      "anchor": [
+        400,
+        304
+      ],
+      "name": "rest",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000060",
+      "anchor": [
+        528,
+        208
+      ],
+      "name": "pwm",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000063",
+      "anchor": [
+        -288,
+        544
+      ],
+      "name": "pwm",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000066",
+      "anchor": [
+        -144,
+        544
+      ],
+      "name": "slow",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000072",
+      "anchor": [
+        64,
+        544
+      ],
+      "name": "late",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000075",
+      "anchor": [
+        192,
+        496
+      ],
+      "name": "pwm",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000077",
+      "anchor": [
+        192,
+        528
+      ],
+      "name": "late",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000083",
+      "anchor": [
+        480,
+        512
+      ],
+      "name": "high",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000086",
+      "anchor": [
+        192,
+        640
+      ],
+      "name": "pwm",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000088",
+      "anchor": [
+        192,
+        672
+      ],
+      "name": "late",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000094",
+      "anchor": [
+        480,
+        656
+      ],
+      "name": "low",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000097",
+      "anchor": [
+        192,
+        784
+      ],
+      "name": "pwm",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000099",
+      "anchor": [
+        192,
+        816
+      ],
+      "name": "late",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KDXG0000E000000000000101",
+      "anchor": [
+        368,
+        800
+      ],
+      "name": "dead",
+      "scope": "sheet"
+    }
+  ],
+  "ports": [],
+  "texts": [
+    {
+      "id": "01KDXG0000E000000000000002",
+      "anchor": [
+        -320,
+        -264
+      ],
+      "text": "Driver for a half bridge with MOSFETs: the two switches are never on at once"
+    },
+    {
+      "id": "01KDXG0000E000000000000003",
+      "anchor": [
+        -320,
+        -240
+      ],
+      "text": "A2 remembers that it runs: a pulse on start sets it, and stop or fault resets it. Reset wins"
+    },
+    {
+      "id": "01KDXG0000E000000000000004",
+      "anchor": [
+        -320,
+        -216
+      ],
+      "text": "A4 and A5 oscillate at 1/(1.4*RT*CT) while it runs, and A6 halves that, so that both switches are on equally long"
+    },
+    {
+      "id": "01KDXG0000E000000000000005",
+      "anchor": [
+        -320,
+        -192
+      ],
+      "text": "R2 and C2 delay the edges of pwm by 0.7*RD*C2. A8 and A9 wait for the later edge: this is the dead time, which A10 shows"
+    }
+  ],
+  "directives": []
+}

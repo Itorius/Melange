@@ -197,6 +197,7 @@ public class SymbolFileTests
             string[] expected = symbol.Name switch
             {
                 "ground" => [],
+                _ when BasicLibrary.Find(symbol.Name)!.Category == PartCategories.Logic => [SymbolField.Designator],
                 "diode" or "npn" or "pnp" or "nmos" or "pmos" => [SymbolField.Designator, "model"],
                 "rfport" => [SymbolField.Designator, "number", "z0"],
                 "gain" or "multiplier" or "divider" or "integrator" or "differentiator" => [SymbolField.Designator, "gain"],

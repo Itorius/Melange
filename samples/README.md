@@ -21,6 +21,7 @@ others use Melange's own parts.
 | [rf-filter](rf-filter) | 100 MHz low-pass between 50 Ω ports | S-parameters with RF ports: what passes (`S21`) and what is reflected (`S11`), against the inductor; a Smith chart; cutoff and mismatch measured; the optimizer set up to move the cutoff to 150 MHz; *File > Export* writes a Touchstone file. Needs ngspice |
 | [control-loop](control-loop) | Speed control of a motor | Function blocks: a PID controller, a limiter and the transfer functions of a motor and its sensor; the step response with a load, next to the loop gain with its margins, against the gain of the loop |
 | [thermostat](thermostat) | An oven with a thermostat | Function blocks for what is not linear: hysteresis, a slew rate, a table, a product and a quotient. Needs ngspice |
+| [gate-driver](gate-driver) | A driver for a half bridge | Logic parts: a latch that starts and stops, an oscillator with a Schmitt trigger, a divider, and dead time from an RC delay; dead time and frequency measured against a resistor |
 | [buck-converter](buck-converter) | 12 V to 5 V at 500 kHz | Live plot of a long run, saved signals, simulator options, compression, start from initial conditions, power as an expression, a capacitor with its own series resistance and inductance, a load step drawn with points (`PWL`) |
 | [flyback-converter](flyback-converter) | 12 V to 5 V at 100 kHz | Coupled inductors as a transformer, the coupling as a swept parameter, the voltage spike of the leakage inductance |
 | [ring-oscillator](ring-oscillator) | Five CMOS inverters | One block used five times, an `.ic` directive, a period measured from the 5th to the 15th edge, a swept supply |
@@ -56,6 +57,7 @@ others use Melange's own parts.
 | Parasitics | real-passives; buck-converter, *Steady state* |
 | Coupled inductors | flyback-converter, *Switching* and *Coupling* |
 | Function blocks | control-loop, *Step and load*; thermostat, *Warming up* |
+| Logic parts | gate-driver, *Start, fault and stop* and *Dead time* |
 | Parts kept in the project | imported-part, tunnel-diode |
 | Verilog-A models | tunnel-diode, *Current against voltage* and *Oscillator* |
 | Sheets as blocks | butterworth-filter, ring-oscillator, opamp-stability |

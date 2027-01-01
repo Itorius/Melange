@@ -1,0 +1,9 @@
+* Logic
+Amelange_lg_A1 A 0 0 0 0 0 Y 0 SCHMITT Vhigh=5 Vt={((1)+(v/2))*(0.5)} Vh={((v/2)-(1))*(0.5)} Td=7.5E-09 Trise=5n Tfall=5n
+Amelange_lg_AA source 0 0 0 0 0 A 0 BUF Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+Amelange_lg_AY Y 0 0 0 0 0 Y2 0 BUF Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+V1 source 0 PULSE(0 5 0 1n 1n 50n 100n)
+.op
+.options plotwinsize=0
+.param v=5 t=20n
+.end

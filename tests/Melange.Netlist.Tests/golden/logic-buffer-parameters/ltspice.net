@@ -1,0 +1,8 @@
+* Logic
+Amelange_lg_A1 A 0 0 0 0 0 Y 0 BUF Vhigh={v} Ref={(v)*(0.5)} Td={max((t)-((t/2)*(0.5)),0)} Trise={t/2} Tfall={t/2}
+RA A 0 1k
+RY Y 0 1k
+.op
+.options plotwinsize=0
+.param v=5 t=20n
+.end

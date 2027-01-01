@@ -1,0 +1,12 @@
+* Logic
+Amelange_lg_A1 D 0 CLK PRE CLR QN Q 0 DFLOP Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+RCLK CLK 0 1k
+RCLR CLR 0 1k
+RD D 0 1k
+RPRE PRE 0 1k
+RQ Q 0 1k
+RQN QN 0 1k
+.op
+.options plotwinsize=0
+.param v=5 t=20n
+.end

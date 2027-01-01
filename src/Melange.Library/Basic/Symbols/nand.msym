@@ -1,0 +1,20 @@
+{
+  "format": "melange.symbol",
+  "version": 1,
+  "name": "nand",
+  "description": "NAND gate",
+  "pins": [
+    {"name":"A","position":[0,0]},
+    {"name":"B","position":[0,32]},
+    {"name":"Y","position":[96,16]}
+  ],
+  "graphics": [
+    {"type":"line","a":[0,0],"b":[16,0]},
+    {"type":"line","a":[0,32],"b":[16,32]},
+    {"type":"polygon","points":[[48,-8],[16,-8],[16,40],[48,40]]},
+    {"type":"arc","a":[24,-8],"b":[72,40],"start":[48,40],"end":[48,-8]},
+    {"type":"ellipse","a":[72,12],"b":[80,20]},
+    {"type":"line","a":[80,16],"b":[96,16]},
+    {"type":"field","anchor":[68,-14],"field":"designator"}
+  ]
+}

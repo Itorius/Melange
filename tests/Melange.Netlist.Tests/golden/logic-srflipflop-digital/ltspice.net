@@ -1,0 +1,11 @@
+* Logic
+Amelange_lg_A1 S R 0 0 0 QN Q 0 SRFLOP Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+Amelange_lg_AQ Q 0 0 0 0 0 Q2 0 BUF Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+Amelange_lg_AQN QN 0 0 0 0 0 QN2 0 BUF Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+Amelange_lg_AR source 0 0 0 0 0 R 0 BUF Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+Amelange_lg_AS source 0 0 0 0 0 S 0 BUF Vhigh=5 Ref=2.5 Td=7.5E-09 Trise=5n Tfall=5n
+V1 source 0 PULSE(0 5 0 1n 1n 50n 100n)
+.op
+.options plotwinsize=0
+.param v=5 t=20n
+.end

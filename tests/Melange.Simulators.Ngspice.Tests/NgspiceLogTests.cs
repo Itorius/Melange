@@ -124,13 +124,25 @@ public class NgspiceLogTests
         ERROR: fatal error in ngspice, exit(1)
         """).Message, StringComparison.Ordinal);
 
-    [Fact]
-    public void Missing_code_models_are_named_with_their_file() => Assert.StartsWith("ngspice: this installation lacks the code models that function blocks need, which are in its file analog.cm.", Only("""
+    [Theory]
+    [InlineData("melange_fb_a1")]
+    [InlineData("melange_lgm_a1")]
+    public void Missing_code_models_are_named_with_their_files(string model) => Assert.StartsWith("ngspice: this installation lacks the code models that function blocks and logic parts need, which are in its files analog.cm and digital.cm.", Only($"""
         Error on line 3 or its substitute:
-          a1 in out melange_fb_a1
-          MIF-ERROR - unable to find definition of model melange_fb_a1
+          a1 in out {model}
+          MIF-ERROR - unable to find definition of model {model}
             Simulation interrupted due to error!
         """).Message, StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("Warning: Too many iteration passes in event-driven circuits")]
+    [InlineData("Warning: Too many analog/event-driven solution alternations")]
+    public void Logic_without_a_state_to_start_from_is_explained(string line) => Assert.Contains(Read($"""
+        {line}
+        Error: Finding the operating point for transient simulation failed
+
+        doAnalyses: iteration limit reached
+        """), d => d.Severity == DiagnosticSeverity.Error && d.Message.StartsWith("ngspice: the logic parts have no state to start from", StringComparison.Ordinal));
 
     [Fact]
     public void A_net_named_error_is_not_an_error() => Assert.Empty(Read("""

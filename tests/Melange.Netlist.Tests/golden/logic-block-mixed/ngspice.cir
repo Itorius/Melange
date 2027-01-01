@@ -1,0 +1,34 @@
+* Logic
+A1 melange_lgia_A1 melange_d_a melange_lgm_A1
+.model melange_lgm_A1 d_buffer(rise_delay=10n fall_delay=10n inertial_delay=true)
+Amelange_lgi_A1 [start] [melange_lgia_A1] melange_lgi_A1
+.model melange_lgi_A1 adc_bridge(in_low=2.5 in_high=2.5 rise_delay=1p fall_delay=1p)
+A2 melange_lgia_A2 melange_d_other melange_lgm_A2
+.model melange_lgm_A2 d_inverter(rise_delay=10n fall_delay=10n inertial_delay=true)
+Amelange_lgi_A2 [b] [melange_lgia_A2] melange_lgi_A2
+.model melange_lgi_A2 adc_bridge(in_low=2.5 in_high=2.5 rise_delay=1p fall_delay=1p)
+A3 melange_lgia_A3 melange_d_end melange_lgm_A3
+.model melange_lgm_A3 d_buffer(rise_delay=10n fall_delay=10n inertial_delay=true)
+Amelange_lgi_A3 [c] [melange_lgia_A3] melange_lgi_A3
+.model melange_lgi_A3 adc_bridge(in_low=2.5 in_high=2.5 rise_delay=1p fall_delay=1p)
+R1 melange_i_R1 0 1k
+Vmelange_i_R1 c melange_i_R1 0
+V1 start 0 PULSE(0 5 0 1n 1n 50n 100n)
+X1 melange_d_a melange_ix_X1__out Inner
+Vmelange_ix_X1__out b melange_ix_X1__out 0
+X2 melange_d_other melange_ix_X2__out Inner
+Vmelange_ix_X2__out c melange_ix_X2__out 0
+Amelange_lgv_a [melange_d_a] [a] melange_lgv_a
+.model melange_lgv_a dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
+Amelange_lgv_end [melange_d_end] [end] melange_lgv_end
+.model melange_lgv_end dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
+Amelange_lgv_other [melange_d_other] [other] melange_lgv_other
+.model melange_lgv_other dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
+.subckt Inner melange_d_in out
+A1 melange_d_in melange_lgoy_A1 melange_lgm_A1
+.model melange_lgm_A1 d_inverter(rise_delay=7.5E-09 fall_delay=7.5E-09 inertial_delay=true)
+Amelange_lgo_A1 [melange_lgoy_A1] [out] melange_lgo_A1
+.model melange_lgo_A1 dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5n t_fall=5n)
+.ends Inner
+.op
+.end

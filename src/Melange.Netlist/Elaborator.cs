@@ -226,7 +226,8 @@ public sealed class Elaborator(IComponentCatalog catalog)
                     continue;
                 }
 
-                if (definition.UnconnectedNode is { } unused && net.Pins.Length == 1 && net.Objects.IsEmpty)
+                var isOptional = definition.Pins[pin].IsOptional;
+                if ((isOptional ? PinDefinition.UnusedNode : definition.UnconnectedNode) is { } unused && net.Pins.Length == 1 && net.Objects.IsEmpty)
                 {
                     nodes.Add(unused);
                     continue;
@@ -236,8 +237,8 @@ public sealed class Elaborator(IComponentCatalog catalog)
                 _hasGround |= net.IsGround && definition.Kind == ComponentKind.Element;
 
                 // A pin alone on its net is floating, whatever wires or labels hang off it. A port of a block leads outside, and
-                // the named output of a function block is there to be looked at.
-                var isResult = FunctionBlocks.IsBlock(definition) && pin == definition.Pins.Length - 1 && net.NameSource != NetNameSource.Auto;
+                // the named output of a function block or a logic part is there to be looked at.
+                var isResult = (definition.Pins[pin].IsOutput || (FunctionBlocks.IsBlock(definition) && pin == definition.Pins.Length - 1)) && net.NameSource != NetNameSource.Auto;
                 if (definition.Kind == ComponentKind.Element && !net.IsGround && net.Pins.Length == 1 && !isResult && !net.Objects.Any(atPort.Contains))
                 {
                     _diagnostics.Add(Diagnostic.Warning(NetlistCodes.UnconnectedPin,
@@ -262,6 +263,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
             var check = definition.Render(component.Id, name, nodes, component.Properties);
             _diagnostics.AddRange(check.Diagnostics.Where(d => d.Code != LibraryCodes.UnusedParameter));
             _diagnostics.AddRange(FunctionBlocks.Problems(definition, component.Designator, component.Properties, component.Id));
+            _diagnostics.AddRange(LogicElements.Problems(definition, component.Designator, component.Properties, component.Id));
 
             return new NetlistElement(name, component.Designator, definition, nodes.ToImmutable(), component.Properties, new Origin(component.Id, sheet.Id))
             {

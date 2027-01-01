@@ -1,0 +1,24 @@
+{
+  "format": "melange.symbol",
+  "version": 1,
+  "name": "srflipflop",
+  "description": "SR flip-flop",
+  "pins": [
+    {"name":"S","position":[0,0]},
+    {"name":"R","position":[0,32]},
+    {"name":"Q","position":[96,0]},
+    {"name":"QN","position":[96,32]}
+  ],
+  "graphics": [
+    {"type":"line","a":[0,0],"b":[16,0]},
+    {"type":"line","a":[0,32],"b":[16,32]},
+    {"type":"line","a":[80,0],"b":[96,0]},
+    {"type":"line","a":[80,32],"b":[96,32]},
+    {"type":"rect","a":[16,-16],"b":[80,48]},
+    {"type":"text","anchor":[20,0],"text":"S","size":12},
+    {"type":"text","anchor":[20,32],"text":"R","size":12},
+    {"type":"text","anchor":[76,0],"text":"Q","align":"right","size":12},
+    {"type":"text","anchor":[76,32],"text":"Q","align":"right","size":12,"overline":true},
+    {"type":"field","anchor":[84,-22],"field":"designator"}
+  ]
+}

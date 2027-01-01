@@ -1,0 +1,46 @@
+* Logic
+A1 melange_d_D melange_d_CLK melange_lgs_A1 melange_lgr_A1 melange_d_Q melange_d_QN melange_lgm_A1
+.model melange_lgm_A1 d_dff(clk_delay=10n set_delay=10n reset_delay=10n rise_delay=1p fall_delay=1p ic=0)
+Amelange_lgs_A1 [melange_d_PRE ~melange_d_CLR] melange_lgs_A1 melange_lgg_A1
+Amelange_lgr_A1 [melange_d_CLR ~melange_d_PRE] melange_lgr_A1 melange_lgg_A1
+.model melange_lgg_A1 d_and(rise_delay=3p fall_delay=1p)
+ACLK melange_lgia_ACLK melange_d_CLK melange_lgm_ACLK
+.model melange_lgm_ACLK d_buffer(rise_delay=10n fall_delay=10n inertial_delay=true)
+Amelange_lgi_ACLK [source] [melange_lgia_ACLK] melange_lgi_ACLK
+.model melange_lgi_ACLK adc_bridge(in_low=2.5 in_high=2.5 rise_delay=1p fall_delay=1p)
+ACLR melange_lgia_ACLR melange_d_CLR melange_lgm_ACLR
+.model melange_lgm_ACLR d_buffer(rise_delay=10n fall_delay=10n inertial_delay=true)
+Amelange_lgi_ACLR [source] [melange_lgia_ACLR] melange_lgi_ACLR
+.model melange_lgi_ACLR adc_bridge(in_low=2.5 in_high=2.5 rise_delay=1p fall_delay=1p)
+AD melange_lgia_AD melange_d_D melange_lgm_AD
+.model melange_lgm_AD d_buffer(rise_delay=10n fall_delay=10n inertial_delay=true)
+Amelange_lgi_AD [source] [melange_lgia_AD] melange_lgi_AD
+.model melange_lgi_AD adc_bridge(in_low=2.5 in_high=2.5 rise_delay=1p fall_delay=1p)
+APRE melange_lgia_APRE melange_d_PRE melange_lgm_APRE
+.model melange_lgm_APRE d_buffer(rise_delay=10n fall_delay=10n inertial_delay=true)
+Amelange_lgi_APRE [source] [melange_lgia_APRE] melange_lgi_APRE
+.model melange_lgi_APRE adc_bridge(in_low=2.5 in_high=2.5 rise_delay=1p fall_delay=1p)
+AQ melange_d_Q melange_d_Q2 melange_lgm_AQ
+.model melange_lgm_AQ d_buffer(rise_delay=10n fall_delay=10n inertial_delay=true)
+AQN melange_d_QN melange_d_QN2 melange_lgm_AQN
+.model melange_lgm_AQN d_buffer(rise_delay=10n fall_delay=10n inertial_delay=true)
+V1 source 0 PULSE(0 5 0 1n 1n 50n 100n)
+Amelange_lgv_CLK [melange_d_CLK] [CLK] melange_lgv_CLK
+.model melange_lgv_CLK dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
+Amelange_lgv_CLR [melange_d_CLR] [CLR] melange_lgv_CLR
+.model melange_lgv_CLR dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
+Amelange_lgv_D [melange_d_D] [D] melange_lgv_D
+.model melange_lgv_D dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
+Amelange_lgv_PRE [melange_d_PRE] [PRE] melange_lgv_PRE
+.model melange_lgv_PRE dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
+Amelange_lgv_Q [melange_d_Q] [Q] melange_lgv_Q
+.model melange_lgv_Q dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
+Amelange_lgv_Q2 [melange_d_Q2] [Q2] melange_lgv_Q2
+.model melange_lgv_Q2 dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
+Amelange_lgv_QN [melange_d_QN] [QN] melange_lgv_QN
+.model melange_lgv_QN dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
+Amelange_lgv_QN2 [melange_d_QN2] [QN2] melange_lgv_QN2
+.model melange_lgv_QN2 dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
+.op
+.param v=5 t=20n
+.end

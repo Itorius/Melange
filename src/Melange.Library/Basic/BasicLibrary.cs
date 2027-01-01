@@ -159,7 +159,7 @@ public static class BasicLibrary
         "{name} {nodes} {pin_S} {model}{?l: l={l}}{?w: w={w}}")
     { Description = "P-channel MOSFET (three-terminal)", ModelParameter = "model" };
 
-    public static IReadOnlyList<ComponentDefinition> All { get; } = [Resistor, Capacitor, Inductor, VoltageSource, CurrentSource, RfPort, Ground, Diode, Npn, Pnp, Nmos, Pmos, .. FunctionBlockParts.All];
+    public static IReadOnlyList<ComponentDefinition> All { get; } = [Resistor, Capacitor, Inductor, VoltageSource, CurrentSource, RfPort, Ground, Diode, Npn, Pnp, Nmos, Pmos, .. FunctionBlockParts.All, .. LogicParts.All];
 
     public static ComponentDefinition? Find(string name) =>
         All.FirstOrDefault(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase));
