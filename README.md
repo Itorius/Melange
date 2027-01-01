@@ -23,6 +23,7 @@ or [ngspice](https://ngspice.sourceforge.io), which you install separately. QSPI
   installation or from a manufacturer's SPICE model file.
 - **Analyses:** operating point, DC sweep, AC, transient, noise, transfer function and S-parameters, with parameter and temperature sweeps, measurements,
   random tolerances and worst case.
+- **Verilog-A models:** use a transistor or diode model from its `.va` source, compiled with [OpenVAF](docs/architecture/05-simulators.md#verilog-a-models) for ngspice.
 - **Function blocks:** gain, sum, integrator, transfer function in s, limiter, hysteresis and others, to draw a control loop as blocks.
 - **Results:** live plots while a simulation runs, cursors, expressions, spectrum and distortion, Nyquist plots, Smith charts, gain and phase margin,
   and earlier runs drawn over the current one. Click a wire or a part to plot its voltage or current.
@@ -49,6 +50,7 @@ Each project picks its simulator. Drawing, plotting and exporting work the same 
 | **Opening `.raw` files** | Yes | Yes |
 | **Parts from the LTspice library** | Yes | Only with LTspice installed too, and not those with encrypted models (most of Analog Devices' parts) |
 | **Manufacturers' SPICE models** | Yes | Only if not encrypted, and some may not run |
+| **Verilog-A models** | No | Yes, with OpenVAF installed (a compiled `.osdi` file needs only ngspice) |
 | **AC and noise at a list of frequencies** | Yes | No |
 | **Ramping up the supplies (`startup`)** | Yes | No |
 | **Waveforms from a file, repeated points, sines that stop** | Yes | No |
@@ -66,6 +68,7 @@ the details and the versions it was checked with.
 | **Automatic updates** | Yes | No | No |
 | **Running LTspice** | Yes | Untested | No, also not under Wine |
 | **Running ngspice** | Yes | Untested | Yes |
+| **Compiling Verilog-A models** | Yes | No, its makers have no build for it | Yes |
 | **Parts from the LTspice library** | Yes | Untested | No |
 | **Installing simulators from the settings** | Yes | No, links to the download | No, links to the download |
 
@@ -85,7 +88,7 @@ Melange has an installer for Windows. On macOS and Linux, [build it from source]
 2. Pick a simulation next to the run button, such as *Bode*, and press <kbd>F5</kbd>.
 3. Press <kbd>B</kbd> and click a wire to plot its voltage, or a part to plot its current.
 
-There are [sixteen examples](samples/README.md), which between them show every kind of analysis. *Help > Keyboard shortcuts*
+There are [seventeen examples](samples/README.md), which between them show every kind of analysis. *Help > Keyboard shortcuts*
 lists the keys, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> finds any command.
 
 ## AI agents (MCP)
@@ -124,6 +127,8 @@ dotnet run --project src/Melange.Cli -- optimize samples/rc-lowpass --profile Bo
 dotnet run --project src/Melange.Cli -- netlist samples/rc-lowpass --profile Transient
 dotnet run --project src/Melange.Cli -- export samples/rc-lowpass --output rc.asc
 ```
+
+A project with Verilog-A models needs `--allow-models` the first time, because they run as native code.
 
 `run` and `optimize` use the simulator of the project, LTspice if it has none; `--simulator ngspice` picks another. `--help` lists every command and option.
 

@@ -1,0 +1,14 @@
+`include "disciplines.vams"
+
+// A resistor for Melange's tests.
+(* desc="Resistor with a temperature coefficient" *)
+module test_resistor(p, n);
+    inout p, n;
+    electrical p, n;
+    (* desc="Resistance", units="Ohm", type="instance" *) parameter real r = 1k from (0:inf);
+    (* desc="Linear temperature coefficient", units="1/K" *) parameter real tc1 = 0;
+    (* desc="Kind" *) parameter integer kind = 1 from [0:2];
+    (* desc="Maker" *) parameter string maker = "none";
+
+    analog I(p, n) <+ kind * V(p, n) / (r * (1 + tc1 * ($temperature - 300.15)));
+endmodule

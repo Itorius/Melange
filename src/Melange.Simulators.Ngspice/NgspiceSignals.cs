@@ -46,7 +46,8 @@ internal sealed partial class NgspiceSignals
 
     private const string BlockKind = "ix__";
 
-    private static bool IsBlock(NetlistElement element) => element.Definition.SpicePrefix.Equals("X", StringComparison.OrdinalIgnoreCase);
+    // Also a part with a Verilog-A model, whose pins are what its module calls them.
+    private static bool IsBlock(NetlistElement element) => element.Definition.SpicePrefix.ToUpperInvariant() is "X" or "N";
 
     private static bool KnowsItsCurrent(string prefix) => prefix.ToUpperInvariant() is "V" or "L" or "E" or "H";
 

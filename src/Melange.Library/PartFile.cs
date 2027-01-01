@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Melange.Core.Geometry;
 using Melange.Core.Units;
 using Melange.Library.Symbols;
+using Melange.Library.VerilogA;
 
 namespace Melange.Library;
 
@@ -28,7 +29,10 @@ public sealed record PartReadResult(PartContent? Part, string? Problem, bool IsN
 public static class PartFile
 {
     public const string Format = "melange.part";
-    public const int Version = 1;
+    public const int Version = 2;
+
+    // So that an older Melange still opens the parts it can use.
+    private const int VersionWithoutVerilogA = 1;
     public const string Extension = ".mpart";
 
     private static readonly JsonWriterOptions WriterOptions = new()
@@ -45,7 +49,7 @@ public static class PartFile
     public static bool CanWrite(ComponentDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        return definition is { ModelPath: null, Kind: ComponentKind.Element, WithPrefix: null };
+        return definition is { ModelPath: null, Kind: ComponentKind.Element, WithPrefix: null, VerilogA: null or { CompiledPath: null } };
     }
 
     /// <param name="reference">What schematics call the part.</param>
@@ -65,7 +69,7 @@ public static class PartFile
         {
             w.WriteStartObject();
             w.WriteString("format", Format);
-            w.WriteNumber("version", Version);
+            w.WriteNumber("version", definition.VerilogA is null ? VersionWithoutVerilogA : Version);
             w.WriteString("reference", reference);
             WriteText(w, "description", definition.Description);
             w.WriteString("prefix", definition.SpicePrefix);
@@ -111,14 +115,12 @@ public static class PartFile
 
             if (definition.ModelText is { } model)
             {
-                // A line each, so that the model can be read and compared.
-                w.WriteStartArray("model");
-                foreach (var line in model().ReplaceLineEndings("\n").Split('\n'))
-                {
-                    w.WriteStringValue(line);
-                }
+                WriteLines(w, "model", model());
+            }
 
-                w.WriteEndArray();
+            if (definition.VerilogA is { } verilog)
+            {
+                WriteVerilogA(w, verilog.Current());
             }
 
             w.WriteEndObject();
@@ -168,13 +170,7 @@ public static class PartFile
             symbol = read.Symbol ?? throw new FormatException($"its symbol cannot be read. {string.Join(' ', read.Diagnostics.Select(d => d.Message))}");
         }
 
-        string? model = null;
-        if (root["model"] is { } lines)
-        {
-            model = lines is JsonArray array
-                ? string.Join('\n', array.Select(l => l is JsonValue v && v.TryGetValue<string>(out var line) ? line : throw new FormatException("'model' must be lines of text.")))
-                : throw new FormatException("'model' must be an array.");
-        }
+        var model = root["model"] is null ? null : Lines(root, "model");
 
         var definition = new ComponentDefinition(source, name, Text(root, "prefix"), pins, [.. Objects(root, "parameters").Select(ReadParameter)], Line(Text(root, "template")))
         {
@@ -188,9 +184,71 @@ public static class PartFile
             ModelParameter = Optional(root, "modelParameter"),
             UnconnectedNode = Optional(root, "unconnectedNode") is { } node ? OneWord(node) : null,
             ModelText = model is null ? null : () => model,
+            VerilogA = root["verilogA"] switch
+            {
+                null => null,
+                JsonObject verilog => ReadVerilogA(verilog),
+                _ => throw new FormatException("'verilogA' must be an object."),
+            },
         };
         return new PartContent(reference, definition, symbol);
     }
+
+    private static void WriteVerilogA(Utf8JsonWriter w, VerilogAModel model)
+    {
+        w.WriteStartObject("verilogA");
+        w.WriteString("module", model.Module);
+        if (!model.InstanceParameters.IsEmpty)
+        {
+            w.WriteStartArray("instanceParameters");
+            foreach (var name in model.InstanceParameters.Order(StringComparer.Ordinal))
+            {
+                w.WriteStringValue(name);
+            }
+
+            w.WriteEndArray();
+        }
+
+        w.WriteStartArray("files");
+        foreach (var file in model.Files)
+        {
+            w.WriteStartObject();
+            w.WriteString("name", file.Name);
+            WriteLines(w, "text", file.Text);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    private static VerilogAModel ReadVerilogA(JsonObject item) =>
+        VerilogAModel.FromSource(Text(item, "module"), [.. Objects(item, "files").Select(f => new VerilogAFile(Text(f, "name"), Lines(f, "text")))]) with
+        {
+            InstanceParameters = item["instanceParameters"] switch
+            {
+                null => [],
+                JsonArray names => [.. names.Select(n => n is JsonValue v && v.TryGetValue<string>(out var name) ? name : throw new FormatException("'instanceParameters' must be names."))],
+                _ => throw new FormatException("'instanceParameters' must be an array."),
+            },
+            IsFromProject = true,
+        };
+
+    /// <summary>Writes a line each, so that a model can be read and compared.</summary>
+    private static void WriteLines(Utf8JsonWriter w, string name, string text)
+    {
+        w.WriteStartArray(name);
+        foreach (var line in text.ReplaceLineEndings("\n").Split('\n'))
+        {
+            w.WriteStringValue(line);
+        }
+
+        w.WriteEndArray();
+    }
+
+    private static string Lines(JsonObject item, string name) => item[name] is JsonArray array
+        ? string.Join('\n', array.Select(l => l is JsonValue v && v.TryGetValue<string>(out var line) ? line : throw new FormatException($"'{name}' must be lines of text.")))
+        : throw new FormatException($"'{name}' must be an array.");
 
     /// <summary>A template, which must be the line of one element: a project from somebody else must not get other statements into the netlist through its parts.</summary>
     private static string Line(string template) =>

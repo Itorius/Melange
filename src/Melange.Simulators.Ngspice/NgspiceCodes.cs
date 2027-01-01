@@ -26,6 +26,9 @@ public static class NgspiceCodes
     /// <summary>The installed version of ngspice is known to give wrong results for something in the netlist.</summary>
     public const string VersionProblem = "ngspice.version-problem";
 
+    /// <summary>A compiled Verilog-A model that this ngspice cannot load.</summary>
+    public const string CompiledModel = "ngspice.compiled-model";
+
     /// <summary>A message ngspice wrote to its log.</summary>
     public const string SimulatorMessage = "ngspice.error";
 }

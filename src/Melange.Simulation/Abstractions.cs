@@ -1,4 +1,5 @@
 using Melange.Core.Diagnostics;
+using Melange.Library.VerilogA;
 using Melange.Netlist;
 using Melange.Results;
 
@@ -28,6 +29,12 @@ public sealed record SimulationRunOptions(TimeSpan? Timeout = null, string? Snap
 
     /// <summary>What the run covers, for its progress; null when not known.</summary>
     public RunExtent? Extent { get; init; }
+
+    /// <summary>
+    /// Asks the user whether models that came with the project may be built and loaded, as they are native code; null where nobody can be
+    /// asked, and then such a project does not run. Asked once for each model, as the answer yes is kept.
+    /// </summary>
+    public Func<IReadOnlyList<VerilogAModel>, CancellationToken, ValueTask<bool>>? AgreeToModels { get; init; }
 }
 
 /// <summary>Everything needed to run one simulation.</summary>
@@ -36,7 +43,11 @@ public sealed record SimulationRequest(
     NetlistArtifact Netlist,
     RunFolder Folder,
     string ProfileName,
-    SimulationRunOptions Options);
+    SimulationRunOptions Options)
+{
+    /// <summary>The full paths of the compiled models (<c>.osdi</c>) to load. The user has agreed to them.</summary>
+    public IReadOnlyList<string> CompiledModels { get; init; } = [];
+}
 
 public enum RunStatus
 {

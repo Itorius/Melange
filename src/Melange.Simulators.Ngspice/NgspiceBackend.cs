@@ -4,12 +4,14 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using Melange.Analysis;
+using Melange.Core.Diagnostics;
 using Melange.Core.Units;
 using Melange.Netlist;
 using Melange.Results;
 using Melange.Results.Ngspice;
 using Melange.Simulation;
 using Melange.Simulation.Process;
+using Melange.Simulation.VerilogA;
 
 namespace Melange.Simulators.Ngspice;
 
@@ -194,7 +196,7 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
             }
 
             File.WriteAllText(netlist, request.Netlist.Text, new UTF8Encoding(false));
-            File.WriteAllText(Folder.File(StartupFileName), Startup, new UTF8Encoding(false));
+            File.WriteAllText(Folder.File(StartupFileName), Startup + string.Concat(request.CompiledModels.Select((_, i) => $"osdi {CompiledModelName(i)}\n")), new UTF8Encoding(false));
             var refusal = request.Netlist.HasErrors ? "The netlist has errors; it was not simulated."
                 : NgspiceSafety.Problem(request.Netlist.Text) is { } problem ? $"The netlist {problem}. Melange does not run it."
                 : NgspiceSafety.ProblemInFiles(request.Netlist.Text, Folder.Path);
@@ -204,6 +206,14 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
                 yield break;
             }
 
+            if (CopyModels() is { } unusable)
+            {
+                yield return new SimulationEvent.DiagnosticRaised(Diagnostic.Error(NgspiceCodes.CompiledModel, unusable));
+                yield return Complete(new RunOutcome(RunStatus.Failed, null, TimeSpan.Zero, unusable), new ResultFiles(netlist, null, []), startedAt);
+                yield break;
+            }
+
+            using var models = new TemporaryFiles([.. request.CompiledModels.Select((_, i) => Folder.File(CompiledModelName(i)))]);
             if (NgspiceVersions.ProblemWith(request.Installation.Version, request.Netlist.Text) is { } wrong)
             {
                 yield return new SimulationEvent.DiagnosticRaised(wrong);
@@ -300,6 +310,47 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
                 _ => new RunOutcome(RunStatus.Failed, result.ExitCode, result.Duration, diagnostics.FirstOrDefault(d => d.IsError)?.Message ?? $"ngspice exited with code {result.ExitCode} and wrote no results."),
             };
             yield return Complete(outcome, new ResultFiles(netlist, logText is null ? null : log, File.Exists(raw) ? [raw] : []), startedAt);
+        }
+
+        private static string CompiledModelName(int index) => $"model{(index + 1).ToString(CultureInfo.InvariantCulture)}{OsdiFile.Extension}";
+
+        /// <summary>
+        /// Puts the compiled models next to the netlist, as ngspice takes no quotes around a path with spaces. Says what is wrong with one that this ngspice
+        /// cannot load; null when all are fine.
+        /// </summary>
+        private string? CopyModels()
+        {
+            foreach (var (i, path) in request.CompiledModels.Index())
+            {
+                try
+                {
+                    var content = File.ReadAllBytes(path);
+                    if (NgspiceVersions.ProblemWithOsdi(request.Installation.Version, OsdiFile.Read(content).Version) is { } problem)
+                    {
+                        return $"The Verilog-A model {problem}.";
+                    }
+
+                    File.WriteAllBytes(Folder.File(CompiledModelName(i)), content);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    return $"The compiled model {path} could not be used: {e.Message}";
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>Files that are only there during the run: native code does not stay in a project.</summary>
+        private sealed class TemporaryFiles(IReadOnlyList<string> paths) : IDisposable
+        {
+            public void Dispose()
+            {
+                foreach (var path in paths)
+                {
+                    NgspiceFiles.Delete(path);
+                }
+            }
         }
 
         /// <summary>Reports what ngspice has written so far, until <paramref name="ended"/>.</summary>

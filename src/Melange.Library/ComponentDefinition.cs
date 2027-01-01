@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Melange.Core;
 using Melange.Core.Diagnostics;
 using Melange.Core.Units;
+using Melange.Library.VerilogA;
 
 namespace Melange.Library;
 
@@ -127,6 +128,9 @@ public sealed partial class ComponentDefinition
     /// encrypted model). Null for other parts.
     /// </summary>
     public string? ModelPath { get; init; }
+
+    /// <summary>The part's model when it is written in Verilog-A, which has to be built and loaded for a run; null for other parts.</summary>
+    public VerilogAModel? VerilogA { get; init; }
 
     /// <summary>The node of a pin with nothing on it, for parts that tell unused pins that way; null when it gets a node of its own.</summary>
     public string? UnconnectedNode { get; init; }

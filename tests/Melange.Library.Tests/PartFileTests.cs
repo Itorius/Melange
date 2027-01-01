@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Melange.Core.Geometry;
 using Melange.Core.Units;
 using Melange.Library.Basic;
+using Melange.Library.VerilogA;
 
 namespace Melange.Library.Tests;
 
@@ -68,7 +69,7 @@ public class PartFileTests
     [Fact]
     public void A_newer_file_says_so()
     {
-        var text = PartFile.Write(Reference, Everything(), null).Replace("\"version\": 1", "\"version\": 2", StringComparison.Ordinal);
+        var text = PartFile.Write(Reference, Everything(), null).Replace("\"version\": 1", "\"version\": 3", StringComparison.Ordinal);
 
         Assert.True(PartFile.Read(text) is { IsNewerVersion: true, Part: not null });
     }
@@ -81,4 +82,50 @@ public class PartFileTests
         Assert.False(PartFile.CanWrite(encrypted));
         Assert.Throws<ArgumentException>(() => PartFile.Write("models:a", encrypted, null));
     }
+
+    private static ComponentDefinition VerilogA(VerilogAModel? model = null) => new("models", "r.va/r", "N", [new("P", new(0, 0)), new("N", new(0, 64))], [], "{name} {nodes} r")
+    {
+        VerilogA = model ?? VerilogAModel.FromSource("r", [new("main/r.va", "`include \"../laws.va\"\nmodule r(p, n);\nendmodule\n"), new("laws.va", "// none\n")]) with { InstanceParameters = ["w", "m"] },
+    };
+
+    [Fact]
+    public void A_Verilog_A_model_is_kept_with_its_source_and_has_to_be_agreed_to()
+    {
+        var text = PartFile.Write("models:r.va/r", VerilogA(), null);
+
+        var read = PartFile.Read(text);
+
+        Assert.Null(read.Problem);
+        Assert.False(read.IsNewerVersion);
+        var (model, original) = (read.Part!.Definition.VerilogA!, VerilogA().VerilogA!);
+        Assert.Contains("\"version\": 2", text, StringComparison.Ordinal);
+        Assert.Contains("\"version\": 1", PartFile.Write(Reference, Everything(), null), StringComparison.Ordinal);
+        Assert.Equal(original.Files, model.Files);
+        Assert.Equal(original.Hash, model.Hash);
+        Assert.Contains("W", model.InstanceParameters);
+        Assert.True(model.IsFromProject);
+        Assert.False(original.IsFromProject);
+        Assert.Equal(text, PartFile.Write("models:r.va/r", read.Part.Definition, null));
+    }
+
+    [Theory]
+    [InlineData("laws.va\"", "../laws.va\"")]
+    [InlineData("laws.va\"", "/etc/laws.va\"")]
+    [InlineData("laws.va\"", "C:\\\\laws.va\"")]
+    [InlineData("\"module\": \"r\"", "\"module\": \"r x\"")]
+    public void A_Verilog_A_model_cannot_lead_out_of_its_folder_or_have_another_name(string good, string bad)
+    {
+        var text = PartFile.Write("models:r.va/r", VerilogA(), null);
+        var at = text.LastIndexOf(good, StringComparison.Ordinal);
+        Assert.True(at > 0);
+
+        var read = PartFile.Read(string.Concat(text.AsSpan(0, at), bad, text.AsSpan(at + good.Length)));
+
+        Assert.Null(read.Part);
+        Assert.NotNull(read.Problem);
+    }
+
+    [Fact]
+    public void A_compiled_model_is_not_kept_in_a_project() =>
+        Assert.False(PartFile.CanWrite(VerilogA(VerilogAModel.FromCompiled("r", "/r.osdi", "00"))));
 }

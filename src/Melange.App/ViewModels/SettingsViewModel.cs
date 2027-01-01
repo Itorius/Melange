@@ -7,6 +7,7 @@ using Melange.App.Services;
 using Melange.Application.Commands;
 using Melange.Application.Settings;
 using Melange.Simulation;
+using Melange.Simulation.VerilogA;
 using Melange.Simulators.LTspice;
 using Melange.Simulators.Ngspice;
 
@@ -27,12 +28,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <param name="locate">Finds the simulator with an id that Run uses, with the settings as saved; null when there is none.</param>
     /// <param name="ltspiceSetup">Installs LTspice; none in tests that do not need it.</param>
     /// <param name="ngspiceSetup">Installs ngspice; none in tests that do not need it.</param>
+    /// <param name="openVafSetup">Installs OpenVAF; none in tests that do not need it.</param>
     public SettingsViewModel(
         CommandRegistry registry,
         SettingsService? settings = null,
         Func<string, CancellationToken, Task<SimulatorInstallation?>>? locate = null,
         SimulatorSetupViewModel? ltspiceSetup = null,
-        SimulatorSetupViewModel? ngspiceSetup = null)
+        SimulatorSetupViewModel? ngspiceSetup = null,
+        SimulatorSetupViewModel? openVafSetup = null)
     {
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         _settings = settings;
@@ -42,6 +45,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         Ngspice = new SimulatorSettingsViewModel(
             "ngspice", "The ngspice program or its folder, when Melange does not find it. For projects that are set to run on ngspice in the Simulation pane.",
             settings, s => s.NgspiceExecutable, (s, path) => s.NgspiceExecutable = path, Locate(NgspiceBackend.SimulatorId), ngspiceSetup, isOptional: true);
+        OpenVaf = new SimulatorSettingsViewModel(
+            "OpenVAF", "The OpenVAF program or its folder, when Melange does not find it. It compiles models written in Verilog-A, which run on ngspice.",
+            settings, s => s.OpenVafExecutable, (s, path) => s.OpenVafExecutable = path, Locate(OpenVafLocator.ToolId), openVafSetup, isOptional: true);
 
         Func<CancellationToken, Task<SimulatorInstallation?>>? Locate(string id) => locate is null ? null : token => locate(id, token);
 
@@ -123,8 +129,10 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public SimulatorSettingsViewModel Ngspice { get; }
 
-    /// <summary>Every simulator.</summary>
-    public IReadOnlyList<SimulatorSettingsViewModel> Simulators => [LTspice, Ngspice];
+    public SimulatorSettingsViewModel OpenVaf { get; }
+
+    /// <summary>Every simulator, and the compiler for models.</summary>
+    public IReadOnlyList<SimulatorSettingsViewModel> Simulators => [LTspice, Ngspice, OpenVaf];
 
     /// <summary>Looks for the simulators again.</summary>
     internal Task RefreshSimulatorsAsync() => Task.WhenAll(Simulators.Select(s => s.RefreshAsync()));

@@ -18,6 +18,7 @@ using Melange.Application.Notifications;
 using Melange.IO;
 using Melange.Netlist;
 using Melange.Simulation;
+using Melange.Simulation.VerilogA;
 
 namespace Melange.App.Views;
 
@@ -65,9 +66,12 @@ public sealed partial class MainWindow : Window, ICommandHost
         TitleProfilePicker.DataContext = Simulation;
         TitleSimulatorPicker.DataContext = Simulation;
         FindSimulator = FindSimulatorAsync;
+        _verilogA = VerilogAModels.ForUser(() => _settings?.Current.OpenVafExecutable);
+        LibraryPane.KeepingModels = models => _verilogA.Trust.Add(models.Select(m => m.Hash));
         LocateSimulator = token => FindSimulator(Editor.Simulator.Id, token);
-        Run = new RunViewModel(Editor, new RunController(new SimulationService(new NetlistService(Editor.Library))), ct => LocateSimulator(ct))
+        Run = new RunViewModel(Editor, new RunController(new SimulationService(new NetlistService(Editor.Library), null, _verilogA)), ct => LocateSimulator(ct))
         {
+            AgreeToModels = AskAboutModelsAsync,
             SaveProject = SaveProjectAsync,
         };
         Simulation.Optimizer = new OptimizerViewModel(Editor, Run);
@@ -483,9 +487,10 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     /// <summary>
     /// Saves the settings page's choices to <paramref name="settings"/> and applies its interface size. The page offers
-    /// to install LTspice with <paramref name="ltspiceSetup"/> and ngspice with <paramref name="ngspiceSetup"/>.
+    /// to install LTspice with <paramref name="ltspiceSetup"/>, ngspice with <paramref name="ngspiceSetup"/> and OpenVAF with
+    /// <paramref name="openVafSetup"/>.
     /// </summary>
-    public void UseSettings(SettingsService settings, SimulatorSetupViewModel? ltspiceSetup = null, SimulatorSetupViewModel? ngspiceSetup = null)
+    public void UseSettings(SettingsService settings, SimulatorSetupViewModel? ltspiceSetup = null, SimulatorSetupViewModel? ngspiceSetup = null, SimulatorSetupViewModel? openVafSetup = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         _settings = settings;
@@ -495,13 +500,13 @@ public sealed partial class MainWindow : Window, ICommandHost
             LiveInterval = TimeSpan.FromMilliseconds(settings.Current.PlotInterval),
             LiveMaxBytes = (long)settings.Current.PlotLimit << 20,
         };
-        SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings, FindInstallationAsync, ltspiceSetup, ngspiceSetup));
+        SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings, FindInstallationAsync, ltspiceSetup, ngspiceSetup, openVafSetup));
         SettingsPage.Updates = Updates;
         SettingsPage.Agents = Agents;
         SettingsPage.Models.AddFiles = PickModelsAsync;
         SettingsPage.Models.AddFolder = PickModelFolderAsync;
         SettingsPage.Models.RemoveLibrary = RemoveModelsAsync;
-        foreach (var setup in new[] { ltspiceSetup, ngspiceSetup }.OfType<SimulatorSetupViewModel>())
+        foreach (var setup in new[] { ltspiceSetup, ngspiceSetup, openVafSetup }.OfType<SimulatorSetupViewModel>())
         {
             setup.OpenPage = page => Launcher.LaunchUriAsync(page);
         }
@@ -510,10 +515,11 @@ public sealed partial class MainWindow : Window, ICommandHost
     }
 
     private SettingsService? _settings;
+    private readonly VerilogAModels _verilogA;
 
-    /// <summary>The installation of a simulator Run would use, for the settings page.</summary>
+    /// <summary>The installation of a simulator Run would use, or of the compiler for models, for the settings page.</summary>
     private async Task<Melange.Simulation.SimulatorInstallation?> FindInstallationAsync(string simulator, CancellationToken cancellationToken) =>
-        (await FindSimulator(simulator, cancellationToken).ConfigureAwait(false)).Installation;
+        simulator == OpenVafLocator.ToolId ? (await Task.Run(() => _verilogA.Compiler.DetectAsync(cancellationToken), cancellationToken).ConfigureAwait(false)).FirstOrDefault() : (await FindSimulator(simulator, cancellationToken).ConfigureAwait(false)).Installation;
 
     private Task<SimulatorChoice> FindSimulatorAsync(string simulator, CancellationToken cancellationToken)
     {

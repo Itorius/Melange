@@ -29,7 +29,7 @@ public sealed class StorageFileDialogs(TopLevel owner) : IFileDialogs
         Patterns = ["*" + ProjectImport.LTspiceExtension],
     };
 
-    private static readonly FilePickerFileType ModelFiles = new("SPICE model files")
+    private static readonly FilePickerFileType ModelFiles = new("SPICE and Verilog-A model files")
     {
         Patterns = [.. ImportedModels.Extensions.Select(e => "*" + e)],
     };
@@ -42,7 +42,7 @@ public sealed class StorageFileDialogs(TopLevel owner) : IFileDialogs
     {
         var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Import SPICE model files",
+            Title = "Import model files",
             AllowMultiple = true,
             FileTypeFilter = [ModelFiles, FilePickerFileTypes.All],
         }).ConfigureAwait(true);
@@ -51,7 +51,7 @@ public sealed class StorageFileDialogs(TopLevel owner) : IFileDialogs
 
     public async Task<string?> PickModelFolderAsync()
     {
-        var folders = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Add a folder of SPICE models" }).ConfigureAwait(true);
+        var folders = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Add a folder of models" }).ConfigureAwait(true);
         return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
     }
 

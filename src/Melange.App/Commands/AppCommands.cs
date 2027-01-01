@@ -96,7 +96,7 @@ public static class AppCommands
         new(New, "New project", "File", "Ctrl+N", "FilePlus"),
         new(Open, "Open…", "File", "Ctrl+O", "FolderOpen"),
         new(ImportLTspice, "Import LTspice schematic…", "File"),
-        new(ImportModels, "Import SPICE model file…", "File"),
+        new(ImportModels, "Import model file…", "File"),
         new(Save, "Save project", "File", "Ctrl+S", "Save"),
         new(SaveAs, "Save project as…", "File", "Ctrl+Shift+S"),
         new(ExportSchematic, "Export schematic as PDF or image…", "File"),

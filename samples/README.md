@@ -5,7 +5,8 @@ documents; to work on the files here, use *File > Open* on the `.mproj` file. Ea
 simulation profiles, and the plots already chosen, so a run shows something at once. Pick a profile next to the run
 button and press F5.
 
-They run in LTspice and in ngspice, except `rf-filter` and `thermostat`, whose S-parameters, hysteresis and slew rate need ngspice. Only `current-sink` needs LTspice to be installed, also to run in ngspice, because it uses parts from its library; the
+They run in LTspice and in ngspice, except `rf-filter` and `thermostat`, whose S-parameters, hysteresis and slew rate need ngspice, and `tunnel-diode`,
+whose model needs ngspice and OpenVAF. Only `current-sink` needs LTspice to be installed, also to run in ngspice, because it uses parts from its library; the
 others use Melange's own parts.
 
 | Example | The circuit | What it shows |
@@ -24,6 +25,7 @@ others use Melange's own parts.
 | [flyback-converter](flyback-converter) | 12 V to 5 V at 100 kHz | Coupled inductors as a transformer, the coupling as a swept parameter, the voltage spike of the leakage inductance |
 | [ring-oscillator](ring-oscillator) | Five CMOS inverters | One block used five times, an `.ic` directive, a period measured from the 5th to the 15th edge, a swept supply |
 | [imported-part](imported-part) | Band-pass filter | A part imported from a SPICE model file and kept in the project; its made-up op-amp clips at the supplies |
+| [tunnel-diode](tunnel-diode) | A tunnel diode, and an oscillator with one | A part with a model in Verilog-A, kept in the project: its curve with a negative resistance, and the 30 MHz oscillation this keeps going. Needs ngspice 44 or later and [OpenVAF](../docs/architecture/05-simulators.md#verilog-a-models); Melange asks before it compiles the model |
 | [current-sink](current-sink) | Op-amp and transistor | Parts and models from your LTspice library: LT1001, 2N3904, 1N4148 |
 | [ltspice-import](ltspice-import) | Two RC stages | An LTspice schematic with a block: opened from *File > Open example*, or with *File > Import LTspice schematic* on `two-stage-filter.asc` |
 
@@ -54,7 +56,8 @@ others use Melange's own parts.
 | Parasitics | real-passives; buck-converter, *Steady state* |
 | Coupled inductors | flyback-converter, *Switching* and *Coupling* |
 | Function blocks | control-loop, *Step and load*; thermostat, *Warming up* |
-| Parts kept in the project | imported-part |
+| Parts kept in the project | imported-part, tunnel-diode |
+| Verilog-A models | tunnel-diode, *Current against voltage* and *Oscillator* |
 | Sheets as blocks | butterworth-filter, ring-oscillator, opamp-stability |
 | LTspice library parts | current-sink |
 
@@ -77,4 +80,4 @@ Some features need you to do something:
 The files are saved by Melange itself. A new example also goes in `ExampleProjects.All`, which fills the menu. After changing one, run the tests of `SampleProjectTests`
 (`tests/Melange.Simulation.IntegrationTests`). They check that every profile makes a netlist without a complaint, that the
 examples together still use every analysis, sweep, measurement and basic part, and, where LTspice is installed, that
-every profile runs. Where ngspice is installed, they run in it too.
+every profile runs. Where ngspice is installed, they run in it too, and `tunnel-diode` where OpenVAF is as well.

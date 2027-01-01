@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Melange.Application;
+using Melange.Application.Models;
 using Melange.IO;
 using Melange.Library.Sources;
 using Melange.Schematic;
@@ -21,13 +22,14 @@ public sealed class HeadlessHost : IAgentHost, IDisposable
     /// <param name="folder">The folder the agent may work in; made when a project is made in it.</param>
     /// <param name="library">The parts.</param>
     /// <param name="simulators">The simulators.</param>
-    public HeadlessHost(string folder, LibraryCatalog library, SimulatorRegistry simulators)
+    /// <param name="models">Compiles Verilog-A models, those that the user has agreed to; null where circuits with them cannot run.</param>
+    public HeadlessHost(string folder, LibraryCatalog library, SimulatorRegistry simulators, VerilogAModels? models = null)
     {
         ArgumentNullException.ThrowIfNull(folder);
         Folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         Library = library;
         Simulators = simulators;
-        Runs = new RunController(new SimulationService(new NetlistService(library)));
+        Runs = new RunController(new SimulationService(new NetlistService(library), null, models));
 
         // Avalonia's controls belong to the thread that first uses them, so one thread makes every picture.
         _thread = new Thread(Work) { IsBackground = true, Name = "Melange agent" };

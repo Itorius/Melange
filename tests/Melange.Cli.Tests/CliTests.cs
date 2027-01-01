@@ -42,6 +42,7 @@ public class CliTests
     [InlineData("optimize")]
     [InlineData("optimize|x.mproj|--timeout|0")]
     [InlineData("run|x.mproj|--save")]
+    [InlineData("netlist|x.mproj|--allow-models")]
     public async Task Usage_errors_exit_with_2(string args)
     {
         Assert.Equal(CliApp.Usage, (await Run(args.Split('|', StringSplitOptions.RemoveEmptyEntries))).Exit);

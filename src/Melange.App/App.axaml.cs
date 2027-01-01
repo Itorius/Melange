@@ -14,6 +14,7 @@ using Melange.Application.Commands;
 using Melange.Application.Settings;
 using Melange.Simulation;
 using Melange.Simulation.Provisioning;
+using Melange.Simulation.VerilogA;
 using Melange.Simulators.LTspice;
 using Melange.Simulators.Ngspice;
 using Microsoft.Extensions.DependencyInjection;
@@ -71,7 +72,11 @@ public sealed class App : Avalonia.Application
                 "ngspice", NgspiceDownloads.Page, "Install it with your package manager, or from its download page, and come back.",
                 NgspiceDownloads.For(host.Os, RuntimeInformation.OSArchitecture),
                 installer.InstallAsync);
-            window.UseSettings(settings, setup, ngspiceSetup);
+            var openVafSetup = new SimulatorSetupViewModel(
+                "OpenVAF", OpenVafDownloads.Page, host.Os == HostOs.MacOS ? "Build it from its source, and set where it is here." : "Download OpenVAF-Reloaded from its page, unpack it, and set its folder here.",
+                OpenVafDownloads.For(host.Os, RuntimeInformation.OSArchitecture),
+                installer.InstallAsync);
+            window.UseSettings(settings, setup, ngspiceSetup, openVafSetup);
             WindowPlacements.Restore(window, settings.Current.Window);
             var viewModel = ActivatorUtilities.CreateInstance<MainWindowViewModel>(services, new StorageFileDialogs(window));
             window.DataContext = viewModel;

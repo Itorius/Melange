@@ -7,7 +7,7 @@
 | Project | `.mproj` | List of sheets, the models file, the part files, simulation profiles and the active one, preferred simulator, plot layouts, named expressions, links to other result files |
 | Schematic sheet | `.msch` | One sheet: parameters, couplings between inductors, components, wires, labels, ports, texts, directives |
 | Models | `library/models.lib` | The project's own `.model` and `.subckt` definitions, as plain SPICE text |
-| Part | `library/parts/*.mpart` | The project's copy of an imported part: reference, netlist template, pins, parameters, its symbol (as in an `.msym`) and its model, one string per line of SPICE text |
+| Part | `library/parts/*.mpart` | The project's copy of an imported part: reference, netlist template, pins, parameters, its symbol (as in an `.msym`) and its model, one string per line of SPICE text or Verilog-A source |
 | Symbol | `.msym` | Graphics + pins for one symbol. Used for `melange-basic` |
 | Run data | `.melange/` folder | Runs and their results. Not for version control |
 
@@ -43,6 +43,7 @@ are in the user's own folder (`AppFolders.State`).
   deserializing. A newer version than the app knows is opened read-only with a warning.
 - Version 2 of the sheet has parameters and version 3 couplings, version 2 of the project has models, version 3 parts and
   version 4 transfer functions and S-parameters. A file without them is still written as the older version. A Melange that knows only that one opens the others read-only, instead of simulating without them.
+- Version 2 of a part file has the source of a Verilog-A model (`verilogA`). Its files can only have relative paths inside the model.
 - A part file that is missing or cannot be read keeps the project from opening, like a sheet. Its template can only be the line of one
   part, so that it cannot bring other statements into the netlist.
 - Parameters and models that a project has as directives move out of them when it is opened

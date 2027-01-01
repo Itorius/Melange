@@ -16,8 +16,34 @@ internal static partial class NgspiceVersions
             ? Diagnostic.Warning(NgspiceCodes.VersionProblem, $"ngspice {version} swaps the two frequencies of an FM source (SFFM), so its waveform is wrong. ngspice 46 and later have this fixed.")
             : null;
 
-    private static bool SwapsFrequencies(string? version) =>
-        version is not null && int.TryParse(version.Split('.', '+', '-')[0], NumberStyles.None, CultureInfo.InvariantCulture, out var major) && major is >= 43 and <= 45;
+    private static bool SwapsFrequencies(string? version) => MajorOf(version) is >= 43 and <= 45;
+
+    /// <summary>
+    /// Why a version cannot load a compiled model, in words that end a sentence; null when it can, or the version is not known. Each OSDI version came with
+    /// one of ngspice, which still loads models of the earlier ones.
+    /// </summary>
+    public static string? ProblemWithOsdi(string? version, Version osdi)
+    {
+        if (MajorOf(version) is not { } major)
+        {
+            return null;
+        }
+
+        var (needed, newest) = (osdi.Major, osdi.Minor) switch
+        {
+            (0, 3) => (39, ""),
+            (0, 4) => (44, "0.3"),
+            (0, 5) => (48, major >= 44 ? "0.4" : "0.3"),
+            _ => (int.MaxValue, "another version"),
+        };
+        return major >= needed ? null
+            : needed == int.MaxValue ? $"is compiled for OSDI {osdi.ToString(2)}, which Melange does not know"
+            : $"is compiled for OSDI {osdi.ToString(2)}, which needs ngspice {needed} or later, and this is ngspice {version}"
+                + (newest.Length == 0 ? "" : $". Use a newer ngspice, or an OpenVAF that compiles for OSDI {newest}");
+    }
+
+    private static int? MajorOf(string? version) =>
+        version is not null && int.TryParse(version.Split('.', '+', '-')[0], NumberStyles.None, CultureInfo.InvariantCulture, out var major) ? major : null;
 
     // Not in a comment line.
     [GeneratedRegex(@"^(?!\s*\*).*\bSFFM\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Multiline)]

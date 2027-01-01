@@ -283,6 +283,10 @@ three seconds in the background. `Melange.Application.Models.ImportedModels` mak
 - The files belong to the user, not to the project: on another computer they have to be listed in its settings too, unless the
   project keeps the parts.
 
+**Verilog-A files** (`.va`, `.vams`) and compiled ones (`.osdi`) are imported the same way; each module is a part. Its pins, parameters, units and descriptions come from the
+source or the compiled file. A parameter that is a list, and a module with a bus as a pin, are left out and reported. How they run is in
+[05](05-simulators.md#verilog-a-models).
+
 ### Parts kept in the project
 
 *Keep in project* in the Library pane copies the imported parts on the sheets into the project, so that it opens and simulates
@@ -296,6 +300,7 @@ the same on a computer without the model files. The pane offers it while the pro
   goes back to the library's part. Each is an undo step.
 - The Library pane lists the copies under *Project parts*, instead of the same parts of the libraries.
 - Copying is up to the user, because manufacturers' files keep their own licences, and whoever gets the project gets the copies.
+- A part with a Verilog-A model is copied with its source and the files that includes. One that came compiled (`.osdi`) is not copied: it would only run on the same system.
 - Not copied: `melange-basic` parts, which every Melange has; LTspice's, whose library is never copied, so they still need LTspice
   on the other computer; and encrypted models, which only LTspice can read and only from their own file.
 

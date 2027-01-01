@@ -33,6 +33,7 @@ public sealed class ExampleProjects(string source, string copies)
         Project("flyback-converter", "Flyback converter", "Coupled inductors and leakage"),
         Project("ring-oscillator", "Ring oscillator", "One block used five times"),
         Project("imported-part", "Imported part", "A SPICE model kept in the project"),
+        Project("tunnel-diode", "Tunnel diode", "A Verilog-A model, on ngspice with OpenVAF"),
         Project("current-sink", "Current sink", "Parts from the LTspice library"),
         new("LTspice import", "An LTspice schematic with a block", Path.Combine("ltspice-import", "two-stage-filter.asc")),
     ];

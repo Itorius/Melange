@@ -1,5 +1,6 @@
 using Melange.Analysis;
 using Melange.Application;
+using Melange.Application.Models;
 using Melange.Core.Diagnostics;
 using Melange.Library.Basic;
 using Melange.Library.Sources;
@@ -7,6 +8,7 @@ using Melange.Results;
 using Melange.Results.Expressions;
 using Melange.Results.Measurements;
 using Melange.Results.Spectra;
+using Melange.Simulation.VerilogA;
 using Melange.Simulators.LTspice;
 using Melange.Simulators.LTspice.Library;
 using Melange.Simulators.Ngspice;
@@ -29,7 +31,10 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
     private const string HandWritten = "rc-lowpass";
 
     /// <summary>Use an analysis or function blocks that Melange runs on ngspice only.</summary>
-    private static readonly string[] NeedsNgspice = ["rf-filter", "thermostat"];
+    private static readonly string[] NeedsNgspice = ["rf-filter", "thermostat", NeedsOpenVaf];
+
+    /// <summary>Has a Verilog-A model.</summary>
+    private const string NeedsOpenVaf = "tunnel-diode";
 
     public static TheoryData<string> Projects { get; } = [.. Names()];
 
@@ -41,6 +46,9 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
     public static TheoryData<string> SavedProjects { get; } = [.. Names().Where(n => n != HandWritten)];
 
     public static TheoryData<string> BasicProjects { get; } = [.. Names().Where(n => n != NeedsLTspiceLibrary)];
+
+    /// <summary>The projects that run in an ngspice alone.</summary>
+    public static TheoryData<string> NgspiceProjects { get; } = [.. Names().Where(n => n is not (NeedsLTspiceLibrary or NeedsOpenVaf))];
 
     public void Dispose()
     {
@@ -164,8 +172,19 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
     /// <summary>Every profile of the projects of built-in parts.</summary>
     [Theory]
     [Trait("Requires", "ngspice")]
-    [MemberData(nameof(BasicProjects))]
-    public async Task Every_profile_runs_in_ngspice(string name)
+    [MemberData(nameof(NgspiceProjects))]
+    public Task Every_profile_runs_in_ngspice(string name) => RunInNgspiceAsync(name, null);
+
+    [Fact]
+    [Trait("Requires", "openvaf")]
+    public async Task The_Verilog_A_model_runs_in_ngspice_once_the_user_agrees()
+    {
+        var models = new VerilogAModels(new OpenVafCompiler(HostEnvironment.Current, Path.Combine(_folder, "compiled")), new ModelTrust(Path.Combine(_folder, "trusted.txt")));
+        Assert.SkipWhen((await models.Compiler.DetectAsync(TestContext.Current.CancellationToken)).Count == 0, "OpenVAF is not installed.");
+        await RunInNgspiceAsync(NeedsOpenVaf, models);
+    }
+
+    private async Task RunInNgspiceAsync(string name, VerilogAModels? models)
     {
         var session = Open(name);
         session.Save(Path.Combine(_folder, name + ".mproj"));
@@ -173,7 +192,7 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
         var installation = (await backend.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
         Assert.SkipWhen(installation is null, "ngspice is not installed.");
         output.WriteLine($"ngspice {installation!.Version}: {installation.Executable}");
-        await RunAllAsync(session, name, backend, installation, LibraryCatalog.CreateBasic(), session.Profiles);
+        await RunAllAsync(session, name, backend, installation, LibraryCatalog.CreateBasic(), session.Profiles, models);
     }
 
     private async Task RunAllAsync(DocumentSession session, string name)
@@ -187,13 +206,14 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
         await RunAllAsync(session, name, backend, installation!, catalog, session.Profiles);
     }
 
-    private async Task RunAllAsync(DocumentSession session, string name, ISimulatorBackend backend, SimulatorInstallation installation, LibraryCatalog catalog, IEnumerable<SimulationProfile> profiles)
+    private async Task RunAllAsync(DocumentSession session, string name, ISimulatorBackend backend, SimulatorInstallation installation, LibraryCatalog catalog, IEnumerable<SimulationProfile> profiles, VerilogAModels? models = null)
     {
-        var simulation = new SimulationService(new NetlistService(catalog));
+        var simulation = new SimulationService(new NetlistService(catalog), null, models);
+        var options = new SimulationRunOptions(TimeSpan.FromMinutes(2)) { AgreeToModels = (_, _) => ValueTask.FromResult(true) };
 
         foreach (var profile in profiles.ToList())
         {
-            var result = await simulation.RunAsync(session, profile.Name, backend, installation, new SimulationRunOptions(TimeSpan.FromMinutes(2)), cancellationToken: TestContext.Current.CancellationToken);
+            var result = await simulation.RunAsync(session, profile.Name, backend, installation, options, cancellationToken: TestContext.Current.CancellationToken);
             using var dataset = result.Dataset;
             output.WriteLine($"{name} / {profile.Name}: {result.Outcome.Status} in {result.Outcome.Duration.TotalSeconds:0.00} s, {dataset?.Plots[0].PointCount} points, {dataset?.Plots[0].Steps.Count} steps");
             foreach (var diagnostic in result.Diagnostics)
