@@ -31,6 +31,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <param name="ngspiceSetup">Installs ngspice; none in tests that do not need it.</param>
     /// <param name="openVafSetup">Installs OpenVAF; none in tests that do not need it.</param>
     /// <param name="cppSetup">Installs a C++ compiler; none in tests that do not need it.</param>
+    /// <param name="verilatorSetup">Installs Verilator; none in tests that do not need it.</param>
     public SettingsViewModel(
         CommandRegistry registry,
         SettingsService? settings = null,
@@ -38,7 +39,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         SimulatorSetupViewModel? ltspiceSetup = null,
         SimulatorSetupViewModel? ngspiceSetup = null,
         SimulatorSetupViewModel? openVafSetup = null,
-        SimulatorSetupViewModel? cppSetup = null)
+        SimulatorSetupViewModel? cppSetup = null,
+        SimulatorSetupViewModel? verilatorSetup = null)
     {
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         _settings = settings;
@@ -54,6 +56,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         Cpp = new SimulatorSettingsViewModel(
             "C++ compiler", "The program g++ or clang++ or its folder, when Melange does not find it. It compiles blocks written in C and C++, which run on ngspice.",
             settings, s => s.CppCompilerExecutable, (s, path) => s.CppCompilerExecutable = path, Locate(CppLocator.ToolId), cppSetup, isOptional: true);
+        Verilator = new SimulatorSettingsViewModel(
+            "Verilator", "The program verilator_bin or its folder, when Melange does not find it. It turns blocks written in Verilog into C++ for the compiler above.",
+            settings, s => s.VerilatorExecutable, (s, path) => s.VerilatorExecutable = path, Locate(VerilatorLocator.ToolId), verilatorSetup, isOptional: true);
 
         Func<CancellationToken, Task<SimulatorInstallation?>>? Locate(string id) => locate is null ? null : token => locate(id, token);
 
@@ -139,8 +144,10 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public SimulatorSettingsViewModel Cpp { get; }
 
+    public SimulatorSettingsViewModel Verilator { get; }
+
     /// <summary>Every simulator, and the compilers.</summary>
-    public IReadOnlyList<SimulatorSettingsViewModel> Simulators => [LTspice, Ngspice, OpenVaf, Cpp];
+    public IReadOnlyList<SimulatorSettingsViewModel> Simulators => [LTspice, Ngspice, OpenVaf, Cpp, Verilator];
 
     /// <summary>Looks for the simulators again.</summary>
     internal Task RefreshSimulatorsAsync() => Task.WhenAll(Simulators.Select(s => s.RefreshAsync()));

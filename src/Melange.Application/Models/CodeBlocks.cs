@@ -16,7 +16,7 @@ public sealed record PreparedCode(IReadOnlyList<(CodeBlockUse Use, string Path)>
 /// Gets the code blocks of a circuit ready for a run: asks the user about a project that was not made here, and compiles what has changed
 /// (docs/architecture/05-simulators.md, "Code blocks"). Nothing is compiled or run before the user has agreed.
 /// </summary>
-public sealed class CodeBlocks(CppCompiler compiler, ModelTrust trust)
+public sealed class CodeBlocks(CppCompiler compiler, ModelTrust trust, Verilator? verilator = null)
 {
     public const string NotAllowedCode = "code-block.not-allowed";
     public const string NotBuiltCode = "code-block.not-built";
@@ -29,11 +29,15 @@ public sealed class CodeBlocks(CppCompiler compiler, ModelTrust trust)
     private readonly SemaphoreSlim _asking = new(1, 1);
 
     /// <summary>For this user, with what is found in the usual places.</summary>
-    public static CodeBlocks ForUser(Func<string?>? compilerPath, ModelTrust? trust = null) => new(
+    public static CodeBlocks ForUser(Func<string?>? compilerPath, ModelTrust? trust = null, Func<string?>? verilatorPath = null) => new(
         new CppCompiler(HostEnvironment.Current, compilerPath, Path.Combine(Settings.AppFolders.State(), "compiled-code")),
-        trust ?? new ModelTrust(ModelTrust.DefaultPath()));
+        trust ?? new ModelTrust(ModelTrust.DefaultPath()),
+        new Verilator(HostEnvironment.Current, verilatorPath));
 
     public CppCompiler Compiler => compiler;
+
+    /// <summary>What turns Verilog into C++ for the compiler.</summary>
+    public Verilator Verilator { get; } = verilator ?? new Verilator(HostEnvironment.Current);
 
     /// <summary>Whether the code of a project runs without a question.</summary>
     public bool IsTrusted(string projectFolder) => trust.Contains(ModelTrust.KeyOfFolder(projectFolder));

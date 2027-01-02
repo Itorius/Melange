@@ -79,7 +79,11 @@ public sealed class App : Avalonia.Application
                 installer.InstallAsync);
             var cppDownload = CppDownloads.For(host.Os, RuntimeInformation.OSArchitecture);
             var cppSetup = new SimulatorSetupViewModel(cppDownload?.DisplayName ?? "a C++ compiler", CppDownloads.Page(host.Os), CppDownloads.Advice(host.Os), cppDownload, installer.InstallAsync);
-            window.UseSettings(settings, setup, ngspiceSetup, openVafSetup, cppSetup);
+            var verilatorSetup = new SimulatorSetupViewModel(
+                "Verilator", VerilatorDownloads.Page, VerilatorDownloads.Advice(host.Os),
+                VerilatorDownloads.For(host.Os, RuntimeInformation.OSArchitecture),
+                installer.InstallAsync);
+            window.UseSettings(settings, setup, ngspiceSetup, openVafSetup, cppSetup, verilatorSetup);
             WindowPlacements.Restore(window, settings.Current.Window);
             var viewModel = ActivatorUtilities.CreateInstance<MainWindowViewModel>(services, new StorageFileDialogs(window));
             window.DataContext = viewModel;
