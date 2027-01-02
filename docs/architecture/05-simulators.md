@@ -220,6 +220,8 @@ Run does not find the simulator leads there. **This works on Windows (x64).**
   Visual C++ Redistributable, which most computers have. Linux gets the link, and macOS too, for which there is no build.
 - A C++ compiler comes as w64devkit, one archive from its releases on GitHub (`CppDownloads`), unpacked to `%LOCALAPPDATA%\Programs\w64devkit`. GitHub sends its files
   from another host, which is allowed by name (`FileDomain`). The archive could unpack itself when it is run, which Melange does not do. Linux and macOS get the command that installs one.
+- Verilator for Windows is from the Python package [`verilator`](https://pypi.org/project/verilator/) (`VerilatorDownloads`), a zip archive of 6 MB, whose folder `verilator` goes to
+  `%LOCALAPPDATA%\Programs\verilator`. Python is not needed. Verilator's authors publish no program for Windows; this build is by dau-dev, who are not part of them, and the settings say so.
 - The version and its hash are in the code, so a newer simulator is offered after a Melange update.
 - macOS gets a link to LTspice's download page. The package is replaced under one address, so it has no
   hash to pin, and it is signed with the Developer ID of a person, not of Analog Devices (seen with

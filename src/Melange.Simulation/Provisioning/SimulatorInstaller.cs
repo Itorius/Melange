@@ -248,7 +248,7 @@ public sealed class SimulatorInstaller(HttpClient http, string folder, ProgramRu
         try
         {
             var root = Path.GetFullPath(Directory.CreateDirectory(unpacked).FullName + Path.DirectorySeparatorChar);
-            if (Path.GetExtension(file).Equals(".zip", StringComparison.OrdinalIgnoreCase))
+            if (Path.GetExtension(file).ToUpperInvariant() is ".ZIP" or ".WHL") // A Python package is a zip archive.
             {
                 // It refuses names that lead out of the folder.
                 ZipFile.ExtractToDirectory(file, root);

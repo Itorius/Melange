@@ -17,6 +17,22 @@ public static class VerilatorDownloads
         _ => "MSYS2 has it: pacman -S mingw-w64-ucrt-x86_64-verilator. Melange finds it in C:\\msys64.",
     };
 
-    /// <summary>The archive that Melange can download and unpack; null when there is none to offer.</summary>
-    public static SimulatorDownload? For(HostOs os, Architecture architecture) => null;
+    /// <summary>
+    /// The archive that Melange can download and unpack, to where <see cref="VerilatorLocator"/> looks; null when there is none to offer. Verilator's authors
+    /// publish no program for Windows. This one is from the Python package <c>verilator</c>, of which only Verilator's own folder is kept. To offer a newer
+    /// one, change the version, address, sizes and hash together; https://pypi.org/project/verilator/#files has them.
+    /// </summary>
+    public static SimulatorDownload? For(HostOs os, Architecture architecture) => (os, architecture) switch
+    {
+        (HostOs.Windows, Architecture.X64) => new SimulatorDownload(
+            VerilatorLocator.ToolId,
+            "Verilator",
+            "the Verilator project",
+            "5.054",
+            new Uri("https://files.pythonhosted.org/packages/24/ac/4830a480b37664a1954a82e35c650964c57147ce502d8366fd63ed3b7417/verilator-5.54.0-py3-none-win_amd64.whl"),
+            "files.pythonhosted.org",
+            5_866_080,
+            "597B27250294C6687E31068825215AFC0581DCBB2C94F9FAEAE46737E7A1BE22") { ArchiveFolder = VerilatorLocator.InstallFolder, BuiltBy = "dau-dev" },
+        _ => null,
+    };
 }

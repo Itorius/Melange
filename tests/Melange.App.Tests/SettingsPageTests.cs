@@ -176,6 +176,17 @@ public sealed class SettingsPageTests
     }
 
     [Fact]
+    public void Who_built_a_program_is_told_when_it_was_not_its_authors()
+    {
+        var setup = new SimulatorSetupViewModel(
+            "Verilator", VerilatorDownloads.Page, "", VerilatorDownloads.For(HostOs.Windows, Architecture.X64), (_, _, _) => Task.FromResult(new InstallResult(InstallStatus.Finished)));
+
+        Assert.Equal(
+            "Melange can download Verilator 5.054 (5 MB) from files.pythonhosted.org and unpack it to your programs. It is free, open-source software of the Verilator project, in a build by dau-dev, which is not part of it.",
+            setup.Explanation);
+    }
+
+    [Fact]
     public void Where_Melange_installs_no_compiler_it_says_how_to_get_one()
     {
         Assert.Null(CppDownloads.For(HostOs.Linux, Architecture.X64));
