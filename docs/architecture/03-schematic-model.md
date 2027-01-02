@@ -348,6 +348,43 @@ of a diode or transistor, or a Verilog-A module. Saving puts it into the project
 - *Compile* checks a Verilog-A module with OpenVAF. What the user wrote themselves is trusted when it is saved. A model that
   came with the project is not, also after a change, until they agree to run it ([05](05-simulators.md#verilog-a-models)).
 
+### Code blocks
+
+A code block is a part whose behavior is a C++ source of the project, in `library/code/`. A sheet refers to it as `code:<file>`, and `SchematicDocument.Code`
+has the sources. ngspice runs it ([04](04-netlisting.md#code-blocks)), after Melange has compiled it ([05](05-simulators.md#code-blocks)).
+
+```cpp
+#include "melange.h"
+
+struct Divider : melange::Block
+{
+    Input clk;
+    Output out;
+    Parameter by = 2;
+
+    int count = 0;
+
+    void changed() override
+    {
+        if (clk.rose() && ++count >= by / 2) {
+            count = 0;
+            out = !out;
+        }
+    }
+};
+```
+
+- **The source decides** which pins and parameters the block has: the members of these types, in their order. `CodeBlock.Read` finds them without
+  compiling, so a project can be drawn and checked without a compiler. All other members are the state, and each block on a sheet has its own.
+- `start()` is called once, `changed()` when an input changes, and `wake()` at the time that `wakeAfter` or `wakeAt` asked for. `melange.h` explains
+  everything a block can use. Melange writes it beside the sources for the user's editor, and builds with its own copy.
+- **Pins are digital only.** A code block counts as a logic part, and its supply, input threshold, delay and edge time are values of each block. Where a pin meets a voltage,
+  these are used to convert. For a voltage as a number, put an [ADC or a DAC](04-netlisting.md#adc-and-dac) in between.
+- **The file is the truth.** Any editor can change it. Melange reads the files again before a run and when its window becomes active, so they are not part of undo and do not make the
+  project unsaved. A source can include others of the folder.
+- **When the pins change**, the blocks on the sheets follow. `CodeBlockChanges` finds the connections that are lost, and the app names them. Wires are not moved.
+- *New part* starts one from a template, and *Edit part* opens the source in Melange or in the user's editor. *Compile* shows mistakes with their lines.
+
 ## Checks
 
 `DesignChecks` runs on every change and fills the Problems pane: no ground, unconnected pins, duplicate designators, missing required

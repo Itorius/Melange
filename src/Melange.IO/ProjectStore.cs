@@ -263,6 +263,9 @@ public static class ProjectStore
     /// <summary>The path of a source in a project folder.</summary>
     public static string CodePath(string folder, string name) => Path.Combine(Path.GetFullPath(folder), CodeFolder.Replace('/', Path.DirectorySeparatorChar), name.Replace('/', Path.DirectorySeparatorChar));
 
+    /// <summary>Writes the header that sources include beside them, as it is in this version, so that an editor knows it.</summary>
+    public static void WriteCodeHeader(string folder) => WriteAll([(CodePath(folder, CodeBlock.HeaderName), CodeBlock.Header)]);
+
     /// <summary>Writes sources into a project folder, with the header they include beside them so that an editor knows it.</summary>
     public static void WriteCode(string folder, IReadOnlyCollection<CodeFile> files)
     {

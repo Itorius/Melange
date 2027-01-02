@@ -9,6 +9,7 @@ using Melange.Results;
 using Melange.Results.Expressions;
 using Melange.Results.Measurements;
 using Melange.Results.Spectra;
+using Melange.Simulation.CodeBlocks;
 using Melange.Simulation.VerilogA;
 using Melange.Simulators.LTspice;
 using Melange.Simulators.LTspice.Library;
@@ -32,10 +33,13 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
     private const string HandWritten = "rc-lowpass";
 
     /// <summary>Use an analysis or function blocks that Melange runs on ngspice only.</summary>
-    private static readonly string[] NeedsNgspice = ["rf-filter", "thermostat", NeedsConverters, NeedsOpenVaf];
+    private static readonly string[] NeedsNgspice = ["rf-filter", "thermostat", NeedsConverters, NeedsOpenVaf, NeedsCompiler];
 
     /// <summary>Has an ADC and a DAC, for ngspice 47 or later.</summary>
     private const string NeedsConverters = "adc-dac";
+
+    /// <summary>Has a code block, and an ADC.</summary>
+    private const string NeedsCompiler = "digital-buck";
 
     /// <summary>Has a Verilog-A model.</summary>
     private const string NeedsOpenVaf = "tunnel-diode";
@@ -52,7 +56,7 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
     public static TheoryData<string> BasicProjects { get; } = [.. Names().Where(n => n != NeedsLTspiceLibrary)];
 
     /// <summary>The projects that run in an ngspice alone.</summary>
-    public static TheoryData<string> NgspiceProjects { get; } = [.. Names().Where(n => n is not (NeedsLTspiceLibrary or NeedsOpenVaf))];
+    public static TheoryData<string> NgspiceProjects { get; } = [.. Names().Where(n => n is not (NeedsLTspiceLibrary or NeedsOpenVaf or NeedsCompiler))];
 
     public void Dispose()
     {
@@ -75,7 +79,8 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
         var copy = Path.Combine(_folder, name + ".mproj");
         session.Save(copy);
 
-        foreach (var file in Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories))
+        // The header for code blocks is part of Melange, and is written beside them.
+        foreach (var file in Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories).Where(f => Path.GetFileName(f) != Library.CodeBlocks.CodeBlock.HeaderName))
         {
             var original = Path.Combine(Samples, name, Path.GetRelativePath(_folder, file));
             Assert.Equal(File.ReadAllText(original).ReplaceLineEndings("\n"), File.ReadAllText(file).ReplaceLineEndings("\n"));
@@ -191,7 +196,26 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
         await RunInNgspiceAsync(NeedsOpenVaf, models);
     }
 
-    private async Task RunInNgspiceAsync(string name, VerilogAModels? models)
+    [Fact]
+    [Trait("Requires", "ngspice")]
+    public async Task The_code_block_regulates_the_buck_converter()
+    {
+        var code = new Application.Models.CodeBlocks(new CppCompiler(HostEnvironment.Current, null, Path.Combine(_folder, "compiled")), new ModelTrust(Path.Combine(_folder, "trusted.txt")));
+        Assert.SkipWhen(await code.Compiler.DetectAsync(TestContext.Current.CancellationToken) is not { Problem: null }, "There is no C++ compiler.");
+        await RunInNgspiceAsync(NeedsCompiler, null, code, (profile, data) =>
+        {
+            if (profile == "Load step")
+            {
+                double Of(string name) => data.Measurements.Single(m => m.Name == name).Value!.Value;
+                Assert.Equal(5, Of("v_out"), 0.03);
+                Assert.InRange(Of("ripple"), 0, 0.05);
+                Assert.InRange(Of("dip"), 4.5, 4.97);
+                Assert.InRange(Of("peak"), 5, 5.5);
+            }
+        });
+    }
+
+    private async Task RunInNgspiceAsync(string name, VerilogAModels? models, Application.Models.CodeBlocks? code = null, Action<string, Dataset>? check = null)
     {
         var session = Open(name);
         session.Save(Path.Combine(_folder, name + ".mproj"));
@@ -199,14 +223,14 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
         var installation = (await backend.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
         Assert.SkipWhen(installation is null, "ngspice is not installed.");
         output.WriteLine($"ngspice {installation!.Version}: {installation.Executable}");
-        if (name == NeedsConverters && installation.IsBefore(47))
+        if ((name is NeedsConverters or NeedsCompiler) && installation.IsBefore(47))
         {
             var refused = await new SimulationService(new NetlistService(LibraryCatalog.CreateBasic())).RunAsync(session, session.Profiles[0].Name, backend, installation, new SimulationRunOptions(TimeSpan.FromMinutes(1)), cancellationToken: TestContext.Current.CancellationToken);
             Assert.Contains("needs ngspice 47 or later", refused.Outcome.Message, StringComparison.Ordinal);
             return;
         }
 
-        await RunAllAsync(session, name, backend, installation, LibraryCatalog.CreateBasic(), session.Profiles, models);
+        await RunAllAsync(session, name, backend, installation, LibraryCatalog.CreateBasic(), session.Profiles, models, code, check);
     }
 
     private async Task RunAllAsync(DocumentSession session, string name)
@@ -220,10 +244,10 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
         await RunAllAsync(session, name, backend, installation!, catalog, session.Profiles);
     }
 
-    private async Task RunAllAsync(DocumentSession session, string name, ISimulatorBackend backend, SimulatorInstallation installation, LibraryCatalog catalog, IEnumerable<SimulationProfile> profiles, VerilogAModels? models = null)
+    private async Task RunAllAsync(DocumentSession session, string name, ISimulatorBackend backend, SimulatorInstallation installation, LibraryCatalog catalog, IEnumerable<SimulationProfile> profiles, VerilogAModels? models = null, Application.Models.CodeBlocks? code = null, Action<string, Dataset>? check = null)
     {
-        var simulation = new SimulationService(new NetlistService(catalog), null, models);
-        var options = new SimulationRunOptions(TimeSpan.FromMinutes(2)) { AgreeToModels = (_, _) => ValueTask.FromResult(true) };
+        var simulation = new SimulationService(new NetlistService(catalog), null, models, code);
+        var options = new SimulationRunOptions(TimeSpan.FromMinutes(2)) { AgreeToModels = (_, _) => ValueTask.FromResult(true), AgreeToCode = (_, _) => ValueTask.FromResult(true) };
 
         foreach (var profile in profiles.ToList())
         {
@@ -239,6 +263,7 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
             Assert.DoesNotContain(result.Diagnostics, d => d.Severity != DiagnosticSeverity.Info);
             var plot = dataset!.Plots[0];
             Describe(plot, dataset, profile);
+            check?.Invoke(profile.Name, dataset);
 
             foreach (var measurement in profile.Measurements)
             {

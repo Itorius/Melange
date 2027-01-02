@@ -58,6 +58,24 @@ public sealed class CppCompilerTests : IDisposable
         Assert.Null(CppCompiler.MistakeIn([]));
     }
 
+    [Fact]
+    public void Mistakes_have_their_file_and_line()
+    {
+        var errors = CppCompiler.ErrorsIn(
+        [
+            "In file included from melange_entry.cpp:3:",
+            "pid.cpp: In member function 'virtual void Pid::changed()':",
+            "pid.cpp:12:9: error: expected ';' before '}' token",
+            "   12 |     n = 1",
+            "./parts/a.h:3: fatal error: none.h: No such file or directory",
+            "pid.cpp:14:1: note: declared here",
+            "/usr/bin/ld: /tmp/x.o: in function `Pid::changed()':",
+            "melange_entry.cpp:(.text+0x12): undefined reference to `helper(int)'",
+            "collect2: error: ld returned 1 exit status",
+        ]);
+        Assert.Equal(["pid.cpp:12: expected ';' before '}' token", "parts/a.h:3: none.h: No such file or directory", "helper(int) is declared, but it is not in the source."], errors.Select(e => e.ToString()));
+    }
+
     [Theory]
     [InlineData("x86_64-w64-mingw32", null)]
     [InlineData("x86_64-w64-windows-gnu", null)]

@@ -61,6 +61,7 @@ public sealed class CodeBlockRunTests : IDisposable
     private readonly List<Sheet> _blocks = [];
     private int _x;
     private Application.Models.CodeBlocks _code = null!;
+    private SimulatorInstallation? _installation;
 
     public CodeBlockRunTests()
     {
@@ -116,10 +117,10 @@ public sealed class CodeBlockRunTests : IDisposable
     /// <summary>1 MHz, high in the second half of each period.</summary>
     private void Clock(string net = "clk") => Part("voltage", "V1", [net, "0"], ("value", "PULSE(0 5 500n 1n 1n 499n 1u)"));
 
-    private async Task<RunResult> RunAsync(double stop = 10e-6, SimulationRunOptions? options = null, bool isTrusted = true, int needs = 42, ParameterSweep? sweep = null)
+    private async Task<RunResult> RunAsync(double stop = 10e-6, SimulationRunOptions? options = null, bool isTrusted = true, ParameterSweep? sweep = null)
     {
         var token = TestContext.Current.CancellationToken;
-        var installation = (await _backend.DetectAsync(token)).FirstOrDefault();
+        var installation = _installation = (await _backend.DetectAsync(token)).FirstOrDefault();
         Assert.SkipWhen(installation is null, "ngspice is not installed.");
         _code ??= new(new CppCompiler(HostEnvironment.Current, null, Path.Combine(_folder, "compiled")), new ModelTrust(Path.Combine(_folder, "trusted.txt")));
         Assert.SkipWhen(await _code.Compiler.DetectAsync(token) is not { Problem: null }, "There is no C++ compiler.");
@@ -135,12 +136,6 @@ public sealed class CodeBlockRunTests : IDisposable
         var result = await new SimulationService(new NetlistService(LibraryCatalog.CreateBasic()), null, null, _code)
             .RunAsync(session, "p", _backend, installation, options ?? new SimulationRunOptions(TimeSpan.FromMinutes(1)), cancellationToken: token);
         Assert.False(session.IsDirty);
-        if (installation.IsBefore(needs))
-        {
-            Assert.Contains($"needs ngspice {needs} or later", result.Outcome.Message, StringComparison.Ordinal);
-            Assert.Skip("This ngspice cannot do it, and that was said.");
-        }
-
         return result;
     }
 
@@ -224,7 +219,14 @@ public sealed class CodeBlockRunTests : IDisposable
         Part("resistor", "R1", ["a", "0"], ("value", "1k"));
         _objects.Add(new Directive(ObjectId.NewId(), new(0, 500), ".param k=1"));
 
-        var plot = Results(await RunAsync(10e-6, needs: 44, sweep: new ParameterSweep(SweepTargetKind.Parameter, "k", SweepSpacing.List) { Values = [1, 2, 3] }));
+        var result = await RunAsync(10e-6, sweep: new ParameterSweep(SweepTargetKind.Parameter, "k", SweepSpacing.List) { Values = [1, 2, 3] });
+        if (_installation!.IsBefore(44))
+        {
+            Assert.Contains("needs ngspice 44 or later", result.Outcome.Message, StringComparison.Ordinal);
+            return;
+        }
+
+        var plot = Results(result);
 
         foreach (var (run, by) in new[] { 2, 4, 6 }.Index())
         {

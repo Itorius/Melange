@@ -96,14 +96,14 @@ public sealed partial class CodeBlock
         // Counts the clock up to a limit, and starts again.
         struct {{type}} : melange::Block
         {
-            // The pins and parameters. The block on the schematic gets what is declared here.
+            // The pins and parameters of the block on the schematic.
             Input clk;
             Input reset;
             OutputBus<4> count;
             Output full;
             Parameter limit = 10;  // How far it counts
 
-            // Any other member is the state of the block. Each block on the schematic has its own.
+            // Any other member is state. Each block on the schematic has its own.
             int value = 0;
 
             // Called when an input changed.
@@ -119,8 +119,8 @@ public sealed partial class CodeBlock
             }
 
             // There are two more, if the block needs them:
-            //   void start() override  is called once at the beginning,
-            //   void wake() override   at a time that the block asked for with wakeAfter(1e-6).
+            //   void start() override  is called once at the beginning
+            //   void wake() override   is called a while after wakeAfter(1e-6)
         };
 
         """.ReplaceLineEndings("\n");

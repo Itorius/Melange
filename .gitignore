@@ -13,6 +13,9 @@ artifacts/
 # Melange per-user state (simulation runs, caches)
 .melange/
 
+# Written by Melange beside the code blocks of a project
+samples/*/library/code/melange.h
+
 # OS
 Thumbs.db
 .DS_Store

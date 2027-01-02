@@ -42,6 +42,7 @@ public static class ProjectParts
         ArgumentNullException.ThrowIfNull(document);
         return document.Parts
             .Select(p => new PartInfo(p.Reference.Source, p.Reference.Name, BlockCatalog.Read(p)?.Definition.Description ?? "", Category))
+            .Concat(CodeBlockParts.All(document.Code).Select(b => new PartInfo(ComponentRef.CodeSource, b.Definition.Name, b.Definition.Description, Category)))
             .OrderBy(p => p.ShortName, StringComparer.OrdinalIgnoreCase);
     }
 

@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Melange.App.Commands;
 using Melange.Application;
+using Melange.Application.Models;
 using Melange.Application.Notifications;
 using Melange.Application.Optimization;
 using Melange.Core.Diagnostics;
@@ -178,7 +179,7 @@ public sealed partial class RunViewModel : ObservableObject
                 return;
             }
 
-            await SimulateAsync(profile.Name, backend, installation, null, AskAboutModels()).ConfigureAwait(true);
+            await SimulateAsync(profile.Name, backend, installation, null, canAsk: true).ConfigureAwait(true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -205,7 +206,7 @@ public sealed partial class RunViewModel : ObservableObject
         try
         {
             _editor.Session.SetActiveProfile(profile);
-            var run = SimulateAsync(profile, backend, installation, timeout, null);
+            var run = SimulateAsync(profile, backend, installation, timeout, canAsk: false);
             LastRun = run;
             return await run.ConfigureAwait(true);
         }
@@ -219,6 +220,12 @@ public sealed partial class RunViewModel : ObservableObject
     private Func<IReadOnlyList<VerilogAModel>, CancellationToken, ValueTask<bool>>? AskAboutModels() =>
         AgreeToModels is { } ask ? async (models, _) => await Dispatcher.UIThread.InvokeAsync(() => ask(models)).ConfigureAwait(false) : null;
 
+    /// <summary>Asks whether the code of the project, whose files it gets, may run.</summary>
+    public Func<IReadOnlyList<string>, Task<bool>>? AgreeToCode { get; set; }
+
+    private Func<IReadOnlyList<string>, CancellationToken, ValueTask<bool>>? AskAboutCode() =>
+        AgreeToCode is { } ask ? async (files, _) => await Dispatcher.UIThread.InvokeAsync(() => ask(files)).ConfigureAwait(false) : null;
+
     private void EndRun()
     {
         SetStarting(false);
@@ -226,12 +233,12 @@ public sealed partial class RunViewModel : ObservableObject
         RunEnded?.Invoke(this, EventArgs.Empty);
     }
 
-    private async Task<RunResult> SimulateAsync(string profile, ISimulatorBackend backend, SimulatorInstallation installation, TimeSpan? timeout, Func<IReadOnlyList<VerilogAModel>, CancellationToken, ValueTask<bool>>? agreeToModels)
+    private async Task<RunResult> SimulateAsync(string profile, ISimulatorBackend backend, SimulatorInstallation installation, TimeSpan? timeout, bool canAsk)
     {
         // The session may have been replaced by Save As; the run takes its snapshot now, before the first await.
         RunStarted?.Invoke(this, $"{profile} on {backend.DisplayName}");
         _liveProfile = profile;
-        var run = Runs.RunAsync(_editor.Session, profile, backend, installation, (LiveOptions?.Invoke() ?? new SimulationRunOptions { LiveResults = true }) with { Timeout = timeout, AgreeToModels = agreeToModels });
+        var run = Runs.RunAsync(_editor.Session, profile, backend, installation, (LiveOptions?.Invoke() ?? new SimulationRunOptions { LiveResults = true }) with { Timeout = timeout, AgreeToModels = canAsk ? AskAboutModels() : null, AgreeToCode = canAsk ? AskAboutCode() : null });
         SetStarting(false);
         RunResult result;
         try
@@ -281,7 +288,7 @@ public sealed partial class RunViewModel : ObservableObject
                 return null;
             }
 
-            var run = Runs.OptimizeAsync(_editor.Session, profile.Name, backend, installation, new SimulationRunOptions { AgreeToModels = AskAboutModels() }, p => Dispatcher.UIThread.Post(() => progress(p)));
+            var run = Runs.OptimizeAsync(_editor.Session, profile.Name, backend, installation, new SimulationRunOptions { AgreeToModels = AskAboutModels(), AgreeToCode = AskAboutCode() }, p => Dispatcher.UIThread.Post(() => progress(p)));
             SetStarting(false);
             var result = await run.ConfigureAwait(true);
             LastRunText = result.Status switch
@@ -293,7 +300,7 @@ public sealed partial class RunViewModel : ObservableObject
             };
             if (result.Status == OptimizationStatus.Failed)
             {
-                Notifications?.Error($"{profile.Name} could not be optimized", result.Diagnostics.FirstOrDefault()?.Message);
+                TellError($"{profile.Name} could not be optimized", result.Diagnostics.FirstOrDefault()?.Message, result.Diagnostics);
             }
 
             return (profile.Name, result);
@@ -354,10 +361,14 @@ public sealed partial class RunViewModel : ObservableObject
             default:
                 var error = result.Diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error)?.Message ?? outcome.Message;
                 LastRunText = $"{profile} failed";
-                Notifications?.Error(LastRunText, error);
+                TellError(LastRunText, error, result.Diagnostics);
                 break;
         }
     }
+
+    private void TellError(string title, string? message, IReadOnlyList<Diagnostic> diagnostics) =>
+        Notifications?.Post(NotificationSeverity.Error, title, message,
+            diagnostics.Any(d => d.Code == CodeBlocks.NoCompilerCode) ? new NotificationAction("Set up the C++ compiler", AppCommands.SimulatorSettings) : null);
 
     private void SetStarting(bool starting)
     {
