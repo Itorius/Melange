@@ -481,6 +481,11 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
     /// <returns>Why nothing could be plotted, for the status line; null when a trace was plotted.</returns>
     public string? Probe(ObjectId id)
     {
+        if (_editor.Signals.IsDigitalPart(id))
+        {
+            return $"{(_editor.Sheet?.Find(id) as ComponentInstance)?.Designator} is digital and has no current to plot. Probe the nets at its pins.";
+        }
+
         if (Current?.Source == ResultsSource.File)
         {
             // A file is of some other circuit; the schematic's own results are what is probed.

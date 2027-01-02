@@ -27,7 +27,7 @@ public sealed partial class SimulationPaneViewModel : ObservableObject
     public SimulationPaneViewModel(SchematicEditorViewModel editor)
     {
         _editor = editor ?? throw new ArgumentNullException(nameof(editor));
-        _signals = new SchematicSignals(editor);
+        _signals = editor.Signals;
         editor.PropertyChanged += (_, e) =>
         {
             // The editor refreshes on every session change, on the UI thread; Sheet is set on each.

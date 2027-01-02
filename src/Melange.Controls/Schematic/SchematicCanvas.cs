@@ -202,6 +202,12 @@ public sealed class SchematicCanvas : Control
     /// </summary>
     public Func<TextRequest, Task<string?>>? TextPrompt { get; set; }
 
+    /// <summary>
+    /// What a probe would plot of an object, for what the sheet alone does not tell: which nets and parts are digital. Null (the
+    /// default, or for an object) leaves it at the voltage of a net and the current of a part.
+    /// </summary>
+    public Func<ObjectId, ProbeTarget?>? ProbeTargetOf { get; set; }
+
     /// <summary>Where copy, cut and paste go; by default a clipboard shared by every canvas in this process.</summary>
     public ISchematicClipboard Clipboard { get; set; } = SharedClipboard;
 
@@ -833,6 +839,11 @@ public sealed class SchematicCanvas : Control
         }
 
         var hit = hits.Count > 0 ? Sheet?.Find(hits[0]) : null;
+        if (hit is not null && ProbeTargetOf?.Invoke(hits[0]) is { } known)
+        {
+            return known;
+        }
+
         return hit switch
         {
             Wire or NetLabel or Port or BusTap => ProbeTarget.Voltage,
