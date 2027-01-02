@@ -22,20 +22,20 @@ public sealed partial class PlotView : UserControl
         // The trace under the pointer, on the plot or in the legend, so the schematic can light up its net.
         Plot.PropertyChanged += (_, e) =>
         {
-            if (e.Property == WaveformPlot.HoveredTraceProperty)
+            if (e.Property == WaveformPlot.HoveredTraceProperty || e.Property == WaveformPlot.HoveredLaneProperty)
             {
-                _overTrace = Plot.HoveredTrace?.Name;
+                _overTrace = Plot.HoveredTrace?.Name ?? Plot.HoveredLane?.Name;
                 UpdateHovered();
+            }
+            else if (e.Property == WaveformPlot.LanesProperty)
+            {
+                FitNew(Plot.Lanes?.Count > 0 && ReferenceEquals(Plot.Lanes, (DataContext as PlotViewModel)?.Lanes));
             }
             else if (e.Property == WaveformPlot.CursorTraceProperty || e.Property == WaveformPlot.TracesProperty)
             {
                 UpdateCursorVector();
                 Nyquist.CursorTrace = Plot.EffectiveCursorTrace;
-                if (_fit && e.Property == WaveformPlot.TracesProperty && Plot.Traces is { Count: > 0 } traces && ReferenceEquals(traces, (DataContext as PlotViewModel)?.Traces))
-                {
-                    _fit = false;
-                    AutoScaleAll();
-                }
+                FitNew(e.Property == WaveformPlot.TracesProperty && Plot.Traces is { Count: > 0 } traces && ReferenceEquals(traces, (DataContext as PlotViewModel)?.Traces));
             }
         };
         Nyquist.PropertyChanged += (_, e) =>
@@ -66,6 +66,15 @@ public sealed partial class PlotView : UserControl
             _xUnit = unit ?? _xUnit;
             UpdateCursorVector();
         };
+
+        void FitNew(bool isNew)
+        {
+            if (_fit && isNew)
+            {
+                _fit = false;
+                AutoScaleAll();
+            }
+        }
     }
 
     /// <summary>

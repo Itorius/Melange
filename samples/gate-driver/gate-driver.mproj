@@ -167,7 +167,10 @@
       "vectors": [
         "V(high)",
         "V(low)",
-        "D(dead)"
+        "D(late)",
+        "D(dead)",
+        "drive",
+        "switches"
       ]
     },
     "Dead time against RD": {
@@ -185,9 +188,21 @@
       "vectors": [
         "D(run)",
         "V(high)",
-        "V(low)"
+        "V(low)",
+        "drive",
+        "switches"
       ]
     }
   },
+  "expressions": [
+    {
+      "name": "drive",
+      "formula": "logic(V(pwm), 2.5)"
+    },
+    {
+      "name": "switches",
+      "formula": "bin(logic(V(high), 2.5), logic(V(low), 2.5))"
+    }
+  ],
   "simulator": "ngspice"
 }

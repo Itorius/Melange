@@ -16,7 +16,7 @@
       </Button>
       <TextBox x:Name="Text" Classes="mono" Text="{Binding ExpressionText}" PlaceholderText="Expression"
                AutomationProperties.Name="Trace expression"
-               ToolTip.Tip="An expression of your nets and parts, such as V(a,b)*I(R1), db(V(out)/V(in)), d(V(out)) or integ(I(R1)).&#10;Give it a name to use it in others: gain = V(out)/V(in)" />
+               ToolTip.Tip="An expression of your nets and parts, such as V(a,b)*I(R1), db(V(out)/V(in)), d(V(out)) or integ(I(R1)).&#10;Digital signals: logic(V(out), 2.5) is high from 2.5 V on, and hex(D(q1), D(q0)) reads signals as a number (also dec and bin).&#10;Give it a name to use it in others: gain = V(out)/V(in)" />
     </DockPanel>
     <TextBlock x:Name="Problem" Text="{Binding ExpressionProblem}" IsVisible="{Binding HasExpressionProblem}" Classes="caption"
                Foreground="{DynamicResource MelangeErrorBrush}" TextWrapping="Wrap" />

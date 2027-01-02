@@ -91,7 +91,7 @@
                 <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsResponseInverted, FallbackValue=False}"
                            Text="This loop gain starts half a turn away from its slope, so it was measured inverted: the margins count to 0° instead of -180°." />
               </StackPanel>
-              <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,2">
+              <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,2" IsVisible="{Binding #Plot.Readout.HasTrace, FallbackValue=False}">
                 <TextBlock Text="Cursors on" Classes="muted" VerticalAlignment="Center" Margin="0,0,8,4" />
                 <ComboBox x:Name="CursorTraceSelector" MinWidth="140" Margin="0,0,0,4" ItemsSource="{Binding #Plot.Traces}" SelectedItem="{Binding #Plot.CursorTrace}"
                           PlaceholderText="{Binding #Plot.Readout.TraceName, FallbackValue=''}">
@@ -352,6 +352,7 @@
       <Panel>
         <!-- Both plots have the same traces and cursors; the hidden one keeps up without drawing. -->
         <plot:WaveformPlot x:Name="Plot" IsVisible="{Binding !ShowsNyquist, FallbackValue=True}" HandlesShortcutKeys="False" ShowFrameTime="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ShowFrameTime, FallbackValue=False}" Traces="{Binding Traces, FallbackValue={x:Null}}"
+                           Lanes="{Binding Lanes, FallbackValue={x:Null}}"
                            ShowCursors="{Binding ShowCursors, FallbackValue=False}"
                            StackedAxes="{Binding ShowsTwoPanes, FallbackValue=False}"
                            XLogarithmic="{Binding XLogarithmic, FallbackValue=False}"

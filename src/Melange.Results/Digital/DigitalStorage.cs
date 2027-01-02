@@ -11,9 +11,12 @@ namespace Melange.Results.Digital;
 /// <param name="steps">The runs of the plot.</param>
 /// <param name="length">How many points the plot has.</param>
 /// <param name="high">What a high level is: 1, or a voltage.</param>
-public sealed class DigitalStorage(DigitalSignal signal, ResultVector? scale, IReadOnlyList<StepRange> steps, int length, double high) : IVectorStorage
+/// <param name="isVoltage">Whether the values are to be taken as a voltage and not as states.</param>
+public sealed class DigitalStorage(DigitalSignal signal, ResultVector? scale, IReadOnlyList<StepRange> steps, int length, double high, bool isVoltage) : ILogicStorage
 {
     public DigitalSignal Signal => signal;
+
+    public LogicLane? Logic => isVoltage ? null : field ??= new LogicLane([new DigitalSource(this)], null);
 
     /// <summary>What a high level is: 1, or a voltage.</summary>
     public double High => high;
@@ -94,6 +97,9 @@ public sealed class DigitalStorage(DigitalSignal signal, ResultVector? scale, IR
             points[i] = states[at].ToNumber() * high;
         }
     }
+
+    /// <summary>The signal during some points of the plot; null when they are of more than one run.</summary>
+    internal LogicWave? WaveOf(StepRange points) => RunAt(points.Start) is var run && run == RunAt(points.Start + points.Count - 1) ? signal.Runs[run] : null;
 
     /// <summary>The run a point is in. One without points has none.</summary>
     private int RunAt(int point)

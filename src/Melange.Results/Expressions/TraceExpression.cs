@@ -1,5 +1,6 @@
 using System.Numerics;
 using Melange.Core.Diagnostics;
+using Melange.Results.Digital;
 
 namespace Melange.Results.Expressions;
 
@@ -62,14 +63,16 @@ public sealed class TraceExpression
         {
             "V" => VectorKind.Voltage,
             "A" => VectorKind.Current,
-            _ => VectorKind.Other,
+            _ => node.Logic is null ? VectorKind.Other : VectorKind.Digital,
         };
         expression = new TraceExpression(name, new ResultVector(vectorName ?? name, kind, new Storage(node, plot.PointCount), unit), parser.References);
         return true;
     }
 
-    private sealed class Storage(ExpressionNode node, int length) : IVectorStorage
+    private sealed class Storage(ExpressionNode node, int length) : ILogicStorage
     {
+        public LogicLane? Logic => node.Logic;
+
         public int Length => length;
 
         public bool IsComplex => node.IsComplex;

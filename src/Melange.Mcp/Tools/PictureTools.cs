@@ -7,6 +7,7 @@ using Melange.Controls.Schematic;
 using Melange.Controls.Theme;
 using Melange.Results;
 using Melange.Results.Decimation;
+using Melange.Results.Digital;
 using Melange.Results.Measurements;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -35,7 +36,7 @@ internal sealed class PictureTools(ToolContext context)
     }
 
     [McpServerTool(Name = "render_plot", Title = "Draw plot", ReadOnly = true, OpenWorld = false)]
-    [Description("A picture of signals from a run. AC signals are drawn as magnitude over phase (a Bode plot), or in the complex plane (a Nyquist plot, and a Smith chart for S-parameters). Signals in up to three units get an axis each.")]
+    [Description("A picture of signals from a run. AC signals are drawn as magnitude over phase (a Bode plot), or in the complex plane (a Nyquist plot, and a Smith chart for S-parameters). Signals in up to three units get an axis each. Digital signals such as D(clk) get a lane each below the others, a voltage too as logic(V(out), 2.5), which is high from 2.5 V on. hex(D(q1), D(q0)) is a lane with their value, the most significant signal first; also dec and bin.")]
     public async Task<ContentBlock> RenderPlot(
         [Description("Signals such as V(out) or I(R1), or formulas such as V(out)/V(in).")] string[] signals,
         [Description("Where to start, on the x axis.")] double? from = null,
@@ -68,7 +69,7 @@ internal sealed class PictureTools(ToolContext context)
 
         // The first unit goes left, the second right and the third in a plot below, as in the app.
         var isBode = vectors.Exists(v => v.IsComplex);
-        var units = (isBode ? ["dB", "°"] : Array.Empty<string>()).Concat(vectors.Select(UnitOf)).Distinct().ToList();
+        var units = (isBode ? ["dB", "°"] : Array.Empty<string>()).Concat(vectors.Where(v => LogicLane.Of(v) is null).Select(UnitOf)).Distinct().ToList();
         if (units.Count > 3)
         {
             throw new ToolException($"These signals have {units.Count} units ({string.Join(", ", units)}); a picture holds three. Draw them separately.");
@@ -76,10 +77,23 @@ internal sealed class PictureTools(ToolContext context)
 
         var bySteps = steps.Count > 1 && vectors.Count == 1;
         var traces = new List<PlotTrace>();
+        var lanes = new List<PlotLane>();
         var legend = new List<PlotLegendEntry>();
         for (var i = 0; i < vectors.Count; i++)
         {
             var vector = vectors[i];
+            if (LogicLane.Of(vector) is { } logic)
+            {
+                for (var s = 0; s < steps.Count; s++)
+                {
+                    var end = steps[s].Count == 0 ? 0 : Math.Max(scale[steps[s].Start], scale[steps[s].Start + steps[s].Count - 1]);
+                    lanes.Add(new PlotLane(vector.Name, TracePalette.Colors[(bySteps ? s : i) % TracePalette.Colors.Count], logic.Read(scale, steps[s]), end) { Detail = steps.Count > 1 ? StepText(steps[s]) : "" });
+                }
+
+                legend.AddRange(lanes.TakeLast(bySteps ? steps.Count : 1).Select(l => new PlotLegendEntry(bySteps ? l.ToString() : l.Label, l.Color)));
+                continue;
+            }
+
             var values = MinMaxPyramid.Build(new TraceSamples(scale, vector, vector.IsComplex ? TraceQuantity.MagnitudeDb : TraceQuantity.Real));
             var phase = vector.IsComplex ? MinMaxPyramid.Build(new TraceSamples(scale, ContinuousPhase.Of(vector, results.Plot.Steps))) : null;
             var axis = units.IndexOf(UnitOf(vector)) switch { 0 => PlotAxis.Left, 1 => PlotAxis.Right, _ => PlotAxis.Below };
@@ -106,12 +120,13 @@ internal sealed class PictureTools(ToolContext context)
             var control = new WaveformPlot
             {
                 XUnit = scale.Unit,
-                YUnit = units[0],
+                YUnit = units.ElementAtOrDefault(0) ?? "",
                 Y2Unit = units.ElementAtOrDefault(1) ?? "",
                 Y3Unit = units.ElementAtOrDefault(2) ?? "",
                 StackedAxes = isBode,
                 XLogarithmic = results.Plot.IsLogScale,
                 Traces = traces,
+                Lanes = lanes,
             };
             control.AutoScale();
             var (low, high) = (from ?? control.XRange.Min, to ?? control.XRange.Max);

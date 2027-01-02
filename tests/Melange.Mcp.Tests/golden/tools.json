@@ -706,7 +706,7 @@
   {
     "Name": "render_plot",
     "Title": "Draw plot",
-    "Description": "A picture of signals from a run. AC signals are drawn as magnitude over phase (a Bode plot), or in the complex plane (a Nyquist plot, and a Smith chart for S-parameters). Signals in up to three units get an axis each.",
+    "Description": "A picture of signals from a run. AC signals are drawn as magnitude over phase (a Bode plot), or in the complex plane (a Nyquist plot, and a Smith chart for S-parameters). Signals in up to three units get an axis each. Digital signals such as D(clk) get a lane each below the others, a voltage too as logic(V(out), 2.5), which is high from 2.5 V on. hex(D(q1), D(q0)) is a lane with their value, the most significant signal first; also dec and bin.",
     "InputSchema": {
       "type": "object",
       "properties": {

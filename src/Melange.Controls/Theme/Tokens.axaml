@@ -27,6 +27,7 @@
       <Color x:Key="MelangePlotAxisColor">#6B625A</Color>
       <Color x:Key="MelangePlotCursorColor">#1C1917</Color>
       <Color x:Key="MelangePlotSelectionColor">#33C2410C</Color>
+      <Color x:Key="MelangePlotUnknownColor">#B91C1C</Color>
       <Color x:Key="MelangeSchematicBackgroundColor">#FFFFFF</Color>
       <Color x:Key="MelangeSchematicGridColor">#C9C0B6</Color>
       <Color x:Key="MelangeSchematicWireColor">#1F5FA8</Color>
@@ -61,6 +62,7 @@
       <SolidColorBrush x:Key="MelangePlotAxisBrush" Color="{DynamicResource MelangePlotAxisColor}" />
       <SolidColorBrush x:Key="MelangePlotCursorBrush" Color="{DynamicResource MelangePlotCursorColor}" />
       <SolidColorBrush x:Key="MelangePlotSelectionBrush" Color="{DynamicResource MelangePlotSelectionColor}" />
+      <SolidColorBrush x:Key="MelangePlotUnknownBrush" Color="{DynamicResource MelangePlotUnknownColor}" />
       <SolidColorBrush x:Key="MelangeSchematicBackgroundBrush" Color="{DynamicResource MelangeSchematicBackgroundColor}" />
       <SolidColorBrush x:Key="MelangeSchematicGridBrush" Color="{DynamicResource MelangeSchematicGridColor}" />
       <SolidColorBrush x:Key="MelangeSchematicWireBrush" Color="{DynamicResource MelangeSchematicWireColor}" />
@@ -96,6 +98,7 @@
       <Color x:Key="MelangePlotAxisColor">#A39A92</Color>
       <Color x:Key="MelangePlotCursorColor">#EDE8E3</Color>
       <Color x:Key="MelangePlotSelectionColor">#40F2681C</Color>
+      <Color x:Key="MelangePlotUnknownColor">#F87171</Color>
       <Color x:Key="MelangeSchematicBackgroundColor">#262220</Color>
       <Color x:Key="MelangeSchematicGridColor">#4A433D</Color>
       <Color x:Key="MelangeSchematicWireColor">#60A5FA</Color>
@@ -129,6 +132,7 @@
       <SolidColorBrush x:Key="MelangePlotAxisBrush" Color="{DynamicResource MelangePlotAxisColor}" />
       <SolidColorBrush x:Key="MelangePlotCursorBrush" Color="{DynamicResource MelangePlotCursorColor}" />
       <SolidColorBrush x:Key="MelangePlotSelectionBrush" Color="{DynamicResource MelangePlotSelectionColor}" />
+      <SolidColorBrush x:Key="MelangePlotUnknownBrush" Color="{DynamicResource MelangePlotUnknownColor}" />
       <SolidColorBrush x:Key="MelangeSchematicBackgroundBrush" Color="{DynamicResource MelangeSchematicBackgroundColor}" />
       <SolidColorBrush x:Key="MelangeSchematicGridBrush" Color="{DynamicResource MelangeSchematicGridColor}" />
       <SolidColorBrush x:Key="MelangeSchematicWireBrush" Color="{DynamicResource MelangeSchematicWireColor}" />

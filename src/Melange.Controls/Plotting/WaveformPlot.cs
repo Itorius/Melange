@@ -17,12 +17,16 @@ namespace Melange.Controls.Plotting;
 /// </summary>
 /// <remarks>
 /// Mouse: wheel zooms around the pointer (Ctrl: x only, Shift: y only), left drag pans, right
-/// drag or Ctrl + left drag zooms to a box, double click autoscales. Keys: Home autoscales.
+/// drag or Ctrl + left drag zooms to a box, double click autoscales. Over the lanes only the x axis moves. Keys: Home autoscales.
 /// </remarks>
 public sealed class WaveformPlot : Control
 {
     public static readonly StyledProperty<IReadOnlyList<PlotTrace>?> TracesProperty =
         AvaloniaProperty.Register<WaveformPlot, IReadOnlyList<PlotTrace>?>(nameof(Traces));
+
+    /// <summary>Digital signals, drawn on a line each below the traces, with the same x axis.</summary>
+    public static readonly StyledProperty<IReadOnlyList<PlotLane>?> LanesProperty =
+        AvaloniaProperty.Register<WaveformPlot, IReadOnlyList<PlotLane>?>(nameof(Lanes));
 
     public static readonly StyledProperty<AxisRange> XRangeProperty =
         AvaloniaProperty.Register<WaveformPlot, AxisRange>(nameof(XRange), new AxisRange(0, 1), defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
@@ -91,6 +95,10 @@ public sealed class WaveformPlot : Control
     public static readonly DirectProperty<WaveformPlot, PlotTrace?> HoveredTraceProperty =
         AvaloniaProperty.RegisterDirect<WaveformPlot, PlotTrace?>(nameof(HoveredTrace), p => p.HoveredTrace);
 
+    /// <summary>The lane under the pointer; null for none.</summary>
+    public static readonly DirectProperty<WaveformPlot, PlotLane?> HoveredLaneProperty =
+        AvaloniaProperty.RegisterDirect<WaveformPlot, PlotLane?>(nameof(HoveredLane), p => p.HoveredLane);
+
     /// <summary>Shows how long the last frame took to prepare and paint, and the frame rate (for checking performance).</summary>
     /// <summary>
     /// Whether the plot handles Home (autoscale) and C (cursors) itself. A host with its own
@@ -115,6 +123,16 @@ public sealed class WaveformPlot : Control
     /// <summary>The upper pane's part of the height of stacked axes.</summary>
     private const double UpperShare = 0.58;
 
+    /// <summary>The height of a lane, and of one in a plot with nothing else, when there is room.</summary>
+    private const double LaneHeight = 24;
+    private const double LaneHeightAlone = 44;
+
+    /// <summary>The part of the height that lanes leave to the traces at least.</summary>
+    private const double LanesShare = 0.5;
+
+    /// <summary>How far a cursor is pulled to a change of the lane it is moved over, in pixels.</summary>
+    private const double LaneGrab = 8;
+
     internal const double ZoomStep = 1.2;
     internal const double CursorGrab = 5;
     private const double YPadding = 0.05;
@@ -137,7 +155,7 @@ public sealed class WaveformPlot : Control
 
     static WaveformPlot()
     {
-        AffectsRender<WaveformPlot>(ShowFrameTimeProperty, TracesProperty, XRangeProperty, YRangeProperty, Y2RangeProperty, Y3RangeProperty, Y3UnitProperty, StackedAxesProperty, XLogarithmicProperty, XUnitProperty, YUnitProperty, Y2UnitProperty, MessageProperty,
+        AffectsRender<WaveformPlot>(ShowFrameTimeProperty, TracesProperty, LanesProperty, XRangeProperty, YRangeProperty, Y2RangeProperty, Y3RangeProperty, Y3UnitProperty, StackedAxesProperty, XLogarithmicProperty, XUnitProperty, YUnitProperty, Y2UnitProperty, MessageProperty,
             ShowCursorsProperty, Cursor1Property, Cursor2Property, CursorTraceProperty);
         FocusableProperty.OverrideDefaultValue<WaveformPlot>(true);
         ClipToBoundsProperty.OverrideDefaultValue<WaveformPlot>(true);
@@ -156,6 +174,12 @@ public sealed class WaveformPlot : Control
     {
         get => GetValue(TracesProperty);
         set => SetValue(TracesProperty, value);
+    }
+
+    public IReadOnlyList<PlotLane>? Lanes
+    {
+        get => GetValue(LanesProperty);
+        set => SetValue(LanesProperty, value);
     }
 
     public AxisRange XRange
@@ -277,6 +301,19 @@ public sealed class WaveformPlot : Control
         private set => SetAndRaise(HoveredTraceProperty, ref _hoveredTrace, value);
     }
 
+    private PlotLane? _hoveredLane;
+
+    public PlotLane? HoveredLane
+    {
+        get => _hoveredLane;
+        private set => SetAndRaise(HoveredLaneProperty, ref _hoveredLane, value);
+    }
+
+    /// <summary>The lane at a point; null for none.</summary>
+    public PlotLane? LaneAt(Point position) => LanesArea is { } area && area.Contains(position) && Lanes is { Count: > 0 } lanes
+        ? lanes[Math.Clamp((int)((position.Y - area.Top) / area.Height * lanes.Count), 0, lanes.Count - 1)]
+        : null;
+
     /// <summary>How near the pointer must be to a line to hover its trace, in pixels.</summary>
     internal const double TraceGrab = 6;
 
@@ -356,6 +393,9 @@ public sealed class WaveformPlot : Control
     /// <summary>The pane of the traces on <see cref="PlotAxis.Below"/>; null when there are none.</summary>
     public Rect? BelowPlotArea => PanesFor(Bounds.Size).Below;
 
+    /// <summary>The rectangle around the lanes; null when there are none.</summary>
+    public Rect? LanesArea => PanesFor(Bounds.Size).Lanes;
+
     /// <summary>Whether any trace is in the plot below.</summary>
     public bool HasBelow => Traces?.Any(t => t.Axis == PlotAxis.Below) == true;
 
@@ -371,14 +411,13 @@ public sealed class WaveformPlot : Control
         _viewIsUsers = false;
         var traces = Traces ?? [];
         AxisRange? x = null;
-        foreach (var trace in traces)
+        foreach (var extent in traces.Select(t => t.XExtent()).Concat((Lanes ?? []).Select(l => l.XExtent())).OfType<AxisRange>())
         {
-            if (trace.XExtent() is { } extent)
-            {
-                x = x is { } r ? new AxisRange(Math.Min(r.Min, extent.Min), Math.Max(r.Max, extent.Max)) : extent;
-            }
+            x = x is { } r ? new AxisRange(Math.Min(r.Min, extent.Min), Math.Max(r.Max, extent.Max)) : extent;
         }
 
+        // The lanes of a run that goes on are empty, and show where it ends all the same.
+        x ??= Lanes is { Count: > 0 } ? ExpectedXRange : null;
         if (x is null)
         {
             return;
@@ -440,7 +479,7 @@ public sealed class WaveformPlot : Control
             var frame = BuildFrame(size, PictureScaling) with { ZoomBox = null, Message = null };
             if (ShowCursors && Readout is { } readout)
             {
-                notes = [.. notes, $"{readout.TraceName}: {string.Join(";  ", readout.Rows.Select(r => $"{r.Label} {r.Value}"))}"];
+                notes = [.. notes, $"{(readout.HasTrace ? readout.TraceName : "Cursors")}: {string.Join(";  ", readout.Rows.Select(r => $"{r.Label} {r.Value}"))}"];
             }
 
             return PlotPicture.Of(frame, title, legend, notes);
@@ -460,13 +499,22 @@ public sealed class WaveformPlot : Control
     internal PlotFrame BuildFrame(Size size, double renderScaling)
     {
         var panes = PanesFor(size);
-        var (area, lower, below) = panes;
+        var (area, lower, below, laneArea) = panes;
         var theme = PlotColours;
         var xRange = XRange;
         var yRange = YRange;
         var x = XMap(area);
         var lines = new List<TraceLine>();
         var bands = new List<BandArea>();
+        LanesFrame? lanes = null;
+        if (laneArea is { } around && Lanes is { Count: > 0 } shownLanes)
+        {
+            var height = around.Height / shownLanes.Count;
+            lanes = new LanesFrame(around, area.Width > 1
+                ? [.. shownLanes.Select((l, i) => LaneDrawing.Draw(l, new Rect(around.X, around.Y + (i * height), around.Width, height), x, 1 / renderScaling, theme.Unknown))]
+                : []);
+        }
+
         if (area.Width > 1 && area.Height > 1)
         {
             // One column per physical pixel; on a log axis the columns are evenly spaced in decades.
@@ -512,7 +560,8 @@ public sealed class WaveformPlot : Control
         var y2Ticks = HasRightAxis ? LinearTicks(Y2Range, maxY2Labels) : null;
         return new PlotFrame(size, area, xRange, yRange, x.IsLogarithmic, xTicks, LinearTicks(yRange, maxYLabels),
             XUnit, YUnit, lines, theme, _zoomBox, Message, CursorMarks(panes), HasRightAxis ? Y2Range : null, y2Ticks, Y2Unit, LowerArea: lower, Bands: bands,
-            Below: below is { } third ? new PaneFrame(third, Y3Range, LinearTicks(Y3Range, Math.Clamp((int)(third.Height / 40), 2, 20)), Y3Unit) : null);
+            Below: below is { } third ? new PaneFrame(third, Y3Range, LinearTicks(Y3Range, Math.Clamp((int)(third.Height / 40), 2, 20)), Y3Unit) : null,
+            Lanes: lanes);
     }
 
     /// <summary>The band of a trace's runs per pixel column; kept until the x axis changes, because it goes through every run.</summary>
@@ -587,7 +636,7 @@ public sealed class WaveformPlot : Control
     }
 
     /// <summary>The panes a plot is divided in, from top to bottom.</summary>
-    private readonly record struct Panes(Rect Upper, Rect? Lower, Rect? Below)
+    private readonly record struct Panes(Rect Upper, Rect? Lower, Rect? Below, Rect? Lanes)
     {
         /// <summary>The rectangle an axis' traces are drawn in.</summary>
         public Rect Of(PlotAxis axis) => axis switch
@@ -602,6 +651,23 @@ public sealed class WaveformPlot : Control
     {
         var all = new Rect(size).Deflate(HasRightAxis && !IsStacked ? MarginsWithRightAxis : Margins);
         Rect? below = null;
+        Rect? lanes = null;
+        if (Lanes is { Count: > 0 } shown)
+        {
+            if (Traces is not { Count: > 0 })
+            {
+                // The plot of the traces has no height then, but still tells where the x axis starts and ends.
+                return new Panes(all.WithHeight(0), null, null, all.WithHeight(Math.Min(all.Height, shown.Count * LaneHeightAlone)));
+            }
+
+            var height = Math.Round(Math.Min(shown.Count * LaneHeight, (all.Height - PaneGap) * LanesShare));
+            if (height > 0)
+            {
+                lanes = new Rect(all.X, all.Bottom - height, all.Width, height);
+                all = all.WithHeight(all.Height - height - PaneGap);
+            }
+        }
+
         if (HasBelow)
         {
             (all, below) = Split(all, 1 - BelowShare);
@@ -609,11 +675,11 @@ public sealed class WaveformPlot : Control
 
         if (!IsStacked)
         {
-            return new Panes(all, null, below);
+            return new Panes(all, null, below, lanes);
         }
 
         var (upper, lower) = Split(all, UpperShare);
-        return new Panes(upper, lower, below);
+        return new Panes(upper, lower, below, lanes);
 
         static (Rect, Rect) Split(Rect area, double share)
         {
@@ -636,6 +702,7 @@ public sealed class WaveformPlot : Control
         return panes.Upper.Contains(position) ? PlotPane.Main
             : panes.Lower?.Contains(position) == true ? PlotPane.Lower
             : panes.Below?.Contains(position) == true ? PlotPane.Below
+            : panes.Lanes?.Contains(position) == true ? PlotPane.Lanes
             : null;
     }
 
@@ -647,7 +714,8 @@ public sealed class WaveformPlot : Control
     private List<CursorMark> CursorMarks(Panes panes)
     {
         var marks = new List<CursorMark>();
-        if (!ShowCursors || EffectiveCursorTrace is not { } trace)
+        var trace = EffectiveCursorTrace;
+        if (!ShowCursors || (trace is null && panes.Lanes is null))
         {
             return marks;
         }
@@ -658,14 +726,15 @@ public sealed class WaveformPlot : Control
             if (value is { } cx && XRange.Contains(cx))
             {
                 // In a pane of its own the paired trace (the phase) has a marker too.
-                marks.Add(new CursorMark(x.ToPixel(cx), MarkerIn(PlotPane.Main, cx), label, trace.Color, MarkerIn(PlotPane.Lower, cx), MarkerIn(PlotPane.Below, cx)));
+                marks.Add(new CursorMark(x.ToPixel(cx), MarkerIn(PlotPane.Main, cx), label, trace?.Color ?? default, MarkerIn(PlotPane.Lower, cx), MarkerIn(PlotPane.Below, cx)));
             }
         }
 
         return marks;
 
         double MarkerIn(PlotPane pane, double cx) =>
-            PaneOf(trace.Axis) == pane ? MarkerOf(trace, cx)
+            trace is null ? double.NaN
+            : PaneOf(trace.Axis) == pane ? MarkerOf(trace, cx)
             : trace.Paired is { } paired && PaneOf(paired.Axis) == pane ? MarkerOf(paired, cx)
             : double.NaN;
 
@@ -703,13 +772,18 @@ public sealed class WaveformPlot : Control
         }
 
         if (change.Property == ShowCursorsProperty || change.Property == Cursor1Property || change.Property == Cursor2Property ||
-            change.Property == CursorTraceProperty || change.Property == TracesProperty || change.Property == XUnitProperty ||
+            change.Property == CursorTraceProperty || change.Property == TracesProperty || change.Property == LanesProperty || change.Property == XUnitProperty ||
             change.Property == YUnitProperty || change.Property == Y2UnitProperty || change.Property == Y3UnitProperty)
         {
             UpdateReadout();
         }
 
-        if (change.Property == TracesProperty)
+        if (change.Property == LanesProperty)
+        {
+            HoveredLane = HoveredLane is { } lane ? Lanes?.FirstOrDefault(l => l.Name == lane.Name && l.Detail == lane.Detail) : null;
+        }
+
+        if (change.Property == TracesProperty || change.Property == LanesProperty)
         {
             if (HoveredTrace is { } hovered && Traces?.Contains(hovered) != true)
             {
@@ -787,12 +861,15 @@ public sealed class WaveformPlot : Control
                     Moves(PlotAxis.Below) ? new AxisMapping(_dragY3, PaneFor(PlotAxis.Below).Bottom, PaneFor(PlotAxis.Below).Top).Pan(dy) : _dragY3);
                 break;
             case DragMode.Box:
-                _zoomBox = new Rect(_dragStart, position).Intersect(PaneFor(_dragPane switch { PlotPane.Lower => PlotAxis.Right, PlotPane.Below => PlotAxis.Below, _ => PlotAxis.Left }));
+                _zoomBox = _dragPane == PlotPane.Lanes && LanesArea is { } lanes
+                    ? new Rect(_dragStart, position).Intersect(lanes).WithY(lanes.Y).WithHeight(lanes.Height)
+                    : new Rect(_dragStart, position).Intersect(PaneFor(_dragPane switch { PlotPane.Lower => PlotAxis.Right, PlotPane.Below => PlotAxis.Below, _ => PlotAxis.Left }));
                 InvalidateVisual();
                 break;
             case DragMode.Cursor1 or DragMode.Cursor2:
                 var mapped = XMap(PlotArea);
-                var at = Snap(mapped.FromPixel(Math.Clamp(position.X, PlotArea.Left, PlotArea.Right)));
+                var over = mapped.FromPixel(Math.Clamp(position.X, PlotArea.Left, PlotArea.Right));
+                var at = LaneAt(position) is { } under ? SnapTo(under, over, mapped) : Snap(over);
                 if (_drag == DragMode.Cursor1)
                 {
                     Cursor1 = at;
@@ -806,6 +883,7 @@ public sealed class WaveformPlot : Control
             default:
                 Cursor = CursorAt(position) is null ? Cursor.Default : new Cursor(StandardCursorType.SizeWestEast);
                 HoveredTrace = TraceAt(position);
+                HoveredLane = LaneAt(position);
                 break;
         }
     }
@@ -814,6 +892,7 @@ public sealed class WaveformPlot : Control
     {
         base.OnPointerExited(e);
         HoveredTrace = null;
+        HoveredLane = null;
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -928,6 +1007,25 @@ public sealed class WaveformPlot : Control
         return i < 0 ? x : trace.Source.X(i);
     }
 
+    /// <summary>The change of a lane nearest <paramref name="x"/>, within a few pixels; else <paramref name="x"/> itself.</summary>
+    private static double SnapTo(PlotLane lane, double x, AxisMapping map)
+    {
+        var wave = lane.Wave;
+        var best = x;
+        var distance = LaneGrab;
+        var at = wave.IndexAt(x);
+        for (var i = Math.Max(at, 1); i <= at + 1 && i < wave.Count; i++)
+        {
+            var away = Math.Abs(map.ToPixel(wave.Times[i]) - map.ToPixel(x));
+            if (away <= distance)
+            {
+                (best, distance) = (wave.Times[i], away);
+            }
+        }
+
+        return best;
+    }
+
     private DragMode? CursorAt(Point position)
     {
         if (!ShowCursors)
@@ -944,10 +1042,20 @@ public sealed class WaveformPlot : Control
         return Cursor1 is { } c1 && Math.Abs(x.ToPixel(c1) - position.X) <= CursorGrab ? DragMode.Cursor1 : null;
     }
 
-    private void UpdateReadout() =>
-        Readout = ShowCursors && EffectiveCursorTrace is { } trace && Cursor1 is { } x1 && Cursor2 is { } x2
+    private void UpdateReadout()
+    {
+        var lanes = Lanes ?? [];
+        if (!ShowCursors || Cursor1 is not { } x1 || Cursor2 is not { } x2 || (EffectiveCursorTrace is null && lanes.Count == 0))
+        {
+            Readout = null;
+            return;
+        }
+
+        var readout = EffectiveCursorTrace is { } trace
             ? CursorReadout.Compute(trace, x1, x2, XUnit, trace.Axis switch { PlotAxis.Right => Y2Unit, PlotAxis.Below => Y3Unit, _ => YUnit }, Y2Unit)
-            : null;
+            : CursorReadout.Positions(x1, x2, XUnit);
+        Readout = readout with { Lanes = [.. lanes.Select(l => (l.ToString(), l.TextAt(x1), l.TextAt(x2)))] };
+    }
 
     private static bool IsUsable(AxisRange range) =>
         range.Span > 1e-300 && range.Span > Math.Max(Math.Abs(range.Min), Math.Abs(range.Max)) * 1e-12 && range.Span < 1e300;

@@ -221,4 +221,93 @@ public sealed class DigitalTests : IDisposable
 
         Assert.Equal("time (s),V(a) (V),D(clk)\r\n0,0,0\r\n1,10,0\r\n1.5,15,1\r\n2,20,x\r\n2.25,22.5,z\r\n3,30,z\r\n4,40,z\r\n", Encoding.UTF8.GetString(output.ToArray()).TrimStart('\uFEFF'));
     }
+
+    private static readonly LogicState[] Mixture = [High, Low, HighImpedance, HighImpedance, HighImpedance, HighImpedance, Low, Unknown, Low, Low];
+
+    [Theory]
+    [InlineData(BusFormat.Hexadecimal, "2F", "2zx")]
+    [InlineData(BusFormat.Decimal, "47", "x")]
+    [InlineData(BusFormat.Binary, "101111", "10zzzz0x00")]
+    public void A_bus_is_a_number_and_its_undefined_digits_show(BusFormat format, string defined, string undefined)
+    {
+        Assert.Equal(defined, format.Write([High, Low, High, High, High, High]));
+        Assert.Equal(undefined, format.Write(Mixture));
+        Assert.Equal(format == BusFormat.Binary ? "zz" : "z", format.Write([HighImpedance, HighImpedance]));
+    }
+
+    [Fact]
+    public void A_bus_changes_when_one_of_its_signals_does()
+    {
+        var bus = new BusWave([Wave((0, Low), (2, High)), Wave((0, Low), (1, High), (2, Low), (3, Unknown))], BusFormat.Decimal);
+
+        Assert.Equal([0, 1, 2, 3], bus.Times.ToArray());
+        Assert.Equal(["0", "1", "2", "x"], Enumerable.Range(0, bus.Count).Select(bus.TextAt));
+        Assert.Equal((0, 1, 3), (bus.IndexAt(-1), bus.IndexAt(1.5), bus.IndexAt(9)));
+        Assert.Equal(0, new BusWave([Wave((0, Low)), LogicWave.Empty], BusFormat.Binary).Count);
+    }
+
+    [Fact]
+    public void A_voltage_is_a_signal_that_changes_where_it_crosses_the_threshold()
+    {
+        var plot = Mixed((0, Low), (1.5, High));
+
+        Assert.Equal([(0, Low), (2.5, High)], Changes(Lane(plot, "logic(V(a), 25)").Bits[0]));
+        Assert.Equal([(0, High), (1.5, Low)], Changes(Lane(plot, "logic(-V(a), -15)").Bits[0]));
+        Assert.Equal([(0, High), (4, Unknown)], Changes(Lane(plot, "logic(0*V(a)/(V(a)-40), 0)").Bits[0]));
+
+        // Of a digital net the changes are known, and do not have to be looked for between the points.
+        Assert.Equal([(0, Low), (1.5, High)], Changes(Lane(plot, "logic(V(clk), 1)").Bits[0]));
+    }
+
+    [Fact]
+    public void A_sweep_that_goes_down_gives_a_signal_that_goes_up()
+    {
+        var plot = new Plot("dc", AnalysisKind.Dc, Of("x", VectorKind.Voltage, 4, 3, 2, 1, 0), [Of("V(a)", VectorKind.Voltage, 40, 30, 20, 10, 0)], [Step(0, 0, 5)], false);
+
+        Assert.Equal([(0, Low), (2.5, High)], Changes(Lane(plot, "logic(V(a), 25)").Bits[0]));
+    }
+
+    [Fact]
+    public void Formulas_read_signals_together_as_a_number()
+    {
+        var plot = Mixed((0, Low), (1.5, High), (3.5, Unknown));
+
+        Assert.True(TraceExpression.TryParse("hex(D(clk), logic(V(a), 25), D(clk))", plot, out var bus, out _));
+        Assert.Equal([0, 0, 5, 7, double.NaN], bus!.Vector.ToArray());
+        Assert.Equal([0, 1.5, 2.5, 3.5], Lane(plot, "hex(D(clk), logic(V(a), 25), D(clk))").Times.ToArray());
+
+        // A bus can be part of another one, which also gives it another format.
+        var wider = Lane(plot, "bin(dec(D(clk), logic(V(a), 25)), D(clk))");
+        Assert.Equal(["000", "101", "111", "x1x"], Enumerable.Range(0, wider.Count).Select(wider.TextAt));
+        Assert.Null(LogicLane.Of(plot.Find("V(clk)")!));
+        Assert.Null(LogicLane.Of(plot.Find("V(a)")!));
+    }
+
+    [Theory]
+    [InlineData("hex(V(a))", "logic(V(out), 2.5)")]
+    [InlineData("logic(V(a))", "threshold")]
+    [InlineData("logic(V(a), V(a))", "threshold")]
+    public void A_voltage_needs_a_threshold_to_be_a_signal(string text, string hint)
+    {
+        Assert.False(TraceExpression.TryParse(text, Mixed((0, Low)), out _, out var problem));
+        Assert.Contains(hint, problem!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_CSV_file_has_the_values_of_a_bus()
+    {
+        var plot = Mixed((0, Low), (1.5, High), (3, HighImpedance));
+        Assert.True(TraceExpression.TryParse("bin(D(clk), logic(V(a), 25))", plot, out var bus, out _));
+        using var output = new MemoryStream();
+
+        CsvExport.WriteCurves(output, plot.Scale!, [new("count", bus!.Vector)], plot.Steps, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal("time (s),count\r\n0,00\r\n1,00\r\n1.5,10\r\n2,10\r\n2.5,11\r\n3,z1\r\n4,z1\r\n", Encoding.UTF8.GetString(output.ToArray()).TrimStart('\uFEFF'));
+    }
+
+    private static BusWave Lane(Plot plot, string text)
+    {
+        Assert.True(TraceExpression.TryParse(text, plot, out var expression, out var problem), problem?.Message);
+        return LogicLane.Of(expression!.Vector)!.Read(plot.Scale!, plot.Steps[0]);
+    }
 }

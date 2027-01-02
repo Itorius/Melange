@@ -67,6 +67,8 @@ public sealed partial class PlotViewModel
                 view._comparedTraces.Clear();
             }
 
+            // They keep nothing open, since they are read once.
+
             view.ComparisonNote = null;
             view.ComparedKeys = [];
             view.Loaded = view.RefreshAsync();
@@ -74,30 +76,32 @@ public sealed partial class PlotViewModel
     }
 
     /// <summary>The other runs' traces of <paramref name="shown"/>, the note about them, and their colours when they are several.</summary>
-    private async Task<(List<PlotTrace> Traces, string? Note, IReadOnlyList<ComparedRunKey> Keys)> CompareAsync(IReadOnlyList<ComparedPlot> others, List<VectorItemViewModel> shown, bool bySteps, Axes axes)
+    private async Task<(List<PlotTrace> Traces, List<PlotLane> Lanes, string? Note, IReadOnlyList<ComparedRunKey> Keys)> CompareAsync(IReadOnlyList<ComparedPlot> others, List<VectorItemViewModel> shown, bool bySteps, Axes axes)
     {
         if (others is [var only])
         {
-            var (traces, note) = await CompareAsync(only, shown, bySteps, axes, null).ConfigureAwait(true);
-            return (traces, note, []);
+            var (traces, lanes, note) = await CompareAsync(only, shown, bySteps, axes, null).ConfigureAwait(true);
+            return (traces, lanes, note, []);
         }
 
         var all = new List<PlotTrace>();
+        var allLanes = new List<PlotLane>();
         var notes = new List<string>();
         var keys = new List<ComparedRunKey>();
         foreach (var other in others)
         {
             var color = TracePalette.Next(shown.Select(v => v.Color).Concat(keys.Select(k => k.Color)));
-            var (traces, note) = await CompareAsync(other, shown, bySteps, axes, color).ConfigureAwait(true);
+            var (traces, lanes, note) = await CompareAsync(other, shown, bySteps, axes, color).ConfigureAwait(true);
             keys.Add(new ComparedRunKey(other.Label, color));
             all.AddRange(traces);
+            allLanes.AddRange(lanes);
             if (note is not null)
             {
                 notes.Add(note);
             }
         }
 
-        return (all, notes.Count > 0 ? string.Join("\n", notes) : null, keys);
+        return (all, allLanes, notes.Count > 0 ? string.Join("\n", notes) : null, keys);
     }
 
     /// <param name="compared">The other run.</param>
@@ -105,15 +109,16 @@ public sealed partial class PlotViewModel
     /// <param name="bySteps">Whether the steps have colours of their own.</param>
     /// <param name="axes">The axis of each unit.</param>
     /// <param name="runColor">The run's own colour; null to use the colours of what is plotted.</param>
-    private async Task<(List<PlotTrace> Traces, string? Note)> CompareAsync(ComparedPlot compared, List<VectorItemViewModel> shown, bool bySteps, Axes axes, Color? runColor)
+    private async Task<(List<PlotTrace> Traces, List<PlotLane> Lanes, string? Note)> CompareAsync(ComparedPlot compared, List<VectorItemViewModel> shown, bool bySteps, Axes axes, Color? runColor)
     {
         var (other, label) = compared;
         var traces = new List<PlotTrace>();
+        var lanes = new List<PlotLane>();
         var missing = new List<string>();
         other.RestoreExpressions(_expressions.Where(e => e.IsNamed || shown.Contains(e)).Select(v => v.Source));
         foreach (var item in shown)
         {
-            if ((item.IsExpression ? other.Find(item.Name) : other.FindSaved(item.Name)) is not { HasProblem: false } match || match.Vector.IsComplex != item.Vector.IsComplex)
+            if ((item.IsExpression ? other.Find(item.Name) : other.FindSaved(item.Name)) is not { HasProblem: false } match || match.Vector.IsComplex != item.Vector.IsComplex || other.IsLane(match) != IsLane(item))
             {
                 missing.Add(item.DisplayName);
                 continue;
@@ -121,8 +126,16 @@ public sealed partial class PlotViewModel
 
             try
             {
+                var steps = other.Ranges.Where(s => other.IsToleranceRun ? s.Index == 0 : IsToleranceRun || s.Index >= Steps.Count || Steps[s.Index].IsSelected).ToList();
+                if (IsLane(item))
+                {
+                    var color = runColor ?? item.Color;
+                    lanes.AddRange(await other.ComparedLanesOf(match, item, steps, Color.FromArgb(ComparedAlpha, color.R, color.G, color.B), label).ConfigureAwait(true));
+                    continue;
+                }
+
                 var (values, phase) = await other.PyramidsOf(match).ConfigureAwait(true);
-                foreach (var step in other.Ranges.Where(s => other.IsToleranceRun ? s.Index == 0 : IsToleranceRun || s.Index >= Steps.Count || Steps[s.Index].IsSelected))
+                foreach (var step in steps)
                 {
                     var color = runColor ?? (bySteps ? TracePalette.Colors[step.Index % TracePalette.Colors.Count] : item.Color);
                     var name = other.IsStepped ? $"{item.DisplayName} {other.Steps[step.Index].Label}" : item.DisplayName;
@@ -141,7 +154,7 @@ public sealed partial class PlotViewModel
             note = note is null ? $"Not in the run of {label}: {string.Join(", ", missing)}" : $"{note}, which has no {string.Join(", ", missing)}";
         }
 
-        return (traces, note);
+        return (traces, lanes, note);
     }
 
     private async Task<(MinMaxPyramid Values, MinMaxPyramid? Phase)> PyramidsOf(VectorItemViewModel item)

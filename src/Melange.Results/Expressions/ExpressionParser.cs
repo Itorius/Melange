@@ -1,6 +1,7 @@
 using System.Numerics;
 using Melange.Core.Diagnostics;
 using Melange.Core.Units;
+using Melange.Results.Digital;
 
 namespace Melange.Results.Expressions;
 
@@ -68,11 +69,19 @@ internal sealed class ExpressionParser(string text, Plot plot, Func<string, Resu
         ["atan2"] = (Math.Atan2, false),
     };
 
+    /// <summary>Several digital signals as a number, the most significant one first.</summary>
+    private static readonly Dictionary<string, BusFormat> Buses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [LogicFunctions.Hexadecimal] = BusFormat.Hexadecimal,
+        [LogicFunctions.Decimal] = BusFormat.Decimal,
+        [LogicFunctions.Binary] = BusFormat.Binary,
+    };
+
     private readonly List<ResultVector> _references = [];
     private int _at;
     private int _depth;
 
-    public static IReadOnlyCollection<string> FunctionNames { get; } = [.. FunctionTable.Keys.Concat(TwoArguments.Keys).Append("d").Append("integ").Order(StringComparer.Ordinal)];
+    public static IReadOnlyCollection<string> FunctionNames { get; } = [.. FunctionTable.Keys.Concat(TwoArguments.Keys).Concat(Buses.Keys).Append(LogicFunctions.Logic).Append("d").Append("integ").Order(StringComparer.Ordinal)];
 
     public IReadOnlyList<ResultVector> References => _references;
 
@@ -250,7 +259,7 @@ internal sealed class ExpressionParser(string text, Plot plot, Func<string, Resu
                 return ParseVector("D", start, open);
             }
 
-            if (FunctionTable.ContainsKey(name) || TwoArguments.ContainsKey(name) || name.Equals("d", StringComparison.OrdinalIgnoreCase) || name.Equals("integ", StringComparison.OrdinalIgnoreCase))
+            if (IsFunction(name) || name.Equals("d", StringComparison.OrdinalIgnoreCase) || name.Equals("integ", StringComparison.OrdinalIgnoreCase))
             {
                 return ParseCall(name, start, open);
             }
@@ -261,10 +270,13 @@ internal sealed class ExpressionParser(string text, Plot plot, Func<string, Resu
         Advance(end - start);
         return Constant(name) ?? Scale(name) ?? (find(name) is not null
             ? Vector(name, start, name.Length)
-            : FunctionTable.ContainsKey(name) || TwoArguments.ContainsKey(name)
+            : IsFunction(name)
                 ? throw Problem(ExpressionCodes.Arguments, $"{name} is a function; write {name}(...).", start, name.Length)
                 : throw Problem(ExpressionCodes.UnknownName, $"'{name}' is not a vector, a constant or a function.", start, name.Length));
     }
+
+    private static bool IsFunction(string name) =>
+        FunctionTable.ContainsKey(name) || TwoArguments.ContainsKey(name) || Buses.ContainsKey(name) || name.Equals(LogicFunctions.Logic, StringComparison.OrdinalIgnoreCase);
 
     private static NumberNode? Constant(string name) => name.ToUpperInvariant() switch
     {
@@ -306,6 +318,19 @@ internal sealed class ExpressionParser(string text, Plot plot, Func<string, Resu
 
         Close(open);
         var length = _at - start;
+        if (Buses.TryGetValue(name, out var format))
+        {
+            return new BusNode([.. arguments.Select(a => a.Logic is not null ? a : throw Problem(ExpressionCodes.Arguments, $"{name}() takes digital signals. Write logic(V(out), 2.5) to take a voltage as one.", start, length))], format);
+        }
+
+        if (name.Equals(LogicFunctions.Logic, StringComparison.OrdinalIgnoreCase))
+        {
+            return arguments is not [var voltage, { Constant: { } threshold }]
+                ? throw Problem(ExpressionCodes.Arguments, $"{name}() takes a voltage and the threshold from which it is high: {name}(V(out), 2.5).", start, length)
+                : voltage.IsComplex ? throw NeedsReal(name, start)
+                : new ThresholdNode(voltage, threshold);
+        }
+
         var isPair = TwoArguments.TryGetValue(name, out var pair);
         if (arguments.Count != (isPair ? 2 : 1))
         {
