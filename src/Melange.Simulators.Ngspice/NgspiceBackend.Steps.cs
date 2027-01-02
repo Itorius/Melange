@@ -205,7 +205,8 @@ public sealed partial class NgspiceBackend
                             events.Writer.TryWrite(new SimulationEvent.Started(DateTimeOffset.Now, pid));
                         }
                     },
-                    stop.Token).ConfigureAwait(false);
+                    stop.Token,
+                    CodeErrorsTo(CodeErrorFile(step))).ConfigureAwait(false);
                 var logText = NgspiceFiles.ReadText(StepFile(step, ".log"));
                 if (result.TimedOut)
                 {
@@ -218,7 +219,7 @@ public sealed partial class NgspiceBackend
                     : StepStatus.Failed,
                     result.ExitCode,
                     logText,
-                    output.ToString());
+                    $"{output}\n{NgspiceFiles.ReadText(CodeErrorFile(step))}");
             }
 
             async Task TimeOutAsync()

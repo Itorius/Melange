@@ -289,8 +289,18 @@ public sealed class CodeBlockRunTests : IDisposable
                 void changed() override { if (time() > 2e-6) { {{code}} } }
             };
             """);
+        Write("good.cpp", """
+            #include "melange.h"
+            struct Good : melange::Block
+            {
+                Input clk;
+                Output out;
+                void changed() override { out = !clk; }
+            };
+            """);
         Clock();
         var part = Part("code:bad.cpp", "A1", ["clk", "out"]);
+        Part("code:good.cpp", "A2", ["clk", "other"]);
 
         var result = await RunAsync();
 

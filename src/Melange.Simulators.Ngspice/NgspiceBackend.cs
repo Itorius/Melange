@@ -275,7 +275,8 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
                         },
                         request.Options.Timeout,
                         pid => events.Writer.TryWrite(new SimulationEvent.Started(DateTimeOffset.Now, pid)),
-                        linked.Token).ConfigureAwait(false);
+                        linked.Token,
+                        CodeErrorsTo(CodeErrorFile())).ConfigureAwait(false);
                 }
                 finally
                 {
@@ -326,7 +327,7 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
 
             // A run that was stopped says nothing about the circuit.
             var isStopped = result is { TimedOut: true } or { Cancelled: true };
-            var diagnostics = DiagnosticsIn(logText + "\n" + said, finished || isStopped);
+            var diagnostics = DiagnosticsIn($"{logText}\n{said}\n{NgspiceFiles.ReadText(CodeErrorFile())}", finished || isStopped);
             foreach (var diagnostic in diagnostics)
             {
                 yield return new SimulationEvent.DiagnosticRaised(diagnostic);
@@ -367,6 +368,12 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
             string With(string file) => Folder.File(Path.ChangeExtension(netlist, Path.GetExtension(file)));
             return File.Exists(With(RawFileName)) && !log.Any(l => NgspiceLog.LevelOf(l) == LogLevel.Error) && (!digital || (File.Exists(With(DigitalFileName)) && NgspiceCommands.HasFinished(log)));
         }
+
+        /// <summary>Where the code of a block says why it ended ngspice (melange_host.h).</summary>
+        private string CodeErrorFile(int step = 0) => Folder.File(string.Create(CultureInfo.InvariantCulture, $"{CodeBlockUses.ModelPrefix}error{step}.txt"));
+
+        private Dictionary<string, string>? CodeErrorsTo(string file) =>
+            request.CodeBlocks.Count == 0 ? null : new() { ["MELANGE_CODE_ERROR"] = Path.GetFileName(file) };
 
         private static string WithoutResults(int? exitCode, SimulationRequest request) =>
             request.CodeBlocks.Count > 0 && exitCode is (139 or 134 or 136 or AccessViolation or StackOverflow)

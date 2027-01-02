@@ -77,12 +77,18 @@ struct Access {
 /// The block whose code runs now, for the message when it crashes.
 inline const char* running = nullptr;
 
-[[noreturn]] inline void fail(const char* what)
+/// Ends the simulator with a message, in the file that Melange asks for: on Windows, what a library prints does not arrive.
+[[noreturn]] inline void fail(const char* what, const char* name = running)
 {
-    std::fprintf(stderr, "melange: code block %s %s\n", running ? running : "?", what);
-    std::fflush(stderr);
+    const auto path = std::getenv("MELANGE_CODE_ERROR");
+    const auto file = path ? std::fopen(path, "w") : nullptr;
+    std::fprintf(file ? file : stderr, "melange: code block %s %s\n", name ? name : "?", what);
+    std::fflush(file ? file : stderr);
     std::_Exit(70);
 }
+
+/// What handled each signal before: the library of another block, which knows whether its code runs.
+inline void (*before[NSIG])(int) = {};
 
 inline void crashed(int signal)
 {
@@ -90,8 +96,54 @@ inline void crashed(int signal)
         fail(signal == SIGFPE ? "divided by zero" : signal == SIGABRT ? "called abort" : signal == SIGILL ? "has undefined behavior" : "used memory that is not its own");
     }
 
+    if (before[signal] != SIG_DFL && before[signal] != SIG_IGN && before[signal] != SIG_ERR) {
+        before[signal](signal);
+        return;
+    }
+
     std::signal(signal, SIG_DFL);
     std::raise(signal);
+}
+
+#ifdef _WIN32
+/// Windows has no signals for these, and the C library makes them only in programs of its own.
+inline LONG CALLBACK crashedOnWindows(EXCEPTION_POINTERS* exception)
+{
+    if (running) {
+        switch (exception->ExceptionRecord->ExceptionCode) {
+        case EXCEPTION_ACCESS_VIOLATION: fail("used memory that is not its own");
+        case EXCEPTION_INT_DIVIDE_BY_ZERO: fail("divided by zero");
+        case EXCEPTION_ILLEGAL_INSTRUCTION: fail("has undefined behavior");
+        case EXCEPTION_STACK_OVERFLOW: fail("called itself too often");
+        }
+    }
+
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+inline void* handler = nullptr;
+#endif
+
+/// A library has one block, and ngspice closes it at the end.
+inline void watch()
+{
+    for (auto signal : {SIGSEGV, SIGFPE, SIGILL, SIGABRT}) {
+        before[signal] = std::signal(signal, crashed);
+    }
+
+#ifdef _WIN32
+    handler = AddVectoredExceptionHandler(1, crashedOnWindows);
+#endif
+}
+
+inline void unwatch()
+{
+#ifdef _WIN32
+    if (handler) {
+        RemoveVectoredExceptionHandler(handler);
+        handler = nullptr;
+    }
+#endif
 }
 
 /// One block of the circuit. Pins is what Melange writes for its source: which net is which bit of which pin.
@@ -108,11 +160,11 @@ public:
         info->method = afterInput;
         info->in_fn = [](CosimInfo* i, unsigned int bit, DigitalValue* value) { of(i).input(i->vtime, bit, value->state == 1); };
         info->step = [](CosimInfo* i) { of(i).step(i); };
-        info->cleanup = [](CosimInfo* i) { delete static_cast<Host*>(i->handle); };
-        for (auto signal : {SIGSEGV, SIGFPE, SIGILL, SIGABRT}) {
-            std::signal(signal, crashed);
-        }
-
+        info->cleanup = [](CosimInfo* i) {
+            delete static_cast<Host*>(i->handle);
+            unwatch();
+        };
+        watch();
         info->handle = new Host(info, settings);
     }
 
@@ -345,8 +397,7 @@ inline void setupOnce(CosimInfo* info, Setup own)
     if (const auto setup = open(copy)) {
         setup(info, settings.c_str());
     } else {
-        std::fprintf(stderr, "melange: code block %s could not be loaded a second time\n", path.c_str());
-        std::_Exit(70);
+        fail("could not be loaded a second time", path.c_str());
     }
 }
 
