@@ -83,7 +83,11 @@ public sealed class App : Avalonia.Application
                 "Verilator", VerilatorDownloads.Page, VerilatorDownloads.Advice(host.Os),
                 VerilatorDownloads.For(host.Os, RuntimeInformation.OSArchitecture),
                 installer.InstallAsync);
-            window.UseSettings(settings, setup, ngspiceSetup, openVafSetup, cppSetup, verilatorSetup);
+            var ghdlSetup = new SimulatorSetupViewModel(
+                "GHDL", GhdlDownloads.Page, GhdlDownloads.Advice(host.Os),
+                GhdlDownloads.For(host.Os, RuntimeInformation.OSArchitecture),
+                installer.InstallAsync);
+            window.UseSettings(settings, setup, ngspiceSetup, openVafSetup, cppSetup, verilatorSetup, ghdlSetup);
             WindowPlacements.Restore(window, settings.Current.Window);
             var viewModel = ActivatorUtilities.CreateInstance<MainWindowViewModel>(services, new StorageFileDialogs(window));
             window.DataContext = viewModel;

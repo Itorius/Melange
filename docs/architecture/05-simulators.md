@@ -210,6 +210,15 @@ The [code blocks](#code-blocks) are compiled to a library that ngspice loads. Th
 - Verilator's functions for `$finish`, `$stop` and errors are replaced, as its own would end ngspice.
 - Its warnings on style and widths are not shown.
 
+## GHDL
+
+[GHDL](https://ghdl.github.io/ghdl) turns VHDL into Verilog (`ghdl synth --out=verilog`), which can then go the way of a Verilog block. It is a program of its own too. **Melange finds and
+installs it; blocks in VHDL themselves are not there yet** (issue #209).
+
+- `GhdlLocator` looks for it at the location in the settings, in `PATH` and in the usual folders. Any of its back-ends (mcode, LLVM, GCC) will do.
+- `Ghdl` tries it with a small entity before it is used, as old versions and some builds cannot write Verilog. Ubuntu 24.04 has 4.1.0, which can.
+- Only VHDL that could become hardware can be turned into Verilog: nothing waits for a time, and signals are not of type `real`.
+
 ## Provisioning
 
 Melange bundles no simulator. While LTspice, ngspice or a compiler is not found, *Settings > Simulators* offers to install it, and the message when
@@ -228,6 +237,8 @@ Run does not find the simulator leads there. **This works on Windows (x64).**
   from another host, which is allowed by name (`FileDomain`). The archive could unpack itself when it is run, which Melange does not do. Linux and macOS get the command that installs one.
 - Verilator for Windows is from the Python package [`verilator`](https://pypi.org/project/verilator/) (`VerilatorDownloads`), a zip archive of 6 MB, whose folder `verilator` goes to
   `%LOCALAPPDATA%\Programs\verilator`. Python is not needed. Verilator's authors publish no program for Windows; this build is by dau-dev, who are not part of them, and the settings say so.
+- GHDL for Windows is the zip archive of its own releases on GitHub with the mcode back-end and UCRT (`GhdlDownloads`), 24 MB, unpacked to `%LOCALAPPDATA%\Programs\ghdl`. It needs no compiler.
+  Homebrew has disabled its package for macOS, so the settings lead to the releases there.
 - The version and its hash are in the code, so a newer simulator is offered after a Melange update.
 - macOS gets a link to LTspice's download page. The package is replaced under one address, so it has no
   hash to pin, and it is signed with the Developer ID of a person, not of Analog Devices (seen with

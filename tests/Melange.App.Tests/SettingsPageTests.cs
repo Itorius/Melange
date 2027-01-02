@@ -187,6 +187,19 @@ public sealed class SettingsPageTests
     }
 
     [Fact]
+    public void GHDL_is_from_its_own_project_and_its_path_is_kept()
+    {
+        var setup = new SimulatorSetupViewModel(
+            "GHDL", GhdlDownloads.Page, "", GhdlDownloads.For(HostOs.Windows, Architecture.X64), (_, _, _) => Task.FromResult(new InstallResult(InstallStatus.Finished)));
+        Assert.Equal("Melange can download GHDL 6.1.0 (23 MB) from github.com and unpack it to your programs. It is free, open-source software of the GHDL project, under the GNU General Public License, version 2 or later.", setup.Explanation);
+
+        var path = Path.Combine(Path.GetTempPath(), $"melange-{Guid.NewGuid():N}", "settings.json");
+        var page = new SettingsViewModel(AppCommands.CreateRegistry(), new SettingsService(new SettingsStore(path)), ghdlSetup: setup);
+        page.Ghdl.Executable = " /opt/ghdl ";
+        Assert.Equal("/opt/ghdl", new SettingsService(new SettingsStore(path)).Current.GhdlExecutable);
+    }
+
+    [Fact]
     public void Where_Melange_installs_no_compiler_it_says_how_to_get_one()
     {
         Assert.Null(CppDownloads.For(HostOs.Linux, Architecture.X64));

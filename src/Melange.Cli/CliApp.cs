@@ -177,7 +177,7 @@ public static class CliApp
 
     private static CodeBlocks Code()
     {
-        return CodeBlocks.ForUser(() => Saved().CppCompilerExecutable, verilatorPath: () => Saved().VerilatorExecutable);
+        return CodeBlocks.ForUser(() => Saved().CppCompilerExecutable, verilatorPath: () => Saved().VerilatorExecutable, ghdlPath: () => Saved().GhdlExecutable);
 
         static UserSettings Saved() => new SettingsStore(SettingsStore.DefaultPath()).Load().Settings;
     }

@@ -220,6 +220,28 @@ public sealed class SimulatorSetupTests : IDisposable
     });
 
     [Fact]
+    public Task GHDL_is_beside_Verilator_with_how_to_get_it() => Headless.RunAsync(async () =>
+    {
+        var setup = new SimulatorSetupViewModel(
+            "GHDL", GhdlDownloads.Page, GhdlDownloads.Advice(HostOs.Linux), GhdlDownloads.For(HostOs.Linux, Architecture.X64), (_, _, _) => throw new InvalidOperationException());
+        var window = new MainWindow { Width = 1100, Height = 1000 };
+        window.Show();
+        window.UseSettings(Settings(), ghdlSetup: setup);
+        window.Commands.Execute(AppCommands.SimulatorSettings);
+        await window.SettingsPage!.RefreshSimulatorsAsync(); // This computer can have one.
+        setup.IsMissing = true;
+        window.Settle();
+
+        var view = window.Named<SimulatorSettingsView>("GhdlSettings");
+        view.BringIntoView();
+        window.Settle();
+        Assert.True(view.IsEffectivelyVisible);
+        Assert.StartsWith("Melange cannot install GHDL on this computer. Your package manager has it", setup.Explanation, StringComparison.Ordinal);
+        Save(window, "settings-ghdl");
+        window.Close();
+    });
+
+    [Fact]
     public Task Parts_appear_once_LTspice_has_unpacked_its_library() => Headless.RunAsync(async () =>
     {
         var library = Path.Combine(_folder.FullName, "LTspice", "lib");

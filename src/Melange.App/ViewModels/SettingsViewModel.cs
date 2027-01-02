@@ -32,6 +32,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <param name="openVafSetup">Installs OpenVAF; none in tests that do not need it.</param>
     /// <param name="cppSetup">Installs a C++ compiler; none in tests that do not need it.</param>
     /// <param name="verilatorSetup">Installs Verilator; none in tests that do not need it.</param>
+    /// <param name="ghdlSetup">Installs GHDL; none in tests that do not need it.</param>
     public SettingsViewModel(
         CommandRegistry registry,
         SettingsService? settings = null,
@@ -40,7 +41,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         SimulatorSetupViewModel? ngspiceSetup = null,
         SimulatorSetupViewModel? openVafSetup = null,
         SimulatorSetupViewModel? cppSetup = null,
-        SimulatorSetupViewModel? verilatorSetup = null)
+        SimulatorSetupViewModel? verilatorSetup = null,
+        SimulatorSetupViewModel? ghdlSetup = null)
     {
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         _settings = settings;
@@ -59,6 +61,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         Verilator = new SimulatorSettingsViewModel(
             "Verilator", "The program verilator_bin or its folder, when Melange does not find it. It turns blocks written in Verilog into C++ for the compiler above.",
             settings, s => s.VerilatorExecutable, (s, path) => s.VerilatorExecutable = path, Locate(VerilatorLocator.ToolId), verilatorSetup, isOptional: true);
+        Ghdl = new SimulatorSettingsViewModel(
+            "GHDL", "The GHDL program or its folder, when Melange does not find it. It turns blocks written in VHDL into Verilog for Verilator.",
+            settings, s => s.GhdlExecutable, (s, path) => s.GhdlExecutable = path, Locate(GhdlLocator.ToolId), ghdlSetup, isOptional: true);
 
         Func<CancellationToken, Task<SimulatorInstallation?>>? Locate(string id) => locate is null ? null : token => locate(id, token);
 
@@ -146,8 +151,10 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public SimulatorSettingsViewModel Verilator { get; }
 
+    public SimulatorSettingsViewModel Ghdl { get; }
+
     /// <summary>Every simulator, and the compilers.</summary>
-    public IReadOnlyList<SimulatorSettingsViewModel> Simulators => [LTspice, Ngspice, OpenVaf, Cpp, Verilator];
+    public IReadOnlyList<SimulatorSettingsViewModel> Simulators => [LTspice, Ngspice, OpenVaf, Cpp, Verilator, Ghdl];
 
     /// <summary>Looks for the simulators again.</summary>
     internal Task RefreshSimulatorsAsync() => Task.WhenAll(Simulators.Select(s => s.RefreshAsync()));
