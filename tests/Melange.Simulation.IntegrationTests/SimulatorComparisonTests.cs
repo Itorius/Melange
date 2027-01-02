@@ -151,7 +151,10 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
     {
         var x = plot.Scale?.ToArray(step.Start, step.Count) ?? [];
         double[] at = x.Length < 2 ? [] : [.. Enumerable.Range(0, Points).Select(i => Place(i / (Points - 1.0)))];
-        return new StepValues(step.Index, step.Parameters.ToDictionary(p => p.Key.ToLowerInvariant(), p => p.Value), string.Join(' ', at.Select(Text)), Voltages(plot).DistinctBy(v => v.Name.ToLowerInvariant()).OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(v => v.Name.ToLowerInvariant(), Signal));
+        return new StepValues(step.Index, step.Parameters.ToDictionary(p => p.Key.ToLowerInvariant(), p => p.Value), string.Join(' ', at.Select(Text)), Voltages(plot).DistinctBy(v => v.Name.ToLowerInvariant()).OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(v => NameOf(v), Signal));
+
+        // ngspice has no brackets in names: there, D[3] of a bus is D_3_.
+        static string NameOf(ResultVector vector) => vector.Name.ToLowerInvariant().Replace('[', '_').Replace(']', '_');
 
         double Place(double part)
         {
@@ -238,7 +241,7 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
                     Fail(profile, $"there is no {missing}");
                 }
 
-                foreach (var extra in other.Signals.Keys.Except(step.Signals.Keys).Where(s => !IsInsideImported(s)))
+                foreach (var extra in other.Signals.Keys.Except(step.Signals.Keys).Where(s => !IsInsideImported(s) && !IsLogicInput(s, other.Signals[s])))
                 {
                     Fail(profile, $"LTspice has no {extra}");
                 }
@@ -290,6 +293,9 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
 
     /// <summary>LTspice does not save what is inside a part of a model file; ngspice does.</summary>
     private bool IsInsideImported(string signal) => _imported.Any(i => signal.Contains($"({i}:", StringComparison.Ordinal) && !signal.StartsWith("ix(", StringComparison.Ordinal));
+
+    /// <summary>A port of a block with only logic inputs on it. They take no current, and LTspice leaves it out.</summary>
+    private static bool IsLogicInput(string signal, SignalValues values) => signal.StartsWith("ix(", StringComparison.Ordinal) && values.Range is not null && Size(values.Range) < 1e-9;
 
     /// <summary>
     /// The current into the body of a MOSFET. When it switches, that is short spikes through its capacitance, whose height and

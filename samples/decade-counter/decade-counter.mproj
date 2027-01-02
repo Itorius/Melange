@@ -48,7 +48,7 @@
         "type": "tran",
         "stop": "7.7u",
         "start": "7.4u",
-        "maxStep": "1n"
+        "maxStep": "250p"
       },
       "options": {},
       "saves": [],
