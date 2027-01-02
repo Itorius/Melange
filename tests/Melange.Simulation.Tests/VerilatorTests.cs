@@ -45,7 +45,7 @@ public sealed class VerilatorTests : IDisposable
     {
         var host = Host(HostOs.Linux, [Path.GetFullPath("/usr/share/verilator/include/verilated.h"), Path.GetFullPath("/opt/v/include/verilated.h")]);
 
-        Assert.Equal(Path.Combine("/usr", "share", "verilator"), VerilatorLocator.RootOf(host, "/usr/bin/verilator_bin")?.Replace(Path.GetFullPath("/usr"), "/usr", StringComparison.Ordinal));
+        Assert.Equal("/usr/share/verilator", VerilatorLocator.RootOf(host, "/usr/bin/verilator_bin")?.Replace('\\', '/'));
         Assert.NotNull(VerilatorLocator.RootOf(host, "/opt/v/bin/verilator_bin"));
         Assert.Null(VerilatorLocator.RootOf(host, "/other/bin/verilator_bin"));
         var windows = VerilatorLocator.RootOf(new(HostOs.Windows, _ => true, _ => true, null, null, null, null, null, _ => null), Path.Combine("my programs", "v\\w", "bin", "verilator_bin.exe"));
