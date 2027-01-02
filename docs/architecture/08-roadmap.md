@@ -8,7 +8,7 @@
 | Simulation | Operating point, DC, AC, transient, noise and transfer function on LTspice and ngspice, S-parameters with a Smith chart on ngspice; analog function blocks; logic parts, with digital signals on ngspice; ADC and DAC on ngspice 47; sweeps, measurements, tolerance runs ([04](04-netlisting.md)) |
 | ngspice | Every analysis, sweeps, measurements and tolerance runs, picked for each project, and opening its raw files ([05](05-simulators.md#ngspice)) |
 | Verilog-A models | Imported as parts, compiled with OpenVAF and run on ngspice ([05](05-simulators.md#verilog-a-models)) |
-| Code blocks | Digital parts written in C++, compiled before a run and run on ngspice ([03](03-schematic-model.md#code-blocks)) |
+| Code blocks | Digital parts written in C++ or Verilog, compiled before a run and run on ngspice ([03](03-schematic-model.md#code-blocks)) |
 | Results | Waveforms, also while a run goes on; digital signals and buses as lanes; cursors, expressions, Bode and Nyquist plots, spectra, noise, comparing runs, cross-probing ([06](06-results.md)) |
 | Optimizer | Finds part values for a goal ([13](13-optimizer.md)) |
 | Import and export | LTspice schematics, SPICE models, pictures, CSV, Touchstone ([07](07-file-formats.md)) |

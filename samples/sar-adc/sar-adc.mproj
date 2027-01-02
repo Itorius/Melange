@@ -1,0 +1,92 @@
+{
+  "format": "melange.project",
+  "version": 2,
+  "name": "sar-adc",
+  "sheets": [
+    "sheets/top.msch",
+    "sheets/ladder.msch"
+  ],
+  "models": "library/models.lib",
+  "profiles": [
+    {
+      "name": "Sine",
+      "analysis": {
+        "type": "tran",
+        "stop": "400u",
+        "maxStep": "100n"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    },
+    {
+      "name": "One conversion",
+      "analysis": {
+        "type": "tran",
+        "stop": "22u",
+        "maxStep": "20n"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Slow DAC",
+      "analysis": {
+        "type": "tran",
+        "stop": "100u",
+        "maxStep": "100n"
+      },
+      "options": {},
+      "saves": [],
+      "sweeps": [
+        {
+          "param": "cload",
+          "spacing": "list",
+          "values": [
+            "5p",
+            "80p",
+            "200p"
+          ]
+        }
+      ],
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Sine",
+  "plotLayouts": {
+    "One conversion": {
+      "vectors": [
+        "V(hold)",
+        "V(dac)",
+        "D(sample)",
+        "trying",
+        "number"
+      ]
+    },
+    "Sine": {
+      "vectors": [
+        "V(in)",
+        "V(hold)",
+        "number"
+      ]
+    },
+    "Slow DAC": {
+      "vectors": [
+        "V(dac)",
+        "number"
+      ]
+    }
+  },
+  "expressions": [
+    {
+      "name": "number",
+      "formula": "dec(D(result[7:0]))"
+    },
+    {
+      "name": "trying",
+      "formula": "bin(logic(V(trial[7:0]), 2.5))"
+    }
+  ],
+  "simulator": "ngspice"
+}

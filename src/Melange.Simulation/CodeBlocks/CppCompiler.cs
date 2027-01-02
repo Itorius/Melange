@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Melange.Core;
 using Melange.Library.CodeBlocks;
 using Melange.Simulation.Process;
 
@@ -19,14 +20,40 @@ public sealed partial class CppCompiler(HostEnvironment host, Func<string?>? con
     private const int MaxErrors = 20;
 
     private readonly BuildCache _cache = new(folder ?? Path.Combine(Path.GetTempPath(), "melange-code"), ".so");
+    private readonly BuildCache _objects = new(folder ?? Path.Combine(Path.GetTempPath(), "melange-code"), ".o");
 
     /// <summary>The library of a code block, made now when there is none yet.</summary>
     /// <param name="block">The block.</param>
     /// <param name="onCompile">Told when it really has to compile, which takes a second or a few.</param>
     /// <param name="cancellationToken">Stops the compiler.</param>
-    public async Task<CompilerBuild> CompileAsync(CodeBlock block, Func<ValueTask>? onCompile = null, CancellationToken cancellationToken = default)
+    public Task<CompilerBuild> CompileAsync(CodeBlock block, Func<ValueTask>? onCompile = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(block);
+        return BuildAsync(_cache, new(block.File, block.FilesToCompile(), "", LibraryArguments(CodeBlock.EntryName)), onCompile, cancellationToken);
+    }
+
+    /// <summary>Something to build, for other languages that become C++.</summary>
+    /// <param name="Name">What messages call it.</param>
+    /// <param name="Files">The files it is made of.</param>
+    /// <param name="Settings">What else the result depends on.</param>
+    /// <param name="Arguments">The arguments of the compiler.</param>
+    /// <param name="Prepare">Writes more files into the folder with the files; gives what is wrong.</param>
+    internal sealed record Job(string Name, IReadOnlyList<CodeFile> Files, string Settings, IReadOnlyList<string> Arguments, Func<string, Task<IReadOnlyList<CompilerError>>>? Prepare = null);
+
+    /// <summary>The library that a job makes.</summary>
+    internal Task<CompilerBuild> BuildLibraryAsync(Job job, Func<ValueTask>? onCompile, CancellationToken cancellationToken) => BuildAsync(_cache, job, onCompile, cancellationToken);
+
+    /// <summary>The object file that a job makes, which several libraries need.</summary>
+    internal Task<CompilerBuild> BuildObjectAsync(Job job, CancellationToken cancellationToken) => BuildAsync(_objects, job, null, cancellationToken);
+
+    /// <summary>The arguments for a library. Names are without a folder, as the linker of MinGW cannot read every letter.</summary>
+    internal IReadOnlyList<string> LibraryArguments(params IReadOnlyList<string> sources) => ["-I.", "-w", .. Arguments(host.Os, sources, _cache.Output)];
+
+    /// <summary>The arguments for an object file.</summary>
+    internal IReadOnlyList<string> ObjectArguments(string source) => ["-I.", "-w", "-std=c++17", "-O2", "-c", .. host.Os == HostOs.Windows ? Array.Empty<string>() : ["-fPIC", "-fvisibility=hidden"], source, "-o", _objects.Output];
+
+    private async Task<CompilerBuild> BuildAsync(BuildCache cache, Job job, Func<ValueTask>? onCompile, CancellationToken cancellationToken)
+    {
         if (await DetectAsync(cancellationToken).ConfigureAwait(false) is not { } compiler)
         {
             return CompilerBuild.Failed(MissingCompiler);
@@ -39,24 +66,26 @@ public sealed partial class CppCompiler(HostEnvironment host, Func<string?>? con
 
         try
         {
-            return await _cache.GetAsync(block.FilesToCompile(), compiler.Executable, $"{compiler.Version} {string.Join(' ', BlockArguments())}", onCompile, RunAsync, cancellationToken).ConfigureAwait(false);
+            return await cache.GetAsync(job.Files, compiler.Executable, $"{compiler.Version} {string.Join(' ', job.Arguments)} {job.Settings}".TrimEnd(), onCompile, RunAsync, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            return CompilerBuild.Failed($"{block.File} could not be compiled: {e.Message}");
+            return CompilerBuild.Failed($"{job.Name} could not be compiled: {e.Message}");
         }
-
-        // Names without a folder, as the linker of MinGW cannot read every letter.
-        IReadOnlyList<string> BlockArguments() => ["-I.", "-w", .. Arguments(host.Os, [CodeBlock.EntryName], _cache.Output)];
 
         async Task<IReadOnlyList<CompilerError>> RunAsync(string work)
         {
-            var (result, lines) = await StartAsync(compiler.Executable, BlockArguments(), work, CompileTimeout, cancellationToken).ConfigureAwait(false);
+            if (job.Prepare is not null && await job.Prepare(work).ConfigureAwait(false) is { Count: > 0 } wrong)
+            {
+                return wrong;
+            }
+
+            var (result, lines) = await StartAsync(compiler.Executable, job.Arguments, work, CompileTimeout, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            return result is { ExitCode: 0, TimedOut: false } && File.Exists(Path.Combine(work, _cache.Output)) ? []
-                : result.TimedOut ? [new CompilerError(null, 0, $"The compiler did not finish {block.File} within {CompileTimeout.TotalSeconds:0} seconds.")]
+            return result is { ExitCode: 0, TimedOut: false } && File.Exists(Path.Combine(work, cache.Output)) ? []
+                : result.TimedOut ? [new CompilerError(null, 0, $"The compiler did not finish {job.Name} within {CompileTimeout.TotalSeconds:0} seconds.")]
                 : ErrorsIn(lines) is { Count: > 0 } errors ? errors
-                : [new CompilerError(null, 0, $"{block.File} could not be compiled: {MistakeIn(lines) ?? $"the compiler stopped with code {result.ExitCode}"}")];
+                : [new CompilerError(null, 0, $"{job.Name} could not be compiled: {MistakeIn(lines) ?? $"the compiler stopped with code {result.ExitCode}"}")];
         }
     }
 
@@ -72,7 +101,7 @@ public sealed partial class CppCompiler(HostEnvironment host, Func<string?>? con
             .Distinct().Take(MaxErrors),
     ];
 
-    private static string FileName(string path) => path.Replace('\\', '/') is ['.', '/', .. var name] ? name : path.Replace('\\', '/');
+    internal static string FileName(string path) => path.Replace('\\', '/') is ['.', '/', .. var name] ? name : path.Replace('\\', '/');
 
     [GeneratedRegex(@"\A(?<file>.+?):(?<line>\d{1,9})(?::\d+)?: (?:fatal )?error: (?<what>.+)\z", RegexOptions.CultureInvariant)]
     private static partial Regex ErrorLine();

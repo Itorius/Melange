@@ -78,7 +78,7 @@ public static class LogicElements
 
             foreach (var problem in definition.Code?.Problems ?? [])
             {
-                yield return $"{definition.Code!.File}:{problem.Line}: {problem.Message}";
+                yield return problem.Line > 0 ? $"{definition.Code!.File}:{problem.Line}: {problem.Message}" : problem.Message;
             }
 
             if (Number(LogicParts.DelayParameter) < 0)

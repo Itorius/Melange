@@ -175,7 +175,12 @@ public static class CliApp
 
     private static VerilogAModels Models() => VerilogAModels.ForUser(() => new SettingsStore(SettingsStore.DefaultPath()).Load().Settings.OpenVafExecutable);
 
-    private static CodeBlocks Code() => CodeBlocks.ForUser(() => new SettingsStore(SettingsStore.DefaultPath()).Load().Settings.CppCompilerExecutable);
+    private static CodeBlocks Code()
+    {
+        return CodeBlocks.ForUser(() => Saved().CppCompilerExecutable, verilatorPath: () => Saved().VerilatorExecutable);
+
+        static UserSettings Saved() => new SettingsStore(SettingsStore.DefaultPath()).Load().Settings;
+    }
 
     private static SimulationRunOptions Options(Arguments arguments, TimeSpan? timeout) => new(timeout)
     {

@@ -6,8 +6,8 @@ using Melange.Simulation.Provisioning;
 namespace Melange.Simulation.IntegrationTests;
 
 /// <summary>
-/// Downloads Verilator for Windows, checks it and unpacks it as Settings > Simulators does, but to a folder of its own that is deleted again. Runs only when
-/// MELANGE_INSTALL_VERILATOR is 1. On other systems than Windows it is unpacked, but cannot be started.
+/// Downloads Verilator for Windows, checks it and installs it for the user as Settings > Simulators does. Runs only when MELANGE_INSTALL_VERILATOR is 1,
+/// since it changes the computer; CI does that on Windows before the tests that need it. On other systems it goes to a folder that is deleted again.
 /// </summary>
 public sealed class VerilatorInstallTests : IDisposable
 {
@@ -37,10 +37,11 @@ public sealed class VerilatorInstallTests : IDisposable
         using var http = SimulatorInstaller.CreateClient();
         var download = VerilatorDownloads.For(HostOs.Windows, Architecture.X64)!;
 
-        var result = await new SimulatorInstaller(http, _folder, programs: Path.Combine(_folder, "my programs")).InstallAsync(download, cancellationToken: token);
+        var programs = OperatingSystem.IsWindows() ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs") : Path.Combine(_folder, "my programs");
+        var result = await new SimulatorInstaller(http, _folder, programs: programs).InstallAsync(download, cancellationToken: token);
 
         Assert.Equal(new InstallResult(InstallStatus.Finished), result);
-        var installed = Path.Combine(_folder, "my programs", VerilatorLocator.InstallFolder);
+        var installed = Path.Combine(programs, VerilatorLocator.InstallFolder);
         Assert.True(File.Exists(Path.Combine(installed, "include", "verilated.cpp")));
         if (!OperatingSystem.IsWindows())
         {

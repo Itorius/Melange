@@ -226,7 +226,7 @@ public static class ProjectStore
 
     private const int MaxCodeFiles = 500;
     private const long MaxCodeSize = 2 * 1024 * 1024;
-    private static readonly string[] CodeExtensions = [".cpp", ".cc", ".cxx", ".c", ".h", ".hpp", ".hxx"];
+    private static readonly string[] CodeExtensions = [".cpp", ".cc", ".cxx", ".c", ".h", ".hpp", ".hxx", ".v", ".sv", ".vh", ".svh"];
 
     /// <summary>
     /// The sources in a project folder, in the order of their names, which are relative to <see cref="CodeFolder"/>. They are files that the user edits
@@ -266,13 +266,14 @@ public static class ProjectStore
     /// <summary>Writes the header that sources include beside them, as it is in this version, so that an editor knows it.</summary>
     public static void WriteCodeHeader(string folder) => WriteAll([(CodePath(folder, CodeBlock.HeaderName), CodeBlock.Header)]);
 
-    /// <summary>Writes sources into a project folder, with the header they include beside them so that an editor knows it.</summary>
+    /// <summary>Writes sources into a project folder, with the header that those in C++ include beside them so that an editor knows it.</summary>
     public static void WriteCode(string folder, IReadOnlyCollection<CodeFile> files)
     {
         ArgumentNullException.ThrowIfNull(files);
         if (files.Count > 0)
         {
-            WriteAll([.. files.Prepend(new CodeFile(CodeBlock.HeaderName, CodeBlock.Header)).Select(f => (CodePath(folder, f.Name), f.Text))]);
+            IEnumerable<CodeFile> header = files.Any(f => CodeBlock.IsSourceName(f.Name) && !CodeBlock.IsVerilogName(f.Name)) ? [new(CodeBlock.HeaderName, CodeBlock.Header)] : [];
+            WriteAll([.. header.Concat(files).Select(f => (CodePath(folder, f.Name), f.Text))]);
         }
     }
 

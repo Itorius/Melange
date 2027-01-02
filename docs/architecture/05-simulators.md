@@ -166,6 +166,7 @@ The [code blocks](03-schematic-model.md#code-blocks) of a project are native cod
 
 - **Before a run** each source is compiled with the [C++ compiler](#c-compiler), together with `melange_host.h`, the wrapper between `melange::Block` and what ngspice calls. What was built
   is kept in the user's state folder, so only what changed is built again. Without a compiler the message says so, with a button to the settings.
+- **Blocks in Verilog** go through [Verilator](#verilator) first.
 - **Mistakes** are reported on the block, with the file and line.
 - **The run folder** gets a copy of the library for each block (`melange_code_1.so`) for the time of the run.
 - **A crash** in the code ends ngspice, which is a process of its own, and not Melange. The wrapper catches exceptions and signals, and the run fails with a message that names the block.
@@ -196,14 +197,18 @@ The [code blocks](#code-blocks) are compiled to a library that ngspice loads. Th
 
 ## Verilator
 
-[Verilator](https://verilator.org) turns Verilog into C++, which the C++ compiler then builds. It is a program of its own as well, and blocks in Verilog are not there yet
-([#208](https://github.com/Itorius/Melange/issues/208)).
+[Verilator](https://verilator.org) turns Verilog into C++, which the C++ compiler then builds. It is a program of its own as well.
 
 - `VerilatorLocator` looks for `verilator_bin`, the program itself: at the location in the settings, in `PATH` and in the usual folders. What is called `verilator` is a Perl script, which Windows
   cannot start.
 - The script also says where Verilator's library is (`VERILATOR_ROOT`), so Melange looks for it around the program and tells it. On Windows it does so with `/`: of a path with
   backslashes only, Verilator cannot read one with a space (seen with 5.054).
 - `Verilator` tries it with a small module before it is used. It has to be version 5 or later; Ubuntu 24.04 has 5.020.
+- `VerilogCompiler` builds a block: Verilator makes a class of the module, the compiler takes it together with `melange_verilog.h`, which makes a `melange::Block` of any such class, and from there on it is a code
+  block as in C++. The part of Verilator's library that every block needs takes longer than a module, so it is built once and kept.
+- Steps back work as in C++: the class can save its state (`--savable`), here to memory.
+- Verilator's functions for `$finish`, `$stop` and errors are replaced, as its own would end ngspice.
+- Its warnings on style and widths are not shown.
 
 ## Provisioning
 

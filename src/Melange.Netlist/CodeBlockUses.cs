@@ -65,7 +65,7 @@ public sealed class CodeBlockUses
                 {
                     count++;
                     _uses[element.Origin.Object] = new(block, element.Origin.Object, element.Designator,
-                        $"{ModelPrefix}{(_uses.Count + 1).ToString(CultureInfo.InvariantCulture)}.so", [.. block.Parameters.Select(p => ValueOf(element, p.Name, out _))]);
+                        $"{ModelPrefix}{(_uses.Count + 1).ToString(CultureInfo.InvariantCulture)}.so", [.. block.RunParameters.Select(p => ValueOf(element, p.Name, out _))]);
                 }
             }
 
@@ -88,7 +88,7 @@ public sealed class CodeBlockUses
     internal string ModelOf(NetlistElement element, string delay)
     {
         var block = element.Definition.Code!;
-        var arguments = block.Parameters.Select(p => ValueOf(element, p.Name, out var expression) == CodeBlockUse.InNetlist ? expression : null).OfType<string>().ToList();
+        var arguments = block.RunParameters.Select(p => ValueOf(element, p.Name, out var expression) == CodeBlockUse.InNetlist ? expression : null).OfType<string>().ToList();
         return $"d_cosim(simulation=\"./{_uses[element.Origin.Object].FileName}\" delay={delay} irreversible={NumberOf(element, 1)}"
             + (arguments.Count == 0 ? "" : $"{ArgumentsParameter}{string.Join(' ', arguments.Select(a => $"\"{a}\""))}]") + ")";
     }

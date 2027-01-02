@@ -184,6 +184,49 @@ public sealed class PartEditorTests : IDisposable
     });
 
     [Fact]
+    public Task A_new_block_can_be_in_Verilog() => Headless.RunAsync(async () =>
+    {
+        var window = await Window();
+        window.SaveProjectAs(Path.Combine(_folder, "project", "test.mproj"));
+        var editor = window.PartEditor;
+        editor.New();
+        window.Named<ComboBox>("KindBox").SelectedIndex = 4;
+        window.Settle();
+        Assert.Equal("Counter", editor.Name);
+        Assert.Empty(editor.Problems);
+        Assert.Equal(["clk", "reset", "count[WIDTH-1:0]", "full"], editor.Pins.Select(p => p.Node));
+        Assert.Equal(["WIDTH=4", "LIMIT=10"], editor.Parameters.Select(p => $"{p.Name}={p.Default}"));
+        using (var frame = window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(frame, "part-editor-verilog");
+        }
+
+        var text = editor.Text;
+        editor.Text = "// nothing";
+        Assert.Contains("needs a module", Assert.Single(editor.Problems).Text, StringComparison.Ordinal);
+        editor.Text = text.Replace("module Counter", "module Ticks", StringComparison.Ordinal);
+        Assert.Equal("Ticks", editor.Name);
+
+        await editor.SaveCommand.ExecuteAsync(null);
+        window.Settle();
+        Assert.Equal(["Ticks.v"], Directory.GetFiles(Path.Combine(_folder, "project", "library", "code")).Select(f => Path.GetFileName(f)!)); // No header for C++.
+
+        // On the sheet, its bus is as wide as the part says.
+        Assert.Equal("code:Ticks.v", window.LibraryPane.Selected!.Part.Reference);
+        var parts = new[] { ("A1", "4"), ("A2", "6") }.Index().Select(p => new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("code:Ticks.v"), p.Item.Item1, new GridPoint(0, p.Index * 160)) { Properties = PropertyBag.Create(("WIDTH", p.Item.Item2)) }).ToList();
+        window.Editor.Apply(new AddObjects(window.Editor.Sheet!.Id, [.. parts]));
+        window.Editor.Selection = new HashSet<ObjectId> { parts[1].Id };
+        window.Settle();
+        Assert.Equal([4, 6], parts.Select(p => window.Editor.Catalog.Find(p.Definition.ToString())!.For(p.Properties)!.Pins.Count(pin => pin.Bus is not null)));
+        using (var frame = window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(frame, "verilog-on-sheet");
+        }
+
+        window.Close();
+    });
+
+    [Fact]
     public Task A_code_block_follows_its_file_and_keeps_what_is_being_written() => Headless.RunAsync(async () =>
     {
         var window = await Window();

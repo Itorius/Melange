@@ -191,6 +191,43 @@ public sealed class ExampleTests : IDisposable
         }
     });
 
+    [Fact]
+    [Trait("Requires", "ngspice")]
+    public Task The_Verilog_example_shows_the_numbers_of_a_sine() => Headless.RunAsync(async () =>
+    {
+        Assert.SkipWhen((await new NgspiceBackend().DetectAsync(TestContext.Current.CancellationToken)).Count == 0, "ngspice is not installed.");
+        Assert.SkipWhen(await new CppCompiler(HostEnvironment.Current).DetectAsync(TestContext.Current.CancellationToken) is not { Problem: null }, "There is no C++ compiler.");
+        Assert.SkipWhen(await new Verilator(HostEnvironment.Current).DetectAsync(TestContext.Current.CancellationToken) is not { Problem: null }, "There is no Verilator.");
+        var (window, viewModel) = Open(new ExampleProjects(Shipped, Copies));
+        await viewModel.OpenExampleCommand.ExecuteAsync(ExampleProjects.All.Single(e => e.Title == "ADC in Verilog"));
+        window.Settle();
+        Assert.Empty(window.Editor.Checks!.Diagnostics);
+        Save("example-sar-adc-top");
+        window.Run.AgreeToCode = _ => throw new InvalidOperationException("Nobody should be asked.");
+        foreach (var profile in new[] { "Sine", "One conversion" })
+        {
+            window.Editor.Session.SetActiveProfile(profile);
+            await window.Run.RunCommand.ExecuteAsync(null);
+            window.Settle();
+            var plot = window.Results.SelectedPlot!;
+            await plot.Loaded;
+            window.Settle();
+            Assert.Contains("number", plot.Lanes.Select(l => l.Name));
+            Save("example-sar-adc-" + (profile == "Sine" ? "sine" : "one"));
+        }
+
+        window.Editor.OpenBlock(window.Editor.Sheet!.Components.Single(c => c.Designator == "X1").Id);
+        window.Settle();
+        Save("example-sar-adc-ladder");
+        window.Close();
+
+        void Save(string name)
+        {
+            using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
+            Screenshots.Save(frame, name);
+        }
+    });
+
     /// <summary>ngspice before 47 cannot run it, and then the window says so.</summary>
     [Fact]
     [Trait("Requires", "ngspice")]

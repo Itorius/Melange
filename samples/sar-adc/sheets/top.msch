@@ -1,0 +1,562 @@
+{
+  "format": "melange.schematic",
+  "version": 4,
+  "id": "01KSAR0000A000000000000070",
+  "name": "top",
+  "parameters": [
+    {
+      "name": "cload",
+      "value": "5p"
+    }
+  ],
+  "components": [
+    {
+      "id": "01KSAR0000A000000000000071",
+      "definition": "melange-basic:voltage",
+      "designator": "VIN",
+      "position": [
+        -352,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "SIN(2.5 2.4 2.5k)"
+      }
+    },
+    {
+      "id": "01KSAR0000A000000000000072",
+      "definition": "melange-basic:ground",
+      "designator": "G1",
+      "position": [
+        -352,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KSAR0000A000000000000073",
+      "definition": "melange-basic:nmos",
+      "designator": "M1",
+      "position": [
+        -128,
+        -32
+      ],
+      "orientation": "R90",
+      "properties": {
+        "model": "NSW"
+      }
+    },
+    {
+      "id": "01KSAR0000A000000000000074",
+      "definition": "melange-basic:capacitor",
+      "designator": "C1",
+      "position": [
+        -64,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "100p"
+      }
+    },
+    {
+      "id": "01KSAR0000A000000000000075",
+      "definition": "melange-basic:ground",
+      "designator": "G2",
+      "position": [
+        -64,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KSAR0000A000000000000076",
+      "definition": "melange-basic:buffer",
+      "designator": "A1",
+      "position": [
+        -272,
+        -112
+      ],
+      "orientation": "R0",
+      "properties": {
+        "supply": "9",
+        "threshold": "2.5"
+      }
+    },
+    {
+      "id": "01KSAR0000A000000000000077",
+      "definition": "melange-basic:sum",
+      "designator": "A2",
+      "position": [
+        16,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "gain2": "-1"
+      }
+    },
+    {
+      "id": "01KSAR0000A000000000000078",
+      "definition": "melange-basic:hysteresis",
+      "designator": "A3",
+      "position": [
+        112,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "lower": "-100u",
+        "max": "5",
+        "min": "0",
+        "upper": "100u"
+      }
+    },
+    {
+      "id": "01KSAR0000A000000000000079",
+      "definition": "melange-basic:voltage",
+      "designator": "VCLK",
+      "position": [
+        -96,
+        -208
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "PULSE(0 5 100n 2n 2n 123n 250n)"
+      }
+    },
+    {
+      "id": "01KSAR0000A000000000000080",
+      "definition": "melange-basic:ground",
+      "designator": "G3",
+      "position": [
+        -96,
+        -144
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KSAR0000A000000000000081",
+      "definition": "code:divider.v",
+      "designator": "A4",
+      "position": [
+        112,
+        -208
+      ],
+      "orientation": "R0",
+      "properties": {
+        "BY": "4"
+      }
+    },
+    {
+      "id": "01KSAR0000A000000000000082",
+      "definition": "code:sar_control.v",
+      "designator": "A5",
+      "position": [
+        368,
+        -32
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KSAR0000A000000000000083",
+      "definition": "sheet:01KSAR0000A000000000000001",
+      "designator": "X1",
+      "position": [
+        688,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KSAR0000A000000000000084",
+      "definition": "melange-basic:capacitor",
+      "designator": "C2",
+      "position": [
+        464,
+        160
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "{cload}"
+      }
+    },
+    {
+      "id": "01KSAR0000A000000000000085",
+      "definition": "melange-basic:ground",
+      "designator": "G4",
+      "position": [
+        464,
+        224
+      ],
+      "orientation": "R0",
+      "properties": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "01KSAR0000A000000000000086",
+      "a": [
+        -352,
+        0
+      ],
+      "b": [
+        -192,
+        0
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000087",
+      "a": [
+        -128,
+        0
+      ],
+      "b": [
+        -64,
+        0
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000088",
+      "a": [
+        -64,
+        0
+      ],
+      "b": [
+        16,
+        0
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000089",
+      "a": [
+        -320,
+        -112
+      ],
+      "b": [
+        -272,
+        -112
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000090",
+      "a": [
+        -192,
+        -112
+      ],
+      "b": [
+        -160,
+        -112
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000091",
+      "a": [
+        -160,
+        -112
+      ],
+      "b": [
+        -160,
+        -32
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000092",
+      "a": [
+        80,
+        0
+      ],
+      "b": [
+        112,
+        0
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000093",
+      "a": [
+        208,
+        0
+      ],
+      "b": [
+        368,
+        0
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000094",
+      "a": [
+        -96,
+        -208
+      ],
+      "b": [
+        112,
+        -208
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000095",
+      "a": [
+        272,
+        -208
+      ],
+      "b": [
+        320,
+        -208
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000096",
+      "a": [
+        320,
+        -208
+      ],
+      "b": [
+        320,
+        -32
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000097",
+      "a": [
+        320,
+        -32
+      ],
+      "b": [
+        368,
+        -32
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000098",
+      "a": [
+        528,
+        -32
+      ],
+      "b": [
+        560,
+        -32
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000099",
+      "a": [
+        528,
+        0
+      ],
+      "b": [
+        688,
+        0
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000100",
+      "a": [
+        528,
+        32
+      ],
+      "b": [
+        560,
+        32
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000101",
+      "a": [
+        528,
+        64
+      ],
+      "b": [
+        560,
+        64
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000102",
+      "a": [
+        848,
+        0
+      ],
+      "b": [
+        880,
+        0
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000103",
+      "a": [
+        880,
+        0
+      ],
+      "b": [
+        880,
+        160
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000104",
+      "a": [
+        880,
+        160
+      ],
+      "b": [
+        464,
+        160
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000105",
+      "a": [
+        464,
+        160
+      ],
+      "b": [
+        48,
+        160
+      ]
+    },
+    {
+      "id": "01KSAR0000A000000000000106",
+      "a": [
+        48,
+        160
+      ],
+      "b": [
+        48,
+        32
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "id": "01KSAR0000A000000000000107",
+      "anchor": [
+        -272,
+        0
+      ],
+      "name": "in",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KSAR0000A000000000000108",
+      "anchor": [
+        -16,
+        0
+      ],
+      "name": "hold",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KSAR0000A000000000000109",
+      "anchor": [
+        -320,
+        -112
+      ],
+      "name": "sample",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KSAR0000A000000000000110",
+      "anchor": [
+        272,
+        0
+      ],
+      "name": "above",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KSAR0000A000000000000111",
+      "anchor": [
+        320,
+        -208
+      ],
+      "name": "clk",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KSAR0000A000000000000112",
+      "anchor": [
+        560,
+        -32
+      ],
+      "name": "sample",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KSAR0000A000000000000113",
+      "anchor": [
+        576,
+        0
+      ],
+      "name": "trial[7:0]",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KSAR0000A000000000000114",
+      "anchor": [
+        560,
+        32
+      ],
+      "name": "result[7:0]",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KSAR0000A000000000000115",
+      "anchor": [
+        560,
+        64
+      ],
+      "name": "done",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KSAR0000A000000000000116",
+      "anchor": [
+        240,
+        160
+      ],
+      "name": "dac",
+      "scope": "sheet"
+    }
+  ],
+  "ports": [],
+  "texts": [
+    {
+      "id": "01KSAR0000A000000000000117",
+      "anchor": [
+        -352,
+        -352
+      ],
+      "text": "An ADC of parts: it compares the voltage with that of a DAC, and finds one bit of the number after the other"
+    },
+    {
+      "id": "01KSAR0000A000000000000118",
+      "anchor": [
+        -352,
+        -328
+      ],
+      "text": "A4 and A5 are code blocks in Verilog: a clock divider, and the control logic. Select one, then Edit part"
+    },
+    {
+      "id": "01KSAR0000A000000000000119",
+      "anchor": [
+        -352,
+        -304
+      ],
+      "text": "A5 has M1 charge C1 with the input, and then tries each bit, the highest first. A3 says whether the input is above the DAC"
+    },
+    {
+      "id": "01KSAR0000A000000000000120",
+      "anchor": [
+        -352,
+        -280
+      ],
+      "text": "Needs Verilator and a C++ compiler, which the settings can install"
+    }
+  ],
+  "directives": []
+}

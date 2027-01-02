@@ -34,6 +34,7 @@ public sealed class ExampleProjects(string source, string copies)
         Project("adc-dac", "ADC and DAC", "A voltage as a number on a bus and back, on ngspice 47"),
         Project("buck-converter", "Buck converter", "Live plot, saved signals and power"),
         Project("digital-buck", "Digital buck converter", "A regulator written in C++, on ngspice 47 with a C++ compiler"),
+        Project("sar-adc", "ADC in Verilog", "Control logic that finds a number bit by bit, on ngspice with Verilator"),
         Project("flyback-converter", "Flyback converter", "Coupled inductors and leakage"),
         Project("ring-oscillator", "Ring oscillator", "One block used five times"),
         Project("imported-part", "Imported part", "A SPICE model kept in the project"),

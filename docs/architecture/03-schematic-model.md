@@ -350,7 +350,7 @@ of a diode or transistor, or a Verilog-A module. Saving puts it into the project
 
 ### Code blocks
 
-A code block is a part whose behavior is a C++ source of the project, in `library/code/`. A sheet refers to it as `code:<file>`, and `SchematicDocument.Code`
+A code block is a part whose behavior is a C++ or Verilog source of the project, in `library/code/`. A sheet refers to it as `code:<file>`, and `SchematicDocument.Code`
 has the sources. ngspice runs it ([04](04-netlisting.md#code-blocks)), after Melange has compiled it ([05](05-simulators.md#code-blocks)).
 
 ```cpp
@@ -384,6 +384,25 @@ struct Divider : melange::Block
   project unsaved. A source can include others of the folder.
 - **When the pins change**, the blocks on the sheets follow. `CodeBlockChanges` finds the connections that are lost, and the app names them. Wires are not moved.
 - *New part* starts one from a template, and *Edit part* opens the source in Melange or in the user's editor. *Compile* shows mistakes with their lines.
+
+**In Verilog** (`.v`, `.sv`) the block is a module:
+
+```verilog
+module counter #(parameter WIDTH = 4) (input clk, output reg [WIDTH-1:0] count);
+always @(posedge clk) count <= count + 1;
+endmodule
+```
+
+- **The module** is the one that no other of the file uses, or the one with the file's name. Files of the folder with modules and packages that it uses are found by name, so they
+  need no list and no `include`.
+- **Pins and parameters** are read by `VerilogSource`, without Verilator. It knows both ways to declare ports, macros and conditions. `VerilogConstants` works out widths from numbers,
+  parameters, the operators and `$clog2`, but not from functions of the module. Verilator reads the source again for a run, and a width that it reads otherwise is an error.
+- **Parameters are built in**, so each part with other values is built on its own, and a pin is as wide as the part says (`ComponentDefinition.Variant`). A value has to be a number: an expression in
+  braces or a sweep is refused.
+- **There are only 0 and 1.** Registers start as 0 unless the source sets them, and an input is 1 above its threshold. There is no `x` or `z`, and so no `inout`.
+- **A module cannot wait.** A delay or an event inside of a statement is an error, except in `q <= #1 d`, where it is left out as for synthesis. The delay from input to output is a value of the part. `$time` is the
+  time of the simulation.
+- `$stop`, `$fatal` and failed assertions end the run with their line. After `$finish` the outputs stay as they are.
 
 ## Checks
 

@@ -143,11 +143,11 @@ jobs:
       - name: Build
         run: dotnet build Melange.slnx --no-restore --configuration Release
 
-      - name: Install ngspice from Ubuntu
+      - name: Install ngspice and Verilator from Ubuntu
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes ngspice
+          sudo apt-get install --yes ngspice verilator
 
       # The version Melange offers in its settings, downloaded and unpacked by the same code.
       - name: Install ngspice with Melange

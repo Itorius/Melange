@@ -11,7 +11,11 @@ namespace Melange.Library.CodeBlocks;
 /// <param name="Name">What the source calls it.</param>
 /// <param name="Width">How many nets the bus has; null for a single pin.</param>
 /// <param name="IsOutput">Whether the block sets it.</param>
-public sealed record CodePin(string Name, int? Width, bool IsOutput);
+public sealed record CodePin(string Name, int? Width, bool IsOutput)
+{
+    /// <summary>How the source writes its width, such as <c>[WIDTH-1:0]</c>, when a parameter that each block can set decides that; else null.</summary>
+    public string? Range { get; init; }
+}
 
 /// <summary>A parameter of a code block.</summary>
 /// <param name="Name">What the source calls it.</param>
@@ -25,8 +29,8 @@ public sealed record CodeParameter(string Name, string? Default, string Descript
 public sealed record CodeProblem(string Message, int Line);
 
 /// <summary>
-/// A block whose behavior is a C++ source (docs/architecture/03-schematic-model.md, "Code blocks"): the struct in it that derives from
-/// <c>melange::Block</c>. Its pins and parameters are read from the text, so that the block is there without a compiler. The code that
+/// A block whose behavior is a source file (docs/architecture/03-schematic-model.md, "Code blocks"): the struct of a C++ file that derives from
+/// <c>melange::Block</c>, or the module of a Verilog file. Its pins and parameters are read from the text, so that the block is there without a compiler. The code that
 /// <see cref="FilesToCompile"/> adds uses them by name, so a compiler finds what was read wrong.
 /// </summary>
 public sealed partial class CodeBlock
@@ -45,7 +49,7 @@ public sealed partial class CodeBlock
     /// <summary>Starts the names of parameters that are Melange's own.</summary>
     public const string ReservedPrefix = "logic_";
 
-    private static readonly string[] Extensions = [".cpp", ".cc", ".cxx", ".c"];
+    private static readonly string[] CppExtensions = [".cpp", ".cc", ".cxx", ".c"];
 
     private CodeBlock(string file, string type, ImmutableArray<CodePin> pins, ImmutableArray<CodeParameter> parameters, string description, ImmutableArray<CodeFile> files, ImmutableArray<CodeProblem> problems)
     {
@@ -61,7 +65,7 @@ public sealed partial class CodeBlock
     /// <summary>The source, by its name in <c>library/code</c>.</summary>
     public string File { get; }
 
-    /// <summary>The struct that is the block.</summary>
+    /// <summary>The struct or module that is the block.</summary>
     public string Type { get; }
 
     /// <summary>The pins, in the order of the source.</summary>
@@ -70,10 +74,10 @@ public sealed partial class CodeBlock
     /// <summary>The parameters, in the order of the source.</summary>
     public ImmutableArray<CodeParameter> Parameters { get; }
 
-    /// <summary>The first line of the comment above the struct; empty when there is none.</summary>
+    /// <summary>The first line of the comment above it; empty when there is none.</summary>
     public string Description { get; }
 
-    /// <summary>The source, and the project's files that it includes.</summary>
+    /// <summary>The source, and the project's files that it includes or uses modules of.</summary>
     public ImmutableArray<CodeFile> Files { get; }
 
     /// <summary>Why it cannot run.</summary>
@@ -86,10 +90,10 @@ public sealed partial class CodeBlock
     public static bool IsSourceName(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return !name.Contains('/', StringComparison.Ordinal) && Extensions.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase);
+        return !name.Contains('/', StringComparison.Ordinal) && (CppExtensions.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase) || IsVerilogName(name));
     }
 
-    /// <summary>The source of a new block.</summary>
+    /// <summary>The source of a new block in C++.</summary>
     public static string Template(string type) => $$"""
         #include "melange.h"
 
@@ -132,6 +136,11 @@ public sealed partial class CodeBlock
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(others);
+        if (IsVerilogName(file.Name))
+        {
+            return ReadVerilog(file, [.. others], ImmutableDictionary<string, string>.Empty);
+        }
+
         var text = file.Text.ReplaceLineEndings("\n");
         var code = Blank(text);
         if (Struct().Match(code) is not { Success: true } found)
@@ -199,11 +208,15 @@ public sealed partial class CodeBlock
     /// <summary>All that the compiler needs: the source with what it includes, Melange's headers, and <see cref="EntryName"/>.</summary>
     public ImmutableArray<CodeFile> FilesToCompile() =>
     [
-        .. Files.Where(f => !f.Name.Equals(HeaderName, StringComparison.OrdinalIgnoreCase) && !f.Name.Equals(HostName, StringComparison.OrdinalIgnoreCase) && !f.Name.Equals(EntryName, StringComparison.OrdinalIgnoreCase)),
+        .. Files.Where(f => !new[] { HeaderName, HostName, VerilogHostName, ModelName, EntryName }.Contains(f.Name, StringComparer.OrdinalIgnoreCase)),
         new(HeaderName, Header),
         new(HostName, Resource(HostName)),
+        .. IsVerilog ? new[] { new CodeFile(VerilogHostName, Resource(VerilogHostName)) } : [],
         new(EntryName, Entry()),
     ];
+
+    /// <summary>The parameters that the built block can still be given.</summary>
+    public ImmutableArray<CodeParameter> RunParameters => IsVerilog ? [] : Parameters;
 
     /// <summary>Connects the struct to the nets of the block, which are numbered in the order of its pins, each bus with its highest bit first.</summary>
     private string Entry()
@@ -212,15 +225,12 @@ public sealed partial class CodeBlock
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $$"""
             // Written by Melange: connects the block to the pins it has on the schematic.
-            #include "{{HeaderName}}"
-            #include "{{File}}"
-            #include "{{HostName}}"
-
+            {{(IsVerilog ? VerilogPins() : $"#include \"{HeaderName}\"\n#include \"{File}\"\n#include \"{HostName}\"\n")}}
             namespace {
 
             struct MelangePins {
-                using Block = ::{{Type}};
-                static constexpr unsigned int inputs = {{inputs.Count}}, outputs = {{outputs.Count}}, parameters = {{Parameters.Length}};
+                using Block = {{(IsVerilog ? VerilogType : $"::{Type}")}};
+                static constexpr unsigned int inputs = {{inputs.Count}}, outputs = {{outputs.Count}}, parameters = {{RunParameters.Length}};
                 static constexpr unsigned int inputBits = {{inputs.Sum(p => p.Width ?? 1)}}, outputBits = {{outputs.Sum(p => p.Width ?? 1)}};
                 static constexpr unsigned short inputOf[] = { {{Bits(inputs, (pin, _) => pin)}} };
                 static constexpr unsigned short inputPlaceOf[] = { {{Bits(inputs, (_, place) => place)}} };
@@ -235,23 +245,23 @@ public sealed partial class CodeBlock
             """);
         foreach (var (i, pin) in inputs.Index())
         {
-            text.Append(CultureInfo.InvariantCulture, $"        melange::Access::set<{pin.Width ?? 1}>(block.{pin.Name}, value[{i}], isNew);\n");
+            text.Append(CultureInfo.InvariantCulture, $"        melange::Access::set<{pin.Width ?? 1}>(block.{Member(pin)}, value[{i}], isNew);\n");
         }
 
         text.Append("        return isNew;\n    }\n\n    static void settle(Block& block)\n    {\n        (void)block;\n");
         foreach (var pin in inputs)
         {
-            text.Append(CultureInfo.InvariantCulture, $"        melange::Access::settle(block.{pin.Name});\n");
+            text.Append(CultureInfo.InvariantCulture, $"        melange::Access::settle(block.{Member(pin)});\n");
         }
 
         text.Append("    }\n\n    static void getOutputs(const Block& block, std::uint64_t* value)\n    {\n        (void)block, (void)value;\n");
         foreach (var (i, pin) in outputs.Index())
         {
-            text.Append(CultureInfo.InvariantCulture, $"        value[{i}] = melange::Access::get<{pin.Width ?? 1}>(block.{pin.Name});\n");
+            text.Append(CultureInfo.InvariantCulture, $"        value[{i}] = melange::Access::get<{pin.Width ?? 1}>(block.{Member(pin)});\n");
         }
 
         text.Append("    }\n\n    static void setParameter(Block& block, unsigned int index, double value)\n    {\n        (void)block, (void)value;\n        switch (index) {\n");
-        foreach (var (i, parameter) in Parameters.Index())
+        foreach (var (i, parameter) in RunParameters.Index())
         {
             text.Append(CultureInfo.InvariantCulture, $"        case {i}: melange::Access::set(block.{parameter.Name}, value); break;\n");
         }

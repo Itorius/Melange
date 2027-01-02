@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Melange.Core.Diagnostics;
+using Melange.Library.CodeBlocks;
 using Melange.Netlist;
 using Melange.Simulation;
 using Melange.Simulation.CodeBlocks;
@@ -21,6 +22,7 @@ public sealed class CodeBlocks(CppCompiler compiler, ModelTrust trust, Verilator
     public const string NotAllowedCode = "code-block.not-allowed";
     public const string NotBuiltCode = "code-block.not-built";
     public const string NoCompilerCode = "code-block.no-compiler";
+    public const string NoVerilatorCode = "code-block.no-verilator";
     public const string UnusableCode = "code-block.unusable";
 
     private const int AtOnce = 4;
@@ -37,7 +39,16 @@ public sealed class CodeBlocks(CppCompiler compiler, ModelTrust trust, Verilator
     public CppCompiler Compiler => compiler;
 
     /// <summary>What turns Verilog into C++ for the compiler.</summary>
-    public Verilator Verilator { get; } = verilator ?? new Verilator(HostEnvironment.Current);
+    public Verilator Verilator { get; } = verilator ??= new Verilator(HostEnvironment.Current);
+
+    private readonly VerilogCompiler _verilog = new(compiler, verilator);
+
+    /// <summary>The library of a code block, made now when there is none yet. The user must have agreed to its code.</summary>
+    public Task<CompilerBuild> CompileAsync(CodeBlock block, Func<ValueTask>? onCompile = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        return block.IsVerilog ? _verilog.CompileAsync(block, onCompile, cancellationToken) : compiler.CompileAsync(block, onCompile, cancellationToken);
+    }
 
     /// <summary>Whether the code of a project runs without a question.</summary>
     public bool IsTrusted(string projectFolder) => trust.Contains(ModelTrust.KeyOfFolder(projectFolder));
@@ -88,7 +99,7 @@ public sealed class CodeBlocks(CppCompiler compiler, ModelTrust trust, Verilator
     {
         ArgumentNullException.ThrowIfNull(uses);
         ArgumentNullException.ThrowIfNull(options);
-        var sources = uses.GroupBy(u => u.Block.File, StringComparer.Ordinal).ToList();
+        var sources = uses.GroupBy(u => NameOf(u.Block), StringComparer.Ordinal).ToList();
         if (!await AgreedAsync(projectFolder, [.. sources.SelectMany(s => s.First().Block.Files).Select(f => f.Name).Distinct()], options.AgreeToCode, cancellationToken).ConfigureAwait(false))
         {
             var message = options.AgreeToCode is null
@@ -103,13 +114,21 @@ public sealed class CodeBlocks(CppCompiler compiler, ModelTrust trust, Verilator
             return new PreparedCode([], [Diagnostic.Error(NoCompilerCode, CppCompiler.MissingCompiler).For([.. uses.Select(u => u.Part)])]);
         }
 
+        if (uses.Any(u => u.Block.IsVerilog) && await Verilator.DetectAsync(cancellationToken).ConfigureAwait(false) is null)
+        {
+            return new PreparedCode([], [Diagnostic.Error(NoVerilatorCode, VerilogCompiler.MissingVerilator).For([.. uses.Where(u => u.Block.IsVerilog).Select(u => u.Part)])]);
+        }
+
         var builds = new ConcurrentDictionary<string, CompilerBuild>(StringComparer.Ordinal);
         using var events = new SemaphoreSlim(1, 1);
         await Parallel.ForEachAsync(sources, new ParallelOptions { MaxDegreeOfParallelism = AtOnce, CancellationToken = cancellationToken }, async (source, stop) =>
-            builds[source.Key] = await compiler.CompileAsync(source.First().Block, () => TellAsync(source.Key, stop), stop).ConfigureAwait(false)).ConfigureAwait(false);
+            builds[source.Key] = await CompileAsync(source.First().Block, () => TellAsync(source.Key, stop), stop).ConfigureAwait(false)).ConfigureAwait(false);
 
         var problems = sources.SelectMany(s => builds[s.Key].Errors.Select(e => Diagnostic.Error(NotBuiltCode, e.ToString()).For([.. s.Select(u => u.Part)]))).ToList();
-        return new PreparedCode(problems.Count > 0 ? [] : [.. uses.Select(u => (u, builds[u.Block.File].Path!))], problems);
+        return new PreparedCode(problems.Count > 0 ? [] : [.. uses.Select(u => (u, builds[NameOf(u.Block)].Path!))], problems);
+
+        // A module with other values is built again.
+        static string NameOf(CodeBlock block) => block.Settings.IsEmpty ? block.File : $"{block.File} ({string.Join(", ", block.Settings)})";
 
         async ValueTask TellAsync(string file, CancellationToken stop)
         {
