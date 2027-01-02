@@ -11,6 +11,7 @@ using Melange.IO;
 using Melange.Library.Sources;
 using Melange.Mcp;
 using Melange.Results;
+using Melange.Results.Digital;
 using Melange.Schematic;
 using Melange.Simulation;
 using Melange.Simulators.LTspice;
@@ -504,7 +505,7 @@ public static class CliApp
             var plot = dataset.Plots[0];
             var names = arguments.Option("names")?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var vectors = names is null
-                ? plot.Vectors.ToList()
+                ? plot.Vectors.Concat(plot.Digital.Select(d => plot.Find(d.Name)!)).ToList()
                 : names.Select(n => plot.Find(n) ?? throw new UsageException($"{path} has no vector '{n}'. It has: {string.Join(", ", ResultsService.ListVectors(plot).Select(v => v.Name))}."))
                     .Where(v => !ReferenceEquals(v, plot.Scale)) // the scale is always the first column
                     .ToList();
@@ -552,7 +553,9 @@ public static class CliApp
                         }
                         else
                         {
-                            row.Add(ResultsService.Format(vector[i]));
+                            // A digital signal has its state here, which can be unknown.
+                            row.Add(vector is { Kind: VectorKind.Digital, Storage: DigitalStorage digital } && digital.StateAt(i) is { } state
+                                ? state.ToText() : ResultsService.Format(vector[i]));
                         }
                     }
 

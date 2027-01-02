@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Melange.Results.Digital;
 
 namespace Melange.Results;
 
@@ -13,7 +14,8 @@ public sealed record CsvCurve(string Name, ResultVector Vector, ResultVector? Ph
 /// <summary>
 /// Writes results as CSV (docs/architecture/06-results.md): a header with units, a row per sample, a point for the decimal
 /// and a comma between values in every locale. Runs of a sweep go below each other, told apart by columns with the swept
-/// values, which is the form spreadsheets and data tools filter and pivot.
+/// values, which is the form spreadsheets and data tools filter and pivot. A digital signal changes between samples, so each
+/// change has a row too, where the other curves are on the straight line between theirs; its states are 0, 1, x and z.
 /// </summary>
 public static class CsvExport
 {
@@ -66,11 +68,21 @@ public static class CsvExport
         {
             var start = string.Concat(parameters.Select(p => (run.Parameters.FirstOrDefault(v => v.Key.Equals(p, StringComparison.OrdinalIgnoreCase)) is { Key: not null } value ? Number(value.Value) : "") + ","))
                 + (numbered ? (run.Index + 1).ToString(CultureInfo.InvariantCulture) + "," : "");
+            var changes = ChangesIn(curves, run.Index);
+            var next = 0;
             for (var i = run.Start; i < run.Start + run.Count; i++)
             {
                 if ((i & 0xFFF) == 0)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                for (; next < changes.Count && changes[next] <= scale[i]; next++)
+                {
+                    if (i > run.Start && changes[next] > scale[i - 1] && changes[next] < scale[i])
+                    {
+                        WriteBetween(start, i, changes[next]);
+                    }
                 }
 
                 row.Clear().Append(start).Append(Number(scale[i]));
@@ -90,8 +102,20 @@ public static class CsvExport
                     }
                     else
                     {
-                        row.Append(Number(curve.Vector[i]));
+                        row.Append(curve.Vector.Storage is DigitalStorage digital ? TextOf(digital, digital.StateAt(i), curve.Vector) : Number(curve.Vector[i]));
                     }
+                }
+
+                writer.Write(row.Append("\r\n"));
+            }
+
+            void WriteBetween(string before, int after, double x)
+            {
+                var part = (x - scale[after - 1]) / (scale[after] - scale[after - 1]);
+                row.Clear().Append(before).Append(Number(x));
+                foreach (var vector in curves.Select(c => c.Vector))
+                {
+                    row.Append(',').Append(vector.Storage is DigitalStorage digital ? TextOf(digital, digital.Signal.Runs[run.Index].At(x), vector) : Number(vector[after - 1] + (part * (vector[after] - vector[after - 1]))));
                 }
 
                 writer.Write(row.Append("\r\n"));
@@ -99,13 +123,34 @@ public static class CsvExport
         }
     }
 
+    /// <summary>When the digital signals among the curves change in a run. Only transients have them, and those are real.</summary>
+    private static List<double> ChangesIn(IReadOnlyList<CsvCurve> curves, int run)
+    {
+        if (curves.Any(c => c.Vector.IsComplex))
+        {
+            return [];
+        }
+
+        var times = new List<double>();
+        foreach (var signal in curves.Select(c => c.Vector.Storage).OfType<DigitalStorage>().Select(d => d.Signal).Distinct())
+        {
+            // The first one is the start.
+            times.AddRange(signal.Runs[run].Times is { Length: > 1 } all ? all[1..] : []);
+        }
+
+        return [.. times.Distinct().Order()];
+    }
+
+    private static string TextOf(DigitalStorage digital, LogicState? state, ResultVector vector) =>
+        state is not { } known ? "" : vector.Kind == VectorKind.Digital ? known.ToText() : Number(known.ToNumber() * digital.High);
+
     /// <summary>Writes single values, such as an operating point: a row for each with its name, value and unit.</summary>
     public static void WriteValues(Stream output, IEnumerable<CsvCurve> values)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(values);
         var rows = values.Where(v => v.Vector.Length > 0)
-            .Select(v => new[] { v.Name, Number(v.Vector.IsComplex ? v.Vector.GetComplex(0).Magnitude : v.Vector[0]), Ascii(v.Vector.Unit) })
+            .Select(v => new[] { v.Name, v.Vector.Storage is DigitalStorage digital ? TextOf(digital, digital.StateAt(0), v.Vector) : Number(v.Vector.IsComplex ? v.Vector.GetComplex(0).Magnitude : v.Vector[0]), Ascii(v.Vector.Unit) })
             .Prepend(["name", "value", "unit"])
             .ToList();
         using var writer = Writer(output, rows.Select(r => r[0]));

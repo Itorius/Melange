@@ -18,12 +18,6 @@ X1 melange_d_a melange_ix_X1__out Inner
 Vmelange_ix_X1__out b melange_ix_X1__out 0
 X2 melange_d_other melange_ix_X2__out Inner
 Vmelange_ix_X2__out c melange_ix_X2__out 0
-Amelange_lgv_a [melange_d_a] [a] melange_lgv_a
-.model melange_lgv_a dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
-Amelange_lgv_end [melange_d_end] [end] melange_lgv_end
-.model melange_lgv_end dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
-Amelange_lgv_other [melange_d_other] [other] melange_lgv_other
-.model melange_lgv_other dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5E-11 t_fall=5E-11)
 .subckt Inner melange_d_in out
 A1 melange_d_in melange_lgoy_A1 melange_lgm_A1
 .model melange_lgm_A1 d_inverter(rise_delay=7.5E-09 fall_delay=7.5E-09 inertial_delay=true)
@@ -31,4 +25,7 @@ Amelange_lgo_A1 [melange_lgoy_A1] [out] melange_lgo_A1
 .model melange_lgo_A1 dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5n t_fall=5n)
 .ends Inner
 .op
+* digital net by Melange: a 5
+* digital net by Melange: end 5
+* digital net by Melange: other 5
 .end

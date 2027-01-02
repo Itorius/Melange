@@ -16,6 +16,7 @@ public static class NgspiceCodes
     public const string UnknownTransferFunctionOutput = "ngspice.unknown-tf-output";
     public const string UnknownSave = "ngspice.unknown-save";
     public const string UnknownMeasureVector = "ngspice.unknown-measure-vector";
+    public const string NoDigitalResults = "ngspice.no-digital-results";
     public const string UnknownOption = "ngspice.unknown-option";
     public const string MissingModel = "ngspice.missing-model";
     public const string ModelDiffers = "ngspice.model-differs";

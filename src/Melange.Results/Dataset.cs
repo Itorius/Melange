@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Numerics;
+using Melange.Results.Digital;
 
 namespace Melange.Results;
 
@@ -24,6 +26,9 @@ public enum VectorKind
     Current,
     Time,
     Frequency,
+
+    /// <summary>A digital signal: 0, 1, or no value while it is unknown or nothing drives it.</summary>
+    Digital,
 }
 
 /// <summary>
@@ -133,6 +138,8 @@ public sealed record StepRange(int Index, int Start, int Count, IReadOnlyDiction
 /// <summary>The results of one analysis.</summary>
 public sealed class Plot(string name, AnalysisKind kind, ResultVector? scale, IReadOnlyList<ResultVector> vectors, IReadOnlyList<StepRange> steps, bool isComplex, bool isLogScale = false, int? settledCount = null)
 {
+    private readonly ConcurrentDictionary<string, ResultVector?> _digital = new(StringComparer.OrdinalIgnoreCase);
+
     public string Name { get; } = name;
 
     public AnalysisKind Kind { get; } = kind;
@@ -142,6 +149,9 @@ public sealed class Plot(string name, AnalysisKind kind, ResultVector? scale, IR
 
     /// <summary>The result vectors, not including the scale.</summary>
     public IReadOnlyList<ResultVector> Vectors { get; } = vectors;
+
+    /// <summary>The signals that have times of their own instead of a value at each point; empty for most circuits.</summary>
+    public IReadOnlyList<DigitalSignal> Digital { get; init; } = [];
 
     /// <summary>One entry per run; a single entry covering all points when the analysis was not stepped.</summary>
     public IReadOnlyList<StepRange> Steps { get; } = steps;
@@ -159,13 +169,32 @@ public sealed class Plot(string name, AnalysisKind kind, ResultVector? scale, IR
     /// </summary>
     public int SettledCount => settledCount ?? PointCount;
 
-    public int PointCount => Scale?.Length ?? (Vectors.Count > 0 ? Vectors[0].Length : 0);
+    public int PointCount => Scale?.Length ?? (Vectors.Count > 0 ? Vectors[0].Length : Steps.Sum(s => s.Count));
 
-    /// <summary>A vector by name, ignoring case (<c>v(out)</c> finds <c>V(out)</c>).</summary>
+    /// <summary>
+    /// A vector by name, ignoring case (<c>v(out)</c> finds <c>V(out)</c>). A digital signal is there as <c>D(clk)</c>, which is 0 or 1,
+    /// and as the voltage <c>V(clk)</c> that it stands for, so that what was made for a simulator without digital signals still works.
+    /// </summary>
     public ResultVector? Find(string name) =>
         Scale is not null && string.Equals(Scale.Name, name, StringComparison.OrdinalIgnoreCase)
             ? Scale
-            : Vectors.FirstOrDefault(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase));
+            : Vectors.FirstOrDefault(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase))
+            ?? (Digital.Count == 0 || name is null ? null : _digital.GetOrAdd(name, VectorOfDigital));
+
+    private ResultVector? VectorOfDigital(string name)
+    {
+        if (name.Length < 4 || name[1] != '(' || name[^1] != ')' || name[0] is not ('D' or 'd' or 'V' or 'v') ||
+            Digital.FirstOrDefault(s => s.Net.AsSpan().Equals(name.AsSpan(2, name.Length - 3).Trim(), StringComparison.OrdinalIgnoreCase)) is not { } signal)
+        {
+            return null;
+        }
+
+        var isVoltage = name[0] is 'V' or 'v';
+        return new ResultVector(
+            isVoltage ? $"V({signal.Net})" : signal.Name,
+            isVoltage ? VectorKind.Voltage : VectorKind.Digital,
+            new DigitalStorage(signal, Scale, Steps, PointCount, isVoltage ? signal.HighLevel : 1));
+    }
 }
 
 /// <summary>

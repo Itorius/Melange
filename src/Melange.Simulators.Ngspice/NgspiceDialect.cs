@@ -126,6 +126,14 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
         diagnostics.AddRange(directives.Values.SelectMany(d => d.Diagnostics));
 
         var signals = new NgspiceSignals(document, new LogicNets(document));
+        if (!HasDigitalResults(profile.Analysis) && profile.Analysis is not { HasSignals: false })
+        {
+            foreach (var signal in SavesOf(document, directives).Concat(MeasurementsOf(document, directives).SelectMany(MeasurementCards.Vectors)).Distinct().Where(s => signals.Find(s) is { Digital.Count: > 0, Vectors.Count: 0 }))
+            {
+                diagnostics.Add(Diagnostic.Warning(NgspiceCodes.NoDigitalResults, $"{signal} is a digital signal in ngspice, and those have values only in an operating point, a DC sweep and a transient."));
+            }
+        }
+
         foreach (var save in SavesOf(document, directives).Where(s => profile.Analysis is not { HasSignals: false } && signals.Find(s) is null))
         {
             diagnostics.Add(Diagnostic.Warning(NgspiceCodes.UnknownSave, $"The saved vector {save} does not name a node of this circuit or a current ngspice can give."));
@@ -233,6 +241,15 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
         foreach (var (name, value) in document.Profile.Options.Where(o => NgspiceOptions.IsKnown(o.Key)))
         {
             text.Line($".options {name}={value}");
+        }
+
+        if (HasDigitalResults(analysis))
+        {
+            var digital = toSave?.SelectMany(s => s.Digital).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var (path, highLevel) in logic.Nets.Where(n => digital?.Contains(n.Path) != false))
+            {
+                text.Line(NgspiceCommands.CommentFor(path, highLevel));
+            }
         }
 
         foreach (var vectors in (toSave ?? []).SelectMany(s => s.Vectors).Distinct().Chunk(SavesPerLine))
@@ -510,6 +527,9 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
     private static IEnumerable<string> ToleranceLines(ToleranceRuns? runs, ToleranceParameters parameters) => runs is null ? []
         : NgspiceSteps.Stepped(ToleranceRuns.RunParameter, $".param {ToleranceRuns.RunParameter}=", [.. Enumerable.Range(0, runs.Count).Select(i => (double)i)])
             .Concat(parameters.Values.SelectMany(p => NgspiceSteps.Varied($".param {p.Name}=", p.Deviations)));
+
+    /// <summary>Whether digital signals have values to show: what changes is a frequency in the others. Without an analysis, a directive has one.</summary>
+    private static bool HasDigitalResults(SimulationAnalysis? analysis) => analysis is null or OperatingPoint or DcSweep or Tran;
 
     private static bool IsSource(NetlistElement element) => element.Definition.SpicePrefix.ToUpperInvariant() is "V" or "I";
 

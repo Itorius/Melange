@@ -55,7 +55,7 @@ public static partial class NgspiceRawReader
                 {
                     var width = RawStorage.SizeOf(header.Element);
                     var start = file.Position;
-                    var stopped = header.Points == 0;
+                    var stopped = header.Points == 0 && header.Variables.Count > 0;
                     if (stopped)
                     {
                         header = header with { Points = CountRows(file, header, width) };
@@ -240,7 +240,8 @@ public static partial class NgspiceRawReader
                     ReadVariables();
                     break;
                 case "binary" or "values":
-                    if (variables.Count == 0 || points is null)
+                    // An operating point of digital nets alone has no variables, but still a point.
+                    if ((variables.Count == 0 && !(variableCount == 0 && IsOperatingPoint(plotName))) || points is null)
                     {
                         throw new RawFormatException($"{path}: the header is not complete.");
                     }
@@ -380,6 +381,8 @@ public static partial class NgspiceRawReader
         }
     }
 
+    private static bool IsOperatingPoint(string plotName) => plotName.StartsWith("operating point", StringComparison.OrdinalIgnoreCase);
+
     internal static Plot PlotOf(Header header, List<IVectorStorage> storages, string? sweep, double savedFrom)
     {
         var name = header.PlotName.ToLowerInvariant();
@@ -388,7 +391,7 @@ public static partial class NgspiceRawReader
             _ when name.StartsWith("transient", StringComparison.Ordinal) => AnalysisKind.Transient,
             _ when name.StartsWith("ac", StringComparison.Ordinal) => AnalysisKind.Ac,
             _ when name.StartsWith("dc", StringComparison.Ordinal) => AnalysisKind.Dc,
-            _ when name.StartsWith("operating point", StringComparison.Ordinal) => AnalysisKind.OperatingPoint,
+            _ when IsOperatingPoint(name) => AnalysisKind.OperatingPoint,
             _ when name.StartsWith("noise", StringComparison.Ordinal) || name.StartsWith("integrated noise", StringComparison.Ordinal) => AnalysisKind.Noise,
             _ when name.StartsWith("transfer function", StringComparison.Ordinal) => AnalysisKind.TransferFunction,
             _ when name.StartsWith("sp analysis", StringComparison.Ordinal) => AnalysisKind.SParameters,
@@ -443,7 +446,7 @@ public static partial class NgspiceRawReader
             vectors.Add(new ResultVector("gain", VectorKind.Other, new RatioStorage(output.Storage, input.Storage), ""));
         }
 
-        return new Plot(header.PlotName, kind, scale, vectors, [new StepRange(0, 0, header.Points, new Dictionary<string, double>())], header.IsComplex, header.Variables[0].IsLog);
+        return new Plot(header.PlotName, kind, scale, vectors, [new StepRange(0, 0, header.Points, new Dictionary<string, double>())], header.IsComplex, header.Variables.Count > 0 && header.Variables[0].IsLog);
     }
 
     private static VectorKind KindOf(string type) => type.ToLowerInvariant() switch

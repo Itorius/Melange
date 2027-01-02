@@ -8,6 +8,7 @@ Dataset                         one result file
     Name, AnalysisKind          transient, AC, DC, operating point, noise, ...
     Scale : ResultVector        time / frequency / sweep variable; none for an operating point
     Vectors[] : ResultVector    V(out), I(R1), ...
+    Digital[] : DigitalSignal   D(clk), ...: for each step, the times at which it changed and its states
     Steps[]                     for stepped runs: index range + parameter values
     IsComplex                   AC results
   Measurements[]                the values of .meas
@@ -48,6 +49,22 @@ wrote (`tests/fixtures/ltspice`, `tests/fixtures/ngspice`) and check the values.
 
 `ISimulatorBackend.CanReadResults` looks at the start of a file, so raw files can also be opened or dropped on the window without a
 project.
+
+## Digital signals
+
+Digital nets ([04](04-netlisting.md#logic-parts)) have signals of their own, `D(clk)`. They are 0, 1, unknown or high impedance, and have their own
+times: each run has a `LogicWave` with the state at the start and every change after it.
+
+- `VcdReader` reads the VCD files that ngspice writes next to its raw file (`netlist.vcd`), and `NgspiceDigital` adds the signals to the plot. That of a
+  run with steps has those of all its steps, each after a comment with its number.
+- `Plot.Find("D(clk)")` gives the signal as an ordinary vector with a value of 0 or 1 at each point of the plot, so expressions, traces and tables take it. An unknown
+  state and high impedance are no value: a gap in a trace, `x` and `z` in tables and files.
+- `V(clk)` gives the same signal as a voltage, with the high level of the part that drives the net, so circuits and profiles made for LTspice still
+  work. It is not in the list of vectors.
+- **Exact times:** measurements, statistics and the CSV file use the changes themselves and not the points of the plot (`DigitalCurve`).
+- In expressions `D(clk)` is the signal when there is a digital net `clk`, and a derivative otherwise: `D(V(out))`.
+- LTspice has no digital nets. A layout or a saved signal with `D(clk)` means `V(clk)` there, and the other way round.
+- **During a run** the signals are in the list but have no states. ngspice writes them when the run is over.
 
 ## Live data
 
@@ -221,6 +238,6 @@ The decimation engine lives in `Melange.Results` (UI-free, unit-tested); the
 - Plot layouts (which traces, panes, axis ranges) are saved per simulation profile
   so re-running a simulation refreshes the same view.
 - Export: plots as PNG, SVG or PDF ([07](07-file-formats.md#schematics-and-plots-as-pictures)), and their data as CSV
-  (`CsvExport`): every sample of the plotted traces, not only those in view. AC results are in dB and degrees. The runs of a
+  (`CsvExport`): every sample of the plotted traces, not only those in view, and a row for each change of a digital signal. AC results are in dB and degrees. The runs of a
   sweep are below each other with the swept values in columns of their own. Numbers have a decimal point in every
   locale. A run it is compared with is not included.

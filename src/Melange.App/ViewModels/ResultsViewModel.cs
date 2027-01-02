@@ -189,7 +189,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
     /// <summary>One line for the status bar: what is shown; null for nothing.</summary>
     public string? StatusText => Current is null ? null
         : SelectedPlot is not { } plot ? Title
-        : $"{Title} · {plot.Name} · {plot.Plot.Vectors.Count} {(plot.Plot.Vectors.Count == 1 ? "vector" : "vectors")}";
+        : $"{Title} · {plot.Name} · {plot.Plot.Vectors.Count + plot.Plot.Digital.Count} {(plot.Plot.Vectors.Count + plot.Plot.Digital.Count == 1 ? "vector" : "vectors")}";
 
     /// <summary>The circuit or the profile changed since these results were made.</summary>
     [ObservableProperty]
@@ -376,7 +376,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
 
     /// <summary>The traces of a plot; null for a table of values, which has none, so a sweep made of it later plots the default.</summary>
     private static PlotLayout? LayoutOf(PlotViewModel? plot) =>
-        plot is not { HasScale: true } ? null : new PlotLayout(plot.Waveform.Name, [.. plot.Legend.Select(SavedName)], plot.XLogarithmic)
+        plot is not { HasScale: true } ? null : new PlotLayout(plot.Waveform.Name, [.. plot.Legend.Concat(plot.Waveform.Legend.Where(v => v.Vector.Kind == VectorKind.Digital && !plot.Legend.Contains(v))).Select(SavedName)], plot.XLogarithmic)
         {
             Expressions = [.. plot.Expressions.Where(e => ExpressionNames.Split(e).Name is null)],
             StackedAxes = plot.StackedAxes,
@@ -475,7 +475,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Plots what <paramref name="id"/> carries in the shown results (cross-probing): a wire, label or port plots its
-    /// net's voltage, a part its current.
+    /// net's voltage or digital signal, a part its current.
     /// </summary>
     /// <returns>Why nothing could be plotted, for the status line; null when a trace was plotted.</returns>
     public string? Probe(ObjectId id)
@@ -532,7 +532,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
 
                 // Inside a block, the net of that block: the same sheet has other voltages in another one.
                 var node = map.NodeOf(_editor.Path, net.Key);
-                vector = plot.Find($"V({node?.Node ?? net.Name})")?.Name;
+                vector = (plot.Find($"V({node?.Node ?? net.Name})") ?? plot.Find($"D({node?.Node ?? net.Name})"))?.Name;
                 if (vector is null)
                 {
                     return $"These results have no voltage for {net.Name}. Run again (F5) to include it.";
@@ -586,7 +586,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
 
         var map = results.SourceMap;
         var isNoise = SelectedPlot?.Plot.Kind == AnalysisKind.Noise;
-        if (!isNoise && kind.Equals("V", StringComparison.OrdinalIgnoreCase))
+        if (!isNoise && IsOfNet(kind))
         {
             if (map.NodeOf(inner) is not { } node || _editor.Checks?.Connectivity is not { } connectivity)
             {
@@ -663,7 +663,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
         }
 
         string? name = null;
-        if (kind.Equals("V", StringComparison.OrdinalIgnoreCase))
+        if (IsOfNet(kind))
         {
             // At the top level the simulator's upper and lower case is left alone; block names are always put right.
             name = map.NodeOf(inner) is { } node && (!node.Path.IsRoot || !string.Equals(node.DisplayName, node.Node, StringComparison.Ordinal)) ? node.DisplayName : null;
@@ -676,6 +676,9 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
 
         return name is null || name == inner ? null : $"{kind}({name})";
     }
+
+    /// <summary>Whether <c>V(...)</c> or <c>D(...)</c> is about a net.</summary>
+    private static bool IsOfNet(string kind) => kind is "V" or "v" or "D" or "d";
 
     /// <summary><c>V(out)</c> as ("V", "out"); null for a name of another shape.</summary>
     private static (string Kind, string Inner)? Split(string vector)

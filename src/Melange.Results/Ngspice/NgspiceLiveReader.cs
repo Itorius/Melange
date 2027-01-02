@@ -72,6 +72,12 @@ public sealed class NgspiceLiveReader(string path, string? sweep = null, double 
 
     private bool Read(FileStream file, long length, NgspiceRawReader.Header header)
     {
+        if (header.Variables.Count == 0)
+        {
+            IsUnsupported = true;
+            return false;
+        }
+
         var width = header.IsComplex ? 2 : 1;
         var perRow = header.Variables.Count * width;
         var rowSize = perRow * sizeof(double);

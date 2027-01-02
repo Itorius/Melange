@@ -272,4 +272,68 @@ public class LogicPartTests
 
         Assert.Equal(isDigital, Ngspice(c).Contains("melange_d_net", StringComparison.Ordinal));
     }
+
+    /// <summary>The clock "a" and "b" are digital nets; "s" has a source.</summary>
+    private static SchematicDocument TwoBuffers()
+    {
+        var c = new Circuit();
+        Source(c, "s");
+        foreach (var (x, from, to) in new[] { (0, "s", "a"), (300, "a", "b"), (600, "b", "end") })
+        {
+            c.Part("buffer", "A" + to, x, 0);
+            c.Label(from, x, 0);
+            c.Label(to, x + 80, 0);
+        }
+
+        return c.Document();
+    }
+
+    private static NetlistArtifact Write(SimulationProfile profile, INetlistDialect dialect) =>
+        dialect.Write(new Elaborator(ComponentCatalog.Basic).Elaborate(TwoBuffers(), profile, "Logic", dialect).Document);
+
+    private static IEnumerable<string> Lines(NetlistArtifact artifact, string start) => artifact.Text.Split('\n').Where(l => l.StartsWith(start, StringComparison.Ordinal));
+
+    [Fact]
+    public void Saved_signals_can_be_digital_in_ngspice_and_are_voltages_in_LTspice()
+    {
+        var profile = Profile with { Saves = ["D(a)", "V(b)", "V(s)"] };
+
+        var ngspice = Write(profile, new NgspiceDialect());
+        var ltspice = Write(profile, new LTspiceDialect());
+
+        Assert.Empty(ngspice.Diagnostics.Concat(ltspice.Diagnostics));
+        Assert.Equal(["* digital net by Melange: a 5", "* digital net by Melange: b 5"], Lines(ngspice, "* digital"));
+        Assert.Equal([".save v(s)"], Lines(ngspice, ".save").Select(l => l.ToLowerInvariant()));
+        Assert.Equal([".save V(a) V(b) V(s)"], Lines(ltspice, ".save"));
+    }
+
+    /// <summary>ngspice crashes on a list that names nothing it has, so there is none.</summary>
+    [Fact]
+    public void Saving_digital_signals_alone_writes_no_list_for_ngspice()
+    {
+        var text = Write(Profile with { Saves = ["D(a)"] }, new NgspiceDialect());
+
+        Assert.Empty(Lines(text, ".save"));
+        Assert.Equal(["* digital net by Melange: a 5"], Lines(text, "* digital"));
+    }
+
+    [Fact]
+    public void Digital_signals_only_go_with_analyses_that_have_them()
+    {
+        var ac = new SimulationProfile("AC", new Ac(AcSweepType.Decade, 10, new Core.Units.Frequency(1), new Core.Units.Frequency(10))) { Saves = ["D(a)", "V(s)"] };
+
+        var artifact = Write(ac, new NgspiceDialect());
+
+        Assert.Empty(Lines(artifact, "* digital"));
+        Assert.Equal((NgspiceCodes.NoDigitalResults, DiagnosticSeverity.Warning), (Assert.Single(artifact.Diagnostics).Code, artifact.Diagnostics[0].Severity));
+    }
+
+    [Fact]
+    public void A_measurement_of_a_digital_signal_says_what_to_use_in_LTspice()
+    {
+        var profile = new SimulationProfile("Run", new Tran(new Core.Units.Time(1e-6))) { Measurements = [new RangeMeasurement("duty", RangeStatistic.Average, "D(a)")] };
+
+        Assert.Empty(Write(profile, new NgspiceDialect()).Diagnostics);
+        Assert.Contains("V(a) works in both simulators", Write(profile, new LTspiceDialect()).Diagnostics[0].Message, StringComparison.Ordinal);
+    }
 }

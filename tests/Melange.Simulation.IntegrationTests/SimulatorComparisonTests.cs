@@ -144,11 +144,14 @@ public sealed class SimulatorComparisonTests(ITestOutputHelper output) : IDispos
         return new ProfileValues(outcome.Status.ToString(), plot.Steps.Count, [.. which.Select(s => Sample(plot, plot.Steps[s], profile))], measurements);
     }
 
+    /// <summary>The vectors, with the digital signals of ngspice as the voltages that LTspice has for them.</summary>
+    private static IEnumerable<ResultVector> Voltages(Plot plot) => plot.Vectors.Concat(plot.Digital.Select(d => plot.Find($"V({d.Net})")!));
+
     private static StepValues Sample(Plot plot, StepRange step, SimulationProfile profile)
     {
         var x = plot.Scale?.ToArray(step.Start, step.Count) ?? [];
         double[] at = x.Length < 2 ? [] : [.. Enumerable.Range(0, Points).Select(i => Place(i / (Points - 1.0)))];
-        return new StepValues(step.Index, step.Parameters.ToDictionary(p => p.Key.ToLowerInvariant(), p => p.Value), string.Join(' ', at.Select(Text)), plot.Vectors.DistinctBy(v => v.Name.ToLowerInvariant()).OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(v => v.Name.ToLowerInvariant(), Signal));
+        return new StepValues(step.Index, step.Parameters.ToDictionary(p => p.Key.ToLowerInvariant(), p => p.Value), string.Join(' ', at.Select(Text)), Voltages(plot).DistinctBy(v => v.Name.ToLowerInvariant()).OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(v => v.Name.ToLowerInvariant(), Signal));
 
         double Place(double part)
         {

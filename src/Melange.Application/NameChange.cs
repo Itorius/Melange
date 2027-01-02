@@ -77,13 +77,13 @@ public sealed partial class NamePairs
 
     public bool IsEmpty => Nets.IsEmpty && Parts.IsEmpty;
 
-    /// <summary>A text with the new names in its voltages and currents, such as <c>V(out)</c>, <c>V(a,b)</c> and <c>I(R1)</c>.</summary>
+    /// <summary>A text with the new names in its voltages and currents, such as <c>V(out)</c>, <c>V(a,b)</c>, <c>D(clk)</c> and <c>I(R1)</c>.</summary>
     public string In(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         return IsEmpty ? text : Signal().Replace(text, m =>
         {
-            var isVoltage = m.Groups["kind"].Value is "V" or "v";
+            var isVoltage = m.Groups["kind"].Value is "V" or "v" or "D" or "d";
             return $"{m.Groups["kind"].Value}({NameInside().Replace(m.Groups["names"].Value, n => (isVoltage ? Nets.GetValueOrDefault(n.Value) ?? Owner(Noise, n.Value, '.') : Owner(Parts, n.Value, SourceMap.PathSeparator)) ?? n.Value)})";
         });
     }
@@ -115,7 +115,7 @@ public sealed partial class NamePairs
         return parts.GetValueOrDefault(name) ?? (end > 0 && parts.TryGetValue(name[..end], out var owner) ? owner + name[end..] : null);
     }
 
-    [GeneratedRegex(@"(?<![\w.])(?<kind>V|I[xbcedgs]?)\((?<names>[^()]*)\)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![\w.])(?<kind>V|D|I[xbcedgs]?)\((?<names>[^()]*)\)", RegexOptions.IgnoreCase)]
     private static partial Regex Signal();
 
     [GeneratedRegex(@"[^\s,]+")]

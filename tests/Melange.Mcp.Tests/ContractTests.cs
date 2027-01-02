@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Melange.Core.Geometry;
 using Melange.Library;
+using Melange.Results;
+using Melange.Results.Digital;
 using Melange.Schematic;
 using Melange.Schematic.Editing;
 using ModelContextProtocol;
@@ -279,6 +281,38 @@ public class ContractTests
         await agent.Fails("measure", new { what = "noise" });
         await agent.Fails("measure", new { what = "guess" });
         await agent.Fails("list_vectors", new { run = "../../x" });
+    }
+
+    /// <summary>A clock that is high from 0.5 ms to 1 ms, and then unknown from 1.25 ms on, between the points at 0, 1 and 2 ms.</summary>
+    [Fact]
+    public async Task Digital_signals_are_listed_and_measured_at_their_changes()
+    {
+        var wave = new LogicWave.Builder();
+        wave.Add(0, LogicState.Low);
+        wave.Add(0.5e-3, LogicState.High);
+        wave.Add(1e-3, LogicState.Low);
+        wave.Add(1.25e-3, LogicState.Unknown);
+        var plot = new Plot("Transient Analysis", AnalysisKind.Transient, new ResultVector("time", VectorKind.Time, new FakeBackend.Storage([0, 1e-3, 2e-3])), [], [new StepRange(0, 0, 3, new Dictionary<string, double>())], false)
+        {
+            Digital = [new DigitalSignal("clk", 5, [wave.Build()])],
+        };
+        await using var agent = await Agent.StartAsync(new FakeBackend { ReadsResults = true, Results = _ => plot });
+        await agent.BuildRcAsync();
+        await agent.Call("upsert_profile", new { name = "Bode", analysis = ".tran 2m" });
+        await agent.Call("run_simulation");
+
+        Assert.Contains("D(clk)", (await agent.Call("list_vectors")).GetRawText(), StringComparison.Ordinal);
+
+        var changes = (await agent.Call("measure", new { what = "changes", signal = "D(clk)" })).GetProperty("results")[0];
+        Assert.Equal(3, changes.GetProperty("count").GetInt32());
+        Assert.Equal([(0, "0"), (0.5e-3, "1"), (1e-3, "0"), (1.25e-3, "x")], changes.GetProperty("changes").EnumerateArray().Select(c => (c.GetProperty("at").GetDouble(), c.GetProperty("state").GetString()!)));
+
+        var crossings = (await agent.Call("measure", new { what = "crossings", signal = "D(clk)" })).GetProperty("results")[0].GetProperty("crossings");
+        Assert.Equal([(0.5e-3, "rise"), (1e-3, "fall")], crossings.EnumerateArray().Select(c => (c.GetProperty("at").GetDouble(), c.GetProperty("edge").GetString()!)));
+
+        var stats = (await agent.Call("get_vector_stats", new { signals = new[] { "D(clk)" } })).GetProperty("signals")[0];
+        Assert.Equal(0.4, stats.GetProperty("average").GetDouble(), 1e-9);
+        Assert.Contains("not a digital signal", await agent.Fails("measure", new { what = "changes", signal = "time" }), StringComparison.Ordinal);
     }
 
     [Fact]

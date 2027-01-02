@@ -184,7 +184,7 @@ public static partial class NgspiceLog
     [GeneratedRegex(@"stepping failed|no DC value|can't find model|has no value, DC 0 assumed", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Harmless();
 
-    [GeneratedRegex(@"^(fatal error|error: fatal error in ngspice)|simulation\(s\) aborted|interrupted due to error", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(fatal error|error: fatal error in ngspice)|simulation\(s\) aborted|interrupted due to error|^error - no node data", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Consequence();
 
     [GeneratedRegex(@"\A[avrlceg]melange_[a-z0-9]+_", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

@@ -7,6 +7,7 @@ using Melange.Controls.Theme;
 using Melange.Core.Units;
 using Melange.Results;
 using Melange.Results.Decimation;
+using Melange.Results.Digital;
 using Melange.Results.Measurements;
 using Melange.Results.Spectra;
 
@@ -37,7 +38,7 @@ public sealed partial class PlotViewModel : ObservableObject
         Spectrum = spectrum;
         SpectrumForm = waveform?.SpectrumForm;
         _pyramids = pyramids;
-        _all = [.. plot.Vectors.Select(v => new VectorItemViewModel(v, OnVectorChanged))];
+        _all = [.. VectorsOf(plot).Select(v => new VectorItemViewModel(v, OnVectorChanged))];
         Vectors = [.. _all];
         XLogarithmic = plot.IsLogScale;
         Tolerance = waveform?.Tolerance;
@@ -45,7 +46,7 @@ public sealed partial class PlotViewModel : ObservableObject
 
         if (plot.Scale is null)
         {
-            Rows = plot.Kind == AnalysisKind.TransferFunction ? [.. TransferRow.Values(plot)] : [.. plot.Vectors.Select(v => new ValueRow(v.Name, Format(v)))];
+            Rows = plot.Kind == AnalysisKind.TransferFunction ? [.. TransferRow.Values(plot)] : [.. VectorsOf(plot).Select(v => new ValueRow(v.Name, Format(v)))];
         }
         else if (plot.Kind == AnalysisKind.TransferFunction)
         {
@@ -54,6 +55,9 @@ public sealed partial class PlotViewModel : ObservableObject
     }
 
     public Plot Plot { get; private set; }
+
+    /// <summary>The vectors of a plot and then its digital signals.</summary>
+    internal static IEnumerable<ResultVector> VectorsOf(Plot plot) => plot.Vectors.Concat(plot.Digital.Select(d => plot.Find(d.Name)!));
 
     public string Name => Plot.Name;
 
@@ -211,8 +215,16 @@ public sealed partial class PlotViewModel : ObservableObject
         }
     }
 
-    /// <summary>A vector by the name the user sees or the simulator's, or an expression by its text; what a layout names.</summary>
-    public VectorItemViewModel? FindSaved(string name) => FindForUserItem(name) ?? Find(name);
+    /// <summary>
+    /// A vector by the name the user sees or the simulator's, or an expression by its text; what a layout names. A net that is digital in
+    /// one simulator and a voltage in the other, or was so in an earlier run, is found as what it is here.
+    /// </summary>
+    public VectorItemViewModel? FindSaved(string name) => FindForUserItem(name) ?? Find(name) ?? (OtherKind(name) is { } other ? FindForUserItem(other) : null);
+
+    /// <summary><c>V(clk)</c> for <c>D(clk)</c> and the other way around; null for anything else.</summary>
+    private static string? OtherKind(string name) => name.Length > 3 && name[1] == '(' && name[^1] == ')'
+        ? name[0] switch { 'V' or 'v' => $"D{name[1..]}", 'D' or 'd' => $"V{name[1..]}", _ => null }
+        : null;
 
     /// <summary>Plots the output node when the result has one: <c>V(out)</c>, or the noise there; the gain of a transfer function; S11 and S21.</summary>
     public void PlotDefault()
@@ -454,6 +466,16 @@ public sealed partial class PlotViewModel : ObservableObject
         if (vector.Length == 0)
         {
             return "";
+        }
+
+        if (vector.Storage is DigitalStorage digital)
+        {
+            return digital.StateAt(0) switch
+            {
+                LogicState.Unknown => "unknown",
+                LogicState.HighImpedance => "high impedance",
+                var state => state?.ToText() ?? "",
+            };
         }
 
         var value = vector.IsComplex ? vector.GetComplex(0).Magnitude : vector[0];

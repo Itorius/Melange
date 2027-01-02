@@ -18,6 +18,8 @@ public sealed partial class NgspiceBackend
     /// <summary>How many steps run at the same time: one core stays free for Melange.</summary>
     private static readonly int StepsAtOnce = Math.Clamp(Environment.ProcessorCount - 1, 1, 8);
 
+    private static readonly string DigitalExtension = Path.GetExtension(DigitalFileName);
+
     private sealed partial class Run
     {
         private enum StepStatus
@@ -41,14 +43,15 @@ public sealed partial class NgspiceBackend
             var hasStarted = 0;
             var isTimedOut = false;
             Exception? failure = null;
-            var (sweep, savedFrom) = AxisOf(request.Netlist.Text.ReplaceLineEndings("\n").Split('\n'));
+            var lines = request.Netlist.Text.ReplaceLineEndings("\n").Split('\n');
+            var (sweep, savedFrom) = AxisOf(lines);
             var live = new NgspiceLiveSteps(step => StepFile(step, ".raw"), steps.ParametersOf, sweep, savedFrom, request.Options.LiveMaxBytes);
             var parts = new double[steps.Count];
             var work = Task.Run(async () =>
             {
                 using var ended = new CancellationTokenSource();
                 var following = request.Options.LiveResults
-                    ? LiveFollower.FollowAsync(live, Folder.File(RawFileName), request, events.Writer, _ => ProgressWithParts(), ended.Token)
+                    ? LiveFollower.FollowAsync(new NgspiceLiveDigital(live, NgspiceCommands.NetsOf(lines)), Folder.File(RawFileName), request, events.Writer, _ => ProgressWithParts(), ended.Token)
                     : Task.CompletedTask;
                 try
                 {
@@ -177,10 +180,13 @@ public sealed partial class NgspiceBackend
                 }
 
                 var output = new StringBuilder();
-                File.WriteAllText(StepFile(step, ".cir"), steps.NetlistOf(step), new UTF8Encoding(false));
+                var text = steps.NetlistOf(step);
+                var netlist = Path.GetFileName(StepFile(step, ".cir"));
+                File.WriteAllText(StepFile(step, ".cir"), text, new UTF8Encoding(false));
+                var arguments = ArgumentsFor(netlist, text, out var digital);
                 var result = await ProcessRunner.RunAsync(
                     request.Installation.Executable,
-                    ["-b", "-r", Path.GetFileName(StepFile(step, ".raw")), "-o", Path.GetFileName(StepFile(step, ".log")), Path.GetFileName(StepFile(step, ".cir"))],
+                    arguments,
                     Folder.Path,
                     line =>
                     {
@@ -196,7 +202,7 @@ public sealed partial class NgspiceBackend
                         }
                     },
                     stop.Token).ConfigureAwait(false);
-                var text = NgspiceFiles.ReadText(StepFile(step, ".log"));
+                var logText = NgspiceFiles.ReadText(StepFile(step, ".log"));
                 if (result.TimedOut)
                 {
                     await TimeOutAsync().ConfigureAwait(false);
@@ -204,10 +210,10 @@ public sealed partial class NgspiceBackend
 
                 return new StepResult(
                     result.TimedOut || result.Cancelled ? StepStatus.Stopped
-                    : result.ExitCode == 0 && File.Exists(StepFile(step, ".raw")) && !LinesOf(text).Any(l => NgspiceLog.LevelOf(l) == LogLevel.Error) ? StepStatus.Succeeded
+                    : result.ExitCode == 0 && HasResults(netlist, [.. LinesOf(logText)], digital) ? StepStatus.Succeeded
                     : StepStatus.Failed,
                     result.ExitCode,
-                    text,
+                    logText,
                     output.ToString());
             }
 
@@ -220,7 +226,7 @@ public sealed partial class NgspiceBackend
 
         private string StepFile(int step, string extension) => Folder.File(string.Create(CultureInfo.InvariantCulture, $"{StepFilePrefix}{step + 1}{extension}"));
 
-        /// <summary>Makes one raw file and one log of those of the steps.</summary>
+        /// <summary>Makes one raw file, one of the digital signals and one log of those of the steps.</summary>
         private void Collect(NgspiceSteps steps, IReadOnlyDictionary<int, StepResult> results, List<int> succeeded, string raw, string log)
         {
             if (succeeded.Count > 0)
@@ -235,6 +241,22 @@ public sealed partial class NgspiceBackend
 
                     // Now, so that they do not take the space twice.
                     NgspiceFiles.Delete(StepFile(step, ".raw"));
+                }
+            }
+
+            var withDigital = succeeded.Where(s => File.Exists(StepFile(s, DigitalExtension))).ToList();
+            if (withDigital.Count > 0)
+            {
+                using var all = new FileStream(Folder.File(DigitalFileName), FileMode.Create, FileAccess.Write);
+                foreach (var step in withDigital)
+                {
+                    all.Write(Encoding.ASCII.GetBytes(NgspiceDigital.HeaderOf(step)));
+                    using (var one = new FileStream(StepFile(step, DigitalExtension), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    {
+                        one.CopyTo(all);
+                    }
+
+                    NgspiceFiles.Delete(StepFile(step, DigitalExtension));
                 }
             }
 
@@ -256,6 +278,8 @@ public sealed partial class NgspiceBackend
             {
                 NgspiceFiles.Delete(StepFile(step, ".raw"));
                 NgspiceFiles.Delete(StepFile(step, ".log"));
+                NgspiceFiles.Delete(StepFile(step, DigitalExtension));
+                NgspiceFiles.Delete(StepFile(step, Path.GetExtension(CommandFileName)));
                 if (results.GetValueOrDefault(step)?.Status != StepStatus.Failed)
                 {
                     NgspiceFiles.Delete(StepFile(step, ".cir"));
@@ -275,7 +299,7 @@ public sealed partial class NgspiceBackend
         {
             var reason = failed.Select(s => results[s].Log).OfType<string>()
                 .SelectMany(l => NgspiceLog.Diagnostics(l, NetlistFileName, request.Netlist.SourceMap, succeeded: false))
-                .FirstOrDefault(d => d.IsError)?.Message ?? $"ngspice exited with code {results[failed[0]].ExitCode} and wrote no results.";
+                .FirstOrDefault(d => d.IsError)?.Message ?? WithoutResults(results[failed[0]].ExitCode);
             return failed.Count == steps.Count ? reason
                 : string.Create(CultureInfo.InvariantCulture, $"{failed.Count} of {steps.Count} steps failed, {Listed(steps, failed)}. {reason}");
         }

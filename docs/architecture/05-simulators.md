@@ -77,6 +77,14 @@ into a progress fraction.
 - **Errors** in the log are put on the parts they name (`NgspiceLog`).
 - **Code models:** function blocks need `analog.cm` and logic parts also `digital.cm`, which ngspice loads when it starts. When an installation
   lacks them, a run with such a part says so. Other circuits run without it.
+- **Digital nets:** ngspice leaves them out of the raw file. It can write them to a VCD file when the run is over, but only by a
+  command (`eprvcd`). So a circuit with digital nets is run by a command file that Melange writes, `netlist.control`: it loads the netlist, runs
+  it and writes `netlist.vcd`, 93 signals at a time (`NgspiceCommands`). Circuits without digital nets run as before.
+  - Commands in the user's text and in models are still refused, and the names that go into the file are checked.
+  - ngspice ends such a run with code 0 also when the circuit failed. So a run counts as successful when the log has no error and ends with a line of
+    Melange's, and the results are there.
+  - The times in the file are rounded to about a thousandth of the time step.
+  - Only an operating point, a DC sweep and a transient have digital signals. Saving or measuring one in another analysis gives a warning.
 - **Steps:** every step of a sweep or tolerance run is a run of ngspice, with up to eight at a time. Their results are joined in one raw
   file and one log. The timeout and cancelling are for all of them together. When a step fails, the run counts as failed and
   names the step, but the others are kept, and so is the netlist of the step (`netlist.step3.cir`).

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Melange.Results;
 using Melange.Results.Decimation;
+using Melange.Results.Digital;
 using Melange.Results.Measurements;
 using Melange.Results.Spectra;
 using Melange.Simulation;
@@ -20,10 +21,10 @@ internal sealed class ResultTools(ToolContext context)
     private const string RunHelp = "The run, as get_run_status names it; the newest when left out.";
     private const string PlotHelp = "The plot, when the run has several; the first when left out.";
     private const string StepHelp = "The number of the step, from 1, of a run with sweeps.";
-    private const string SignalHelp = "Signals such as V(out) or I(R1), or formulas such as V(out)/V(in).";
+    private const string SignalHelp = "Signals such as V(out), I(R1) or the digital D(clk), or formulas such as V(out)/V(in).";
 
     [McpServerTool(Name = "list_vectors", Title = "List result vectors", ReadOnly = true, OpenWorld = false)]
-    [Description("What a run's results have: plots with their axis, steps and vectors, and the values of the profile's measurements. For an operating point or a transfer function, also the values.")]
+    [Description("What a run's results have: plots with their axis, steps, vectors and digital signals, and the values of the profile's measurements. For an operating point or a transfer function, also the values.")]
     public string ListVectors(
         [Description(RunHelp)] string? run = null,
         [Description("Only vectors whose name contains this.")] string? filter = null)
@@ -50,7 +51,7 @@ internal sealed class ResultTools(ToolContext context)
             Run = RunTracker.NameOf(results.Run),
             Signals = Signals(signals).SelectMany(s => results.Quantities(results.Signal(s))).SelectMany(q => steps.Shown.Select(s =>
             {
-                var stats = SignalStatistics.Measure(q.Samples, s, from, to);
+                var stats = SignalStatistics.Measure(q.Samples, q.Steps[s.Index], from, to);
                 return new
                 {
                     Signal = q.Name,
@@ -107,7 +108,7 @@ internal sealed class ResultTools(ToolContext context)
         for (var i = 0; i < count; i++)
         {
             var x = At(i);
-            rows.Add([x, .. columns.SelectMany(c => envelope ? Around(c.Samples, i) : [TraceLookup.ValueAt(c.Samples, range.Start, range.Count, x)])]);
+            rows.Add([x, .. columns.SelectMany(c => envelope ? Around(c, i) : [c.ValueAt(range, x)])]);
             if (low == high)
             {
                 break;
@@ -128,9 +129,9 @@ internal sealed class ResultTools(ToolContext context)
             return t == 0 ? low : t == 1 ? high : logarithmic ? low * Math.Pow(high / low, t) : low + (t * (high - low));
         }
 
-        IEnumerable<double?> Around(TraceSamples samples, int i)
+        IEnumerable<double?> Around(Quantity quantity, int i)
         {
-            var stats = SignalStatistics.Measure(samples, range, At(i - 0.5), At(i + 0.5));
+            var stats = SignalStatistics.Measure(quantity.Samples, quantity.Steps[range.Index], At(i - 0.5), At(i + 0.5));
             return [stats?.Min, stats?.Max];
         }
     }
@@ -162,7 +163,7 @@ internal sealed class ResultTools(ToolContext context)
             {
                 Step = results.NameOf(s),
                 At = x,
-                Values = quantities.Select(q => new { Name = quantities.Count > 1 ? q.Name : null, Value = TraceLookup.ValueAt(q.Samples, s.Start, s.Count, x), q.Unit }),
+                Values = quantities.Select(q => new { Name = quantities.Count > 1 ? q.Name : null, Value = q.ValueAt(s, x), q.Unit }),
             })),
             steps.Note,
         });
@@ -173,13 +174,14 @@ internal sealed class ResultTools(ToolContext context)
         Measures a signal, for each step:
         frequency_response: -3 dB cutoffs, unity gain, phase and gain margin of an AC result;
         crossings: where the signal crosses a level;
+        changes: the state of a digital signal such as D(clk) at the start, and its first changes: 0, 1, x for unknown, z for high impedance;
         distortion: fundamental, harmonics and THD of a transient result;
         noise: the total noise of a noise result and the parts that add most to it (needs no signal).
         """)]
     public string Measure(
-        [Description("frequency_response, crossings, distortion or noise.")] string what,
+        [Description("frequency_response, crossings, changes, distortion or noise.")] string what,
         [Description("The signal, such as V(out), or a formula, such as V(out)/V(in).")] string? signal = null,
-        [Description("The level, for crossings; for an AC signal in dB.")] double? level = null,
+        [Description("The level, for crossings; for an AC signal in dB, and not needed for a digital one.")] double? level = null,
         [Description("The fundamental in Hz, for distortion; found in the signal when left out.")] double? fundamental = null,
         [Description(StepHelp)] int? step = null,
         [Description(RunHelp)] string? run = null,
@@ -192,9 +194,10 @@ internal sealed class ResultTools(ToolContext context)
         {
             "frequency_response" => Response(),
             "crossings" => Crossings(),
+            "changes" => Changes(),
             "distortion" => Distorted(),
             "noise" => Noise(),
-            _ => throw new ToolException($"'{what}' is not a measurement. Use frequency_response, crossings, distortion or noise."),
+            _ => throw new ToolException($"'{what}' is not a measurement. Use frequency_response, crossings, changes, distortion or noise."),
         };
         return AgentJson.Write(new { Run = RunTracker.NameOf(results.Run), Measured = what, Signal = signal, Results = measured, steps.Note });
 
@@ -223,12 +226,28 @@ internal sealed class ResultTools(ToolContext context)
 
         IEnumerable<object> Crossings()
         {
-            var at = level ?? throw new ToolException("Say which level the signal has to cross.");
-            var samples = results.Quantities(Signal())[0].Samples;
+            var vector = Signal();
+            var at = level ?? (vector.Kind == VectorKind.Digital ? 0.5 : throw new ToolException("Say which level the signal has to cross."));
+            var quantity = results.Quantities(vector)[0];
             return steps.Shown.Select(s =>
             {
-                var (found, total) = CrossingsOf(samples, s, at);
+                var (found, total) = CrossingsOf(quantity.Samples, quantity.Steps[s.Index], at);
                 return new { Step = results.NameOf(s), Count = total, Crossings = found.Select(c => new { At = c.X, Edge = c.Rises ? "rise" : "fall" }) };
+            });
+        }
+
+        IEnumerable<object> Changes()
+        {
+            var digital = Signal().Storage as DigitalStorage ?? throw new ToolException("That is not a digital signal. list_vectors has those there are, such as D(clk).");
+            return steps.Shown.Select(s =>
+            {
+                var wave = digital.Signal.Runs[s.Index];
+                return new
+                {
+                    Step = results.NameOf(s),
+                    Count = Math.Max(wave.Count - 1, 0),
+                    Changes = Enumerable.Range(0, Math.Min(wave.Count, MaxCrossings)).Select(i => new { At = wave.Times[i], State = wave.States[i].ToText() }),
+                };
             });
         }
 
@@ -274,7 +293,7 @@ internal sealed class ResultTools(ToolContext context)
             Run = RunTracker.NameOf(info),
             Plots = dataset.Plots.Select(p =>
             {
-                var vectors = p.Vectors.Where(v => string.IsNullOrWhiteSpace(filter) || v.Name.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+                var vectors = p.Vectors.Concat(p.Digital.Select(d => p.Find(d.Name)!)).Where(v => string.IsNullOrWhiteSpace(filter) || v.Name.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
                 return new
                 {
                     p.Name,
@@ -305,6 +324,7 @@ internal sealed class ResultTools(ToolContext context)
     /// <summary>The one value of a vector without an axis.</summary>
     private static object Single(ResultVector vector) => vector.Length == 0 ? "no value"
         : vector.IsComplex ? new { vector.GetComplex(0).Magnitude, PhaseDegrees = vector.GetComplex(0).Phase * 180 / Math.PI, vector.Unit }
+        : vector.Storage is DigitalStorage digital && double.IsNaN(vector[0]) ? digital.StateAt(0)?.ToText() ?? "no value"
         : new { Value = vector[0], vector.Unit };
 
     private static string[] Signals(string[] signals) => signals is { Length: > 0 and <= MaxSignals } ? signals : throw new ToolException($"Give one to {MaxSignals} signals, such as V(out).");
