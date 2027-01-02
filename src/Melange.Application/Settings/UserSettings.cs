@@ -66,6 +66,9 @@ public sealed class UserSettings
     /// <summary>Verilator, for blocks written in Verilog, when it is not where Melange looks for it; null to find it.</summary>
     public string? VerilatorExecutable { get; set; }
 
+    /// <summary>GHDL, for blocks written in VHDL, when it is not where Melange looks for it; null to find it.</summary>
+    public string? GhdlExecutable { get; set; }
+
     /// <summary>SPICE model files, and folders of them, whose parts are in the library.</summary>
     public List<string> ModelLibraries { get; set; } = [];
 

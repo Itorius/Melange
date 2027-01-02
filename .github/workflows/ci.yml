@@ -143,11 +143,11 @@ jobs:
       - name: Build
         run: dotnet build Melange.slnx --no-restore --configuration Release
 
-      - name: Install ngspice and Verilator from Ubuntu
+      - name: Install ngspice, Verilator and GHDL from Ubuntu
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes ngspice verilator
+          sudo apt-get install --yes ngspice verilator ghdl
 
       # The version Melange offers in its settings, downloaded and unpacked by the same code.
       - name: Install ngspice with Melange
@@ -184,6 +184,18 @@ jobs:
           dotnet test --solution Melange.slnx --no-build --configuration Release \
             --results-directory TestResults \
             --filter-trait "Installs=verilator" \
+            --fail-skips on \
+            --report-xunit-trx
+
+      - name: Install GHDL with Melange
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          MELANGE_INSTALL_GHDL: 1
+        run: |
+          dotnet test --solution Melange.slnx --no-build --configuration Release \
+            --results-directory TestResults \
+            --filter-trait "Installs=ghdl" \
             --fail-skips on \
             --report-xunit-trx
 

@@ -83,6 +83,7 @@
                 <views:SimulatorSettingsView x:Name="OpenVafSettings" DataContext="{Binding OpenVaf}" />
                 <views:SimulatorSettingsView x:Name="CppSettings" DataContext="{Binding Cpp}" />
                 <views:SimulatorSettingsView x:Name="VerilatorSettings" DataContext="{Binding Verilator}" />
+                <views:SimulatorSettingsView x:Name="GhdlSettings" DataContext="{Binding Ghdl}" />
                 <StackPanel Margin="130,0,0,0" Spacing="8">
                   <CheckBox x:Name="PlotDuringRunsBox" IsChecked="{Binding PlotDuringRuns}" Content="Plot results while a simulation runs" />
                   <WrapPanel IsEnabled="{Binding PlotDuringRuns}">

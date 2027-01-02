@@ -33,6 +33,9 @@ public sealed record SimulatorDownload(
     /// <summary>Who made the files, when that is not the vendor; null when it is.</summary>
     public string? BuiltBy { get; init; }
 
+    /// <summary>The name of its licence, when the archive does not have it; null when it does.</summary>
+    public string? Licence { get; init; }
+
     /// <summary>Another host that the vendor's address leads to, where the site keeps its files; null when it has none.</summary>
     public string? FileDomain { get; init; }
 
