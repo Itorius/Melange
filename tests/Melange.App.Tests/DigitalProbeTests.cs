@@ -67,6 +67,37 @@ public sealed class DigitalProbeTests
     });
 
     [Fact]
+    public Task A_net_of_a_bus_is_digital_next_to_resistors_as_long_as_it_has_logic() => Headless.RunAsync(async () =>
+    {
+        // The bits of the counter go to the resistors of the converter, so to the simulator they are voltages.
+        var window = await OpenAsync("decade-counter");
+        var (editor, top) = (window.Editor, window.Editor.Sheet!);
+        window.Named<SchematicCanvas>("Canvas").Focus();
+        window.KeyPressQwerty(PhysicalKey.B, RawInputModifiers.None);
+        Assert.Equal(ProbeTarget.Digital, PointAt(window, 272, 80));
+        Assert.Equal(ProbeTarget.Digital, PointAt(window, 304, 64));
+        Assert.Equal(ProbeTarget.Voltage, PointAt(window, 640, 0));
+        Assert.All(top.Taps, t => Assert.Equal(ProbeTarget.Digital, editor.Signals.ProbeTargetOf(t.Id)));
+
+        // The same nets inside both blocks; the steps of the ladder are voltages.
+        foreach (var name in new[] { "X1", "X2" })
+        {
+            editor.ShowSheet(top.Id);
+            Assert.True(editor.OpenBlock(top.Components.Single(c => c.Designator == name).Id));
+            Assert.All(editor.Sheet!.Taps, t => Assert.Equal(ProbeTarget.Digital, editor.Signals.ProbeTargetOf(t.Id)));
+        }
+
+        Assert.Null(editor.Signals.ProbeTargetOf(editor.Sheet!.Wires.Single(w => w.B == new GridPoint(576, 0)).Id));
+
+        // Without the counter and the gate, only the resistors are left on the bus.
+        editor.ShowSheet(top.Id);
+        editor.Apply(new RemoveObjects(top.Id, [.. top.Components.Where(c => c.Designator is "X1" or "A1").Select(c => c.Id)]));
+        window.Settle();
+        Assert.All(top.Taps, t => Assert.Null(editor.Signals.ProbeTargetOf(t.Id)));
+        window.Close();
+    });
+
+    [Fact]
     public Task A_block_is_digital_when_all_of_its_nets_are() => Headless.RunAsync(() =>
     {
         var window = new MainWindow { Width = 1280, Height = 800 };

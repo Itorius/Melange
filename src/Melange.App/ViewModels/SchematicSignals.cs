@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using Melange.Analysis;
 using Melange.Application.Optimization;
@@ -47,6 +48,7 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
     private Dictionary<ObjectId, NetlistElement> _elements = [];
     private LogicNets? _logic;
     private HashSet<string> _digitalNodes = [];
+    private HashSet<string> _nodesWithLogic = [];
     private IReadOnlyList<string>? _adjustable;
     private IReadOnlyList<string> _digital = [];
 
@@ -99,7 +101,8 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
 
     /// <summary>
     /// What a probe shows of something on the shown sheet where digital nets and parts make a difference; null where it is an ordinary
-    /// voltage or current. A net between logic parts is digital with every simulator, also with one that has a voltage for it.
+    /// voltage or current. A net between logic parts is digital with every simulator, also with one that has a voltage for it. So is a
+    /// net of a bus with a logic part on it, whatever else is there: a converter's resistors do not make a bit of a number a voltage.
     /// </summary>
     public ProbeTarget? ProbeTargetOf(ObjectId id)
     {
@@ -107,10 +110,17 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
         {
             case Wire or NetLabel or Port or BusTap when editor.Checks?.Connectivity is { } connectivity:
                 // A bus is plotted as a number, in a lane like those of digital nets.
-                return connectivity.BusOf(id) is not null
-                    || (connectivity.NetAt(id) is { IsGround: false } net && Update().NodeOf(editor.Path, net.Key) is { } node && _digitalNodes.Contains(node.Node))
+                if (connectivity.BusOf(id) is not null)
+                {
+                    return ProbeTarget.Digital;
+                }
+
+                return connectivity.NetAt(id) is { IsGround: false } net && Update().NodeOf(editor.Path, net.Key) is { } node
+                    && (_digitalNodes.Contains(node.Node) || (_nodesWithLogic.Contains(node.Node) && IsOfBus(net.Objects)))
                     ? ProbeTarget.Digital
                     : null;
+
+                bool IsOfBus(ImmutableArray<ObjectId> objects) => objects.Any(o => editor.Sheet.Find(o) is BusTap || connectivity.BusOf(o) is not null);
             case ComponentInstance when IsDigitalPart(id):
                 return ProbeTarget.Nothing;
             default:
@@ -190,6 +200,7 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
             _map = document.SourceMap;
             _logic = new LogicNets(document);
             _digitalNodes = _logic.Nets.Select(n => n.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            _nodesWithLogic = _logic.PathsWithLogic.ToHashSet(StringComparer.OrdinalIgnoreCase);
             _digital = now.Id != NgspiceDialect.DialectId ? [] : [.. _logic.Nets.Select(n => _map.NodeOf(n.Path)?.DisplayName).OfType<string>()];
             _elements = document.Elements.Concat(document.Subcircuits.SelectMany(s => s.Elements)).DistinctBy(e => e.Origin.Object).ToDictionary(e => e.Origin.Object);
         }

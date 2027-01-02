@@ -158,8 +158,8 @@ another one lists already.
   tree (and the menu) compares in one plot or deletes together.
 - **Parts strip** (`SchematicEditorView`): the tools, the basic parts, the ICs of the installed library, and More, which
   opens the Library.
-- **Pointers for probing** (`ProbeTarget`): a red voltage probe over a wire, a blue one with a pulse over a digital net or
-  a bus, a clamp over a part, a dimmed probe where there is nothing to plot, as over a logic part; also while Alt is held in the select tool.
+- **Pointers for probing** (`ProbeTarget`): a red voltage probe over a wire, a blue one with a pulse over a digital net, a bus or
+  a net of a bus with a logic part on it, a clamp over a part, a dimmed probe where there is nothing to plot, as over a logic part; also while Alt is held in the select tool.
 - **Simulation setup:** the tabs Analysis, Repeat (sweeps and tolerances) and Measure under a line that says what will
   run (`SimulationPaneViewModel.SummaryOf`).
 - **Fields that name signals** (`FieldViewModel.Signal`) suggest the names of the schematic while typing

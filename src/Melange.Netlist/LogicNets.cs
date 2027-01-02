@@ -18,6 +18,7 @@ public sealed class LogicNets
     private readonly HashSet<string> _global;
     private readonly Dictionary<Node, Node> _parents = [];
     private readonly Dictionary<Node, Group> _digital = [];
+    private readonly HashSet<Node> _withLogic = [];
     private readonly Dictionary<Node, List<NetlistElement>> _drivers = [];
     private readonly Dictionary<Node, List<NetlistElement>> _inputs = [];
     private readonly Dictionary<ObjectId, ObjectId?> _scopes = [];
@@ -74,6 +75,7 @@ public sealed class LogicNets
         }
 
         var groups = _parents.Keys.Concat(logic).Concat(analog).Distinct().GroupBy(Root).ToList();
+        _withLogic.UnionWith(groups.Where(g => g.Any(logic.Contains)).SelectMany(g => g));
         foreach (var nodes in groups.Where(g => g.Any(logic.Contains) && !g.Any(analog.Contains)))
         {
             var drivers = nodes.Where(_drivers.ContainsKey).SelectMany(n => _drivers[n]).ToList();
@@ -134,6 +136,12 @@ public sealed class LogicNets
 
     private IReadOnlyList<(string Path, double HighLevel)>? _nets;
 
+    /// <summary>
+    /// The paths of every net with a pin of a logic part, also of those that are voltages because something else is on them too.
+    /// Named as in <see cref="Nets"/>.
+    /// </summary>
+    public IEnumerable<string> PathsWithLogic => WithLogicIn(null, "");
+
     /// <summary>The node of a digital net by its path: <c>X1:melange_d_clk</c>.</summary>
     public static string NodeOf(string path)
     {
@@ -146,6 +154,13 @@ public sealed class LogicNets
             .Select(d => (prefix + d.Key.Name, d.Value.HighLevel!.Value))
             .Concat(Scopes().First(s => s.Sheet == sheet).Elements.Where(e => e.BlockSheet is not null)
                 .SelectMany(e => NetsIn(e.BlockSheet, prefix + e.Name + SourceMap.PathSeparator)));
+
+    private IEnumerable<string> WithLogicIn(ObjectId? sheet, string prefix)
+    {
+        var elements = Scopes().First(s => s.Sheet == sheet).Elements;
+        return elements.SelectMany(e => e.Nodes).Distinct(StringComparer.OrdinalIgnoreCase).Select(n => new Node(sheet, n)).Where(n => !IsPort(n) && _withLogic.Contains(n)).Select(n => prefix + n.Name)
+            .Concat(elements.Where(e => e.BlockSheet is not null).SelectMany(e => WithLogicIn(e.BlockSheet, prefix + e.Name + SourceMap.PathSeparator)));
+    }
 
     private IEnumerable<(ObjectId? Sheet, ImmutableArray<NetlistElement> Elements)> Scopes() =>
         _document.Subcircuits.Select(s => ((ObjectId?)s.Sheet, s.Elements)).Prepend((null, _document.Elements));
