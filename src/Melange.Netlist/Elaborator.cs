@@ -241,8 +241,14 @@ public sealed class Elaborator(IComponentCatalog catalog)
                 var isResult = (definition.Pins[pin].IsOutput || (FunctionBlocks.IsBlock(definition) && pin == definition.Pins.Length - 1)) && net.NameSource != NetNameSource.Auto;
                 if (definition.Kind == ComponentKind.Element && !net.IsGround && net.Pins.Length == 1 && !isResult && !net.Objects.Any(atPort.Contains))
                 {
+                    var bus = definition.LooseBus(pin, i => _connectivity.NetOf(component.Id, i)?.Pins.Length == 1);
+                    if (bus is { Place: > 0 })
+                    {
+                        continue; // one line for a bus
+                    }
+
                     _diagnostics.Add(Diagnostic.Warning(NetlistCodes.UnconnectedPin,
-                        $"Pin {definition.Pins[pin].Name} of {component.Designator} is not connected.").For(component.Id));
+                        $"Pin {bus?.Name.ToString() ?? definition.Pins[pin].Name} of {component.Designator} is not connected.").For(component.Id));
                 }
             }
 
@@ -341,11 +347,16 @@ public sealed class Elaborator(IComponentCatalog catalog)
             foreach (var pin in BlockPins.Of(sheet))
             {
                 var port = sheet.Ports.First(p => string.Equals(p.Name, pin.Name, StringComparison.OrdinalIgnoreCase));
-                var net = _connectivity.NetsOf(port.Id)[0];
-                var node = net.Sheet is not null && listed.Add(net.Key)
-                    ? _nodeNames[net.Key]
-                    : SpiceNames.MakeUnique("port_" + SpiceNames.Sanitize(pin.Name), used);
-                ports.Add(new BlockPort(pin.Name, node, net));
+                var nets = BusName.TryParse(pin.Name, out var bus) && _connectivity.BusOf(port.Id) is { } inside
+                    ? bus.Nets.Zip(inside.Nets)
+                    : [(pin.Name, _connectivity.NetsOf(port.Id)[0])];
+                foreach (var (name, net) in nets)
+                {
+                    var node = net.Sheet is not null && listed.Add(net.Key)
+                        ? _nodeNames[net.Key]
+                        : SpiceNames.MakeUnique("port_" + SpiceNames.Sanitize(name), used);
+                    ports.Add(new BlockPort(name, node, net));
+                }
             }
 
             return ports.ToImmutable();
@@ -375,6 +386,7 @@ public sealed class Elaborator(IComponentCatalog catalog)
 
         private Dictionary<NetKey, string> AssignNodeNames()
         {
+            var renamedBuses = new HashSet<(ObjectId?, string)>();
             var names = new Dictionary<NetKey, string>();
             var scopes = new Dictionary<ObjectId, HashSet<string>>();
             var global = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "0" };
@@ -402,8 +414,17 @@ public sealed class Elaborator(IComponentCatalog catalog)
                 var node = SpiceNames.MakeUnique(isNodeName(net.Name) ? net.Name : SpiceNames.Sanitize(net.Name), used);
                 if (!string.Equals(node, net.Name, StringComparison.Ordinal) && net.NameSource != NetNameSource.Auto)
                 {
-                    _diagnostics.Add(Diagnostic.Info(NetlistCodes.RenamedNode, $"Net {net.Name} is called {node} in the netlist.")
-                        .For([.. net.Objects]));
+                    // One line for a bus.
+                    if (!BusName.TryParseNet(net.Name, out var bus, out _))
+                    {
+                        _diagnostics.Add(Diagnostic.Info(NetlistCodes.RenamedNode, $"Net {net.Name} is called {node} in the netlist.")
+                            .For([.. net.Objects]));
+                    }
+                    else if (renamedBuses.Add((net.Sheet, bus.ToUpperInvariant())))
+                    {
+                        _diagnostics.Add(Diagnostic.Info(NetlistCodes.RenamedNode, $"Net {net.Name} is called {node} in the netlist, and other nets of a bus {bus} likewise.")
+                            .For([.. net.Objects]));
+                    }
                 }
 
                 names[net.Key] = node;

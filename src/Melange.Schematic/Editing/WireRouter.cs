@@ -35,6 +35,7 @@ public static class WireRouter
         var points = sheet.Components.SelectMany(c => PinsOf(c, pins))
             .Concat(sheet.Labels.Select(l => l.Anchor))
             .Concat(sheet.Ports.Select(p => p.Anchor))
+            .Concat(sheet.Taps.SelectMany(t => new[] { t.BusEnd, t.NetEnd }))
             .Concat(wires.SelectMany(w => new[] { w.A, w.B }))
             .ToHashSet();
         var start = Joined(from, wires);

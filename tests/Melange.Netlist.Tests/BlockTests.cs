@@ -431,4 +431,74 @@ public class BlockTests
         top.Directive(".save V(a)");
         Assert.Equal([".save V(a)"], Saves(Circuit.Document(top, filter), Circuit.Tran));
     }
+
+    /// <summary>A sheet with a divider from each net of in[1:0] to the one of out[1:0].</summary>
+    private static Circuit Pair()
+    {
+        var c = new Circuit("Pair");
+        c.Port("in[1:0]", 0, 0);
+        c.Wire(0, 0, 400, 0);
+        c.Port("out[1:0]", 0, 300, PortDirection.Output);
+        c.Wire(0, 300, 400, 300);
+        for (var i = 0; i < 2; i++)
+        {
+            c.Add(new BusTap(ObjectId.NewId(), new GridPoint(100 * (i + 1), 0), new GridPoint((100 * (i + 1)) + 16, 16), $"{i}"));
+            c.Part("resistor", $"R{i}", (100 * (i + 1)) + 16, 16, ("value", $"{i + 1}k"));
+            c.Label($"out[{i}]", (100 * (i + 1)) + 16, 80);
+        }
+
+        return c;
+    }
+
+    [Fact]
+    public void A_port_that_is_a_bus_has_a_node_for_each_net()
+    {
+        var pair = Pair();
+        var top = Driven();
+        top.Block(pair.Sheet, "X1", 200, 0);
+        top.Label("b[1:0]", 200, 0);
+        top.Label("c[0:1]", 360, 0); // joined by place: c[0] is out[1]
+        top.Part("resistor", "R8", 0, 200, ("value", "1"));
+        top.Label("a", 0, 200);
+        top.Label("b[1]", 0, 264);
+        top.Part("resistor", "R9", 100, 200, ("value", "1"));
+        top.Label("a", 100, 200);
+        top.Label("b[0]", 100, 264);
+        Load(top, "R1", 500, 0);
+        top.Label("c[0]", 500, 0);
+        Load(top, "R2", 600, 0);
+        top.Label("c[1]", 600, 0);
+
+        var result = Elaborate(top, pair);
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity > DiagnosticSeverity.Info);
+        var ltspice = new LTspiceDialect();
+        Golden.Verify("block-bus", "ltspice.net", ltspice.Write(new Elaborator(ComponentCatalog.Basic).Elaborate(Circuit.Document(top, pair), Circuit.Tran, "Blocks", ltspice).Document).Text);
+        Golden.Verify("block-bus", "ngspice.cir", new NgspiceDialect().Write(result.Document).Text);
+        Assert.Equal(["in[1:0]", "out[1:0]"], new BlockCatalog(ComponentCatalog.Basic, Circuit.Document(top, pair)).FindSymbol(ComponentRef.ForSheet(pair.Sheet.Id).ToString())!.Pins.Select(p => p.Name));
+    }
+
+    [Fact]
+    public void A_bus_of_another_width_at_a_block_is_an_error()
+    {
+        var pair = Pair();
+        var top = Driven();
+        var block = top.Block(pair.Sheet, "X1", 200, 0);
+        top.Label("b[3:0]", 200, 0);
+
+        var problem = Assert.Single(Check(top, pair), d => d.Objects.Contains(block.Id));
+        Assert.Equal("Pin in[1:0] of X1 has 2 nets, but the bus b[3:0] there has 4.", problem.Message);
+        Assert.Equal([block.Id], problem.Objects);
+    }
+
+    [Fact]
+    public void A_bus_with_nothing_on_it_is_one_warning()
+    {
+        var pair = Pair();
+        var top = Driven();
+        var block = top.Block(pair.Sheet, "X1", 200, 0);
+
+        Assert.Equal(["X1 pin in[1:0] is not connected.", "X1 pin out[1:0] is not connected."], Check(top, pair).Where(d => d.Objects.Contains(block.Id)).Select(d => d.Message).Order(StringComparer.Ordinal));
+        Assert.Equal(["Pin in[1:0] of X1 is not connected.", "Pin out[1:0] of X1 is not connected."], Elaborate(top, pair).Diagnostics.Where(d => d.Objects.Contains(block.Id)).Select(d => d.Message));
+    }
 }

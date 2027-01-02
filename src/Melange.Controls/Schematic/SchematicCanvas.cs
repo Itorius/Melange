@@ -74,6 +74,7 @@ public sealed class SchematicCanvas : Control
     private readonly FrameStats _stats = new();
     private SpatialIndex? _index;
     private SheetMarkers _markers = SheetMarkers.Empty;
+    private SheetBuses _buses = SheetBuses.Empty;
     private PartStack _stack = PartStack.Empty;
     private SchematicTheme? _theme;
     private SheetView _view = SheetView.Default;
@@ -177,6 +178,9 @@ public sealed class SchematicCanvas : Control
 
     /// <summary>L.</summary>
     public NetLabelTool NetLabelTool { get; } = new();
+
+    /// <summary>U.</summary>
+    public BusTapTool BusTapTool { get; } = new();
 
     /// <summary>H.</summary>
     public PortTool PortTool { get; } = new();
@@ -387,7 +391,16 @@ public sealed class SchematicCanvas : Control
             switch (sheet.Objects[id])
             {
                 case Wire wire:
-                    wires.Add(new FrameWire(wire.A, wire.B, selected ? theme.Selection : lit ? theme.Highlight : theme.Wire));
+                    wires.Add(new FrameWire(wire.A, wire.B, selected ? theme.Selection : lit ? theme.Highlight : theme.Wire, _buses.IsBus(id)));
+                    break;
+                case BusTap tap:
+                    wires.Add(new FrameWire(tap.BusEnd, tap.NetEnd, selected ? theme.Selection : lit ? theme.Highlight : theme.Wire, tap.Nets?.Contains(':', StringComparison.Ordinal) == true));
+                    if (tap.Nets is not null)
+                    {
+                        var (beside, way) = SheetWords.PlaceOf(tap, sheet);
+                        texts.Add(new FrameText(beside, tap.Nets, way, false, SymbolText.DefaultSize, selected ? theme.Selection : lit ? theme.Highlight : theme.Label));
+                    }
+
                     break;
                 case ComponentInstance component:
                     AddComponent(component, selected, lit, theme, symbols, placeholders, texts, coveredPins);
@@ -602,6 +615,7 @@ public sealed class SchematicCanvas : Control
         {
             _index = null;
             _markers = SheetMarkers.Empty;
+            _buses = SheetBuses.Empty;
             _stack = PartStack.Empty;
             return;
         }
@@ -616,6 +630,7 @@ public sealed class SchematicCanvas : Control
         }
 
         _markers = SheetMarkers.Compute(sheet, _pins);
+        _buses = SheetBuses.Compute(sheet, _pins);
 
         // In drawing order, as the index gives what is visible: components under ports, older ones under newer.
         _stack = PartStack.Compute([.. sheet.Objects.Values
@@ -820,7 +835,7 @@ public sealed class SchematicCanvas : Control
         var hit = hits.Count > 0 ? Sheet?.Find(hits[0]) : null;
         return hit switch
         {
-            Wire or NetLabel or Port => ProbeTarget.Voltage,
+            Wire or NetLabel or Port or BusTap => ProbeTarget.Voltage,
             ComponentInstance part when Library?.Find(part.Definition.ToString())?.Kind != ComponentKind.Ground => ProbeTarget.Current,
             _ => ProbeTarget.Nothing,
         };
@@ -913,11 +928,12 @@ public sealed class SchematicCanvas : Control
         }
     }
 
-    /// <summary>The tool a single key switches to (W, L, H, P, T, S, and B to probe), as in KiCad and LTspice.</summary>
+    /// <summary>The tool a single key switches to (W, L, U, H, P, T, S, and B to probe), as in KiCad and LTspice.</summary>
     private SchematicTool? ToolForKey(Key key) => key switch
     {
         Key.W => WireTool,
         Key.L => NetLabelTool,
+        Key.U => BusTapTool,
         Key.H => PortTool,
         Key.P => GroundTool,
         Key.T => TextTool,
@@ -1063,7 +1079,7 @@ public sealed class SchematicCanvas : Control
 
     /// <summary>
     /// Pins from the symbols, for junction dots, unconnected-pin markers and tools; a component without a symbol
-    /// uses its definition's pins, so wires still connect to its placeholder.
+    /// uses its definition's pins, so wires still connect to its placeholder. So does a block, whose definition says which pins are buses.
     /// </summary>
     private sealed class SymbolPins(SchematicCanvas canvas) : IPinResolver
     {
@@ -1072,13 +1088,13 @@ public sealed class SchematicCanvas : Control
         public ResolvedPins? Resolve(ComponentInstance component)
         {
             var reference = component.Definition.ToString();
-            if (canvas.Library?.FindSymbol(reference) is { } symbol)
+            if (component.Definition.SheetId is null && canvas.Library?.FindSymbol(reference) is { } symbol)
             {
                 return _cache.GetValue(symbol, s => new ResolvedPins([.. s.Pins.Select(p => new ResolvedPin(p.Name, p.Position))]));
             }
 
             return canvas.Library?.Find(reference) is { } definition
-                ? new ResolvedPins([.. definition.Pins.Select(p => new ResolvedPin(p.Name, p.Position))])
+                ? new ResolvedPins([.. definition.Pins.Select(p => new ResolvedPin(p.Name, p.Position, p.Bus))])
                 : null;
         }
     }

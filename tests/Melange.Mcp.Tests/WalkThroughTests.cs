@@ -1,3 +1,8 @@
+using Melange.Application;
+using Melange.Core;
+using Melange.Core.Geometry;
+using Melange.Schematic;
+using Melange.Schematic.Editing;
 using Melange.Results;
 using ModelContextProtocol.Protocol;
 
@@ -136,5 +141,25 @@ public class WalkThroughTests
         Assert.False(project.GetProperty("unsavedChanges").GetBoolean());
         Assert.Equal(4, project.GetProperty("sheets")[0].GetProperty("parts").GetInt32());
         Assert.Equal("Bode", project.GetProperty("profiles")[0].GetString());
+    }
+
+    [Fact]
+    public async Task A_pin_that_is_a_bus_is_one_pin()
+    {
+        await using var agent = await Agent.StartAsync();
+        var inner = new Sheet(ObjectId.NewId(), "Inner");
+        SheetObject[] ports = [new Port(ObjectId.NewId(), GridPoint.Origin, "in[1:0]", PortDirection.Input), new Port(ObjectId.NewId(), new GridPoint(0, 64), "en", PortDirection.Input)];
+        var main = agent.Session.Schematic.Sheets[0].Id;
+        ComponentInstance Block(string name, int y) => new(ObjectId.NewId(), ComponentRef.ForSheet(inner.Id), name, new GridPoint(0, y));
+        agent.Session.Execute(new SchematicChange(new CompositeEdit("Add sheet", [new AddSheet(inner), new AddObjects(inner.Id, [.. ports])])));
+        agent.Session.Execute(new SchematicChange(new AddObjects(main, [Block("X1", 0), Block("X2", 320)])));
+
+        Assert.Contains("one has 2 nets and the other 1 net", await agent.Fails("connect_pins", new { pins = new[] { "X1.in[1:0]", "X2.en" } }), StringComparison.Ordinal);
+        await agent.Call("connect_pins", new { pins = new[] { "X1.in[1:0]", "X2.in[1:0]" } });
+        await agent.Call("add_net_label", new { pin = "X1.in[1:0]", name = "D[1:0]" });
+
+        var pin = (await agent.Call("get_sheet", new { sheet = "Main" })).GetProperty("parts").EnumerateArray().Single(p => p.GetProperty("name").GetString() == "X2").GetProperty("pins")[0];
+        Assert.Equal("in[1:0]", pin.GetProperty("name").GetString());
+        Assert.Equal(["D[1]", "D[0]"], pin.GetProperty("nets").EnumerateArray().Select(n => n.GetString()));
     }
 }

@@ -79,6 +79,7 @@ Design notes:
 - **Wires find their own way.** `connect_pins` takes pins such as `R1.2` and `U1.out`. `WireRouter` finds a path
   around parts that never touches another net, and says so when there is none, so that an agent can use
   labels instead. Every connection is checked against the net list before the edit is made.
+- **A pin that is a bus is one pin**, `X1.D[7:0]`, with its nets in order. `connect_pins` joins it to another with as many nets.
 - **Complex values are dB and degrees**, as on the plot.
 - **Bounded outputs.** Result tools never return raw million-point vectors; they
   return stats, decimated samples (reusing the min/max engine from

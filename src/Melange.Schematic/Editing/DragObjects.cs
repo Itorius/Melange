@@ -9,7 +9,8 @@ namespace Melange.Schematic.Editing;
 /// Moves objects by an offset while the wires attached to them stay attached: a wire end that sits on a moved
 /// pin or wire end follows it, and a straight wire gets a bend so that it stays horizontal or vertical. A label
 /// takes the loose end of a wire along, but never pulls a wire off a part, a port or another wire: there only the
-/// label moves. Labels that are not dragged stay on the wire or pin they name when it moves.
+/// label moves. Labels that are not dragged stay on the wire or pin they name when it moves, and taps on their bus, with the
+/// wires at their other end.
 /// Plan one with <see cref="Plan"/>; the edit itself stores the result so that redo gives the same wires.
 /// </summary>
 /// <param name="SheetId">The sheet the objects are on.</param>
@@ -52,6 +53,17 @@ public sealed record DragObjects(
             return new DragObjects(sheet.Id, moved, delta, stretched.ToImmutable(), added.ToImmutable());
         }
 
+        // Taps go along with the whole stretch of bus they are on.
+        foreach (var tap in sheet.Taps.Where(t => !movedSet.Contains(t.Id)).ToList())
+        {
+            var on = sheet.Wires.Where(w => w.Segment.Contains(tap.BusEnd)).ToList();
+            if (on.Count > 0 && on.TrueForAll(w => movedSet.Contains(w.Id)))
+            {
+                moved = moved.Add(tap.Id);
+                movedSet.Add(tap.Id);
+            }
+        }
+
         var anchors = new HashSet<GridPoint>();
         var labels = new List<GridPoint>();
         foreach (var id in moved)
@@ -70,6 +82,9 @@ public sealed record DragObjects(
                     break;
                 case Port port:
                     anchors.Add(port.Anchor);
+                    break;
+                case BusTap tap:
+                    anchors.Add(tap.NetEnd); // the bus stays where it is
                     break;
             }
         }

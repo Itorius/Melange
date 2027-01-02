@@ -29,7 +29,7 @@
   {
     "Name": "add_net_label",
     "Title": "Add net label",
-    "Description": "Names the net at a pin. Pins with the same label are connected without a wire; the name 0 or GND is ground. Label the nets you want to find in the results, such as out for V(out).",
+    "Description": "Names the net at a pin. Pins with the same label are connected without a wire; the name 0 or GND is ground. Label the nets you want to find in the results, such as out for V(out). A name such as D[7:0] is a bus of eight nets, for a pin that is a bus; D[3] is one of its nets.",
     "InputSchema": {
       "type": "object",
       "properties": {
@@ -357,7 +357,7 @@
   {
     "Name": "get_sheet",
     "Title": "Get sheet",
-    "Description": "What is on a sheet: parts with their values, positions and pins (each with the net it is on), net labels, ports, the sheet's parameters, couplings between inductors, SPICE directives and texts. Positions are in grid units; one grid step is 16 and y goes down.",
+    "Description": "What is on a sheet: parts with their values, positions and pins (each with the net it is on), net labels, ports, taps that take nets off a bus, the sheet's parameters, couplings between inductors, SPICE directives and texts. Positions are in grid units; one grid step is 16 and y goes down.",
     "InputSchema": {
       "type": "object",
       "properties": {

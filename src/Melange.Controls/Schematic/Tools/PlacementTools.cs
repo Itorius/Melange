@@ -1,8 +1,10 @@
+using System.Globalization;
 using Avalonia.Input;
 using Melange.Core;
 using Melange.Core.Geometry;
 using Melange.Library.Basic;
 using Melange.Schematic;
+using Melange.Schematic.Connectivity;
 using Melange.Schematic.Editing;
 
 namespace Melange.Controls.Schematic.Tools;
@@ -110,6 +112,36 @@ public abstract class PlacementTool : SchematicTool
     /// <summary>The object to add at <paramref name="at"/>, or null to add nothing.</summary>
     protected abstract Task<SheetObject?> CreateAsync(Sheet sheet, GridPoint at);
 
+    /// <summary>The point nearest the pointer on the wire under it, or null when there is none.</summary>
+    private protected GridPoint? OnWireUnder(Sheet sheet, ToolPointer pointer)
+    {
+        foreach (var id in Host.Index?.HitTest(pointer.Position, pointer.Tolerance) ?? [])
+        {
+            if (sheet.Find(id) is Wire wire && OnWire(wire.Segment, pointer.Snapped) is { } on)
+            {
+                return on;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The point on a horizontal or vertical wire nearest <paramref name="snapped"/>, or null for a slanted wire.</summary>
+    private static GridPoint? OnWire(GridSegment wire, GridPoint snapped)
+    {
+        if (wire.IsHorizontal)
+        {
+            return new GridPoint(Math.Clamp(snapped.X, Math.Min(wire.A.X, wire.B.X), Math.Max(wire.A.X, wire.B.X)), wire.A.Y);
+        }
+
+        if (wire.IsVertical)
+        {
+            return new GridPoint(wire.A.X, Math.Clamp(snapped.Y, Math.Min(wire.A.Y, wire.B.Y), Math.Max(wire.A.Y, wire.B.Y)));
+        }
+
+        return null;
+    }
+
     /// <summary>A new id for each ghost: the newest object is drawn on top, also over what was placed a moment ago.</summary>
     private protected static ObjectId GhostId => ObjectId.NewId();
 }
@@ -152,23 +184,7 @@ public sealed class NetLabelTool : PlacementTool
 
     public override string Name => "Net label";
 
-    protected override GridPoint AnchorFor(Sheet sheet, ToolPointer pointer)
-    {
-        if (Host.Index is not { } index)
-        {
-            return pointer.Snapped;
-        }
-
-        foreach (var id in index.HitTest(pointer.Position, pointer.Tolerance))
-        {
-            if (sheet.Find(id) is Wire wire && OnWire(wire.Segment, pointer.Snapped) is { } on)
-            {
-                return on;
-            }
-        }
-
-        return pointer.Snapped;
-    }
+    protected override GridPoint AnchorFor(Sheet sheet, ToolPointer pointer) => OnWireUnder(sheet, pointer) ?? pointer.Snapped;
 
     protected override GridPoint? TargetFor(Sheet sheet, GridPoint anchor) =>
         Connections.At(Host, anchor) is ConnectionKind.WireEnd or ConnectionKind.WireInterior or ConnectionKind.Pin ? anchor : null;
@@ -188,21 +204,64 @@ public sealed class NetLabelTool : PlacementTool
         _next = Designators.Increment(name);
         return new NetLabel(ObjectId.NewId(), at, name).Turn(Turn);
     }
+}
 
-    /// <summary>The point on a horizontal or vertical wire nearest <paramref name="snapped"/>, or null for a slanted wire.</summary>
-    private static GridPoint? OnWire(GridSegment wire, GridPoint snapped)
+/// <summary>
+/// Places bus taps (U), which take single nets off a bus. The tap snaps onto the wire under the pointer and takes the first
+/// net of the bus that has none yet, so clicking along a bus taps one net after the other. R turns it.
+/// </summary>
+public sealed class BusTapTool : PlacementTool
+{
+    private (Sheet Sheet, SheetBuses Buses)? _buses;
+
+    public BusTapTool()
     {
-        if (wire.IsHorizontal)
+        Hint = "Click on a bus, a wire with a label such as D[7:0], to take a net off it. R turns the tap, Esc to stop.";
+    }
+
+    public override string Name => "Bus tap";
+
+    protected override bool Turns => true;
+
+    protected override GridPoint AnchorFor(Sheet sheet, ToolPointer pointer) => OnWireUnder(sheet, pointer) ?? pointer.Snapped;
+
+    protected override GridPoint? TargetFor(Sheet sheet, GridPoint anchor) => BusAt(sheet, anchor) is null ? null : anchor;
+
+    protected override SheetObject Ghost(Sheet sheet, GridPoint at) => Tap(GhostId, sheet, at);
+
+    protected override Task<SheetObject?> CreateAsync(Sheet sheet, GridPoint at) => Task.FromResult<SheetObject?>(Tap(ObjectId.NewId(), sheet, at));
+
+    private BusTap Tap(ObjectId id, Sheet sheet, GridPoint at) =>
+        new(id, at, at + Turn.Apply(new GridPoint(SchematicCanvas.SnapStep, SchematicCanvas.SnapStep)), NextOn(sheet, at).ToString(CultureInfo.InvariantCulture));
+
+    private BusName? BusAt(Sheet sheet, GridPoint at)
+    {
+        if (_buses is not { } known || !ReferenceEquals(known.Sheet, sheet))
         {
-            return new GridPoint(Math.Clamp(snapped.X, Math.Min(wire.A.X, wire.B.X), Math.Max(wire.A.X, wire.B.X)), wire.A.Y);
+            _buses = known = (sheet, SheetBuses.Compute(sheet, Host.Pins));
         }
 
-        if (wire.IsVertical)
+        return sheet.Wires.Where(w => w.Segment.Contains(at)).Select(w => known.Buses.NameOf(w.Id)).FirstOrDefault(n => n is not null);
+    }
+
+    /// <summary>The first net of the bus without a tap on this sheet; the first of all when every one has.</summary>
+    private int NextOn(Sheet sheet, GridPoint at)
+    {
+        if (BusAt(sheet, at) is not { } bus)
         {
-            return new GridPoint(wire.A.X, Math.Clamp(snapped.Y, Math.Min(wire.A.Y, wire.B.Y), Math.Max(wire.A.Y, wire.B.Y)));
+            return 0;
         }
 
-        return null;
+        var taken = new HashSet<int>();
+        foreach (var tap in sheet.Taps.Where(t => BusAt(sheet, t.BusEnd) is { } other && string.Equals(other.Base, bus.Base, StringComparison.OrdinalIgnoreCase)))
+        {
+            if (BusName.TryParseRange(tap.Nets, out var first, out var last))
+            {
+                taken.UnionWith(new BusName("", first, last).Numbers);
+            }
+        }
+
+        return bus.Numbers.Where(n => !taken.Contains(n)).Append(bus.First).First();
     }
 }
 

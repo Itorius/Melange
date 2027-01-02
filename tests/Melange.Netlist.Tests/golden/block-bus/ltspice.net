@@ -1,0 +1,16 @@
+* Blocks
+R1 c[0] 0 1k
+R2 c[1] 0 1k
+R8 a b[1] 1
+R9 a b[0] 1
+V1 a 0 1
+X1 b[1] b[0] c[0] c[1] Pair
+.subckt Pair in[1] in[0] out[1] out[0]
+R0 in[0] out[0] 1k
+R1 in[1] out[1] 2k
+.ends Pair
+.tran 5m
+.options plotwinsize=0
+.save V(*) I(*) Ix(*)
+.save V(X1:*) I(X1:*) Ix(X1:*)
+.end

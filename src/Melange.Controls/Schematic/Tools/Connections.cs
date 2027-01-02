@@ -46,6 +46,9 @@ public static class Connections
                 case Port port when port.Anchor == point && best == ConnectionKind.None:
                     best = ConnectionKind.Label;
                     break;
+                case BusTap tap when tap.NetEnd == point && best == ConnectionKind.None:
+                    best = ConnectionKind.Label;
+                    break;
             }
         }
 

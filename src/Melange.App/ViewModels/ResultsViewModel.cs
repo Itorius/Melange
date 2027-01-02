@@ -514,10 +514,10 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
         string? vector;
         switch (_editor.Sheet?.Find(id))
         {
-            case Wire or NetLabel or Port:
+            case Wire or NetLabel or Port or BusTap:
                 if (_editor.Checks?.NetOf(id) is not { } net)
                 {
-                    return null;
+                    return _editor.Checks?.Connectivity.BusOf(id) is { } bus ? $"{bus.Title} is a bus. Probe a wire with one of its nets." : null;
                 }
 
                 if (net.IsGround)

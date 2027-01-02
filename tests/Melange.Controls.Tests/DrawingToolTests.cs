@@ -58,6 +58,28 @@ public class DrawingToolTests
         Assert.Equal(S(128, -64, 128, 64), _host.Sheet!.Get<Wire>(_bus.Id).Segment);
     }
 
+    [Fact]
+    public void Clicking_along_a_bus_taps_one_net_after_the_other()
+    {
+        _host.Execute(new AddObjects(_host.Sheet!.Id, [new NetLabel(ObjectId.NewId(), new GridPoint(128, -64), "D[2:0]")]));
+        var tool = new BusTapTool();
+        tool.Activate(_host);
+
+        tool.PointerMoved(At(130, 0));
+        Assert.Equal(new GridPoint(128, 0), _host.Target);
+        Click(tool, 130, 0);
+        tool.KeyDown(Key.R, KeyModifiers.None);
+        Click(tool, 128, 64);
+        Click(tool, 128, 128);
+
+        var taps = _host.Sheet!.Taps.OrderBy(t => t.BusEnd.Y).ToList();
+        Assert.Equal(["2", "1", "0"], taps.Select(t => t.Nets));
+        Assert.Equal((new GridPoint(128, 0), new GridPoint(144, 16)), (taps[0].BusEnd, taps[0].NetEnd));
+        Assert.Equal(new GridPoint(144, 48), taps[1].NetEnd); // turned a quarter
+        tool.PointerMoved(At(300, 300));
+        Assert.Null(_host.Target);
+    }
+
     [Theory]
     [InlineData(0, 16, false)] // Down, then right: an L.
     [InlineData(16, 0, true)] // Right, then down: the opposite corner.

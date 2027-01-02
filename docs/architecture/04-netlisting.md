@@ -50,6 +50,7 @@ their ids are made from their names.
 
 - One `.subckt <name> <nodes> params: <defaults>` per sheet, after the top-level elements,
   and an `X` line per block with only the values given on that block.
+- A port that is a bus is a node for each of its nets, in their order.
 - Directives that concern the whole simulation (`.options`, `.save`, `.meas`, analyses, ...) are
   written at the top level, because LTspice rejects them inside a `.subckt`. Others
   (`.model`, `.param`, `.ic`, ...) stay in the block. The project's models are at the top level, where every block sees them.
@@ -59,6 +60,12 @@ their ids are made from their names.
 - LTspice saves nothing inside a subcircuit by default, and its wildcards stop at a `:`. Unless the
   profile or a directive chooses what to save, the LTspice dialect writes one `.save` line for the top level and one
   per block, so that everything inside can be probed.
+
+### Net names
+
+A net keeps its name when the simulator takes it (`INetlistDialect.IsNodeName`); what it does not take becomes `_`. LTspice takes the
+net of a bus, `D[3]`. ngspice reads brackets as the lists of its digital devices, so there it is `D_3_`. The source map has the
+schematic's name for both, and results show that.
 
 ## Analysis model (`Melange.Analysis`)
 

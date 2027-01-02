@@ -1,0 +1,23 @@
+* Blocks
+R1 melange_i_R1 0 1k
+Vmelange_i_R1 c_0_ melange_i_R1 0
+R2 melange_i_R2 0 1k
+Vmelange_i_R2 c_1_ melange_i_R2 0
+R8 melange_i_R8 b_1_ 1
+Vmelange_i_R8 a melange_i_R8 0
+R9 melange_i_R9 b_0_ 1
+Vmelange_i_R9 a melange_i_R9 0
+V1 a 0 1
+X1 melange_ix_X1__in_1_b melange_ix_X1__in_0_b melange_ix_X1__out_1_b melange_ix_X1__out_0_b Pair
+Vmelange_ix_X1__in[1] b_1_ melange_ix_X1__in_1_b 0
+Vmelange_ix_X1__in[0] b_0_ melange_ix_X1__in_0_b 0
+Vmelange_ix_X1__out[1] c_0_ melange_ix_X1__out_1_b 0
+Vmelange_ix_X1__out[0] c_1_ melange_ix_X1__out_0_b 0
+.subckt Pair in_1_ in_0_ out_1_ out_0_
+R0 melange_i_R0 out_0_ 1k
+Vmelange_i_R0 in_0_ melange_i_R0 0
+R1 melange_i_R1 out_1_ 2k
+Vmelange_i_R1 in_1_ melange_i_R1 0
+.ends Pair
+.tran 5u 5m
+.end

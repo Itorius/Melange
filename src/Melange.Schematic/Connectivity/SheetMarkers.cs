@@ -36,7 +36,8 @@ public sealed record SheetMarkers(IReadOnlyList<GridPoint> Junctions, IReadOnlyL
                 continue;
             }
 
-            foreach (var pin in resolved.Pins)
+            // A pin that is a bus is in the list once for each net.
+            foreach (var pin in resolved.Pins.Where(p => p.Bus is null or { Place: 0 }))
             {
                 var point = component.Orientation.Apply(pin.Offset) + component.Position;
                 pinPoints.Add(point);
@@ -44,7 +45,7 @@ public sealed record SheetMarkers(IReadOnlyList<GridPoint> Junctions, IReadOnlyL
             }
         }
 
-        var anchors = sheet.Labels.Select(l => l.Anchor).Concat(sheet.Ports.Select(p => p.Anchor)).ToHashSet();
+        var anchors = sheet.Labels.Select(l => l.Anchor).Concat(sheet.Ports.Select(p => p.Anchor)).Concat(sheet.Taps.SelectMany(t => new[] { t.BusEnd, t.NetEnd })).ToHashSet();
 
         // Points that lie inside some wire: a T-junction there.
         var onWire = new HashSet<GridPoint>();

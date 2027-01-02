@@ -91,6 +91,7 @@ public sealed partial class SchematicEditorView : UserControl
         ToolWire.Classes.Set("active", tool == Canvas.WireTool);
         ToolLabel.Classes.Set("active", tool == Canvas.NetLabelTool);
         ToolGround.Classes.Set("active", tool == Canvas.GroundTool);
+        ToolBusTap.Classes.Set("active", tool == Canvas.BusTapTool);
         ToolPort.Classes.Set("active", tool == Canvas.PortTool);
         ToolTextButton.Classes.Set("active", tool == Canvas.TextTool);
         ToolDirective.Classes.Set("active", tool == Canvas.DirectiveTool);

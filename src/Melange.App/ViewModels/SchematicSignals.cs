@@ -78,7 +78,7 @@ public sealed partial class SchematicSignals(SchematicEditorViewModel editor)
         var map = Update();
         switch (editor.Sheet?.Find(id))
         {
-            case Wire or NetLabel or Port when use is SignalUse.Voltage or SignalUse.Output || (use == SignalUse.Signal && !IsNoise && Rf is null):
+            case Wire or NetLabel or Port or BusTap when use is SignalUse.Voltage or SignalUse.Output || (use == SignalUse.Signal && !IsNoise && Rf is null):
                 return editor.Checks?.NetOf(id) is { IsGround: false } net && map.NodeOf(editor.Path, net.Key) is { } node ? $"V({node.DisplayName})" : null;
             case ComponentInstance when map.ElementOf(editor.Path, id) is { } element:
                 return use switch

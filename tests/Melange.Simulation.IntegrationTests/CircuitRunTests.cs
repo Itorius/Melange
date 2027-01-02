@@ -84,7 +84,7 @@ public abstract class CircuitRunTests(ISimulatorBackend backend) : IDisposable
     {
         var result = await RunAsync(new SimulationProfile("p", analysis) { Sweeps = [.. sweeps] });
         Assert.True(result.Outcome.Succeeded, $"{result.Outcome.Message}\n{result.Netlist.Artifact.Text}");
-        Assert.DoesNotContain(result.Diagnostics, d => d.Code != NetlistCodes.UnconnectedPin);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code is not (NetlistCodes.UnconnectedPin or NetlistCodes.RenamedNode));
         var plot = _data!.Plots[0];
 
         // Only the user's signals: none of what stands for a block, and no current of one.
@@ -112,7 +112,7 @@ public abstract class CircuitRunTests(ISimulatorBackend backend) : IDisposable
     {
         var scale = plot.Scale!;
         var i = Enumerable.Range(1, plot.PointCount - 1).First(p => scale[p] >= x || p == plot.PointCount - 1);
-        var v = plot.Find(signal)!;
+        var v = plot.Find(signal) ?? plot.Find(signal.Replace('[', '_').Replace(']', '_'))!; // ngspice has no brackets in the names of nets
         return v[i - 1] + ((v[i] - v[i - 1]) * (x - scale[i - 1]) / (scale[i] - scale[i - 1]));
     }
 }

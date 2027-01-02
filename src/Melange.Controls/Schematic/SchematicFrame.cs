@@ -21,7 +21,7 @@ internal sealed record FramePlaceholder(GridRect Bounds, Color Color, IReadOnlyL
 /// <summary>The marker of an unconnected pin on a part that another covers, drawn with its part's layer.</summary>
 internal sealed record FrameCoveredMarker(GridPoint At, int Layer);
 
-internal sealed record FrameWire(GridPoint A, GridPoint B, Color Color);
+internal sealed record FrameWire(GridPoint A, GridPoint B, Color Color, bool IsBus = false);
 
 /// <summary>The dot of a coupled inductor.</summary>
 internal sealed record FrameDot(GridPoint At, Color Color);
@@ -84,6 +84,8 @@ internal sealed record SchematicFrame(
 
     /// <summary>Line widths in base units; on screen never thinner than one pixel.</summary>
     public const double WireWidth = 2;
+
+    public const double BusWidth = 5;
 
     public const double SymbolWidth = 1.5;
 

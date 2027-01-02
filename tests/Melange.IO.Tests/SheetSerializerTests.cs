@@ -1,4 +1,6 @@
 using System.Text.Json.Nodes;
+using Melange.Core;
+using Melange.Core.Geometry;
 using Melange.IO.Json;
 using Melange.Schematic;
 
@@ -28,6 +30,20 @@ public class SheetSerializerTests
         var turned = labels.Single(l => (string)l!["name"]! == "VCC")!;
         Assert.Equal("top-right", (string)turned["origin"]!);
         Assert.True((bool)turned["vertical"]!);
+    }
+
+    [Fact]
+    public void A_sheet_with_a_bus_is_not_opened_by_older_versions()
+    {
+        static Sheet With(SheetObject item) => new Sheet(ObjectId.NewId(), "s").With([item]);
+        static int VersionOf(Sheet sheet) => (int)JsonNode.Parse(SheetSerializer.Write(sheet))!["version"]!;
+
+        var tap = With(new BusTap(ObjectId.NewId(), GridPoint.Origin, new GridPoint(16, 16), "7:4"));
+        var graphic = With(new BusTap(ObjectId.NewId(), GridPoint.Origin, new GridPoint(16, 16), null));
+        Assert.Equal(tap, SheetSerializer.Read(SheetSerializer.Write(tap)).Sheet);
+        Assert.Equal(graphic, SheetSerializer.Read(SheetSerializer.Write(graphic)).Sheet);
+        Assert.Equal((4, 4), (VersionOf(tap), VersionOf(graphic)));
+        Assert.Equal((4, 1), (VersionOf(With(new NetLabel(ObjectId.NewId(), GridPoint.Origin, "D[7:0]"))), VersionOf(With(new NetLabel(ObjectId.NewId(), GridPoint.Origin, "D[7]")))));
     }
 
     [Fact]

@@ -86,6 +86,9 @@
               <Button x:Name="ToolGround" Classes="icon tool" cmd:Cmd.Id="schematic.ground">
                 <mc:Icon Data="{StaticResource Icon.Ground}" />
               </Button>
+              <Button x:Name="ToolBusTap" Classes="icon tool" cmd:Cmd.Id="schematic.bus-tap">
+                <mc:Icon Data="{StaticResource Icon.BusTap}" />
+              </Button>
               <Button x:Name="ToolPort" Classes="icon tool" cmd:Cmd.Id="schematic.port">
                 <mc:Icon Data="{StaticResource Icon.Port}" />
               </Button>

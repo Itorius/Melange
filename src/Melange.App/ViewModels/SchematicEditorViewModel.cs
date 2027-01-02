@@ -478,7 +478,15 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
 
     private void UpdateHighlight()
     {
-        var net = Selection.Count == 1 && Sheet?.Find(Selection.First()) is Wire or NetLabel or Port ? Checks?.NetOf(Selection.First()) : null;
+        var selected = Selection.Count == 1 && Sheet?.Find(Selection.First()) is Wire or NetLabel or Port or BusTap ? Selection.First() : default;
+        if (Checks?.Connectivity.BusOf(selected) is { } bus)
+        {
+            HighlightedNet = bus.Nets.SelectMany(n => n.Objects).ToHashSet();
+            NetName = bus.Title;
+            return;
+        }
+
+        var net = selected.IsEmpty ? null : Checks?.NetOf(selected);
         HighlightedNet = net is null ? new HashSet<ObjectId>() : net.Objects.ToHashSet();
         NetName = net?.Name;
     }

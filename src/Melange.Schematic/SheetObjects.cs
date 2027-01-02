@@ -126,6 +126,26 @@ public sealed record Port(ObjectId Id, GridPoint Anchor, string Name, PortDirect
     public override string Describe() => $"port {Name}";
 }
 
+/// <summary>
+/// Takes nets off a bus: a short slanted line from a point on the bus to where the wire of the nets starts. A wire that
+/// touches a bus without one would be a part of the bus.
+/// </summary>
+/// <param name="Id">The tap's id.</param>
+/// <param name="BusEnd">The point on the bus.</param>
+/// <param name="NetEnd">The point the wire starts at.</param>
+/// <param name="Nets">
+/// The numbers of the nets, <c>3</c> or <c>7:4</c>. Null for a tap that only draws the connection, as those of LTspice: then
+/// the wire's own label says which net it is.
+/// </param>
+public sealed record BusTap(ObjectId Id, GridPoint BusEnd, GridPoint NetEnd, string? Nets) : SheetObject(Id)
+{
+    public GridSegment Segment => new(BusEnd, NetEnd);
+
+    public override SheetObject Translate(GridPoint delta) => this with { BusEnd = BusEnd + delta, NetEnd = NetEnd + delta };
+
+    public override string Describe() => Nets is null ? "bus tap" : $"bus tap {Nets}";
+}
+
 /// <summary>A comment on the sheet; it does not affect the netlist.</summary>
 public sealed record TextItem(ObjectId Id, GridPoint Anchor, string Text) : SheetObject(Id)
 {

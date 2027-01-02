@@ -5,7 +5,7 @@
 | File | Extension | Content |
 |---|---|---|
 | Project | `.mproj` | List of sheets, the models file, the part files, simulation profiles and the active one, preferred simulator, plot layouts, named expressions, links to other result files |
-| Schematic sheet | `.msch` | One sheet: parameters, couplings between inductors, components, wires, labels, ports, texts, directives |
+| Schematic sheet | `.msch` | One sheet: parameters, couplings between inductors, components, wires, labels, ports, bus taps, texts, directives |
 | Models | `library/models.lib` | The project's own `.model` and `.subckt` definitions, as plain SPICE text |
 | Part | `library/parts/*.mpart` | A part made in the part editor, or the project's copy of an imported one: reference, netlist template, pins, parameters, its symbol (as in an `.msym`) and its model, one string per line of SPICE text or Verilog-A source |
 | Symbol | `.msym` | Graphics + pins for one symbol. Used for `melange-basic` |
@@ -83,6 +83,10 @@ Example (abridged):
 A label can also have an `origin`, the point of its name that sits on the anchor (`left`, `bottom`, `top-right`,
 `center` and so on), and `"vertical": true` when it reads from bottom to top. Both are left out for the usual
 `bottom-left` and horizontal.
+
+A sheet with bus taps has them in `taps`, each with its end on the bus, its end on the wire, and the nets it takes, which are left
+out when the label of the wire says it: `{ "id": "...", "bus": [64, 64], "net": [80, 80], "nets": "3" }`. Files with a bus have
+version 4, so that an older Melange does not open them and take a bus for one net. Others keep the version they had.
 
 ## Netlists and results
 

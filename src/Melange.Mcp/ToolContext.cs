@@ -88,6 +88,9 @@ internal sealed class ToolContext(IAgentHost host)
 /// <summary>A pin of a placed part.</summary>
 internal sealed record PlacedPin(Sheet Sheet, ComponentInstance Part, int Index, string Name, GridPoint At)
 {
+    /// <summary>For a pin that is a bus, which of its nets this is. All its nets are pins of their own, at one place.</summary>
+    public BusBit? Bus { get; init; }
+
     /// <summary>How the tools write it, such as <c>R1.2</c>.</summary>
     public override string ToString() => $"{Part.Designator}.{Name}";
 }
@@ -164,10 +167,11 @@ internal sealed class CircuitView
             var name = text[(dot + 1)..];
             var pins = PinsOf(on, part);
             return pins.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
+                ?? pins.FirstOrDefault(p => p.Bus is { Place: 0 } bus && string.Equals(bus.Name.ToString(), name, StringComparison.OrdinalIgnoreCase))
                 ?? (int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? pins.ElementAtOrDefault(number - 1) : null)
                 ?? throw new ToolException(pins.Count == 0
                     ? $"The part {part.Definition} of {part.Designator} is in no library here, so its pins are not known."
-                    : $"{part.Designator} has no pin '{name}'. Its pins are: {string.Join(", ", pins.Select(p => p.ToString()))}.");
+                    : $"{part.Designator} has no pin '{name}'. Its pins are: {string.Join(", ", pins.Where(p => p.Bus is null or { Place: 0 }).Select(p => $"{part.Designator}.{p.Bus?.Name.ToString() ?? p.Name}"))}.");
         }
 
         throw new ToolException(text.Contains('.', StringComparison.Ordinal)
@@ -177,10 +181,14 @@ internal sealed class CircuitView
 
     public IReadOnlyList<PlacedPin> PinsOf(Sheet sheet, ComponentInstance part) =>
         Pins.Resolve(part) is { } resolved
-            ? [.. resolved.Pins.Select((p, i) => new PlacedPin(sheet, part, i, p.Name, part.Position + part.Orientation.Apply(p.Offset)))]
+            ? [.. resolved.Pins.Select((p, i) => new PlacedPin(sheet, part, i, p.Name, part.Position + part.Orientation.Apply(p.Offset)) { Bus = p.Bus })]
             : [];
 
     public Net? NetOf(PlacedPin pin) => Connectivity.NetOf(pin.Part.Id, pin.Index);
+
+    /// <summary>The pin and, when it is a bus, those of its other nets, in the order of the bus.</summary>
+    public IReadOnlyList<PlacedPin> WholePin(PlacedPin pin) =>
+        pin.Bus is { } bus ? [.. PinsOf(pin.Sheet, pin.Part).Where(p => p.At == pin.At && p.Bus?.Name == bus.Name)] : [pin];
 
     /// <summary>The pins of a net as the tools write them.</summary>
     public IReadOnlyList<string> PinNames(Net net) =>
@@ -204,9 +212,15 @@ internal sealed class CircuitView
         part.Position.Y,
         part.Orientation.ToString(),
         part.Properties.Count == 0 ? null : part.Properties.ToDictionary(p => p.Key, p => p.Value),
-        [.. PinsOf(sheet, part).Select(p => new PinView(p.Name, p.At.X, p.At.Y, NetOf(p)?.Name))]);
+        [.. PinsOf(sheet, part).Where(p => p.Bus is null or { Place: 0 }).Select(p => p.Bus is { } bus
+            ? new PinView(bus.Name.ToString(), p.At.X, p.At.Y, null) { Nets = [.. WholePin(p).Select(b => NetOf(b)?.Name ?? "")] }
+            : new PinView(p.Name, p.At.X, p.At.Y, NetOf(p)?.Name))]);
 }
 
 internal sealed record PartView(string Name, string Id, string Part, int X, int Y, string Orientation, IReadOnlyDictionary<string, string>? Properties, IReadOnlyList<PinView> Pins);
 
-internal sealed record PinView(string Name, int X, int Y, string? Net);
+internal sealed record PinView(string Name, int X, int Y, string? Net)
+{
+    /// <summary>The nets of a pin that is a bus, in its order.</summary>
+    public IReadOnlyList<string>? Nets { get; init; }
+}

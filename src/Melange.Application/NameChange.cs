@@ -153,9 +153,7 @@ internal sealed class NameSnapshot
     public string NodeName(Net net) => net.IsGround ? "0" : _isNodeName(net.Name) ? net.Name : SpiceNames.Sanitize(net.Name);
 
     /// <summary>The net that something is on which identifies a net, maybe of another snapshot.</summary>
-    public Net? NetOf(NetKey key) => key.PinIndex >= 0
-        ? Connectivity.NetOf(key.Object, key.PinIndex)
-        : Connectivity.NetsOf(key.Object) is [var net, ..] ? net : null;
+    public Net? NetOf(NetKey key) => Connectivity.NetOf(key);
 }
 
 /// <summary>

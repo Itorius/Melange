@@ -54,7 +54,7 @@ classDiagram
     SheetObject <|-- NetLabel
 ```
 
-`Port`, `TextItem` and `Directive` are sheet objects too. `Project` is in `Melange.IO`, since it is what the files hold; the rest is
+`Port`, `BusTap`, `TextItem` and `Directive` are sheet objects too. `Project` is in `Melange.IO`, since it is what the files hold; the rest is
 in `Melange.Schematic`.
 
 ## Key choices
@@ -110,7 +110,26 @@ values. Named expressions and plot layouts are not undo steps; the session chang
 another net or part still has the old name, what refers to it is left alone. The Inspector can also
 change just the name, for one rename at a time.
 
-The result, `ConnectivityResult`, has the nets, the net of each pin and the nets of each object. The netlister, the checks,
+### Buses
+
+A wire is a bus when something on it is one: a label or a port with a name such as `D[7:0]`, a tap that takes several nets, or a
+pin that is a bus. Nothing is stored in the wire. A bus is only a way to draw several nets: `D[7:0]` is the eight nets
+`D[7]` to `D[0]`, and everything after the net extraction works with those.
+
+- A label `D[3]` anywhere on the sheet is the same net as the one in the bus. It is an ordinary name.
+- A `BusTap` (**U**) has an end on the bus and one on a wire, and takes one net (`3`) or several (`7:4`) off it. A tap without
+  a number, as LTspice has them, is only drawn: the label of its wire says which net it is, and a check says when that is no net of the bus.
+- Two buses on one wire are joined net by net in the order of their names, whatever the numbers, as in LTspice: `D[7:0]` on a pin `A[0:7]` gives
+  `A[0]` the net `D[7]`.
+- A single net directly on a bus, or a bus with another number of nets, is an error on the label, pin or tap
+  (`connectivity.bus-width`, `connectivity.bus-tap`), and it is not joined. LTspice says nothing and leaves nets out.
+- A bus has up to 256 nets. When nothing names them, as between two pins that are buses, they are numbered like other nets.
+- `NetKey` has the number in the brackets too, so a net is found again after its bus got another name or range. A rename of
+  `D[7:0]` also renames `D[3]` and `D[7:4]`.
+
+`SheetBuses` tells the canvas and the tools which wires are buses. It goes by the same things as `NetExtractor`.
+
+The result, `ConnectivityResult`, has the nets, the net of each pin and the nets of each object, and for a bus (`BusOf`) its nets in order. The netlister, the checks,
 highlighting and cross-probing use it. Junction dots are drawn from this data; they are
 not stored.
 
@@ -157,6 +176,8 @@ Neither is text on the schematic.
 - Each port stores where its pin sits on the block's symbol. Adding, removing or renaming
   another port therefore never moves a pin off its wires. A port without a stored place gets
   one: inputs and bidirectional ports on the left, outputs on the right.
+- A port with the name of a bus is one pin on the symbol and one node for each net in the netlist. The definition has a pin
+  for each of them, all at one place, with the net of the bus it is (`PinDefinition.Bus`).
 - The block's parameters are the sheet's parameters that are plain numbers. A block gives other
   values in its properties. A parameter with an expression is computed inside the block.
 - Sheets no block uses are the top level and simulate together, sharing designators and

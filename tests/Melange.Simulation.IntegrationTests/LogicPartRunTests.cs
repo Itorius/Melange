@@ -65,6 +65,31 @@ public abstract class LogicPartRunTests(ISimulatorBackend backend) : CircuitRunT
         }
     }
 
+    /// <summary>The bus d[1:0] through a block with the ports in[1:0] and out[1:0], and out on q[0:1], which is joined by place.</summary>
+    [Fact]
+    public async Task A_bus_goes_through_a_block()
+    {
+        Block("Pair", [("in[1:0]", PortDirection.Input), ("out[1:0]", PortDirection.Output)], () =>
+        {
+            Part("inverter", "A1", ["in[1]", "out[1]"]);
+            Part("buffer", "A2", ["in[0]", "m"]);
+            Part("buffer", "A3", ["m", "out[0]"]);
+        });
+        Part("voltage", "V1", ["d[1]", "0"], ("value", "0"));
+        Part("voltage", "V2", ["d[0]", "0"], ("value", "PULSE(0 5 50n 1n 1n 1u 2u)"));
+        Use("Pair", "X1", ["d[1:0]", "q[0:1]"]);
+        Part("resistor", "R1", ["q[0]", "0"], ("value", "1k"));
+        Part("resistor", "R2", ["q[1]", "0"], ("value", "1k"));
+
+        var plot = await RunAsync(For(200));
+
+        Is(plot, "q[0]", 40, 5);
+        Is(plot, "q[1]", 40, 0);
+        Is(plot, "q[0]", 190, 5);
+        Is(plot, "q[1]", 190, 5);
+        Assert.Equal(-5e-3, Near(plot, "Ix(X1:out[1])", 190e-9), 1e-4);
+    }
+
     [Fact]
     public async Task The_delay_is_from_the_threshold_to_halfway_on_any_net()
     {

@@ -70,7 +70,7 @@ public static class BlockChecks
     private static List<(Wire Wire, GridPoint Point)> LooseWireEnds(Sheet sheet, BlockCatalog catalog)
     {
         var wires = sheet.Wires.ToList();
-        var taken = sheet.Labels.Select(l => l.Anchor).Concat(sheet.Ports.Select(p => p.Anchor)).ToHashSet();
+        var taken = sheet.Labels.Select(l => l.Anchor).Concat(sheet.Ports.Select(p => p.Anchor)).Concat(sheet.Taps.SelectMany(t => new[] { t.BusEnd, t.NetEnd })).ToHashSet();
         foreach (var component in sheet.Components)
         {
             taken.UnionWith(catalog.Find(component.Definition.ToString())?.Pins.Select(p => component.Position + component.Orientation.Apply(p.Position)) ?? []);
