@@ -86,11 +86,12 @@ internal sealed class SchematicPainter : IDisposable
 
         // Wires, junctions and markers are drawn in batches, one call per colour: thousands of them on a large sheet.
         // Wires go over the parts, whose bodies are filled, so that a wire across a part cannot hide behind it.
-        // A wire no wider than a pixel is drawn as a hairline, which looks the same and costs a third as much.
-        _stroke.StrokeWidth = SchematicFrame.WireWidth * view.Zoom <= 1 ? 0 : Math.Max((float)SchematicFrame.WireWidth, pixel);
+        // A wire no wider than a pixel is drawn as a hairline, which looks the same and costs a third as much. A bus stays wider.
         _stroke.PathEffect = null;
-        foreach (var group in frame.Wires.GroupBy(w => w.Color))
+        foreach (var group in frame.Wires.GroupBy(w => (w.Color, w.IsBus)))
         {
+            _stroke.StrokeWidth = group.Key.IsBus ? Math.Max((float)SchematicFrame.BusWidth, 3 * pixel)
+                : SchematicFrame.WireWidth * view.Zoom <= 1 ? 0 : Math.Max((float)SchematicFrame.WireWidth, pixel);
             var points = new SKPoint[group.Count() * 2];
             var i = 0;
             foreach (var wire in group)
@@ -99,7 +100,7 @@ internal sealed class SchematicPainter : IDisposable
                 points[i++] = new SKPoint(wire.B.X, wire.B.Y);
             }
 
-            _stroke.Color = ToSkia(group.Key);
+            _stroke.Color = ToSkia(group.Key.Color);
             canvas.DrawPoints(SKPointMode.Lines, points, _stroke);
         }
 

@@ -19,7 +19,7 @@ or [ngspice](https://ngspice.sourceforge.io), which you install separately. QSPI
 
 ## Features
 
-- **Schematics:** hierarchical sheets, and parts from Melange's own library, from your LTspice
+- **Schematics:** hierarchical sheets, buses, and parts from Melange's own library, from your LTspice
   installation or from a manufacturer's SPICE model file.
 - **Analyses:** operating point, DC sweep, AC, transient, noise, transfer function and S-parameters, with parameter and temperature sweeps, measurements,
   random tolerances and worst case.

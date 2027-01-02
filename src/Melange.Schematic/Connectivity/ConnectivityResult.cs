@@ -10,8 +10,11 @@ public sealed class ConnectivityResult
     private readonly Dictionary<PinRef, Net> _pinToNet;
     private readonly Dictionary<ObjectId, ImmutableArray<Net>> _objectToNets;
 
-    internal ConnectivityResult(ImmutableArray<Net> nets, ImmutableArray<Diagnostic> diagnostics)
+    private readonly IReadOnlyDictionary<ObjectId, Bus> _buses;
+
+    internal ConnectivityResult(ImmutableArray<Net> nets, ImmutableArray<Diagnostic> diagnostics, IReadOnlyDictionary<ObjectId, Bus> buses)
     {
+        _buses = buses;
         Nets = nets;
         Diagnostics = diagnostics;
         _pinToNet = nets.SelectMany(n => n.Pins.Select(p => KeyValuePair.Create(p, n))).ToDictionary();
@@ -47,7 +50,26 @@ public sealed class ConnectivityResult
 
     public Net? FindNet(NetKey key) => Nets.FirstOrDefault(n => n.Key == key);
 
-    /// <summary>The nets an object belongs to: one for a wire or label, one per pin for a component.</summary>
+    /// <summary>The bus a wire, label, port or tap is; null when it is a single net.</summary>
+    public Bus? BusOf(ObjectId id) => _buses.GetValueOrDefault(id);
+
+    /// <summary>The single net of a wire, label, port or tap; null for a bus.</summary>
+    public Net? NetAt(ObjectId id) => _buses.ContainsKey(id) ? null : NetsOf(id) is [var net, ..] ? net : null;
+
+    /// <summary>The net that something is on which identifies a net, maybe one of another snapshot.</summary>
+    public Net? NetOf(NetKey key)
+    {
+        if (key.PinIndex >= 0)
+        {
+            return NetOf(key.Object, key.PinIndex);
+        }
+
+        return key.Number < 0 ? NetAt(key.Object)
+            : BusOf(key.Object) is { } bus && bus.Name.PlaceOf(key.Number) is { } place ? bus.Nets[place]
+            : null;
+    }
+
+    /// <summary>The nets an object belongs to: one for a wire or label, one per pin for a component, and every net of a bus.</summary>
     public ImmutableArray<Net> NetsOf(ObjectId id) => _objectToNets.GetValueOrDefault(id, []);
 
     public Net? FindNet(string name) => Nets.FirstOrDefault(n => string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase));

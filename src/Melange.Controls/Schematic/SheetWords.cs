@@ -24,6 +24,15 @@ internal static class SheetWords
         });
     }
 
+    /// <summary>Where the numbers of a bus tap go: over the start of its wire, or beside a wire that goes up or down.</summary>
+    public static (GridPoint At, TextAlignment Alignment) PlaceOf(BusTap tap, Sheet sheet)
+    {
+        var (x, y) = (Math.Sign(tap.NetEnd.X - tap.BusEnd.X), Math.Sign(tap.NetEnd.Y - tap.BusEnd.Y));
+        x = x == 0 ? 1 : x;
+        var isUpright = sheet.Wires.Any(w => w.Segment.IsVertical && w.Segment.HasEndpoint(tap.NetEnd));
+        return (tap.NetEnd + (isUpright ? new GridPoint(6 * x, 8 * y) : new GridPoint(4 * x, -8)), x > 0 ? TextAlignment.Left : TextAlignment.Right);
+    }
+
     /// <summary>The lines of a text; an imported comment can have several.</summary>
     public static string[] Lines(string text) => text.ReplaceLineEndings("\n").Split('\n');
 

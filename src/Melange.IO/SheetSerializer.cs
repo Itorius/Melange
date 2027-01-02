@@ -21,15 +21,16 @@ public sealed record SheetReadResult(Sheet Sheet, PreservedJson Preserved, bool 
 public static class SheetSerializer
 {
     public const string Format = "melange.schematic";
-    public const int Version = 3;
+    public const int Version = 4;
 
-    private static readonly HashSet<string> RootKeys = ["format", "version", "id", "name", "parameters", "couplings", "components", "wires", "labels", "ports", "texts", "directives"];
+    private static readonly HashSet<string> RootKeys = ["format", "version", "id", "name", "parameters", "couplings", "components", "wires", "labels", "ports", "taps", "texts", "directives"];
     private static readonly HashSet<string> ParameterKeys = ["name", "value", "comment"];
     private static readonly HashSet<string> CouplingKeys = ["id", "name", "inductors", "coefficient"];
     private static readonly HashSet<string> ComponentKeys = ["id", "definition", "designator", "position", "orientation", "properties"];
     private static readonly HashSet<string> WireKeys = ["id", "a", "b"];
     private static readonly HashSet<string> LabelKeys = ["id", "anchor", "name", "scope", "origin", "vertical"];
     private static readonly HashSet<string> PortKeys = ["id", "anchor", "name", "direction", "pin"];
+    private static readonly HashSet<string> TapKeys = ["id", "bus", "net", "nets"];
     private static readonly HashSet<string> TextKeys = ["id", "anchor", "text"];
 
     private static readonly Dictionary<string, LabelScope> Scopes = new() { ["sheet"] = LabelScope.Local, ["global"] = LabelScope.Global };
@@ -63,8 +64,9 @@ public static class SheetSerializer
             writer.WriteStartObject();
             writer.WriteString("format", Format);
 
-            // Files without anything new stay readable for older versions, which would leave parameters or couplings out of the circuit.
-            writer.WriteNumber("version", !sheet.Couplings.IsEmpty ? Version : sheet.Parameters.IsEmpty ? 1 : 2);
+            // Files without anything new stay readable for older versions, which would leave parameters or couplings out of the circuit
+            // and take a bus for one net.
+            writer.WriteNumber("version", HasBuses(sheet) ? Version : !sheet.Couplings.IsEmpty ? 3 : sheet.Parameters.IsEmpty ? 1 : 2);
             writer.WriteString("id", sheet.Id.ToString());
             writer.WriteString("name", sheet.Name);
             if (!sheet.Parameters.IsEmpty)
@@ -154,6 +156,19 @@ public static class SheetSerializer
                     JsonFile.WritePoint(w, "pin", pin);
                 }
             });
+            if (sheet.Taps.Any())
+            {
+                WriteArray(writer, "taps", sheet.Taps, preserved, (w, t) =>
+                {
+                    JsonFile.WritePoint(w, "bus", t.BusEnd);
+                    JsonFile.WritePoint(w, "net", t.NetEnd);
+                    if (t.Nets is not null)
+                    {
+                        w.WriteString("nets", t.Nets);
+                    }
+                });
+            }
+
             WriteArray(writer, "texts", sheet.Texts, preserved, (w, t) =>
             {
                 JsonFile.WritePoint(w, "anchor", t.Anchor);
@@ -172,6 +187,9 @@ public static class SheetSerializer
 
     /// <summary>The <see cref="PreservedJson"/> key of a sheet file's own top-level properties.</summary>
     public static string RootKey(Melange.Core.ObjectId sheetId) => "sheet:" + sheetId;
+
+    private static bool HasBuses(Sheet sheet) =>
+        sheet.Taps.Any() || sheet.Labels.Select(l => l.Name).Concat(sheet.Ports.Select(p => p.Name)).Any(n => Melange.Core.BusName.TryParse(n, out _));
 
     private static string ParameterKey(Melange.Core.ObjectId sheetId, string name) => $"parameter:{sheetId}:{name.ToUpperInvariant()}";
 
@@ -292,6 +310,11 @@ public static class SheetSerializer
             {
                 Pin = json["pin"] is null ? null : JsonFile.RequirePoint(json, "pin", path),
             }, json, PortKeys, path);
+        }
+
+        foreach (var (json, path) in JsonFile.Objects(root, "taps", "$"))
+        {
+            Add(new BusTap(JsonFile.RequireId(json, path), JsonFile.RequirePoint(json, "bus", path), JsonFile.RequirePoint(json, "net", path), JsonFile.OptionalString(json, "nets", path)), json, TapKeys, path);
         }
 
         foreach (var (json, path) in JsonFile.Objects(root, "texts", "$"))

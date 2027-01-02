@@ -208,7 +208,29 @@ public sealed partial class InspectorViewModel : ObservableObject
 
     public bool HasLabel => Label is not null;
 
-    public bool HasNothing => !HasComponent && !HasPort && !HasLabel;
+    /// <summary>The selected bus tap, when only that is selected.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTap), nameof(HasNothing), nameof(HasSummary))]
+    public partial BusTap? Tap { get; private set; }
+
+    public bool HasTap => Tap is not null;
+
+    /// <summary>The nets the tap takes, as typed.</summary>
+    [ObservableProperty]
+    public partial string TapNets { get; set; } = "";
+
+    /// <summary>Changes the nets of the tap; empty leaves it to the label of its wire.</summary>
+    public void CommitTapNets()
+    {
+        if (Tap is { } tap && _editor.Sheet is { } sheet && TapNets.Trim() is var nets && nets != (tap.Nets ?? ""))
+        {
+            _editor.Apply(new SetBusTap(sheet.Id, tap.Id, nets.Length == 0 ? null : nets));
+        }
+
+        TapNets = Tap?.Nets ?? ""; // what it is now, also when it was refused
+    }
+
+    public bool HasNothing => !HasComponent && !HasPort && !HasLabel && !HasTap;
 
     /// <summary>Whether nothing is selected, so that the sheet itself is shown.</summary>
     [ObservableProperty]
@@ -367,9 +389,12 @@ public sealed partial class InspectorViewModel : ObservableObject
 
         var count = named is null ? 0 : RenameNet.Namesakes(_editor.Session.Schematic, _editor.Sheet!.Id, named.Id).Length;
         var name = named is NetLabel label ? label.Name : (named as Port)?.Name;
+        var isBus = BusName.TryParse(name, out var bus);
         OthersText = count switch
         {
             0 => null,
+            1 when isBus => $"Also rename the other label of {bus.Base}",
+            _ when isBus => $"Also rename the {count} other labels of {bus.Base}",
             1 => $"Also rename the other {name}",
             _ => $"Also rename the {count} others called {name}",
         };
@@ -559,13 +584,20 @@ public sealed partial class InspectorViewModel : ObservableObject
             ShowLabel(label);
         }
 
+        var tap = selected.Count == 1 ? sheet!.Objects[selected[0]] as BusTap : null;
+        if (tap != Tap)
+        {
+            Tap = tap;
+            TapNets = tap?.Nets ?? "";
+        }
+
         ShowSheet(sheet);
         ShowCouplings(sheet, selected);
         HasSheet = sheet is not null && selected.Count == 0;
         Summary = selected.Count switch
         {
             0 => "Nothing selected",
-            1 when port is not null || label is not null => "",
+            1 when port is not null || label is not null || tap is not null => "",
             1 when component is null => $"A {sheet!.Objects[selected[0]].Describe()} is selected",
             1 => "",
             _ => $"{selected.Count} items selected",

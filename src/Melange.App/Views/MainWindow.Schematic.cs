@@ -31,6 +31,7 @@ public sealed partial class MainWindow
         HandleTool(AppCommands.WireTool, c => c.WireTool);
         HandleTool(AppCommands.LabelTool, c => c.NetLabelTool);
         HandleTool(AppCommands.GroundTool, c => c.GroundTool);
+        HandleTool(AppCommands.BusTapTool, c => c.BusTapTool);
         HandleTool(AppCommands.PortTool, c => c.PortTool);
         HandleTool(AppCommands.TextTool, c => c.TextTool);
         HandleTool(AppCommands.DirectiveTool, c => c.DirectiveTool);

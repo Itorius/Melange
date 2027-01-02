@@ -75,6 +75,7 @@ public sealed class SheetGeometry(Func<ComponentInstance, GridRect?>? componentB
             Port port => new ObjectShape(
                 new GridRect(port.Anchor + new GridPoint(0, -SnapStep / 2), port.Anchor + new GridPoint(port.Direction == PortDirection.Output ? 24 : -24, SnapStep / 2)),
                 ObjectLayer.Annotation),
+            BusTap tap => new ObjectShape(tap.Segment.Bounds, ObjectLayer.Annotation, tap.Segment),
             TextItem text => WordsAt(text, text.Anchor),
             Directive directive => WordsAt(directive, directive.Anchor),
             _ => throw new NotSupportedException($"No shape for {item.GetType().Name}."),

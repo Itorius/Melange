@@ -63,10 +63,12 @@ internal sealed partial class NgspiceSignals
 
     private static bool KnowsItsCurrent(string prefix) => prefix.ToUpperInvariant() is "V" or "L" or "E" or "H";
 
-    public static string AmmeterName(string kind, string element) => "V" + AmmeterNode(kind, element);
+    public static string AmmeterName(string kind, string element) => "V" + Named(kind, element);
 
-    /// <summary>The node between an ammeter and its part.</summary>
-    public static string AmmeterNode(string kind, string element) => kind.StartsWith(BlockKind, StringComparison.Ordinal) ? $"melange_ix_{element}__{kind[BlockKind.Length..]}" : $"melange_{kind}_{element}";
+    /// <summary>The node between an ammeter and its part. In the brackets of a pin that is a net of a bus, a node would end up in the lists of digital devices.</summary>
+    public static string AmmeterNode(string kind, string element) => Named(kind, element).Replace("[", "_", StringComparison.Ordinal).Replace("]", "_b", StringComparison.Ordinal);
+
+    private static string Named(string kind, string element) => kind.StartsWith(BlockKind, StringComparison.Ordinal) ? $"melange_ix_{element}__{kind[BlockKind.Length..]}" : $"melange_{kind}_{element}";
 
     /// <summary>What to save for <c>V(a)</c>, <c>V(a,b)</c>, <c>D(clk)</c>, <c>I(R1)</c>, <c>Ic(Q1)</c>, <c>Ix(X1:out)</c> or one of these with a wildcard; null when it names nothing in the circuit.</summary>
     public NgspiceSignal? Find(string signal)

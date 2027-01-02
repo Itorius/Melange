@@ -38,6 +38,15 @@ public sealed partial class InspectorPane : UserControl
                 e.Handled = true;
             }
         };
+        TapNetsBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                Inspector?.CommitTapNets();
+                e.Handled = true;
+            }
+        };
+        CommitOnLeaving(TapGroup, () => Inspector?.CommitTapNets());
         CommitOnLeaving(LabelGroup, () => Inspector?.CommitLabelName());
         CommitOnLeaving(PortGroup, () => Inspector?.CommitPortName());
         CommitOnLeaving(DesignatorGroup, () => Inspector?.CommitDesignator());
@@ -65,7 +74,7 @@ public sealed partial class InspectorPane : UserControl
     public void FocusFirstField()
     {
         var first = this.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.Classes.Contains("parameter") && c.IsEffectivelyVisible)
-            ?? (Control)(Inspector?.HasPort == true ? PortNameBox : Inspector?.HasLabel == true ? LabelNameBox : Inspector?.HasSheet == true ? FirstSheetField() : DesignatorBox);
+            ?? (Control)(Inspector?.HasPort == true ? PortNameBox : Inspector?.HasLabel == true ? LabelNameBox : Inspector?.HasTap == true ? TapNetsBox : Inspector?.HasSheet == true ? FirstSheetField() : DesignatorBox);
         first.Focus();
         (first as TextBox)?.SelectAll();
     }

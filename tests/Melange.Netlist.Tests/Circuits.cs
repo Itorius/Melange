@@ -63,6 +63,8 @@ internal sealed class Circuit(string name = "Main")
         return block;
     }
 
+    public void Add(SheetObject item) => _objects.Add(item);
+
     public Directive Directive(string text)
     {
         var directive = new Directive(ObjectId.NewId(), new GridPoint(0, 500), text);

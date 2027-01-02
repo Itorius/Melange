@@ -45,7 +45,7 @@ public sealed record Net(string Name, NetNameSource NameSource, ImmutableArray<P
     public bool IsGround => NameSource == NetNameSource.Ground;
 
     /// <summary>
-    /// A stable identity for the net: its oldest wire, label or port, or, for a net of pins
+    /// A stable identity for the net: its oldest wire, label, port or tap, or, for a net of pins
     /// only, its first pin. Unique within one extraction.
     /// </summary>
     public NetKey Key { get; init; }
@@ -60,11 +60,27 @@ public sealed record Net(string Name, NetNameSource NameSource, ImmutableArray<P
 }
 
 /// <summary>Identifies a net by its oldest object, or by a pin when it has no objects; see <see cref="Net.Key"/>.</summary>
-public readonly record struct NetKey(ObjectId Object, int PinIndex = -1) : IComparable<NetKey>
+/// <param name="Object">The object.</param>
+/// <param name="PinIndex">Which pin of the object, when it is a part.</param>
+/// <param name="Number">Which net of the object, by its number in the brackets, when it is a bus.</param>
+public readonly record struct NetKey(ObjectId Object, int PinIndex = -1, int Number = -1) : IComparable<NetKey>
 {
     public int CompareTo(NetKey other)
     {
         var byObject = Object.CompareTo(other.Object);
-        return byObject != 0 ? byObject : PinIndex.CompareTo(other.PinIndex);
+        var byPin = byObject != 0 ? byObject : PinIndex.CompareTo(other.PinIndex);
+        return byPin != 0 ? byPin : Number.CompareTo(other.Number);
     }
+}
+
+/// <summary>
+/// The nets of a wire, label, port or tap that is a bus. They are nets like any other; the bus is only how they are drawn.
+/// </summary>
+/// <param name="Name">What numbers the nets: the name of a label, a port, a tap or a pin on it.</param>
+/// <param name="IsNamed">Whether that is the name of the nets too. Nets that only pins name have names such as <c>N001</c>.</param>
+/// <param name="Nets">The nets in the order of the name.</param>
+public sealed record Bus(BusName Name, bool IsNamed, ImmutableArray<Net> Nets)
+{
+    /// <summary>The bus as the user knows it.</summary>
+    public string Title => IsNamed ? Name.ToString() : $"{Nets[0].Name} to {Nets[^1].Name}";
 }

@@ -169,6 +169,15 @@ public sealed partial class ComponentDefinition
         return FindParameter(parameter) is { } definition && TryNormalize(definition, value.Trim(), out var spice, out _) ? spice : value.Trim();
     }
 
+    /// <summary>Which net of a bus a pin is, when every net of that bus is loose, so that one message can speak for them all; null otherwise.</summary>
+    /// <param name="pin">The index of the pin.</param>
+    /// <param name="isLoose">Whether nothing else is on the net of a pin, by its index.</param>
+    public BusBit? LooseBus(int pin, Func<int, bool> isLoose)
+    {
+        ArgumentNullException.ThrowIfNull(isLoose);
+        return Pins[pin].Bus is { } bus && Enumerable.Range(pin - bus.Place, bus.Name.Width).All(isLoose) ? bus : null;
+    }
+
     public ParameterDefinition? FindParameter(string name) =>
         Parameters.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
 

@@ -38,11 +38,11 @@ public sealed partial class LTspiceDialect : INetlistDialect
 
     /// <summary>
     /// LTspice takes names such as <c>+V</c>, <c>-15</c>, <c>$G_VDD</c> and <c>a/b</c> everywhere, also inside <c>V(...)</c>.
-    /// Not a <c>$</c> at the end. Confirmed with LTspice 26.2.1.
+    /// The nets of a bus too, <c>D[3]</c>. Not a <c>$</c> at the end. Confirmed with LTspice 26.2.1.
     /// </summary>
     public bool IsNodeName(string name) => NodeName().IsMatch(name);
 
-    [GeneratedRegex(@"^[A-Za-z0-9_+\-/.#~@!&%<>^$]*[A-Za-z0-9_+\-/.#~@!&%<>^]\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[A-Za-z0-9_+\-/.#~@!&%<>^$]*[A-Za-z0-9_+\-/.#~@!&%<>^](\[[0-9]+\])?\z", RegexOptions.CultureInvariant)]
     private static partial Regex NodeName();
 
     public bool ChecksParts => true;

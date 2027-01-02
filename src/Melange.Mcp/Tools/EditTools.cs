@@ -136,7 +136,7 @@ internal sealed class EditTools(ToolContext context)
     });
 
     [McpServerTool(Name = "add_net_label", Title = "Add net label", Destructive = false, OpenWorld = false)]
-    [Description("Names the net at a pin. Pins with the same label are connected without a wire; the name 0 or GND is ground. Label the nets you want to find in the results, such as out for V(out).")]
+    [Description("Names the net at a pin. Pins with the same label are connected without a wire; the name 0 or GND is ground. Label the nets you want to find in the results, such as out for V(out). A name such as D[7:0] is a bus of eight nets, for a pin that is a bus; D[3] is one of its nets.")]
     public Task<string> AddNetLabel(
         [Description("The pin whose net gets the name, such as R1.2.")] string pin,
         [Description("The net's name, without spaces.")] string name,
@@ -454,6 +454,7 @@ internal sealed class EditTools(ToolContext context)
         Wire w => [w.A, w.B],
         NetLabel l => [l.Anchor],
         Port p => [p.Anchor],
+        BusTap t => [t.BusEnd, t.NetEnd],
         Directive d => [d.Anchor],
         TextItem t => [t.Anchor],
         _ => [],
@@ -474,12 +475,23 @@ internal sealed class EditTools(ToolContext context)
     /// <summary>The router promises this; an agent cannot see a wrong connection, so it is checked before the edit is made.</summary>
     private static void RequireOnlyJoined(CircuitView before, CircuitView after, List<PlacedPin> joined)
     {
-        var nets = joined.Select(p => before.NetOf(p)).OfType<Schematic.Connectivity.Net>().Distinct().ToList();
-        var expected = nets.SelectMany(n => n.Pins).ToHashSet();
-        if (after.NetOf(joined[0]) is not { } net || !net.Pins.ToHashSet().SetEquals(expected))
+        // A bus is joined net by net.
+        var pins = joined.Select(before.WholePin).ToList();
+        if (pins.Find(p => p.Count != pins[0].Count) is { } other)
         {
-            throw new ToolException($"A wire between {string.Join(" and ", joined)} would touch another net. Move the parts further apart, or give the pins the same label with add_net_label.");
+            throw new ToolException($"{joined[0]} and {other[0]} cannot be joined: one has {Count(pins[0])} and the other {Count(other)}.");
         }
+
+        for (var place = 0; place < pins[0].Count; place++)
+        {
+            var expected = pins.Select(p => before.NetOf(p[place])).OfType<Schematic.Connectivity.Net>().Distinct().SelectMany(n => n.Pins).ToHashSet();
+            if (after.NetOf(pins[0][place]) is not { } net || !net.Pins.ToHashSet().SetEquals(expected))
+            {
+                throw new ToolException($"A wire between {string.Join(" and ", joined)} would touch another net. Move the parts further apart, or give the pins the same label with add_net_label.");
+            }
+        }
+
+        static string Count(IReadOnlyList<PlacedPin> pins) => pins.Count == 1 ? "1 net" : $"{pins.Count} nets";
     }
 
     private static bool SameNets(CircuitView before, CircuitView after)

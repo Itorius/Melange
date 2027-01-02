@@ -177,9 +177,27 @@ public sealed record SetLabel(ObjectId SheetId, ObjectId LabelId, string Name, L
     }
 }
 
+/// <summary>Changes which nets a bus tap takes off the bus; null leaves it to the label of its wire.</summary>
+public sealed record SetBusTap(ObjectId SheetId, ObjectId TapId, string? Nets) : SchematicEdit
+{
+    public override string Label => $"Change bus tap {Nets}".TrimEnd();
+
+    public override SchematicDocument Apply(SchematicDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (Nets is not null && !BusName.TryParseRange(Nets, out _, out _))
+        {
+            throw new EditException($"'{Nets}' is not a net of a bus. Write its number, such as 3, or 7:4 for several.");
+        }
+
+        return document.UpdateSheet(SheetId, sheet => sheet.Get<BusTap>(TapId) is var tap && tap.Nets == Nets ? sheet : sheet.With(tap with { Nets = Nets }));
+    }
+}
+
 /// <summary>
 /// Gives the net of a label or port another name. With <paramref name="Everywhere"/> the other labels and ports that
-/// are joined to it by that name get the new one too, so nothing comes apart; without, they keep the old one.
+/// are joined to it by that name get the new one too, so nothing comes apart; without, they keep the old one. When a bus
+/// gets another name before the brackets, its nets that are labelled by themselves, such as <c>D[3]</c>, are among them.
 /// </summary>
 public sealed record RenameNet(ObjectId SheetId, ObjectId Id, string Name, bool Everywhere = true) : SchematicEdit
 {
@@ -189,10 +207,43 @@ public sealed record RenameNet(ObjectId SheetId, ObjectId Id, string Name, bool 
     {
         ArgumentNullException.ThrowIfNull(document);
         var others = Everywhere ? Namesakes(document, SheetId, Id) : [];
-        return others.Prepend((SheetId, Id)).Aggregate(document, Rename);
+        var old = NameOf(document.GetSheet(SheetId).Get<SheetObject>(Id));
+        return others.Aggregate(Rename(document, (SheetId, Id), Name), (doc, at) => Rename(doc, at, NewNameOf(NameOf(doc.GetSheet(at.SheetId).Get<SheetObject>(at.Id))!, old)));
     }
 
-    /// <summary>The other labels and ports with the same name that are one net with this one because of it.</summary>
+    /// <summary>The name for another label: the new one, or for a part of the bus the same part of the new one.</summary>
+    private string NewNameOf(string other, string? old)
+    {
+        if (string.Equals(other, old, StringComparison.OrdinalIgnoreCase) || !BusName.TryParse(Name, out var bus))
+        {
+            return string.Equals(other, old, StringComparison.OrdinalIgnoreCase) ? Name : other;
+        }
+
+        return BusName.TryParse(other, out var part) ? (part with { Base = bus.Base }).ToString()
+            : BusName.TryParseNet(other, out _, out var number) ? BusName.NetOf(bus.Base, number) : other;
+    }
+
+    /// <summary>Whether a label with the name <paramref name="other"/> is joined to one with <paramref name="name"/>: it is the same, or names nets of the same bus.</summary>
+    private static bool IsJoined(string name, string? other)
+    {
+        if (string.Equals(name, other, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!BusName.TryParse(name, out var bus))
+        {
+            return false;
+        }
+
+        return BusName.TryParse(other, out var part) ? Same(part.Base) && (Has(part.First) || Has(part.Last) || part.PlaceOf(bus.First) is not null)
+            : BusName.TryParseNet(other, out var of, out var number) && Same(of) && Has(number);
+
+        bool Same(string text) => string.Equals(text, bus.Base, StringComparison.OrdinalIgnoreCase);
+        bool Has(int number) => bus.PlaceOf(number) is not null;
+    }
+
+    /// <summary>The other labels and ports with the same name that are one net with this one because of it, and for a bus those of its nets.</summary>
     public static ImmutableArray<(ObjectId SheetId, ObjectId Id)> Namesakes(SchematicDocument document, ObjectId sheetId, ObjectId id)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -206,7 +257,7 @@ public sealed record RenameNet(ObjectId SheetId, ObjectId Id, string Name, bool 
         return
         [
             .. document.Sheets.Where(s => isGlobal || s.Id == sheetId)
-                .SelectMany(s => s.Objects.Values.Where(o => o.Id != id && IsGlobal(o) == isGlobal && string.Equals(NameOf(o), name, StringComparison.OrdinalIgnoreCase)).Select(o => (s.Id, o.Id)))
+                .SelectMany(s => s.Objects.Values.Where(o => o.Id != id && IsGlobal(o) == isGlobal && IsJoined(name, NameOf(o))).Select(o => (s.Id, o.Id)))
                 .OrderBy(o => o.Item2),
         ];
 
@@ -220,10 +271,10 @@ public sealed record RenameNet(ObjectId SheetId, ObjectId Id, string Name, bool 
         _ => null,
     };
 
-    private SchematicDocument Rename(SchematicDocument document, (ObjectId SheetId, ObjectId Id) at) => document.GetSheet(at.SheetId).Get<SheetObject>(at.Id) switch
+    private static SchematicDocument Rename(SchematicDocument document, (ObjectId SheetId, ObjectId Id) at, string name) => document.GetSheet(at.SheetId).Get<SheetObject>(at.Id) switch
     {
-        NetLabel label => new SetLabel(at.SheetId, at.Id, Name, label.Origin, label.Vertical).Apply(document),
-        Port port => new SetPort(at.SheetId, at.Id, Name, port.Direction).Apply(document),
+        NetLabel label => new SetLabel(at.SheetId, at.Id, name, label.Origin, label.Vertical).Apply(document),
+        Port port => new SetPort(at.SheetId, at.Id, name, port.Direction).Apply(document),
         _ => throw new EditException("Only a net label or a port can name a net."),
     };
 }

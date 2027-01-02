@@ -60,6 +60,7 @@ public static class AppCommands
     public const string WireTool = "schematic.wire";
     public const string LabelTool = "schematic.label";
     public const string GroundTool = "schematic.ground";
+    public const string BusTapTool = "schematic.bus-tap";
     public const string PortTool = "schematic.port";
     public const string TextTool = "schematic.text";
     public const string DirectiveTool = "schematic.directive";
@@ -154,6 +155,7 @@ public static class AppCommands
         new(WireTool, "Wire", "Schematic", icon: "Spline") { ViewKey = "W" },
         new(LabelTool, "Net label", "Schematic", icon: "Tag") { ViewKey = "L" },
         new(GroundTool, "Ground", "Schematic", icon: "Ground") { ViewKey = "P" },
+        new(BusTapTool, "Bus tap", "Schematic", icon: "BusTap") { ViewKey = "U" },
         new(PortTool, "Port", "Schematic", icon: "Port") { ViewKey = "H" },
         new(TextTool, "Text", "Schematic", icon: "Text") { ViewKey = "T" },
         new(DirectiveTool, "SPICE directive", "Schematic", icon: "Directive") { ViewKey = "S" },

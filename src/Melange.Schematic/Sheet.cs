@@ -30,6 +30,8 @@ public sealed record Sheet(ObjectId Id, string Name)
 
     public IEnumerable<NetLabel> Labels => Objects.Values.OfType<NetLabel>();
 
+    public IEnumerable<BusTap> Taps => Objects.Values.OfType<BusTap>();
+
     public IEnumerable<Port> Ports => Objects.Values.OfType<Port>();
 
     public IEnumerable<TextItem> Texts => Objects.Values.OfType<TextItem>();

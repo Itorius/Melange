@@ -11,7 +11,7 @@ public sealed class CatalogPinResolver(IComponentCatalog catalog) : IPinResolver
     {
         ArgumentNullException.ThrowIfNull(component);
         return catalog.Find(component.Definition.ToString()) is { } definition
-            ? new ResolvedPins([.. definition.Pins.Select(p => new ResolvedPin(p.Name, p.Position))], definition.Kind == ComponentKind.Ground, definition.Kind == ComponentKind.Jumper)
+            ? new ResolvedPins([.. definition.Pins.Select(p => new ResolvedPin(p.Name, p.Position, p.Bus))], definition.Kind == ComponentKind.Ground, definition.Kind == ComponentKind.Jumper)
             : null;
     }
 }

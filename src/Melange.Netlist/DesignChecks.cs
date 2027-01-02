@@ -11,8 +11,8 @@ namespace Melange.Netlist;
 /// <summary>What the live checks found, with the connectivity they were based on.</summary>
 public sealed record CheckResult(IReadOnlyList<Diagnostic> Diagnostics, ConnectivityResult Connectivity)
 {
-    /// <summary>The net a wire, label or port belongs to, or null.</summary>
-    public Net? NetOf(ObjectId id) => Connectivity.Nets.FirstOrDefault(n => n.Objects.Contains(id));
+    /// <summary>The net a wire, label, port or tap belongs to; null for a bus (<see cref="ConnectivityResult.BusOf"/>) and for anything else.</summary>
+    public Net? NetOf(ObjectId id) => Connectivity.NetAt(id) is { } net && net.Objects.Contains(id) ? net : null;
 }
 
 /// <summary>
@@ -48,6 +48,7 @@ public static class DesignChecks
         var components = document.Sheets.SelectMany(s => s.Components).ToList();
 
         // Unconnected pins: alone on their net, and not named by a label (a label is a deliberate test point).
+        var misfits = connectivity.Diagnostics.Where(d => d.Code == NetExtractor.BusWidthCode).SelectMany(d => d.Objects).ToHashSet();
         foreach (var net in connectivity.Nets)
         {
             if (net.Pins.Length == 1 && net.NameSource == NetNameSource.Auto)
@@ -58,7 +59,14 @@ public static class DesignChecks
                     pin.Index < definition.Pins.Length &&
                     !((definition.UnconnectedNode is not null || definition.Pins[pin.Index].IsOptional) && net.Objects.IsEmpty))
                 {
-                    diagnostics.Add(Diagnostic.Warning(UnconnectedPin, $"{component.Designator} pin {definition.Pins[pin.Index].Name} is not connected.").For(component.Id));
+                    // One line for a bus, and none when something on it does not fit, which is said already.
+                    var bus = definition.LooseBus(pin.Index, i => connectivity.NetOf(component.Id, i) is { NameSource: NetNameSource.Auto, Pins.Length: 1 });
+                    if (bus is { Place: > 0 } || (bus is not null && misfits.Contains(component.Id)))
+                    {
+                        continue;
+                    }
+
+                    diagnostics.Add(Diagnostic.Warning(UnconnectedPin, $"{component.Designator} pin {bus?.Name.ToString() ?? definition.Pins[pin.Index].Name} is not connected.").For(component.Id));
                 }
             }
         }

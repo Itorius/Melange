@@ -191,6 +191,7 @@
               <MenuItem Header="_Wire" cmd:Cmd.Id="schematic.wire" />
               <MenuItem Header="Net _label" cmd:Cmd.Id="schematic.label" />
               <MenuItem Header="_Ground" cmd:Cmd.Id="schematic.ground" />
+              <MenuItem Header="_Bus tap" cmd:Cmd.Id="schematic.bus-tap" />
               <MenuItem Header="P_ort" cmd:Cmd.Id="schematic.port" />
               <MenuItem Header="_Text" cmd:Cmd.Id="schematic.text" />
               <MenuItem Header="SPICE _directive" cmd:Cmd.Id="schematic.directive" />

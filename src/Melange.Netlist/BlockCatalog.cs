@@ -88,7 +88,9 @@ public sealed class BlockCatalog(IComponentCatalog library, SchematicDocument do
         // Only values given on the block are written; the .subckt line has the others, in SPICE notation as typed on the sheet.
         var values = string.Concat(parameters.Select(p => $"{{?{p.Name}: {p.Name}={{{p.Name}}}}}"));
         return new ComponentDefinition(ComponentRef.SheetSource, sheet.Id.ToString(), "X",
-            [.. pins.Select(p => new PinDefinition(p.Name, p.Position))],
+            [.. pins.SelectMany(p => BusName.TryParse(p.Name, out var bus)
+                ? bus.Nets.Select((net, place) => new PinDefinition(net, p.Position) { Bus = new BusBit(bus, place) })
+                : [new PinDefinition(p.Name, p.Position)])],
             [.. parameters.Select(p => new ParameterDefinition(p.Name) { Inherited = p.Default })],
             $"{{name}} {(pins.IsEmpty ? "0" : "{nodes}")} {SubcircuitName(sheet.Id)}{values}") // LTspice wants at least one node
         {

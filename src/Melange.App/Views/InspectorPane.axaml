@@ -68,6 +68,14 @@
       </StackPanel>
       <TextBlock Classes="muted" TextWrapping="Wrap" Text="A port is a pin of the block when this sheet is placed on another one." />
     </StackPanel>
+    <StackPanel Spacing="10" IsVisible="{Binding HasTap}">
+      <TextBlock Text="Bus tap" Classes="subheading" />
+      <StackPanel x:Name="TapGroup" Spacing="2">
+        <TextBlock Text="Net of the bus" Classes="muted" />
+        <TextBox x:Name="TapNetsBox" Text="{Binding TapNets}" PlaceholderText="From the wire's label" />
+      </StackPanel>
+      <TextBlock Classes="muted" TextWrapping="Wrap" Text="The number in the brackets, such as 3 for D[3], or 7:4 for several." />
+    </StackPanel>
     <StackPanel Spacing="10" IsVisible="{Binding HasLabel}">
       <TextBlock Text="Net label" Classes="subheading" />
       <StackPanel x:Name="LabelGroup" Spacing="2">
