@@ -61,6 +61,12 @@ public sealed partial class Verilator(HostEnvironment host, Func<string?>? confi
         "--cc", "--savable", "--no-timing", "--top-module", module, "--prefix", className, "--Mdir", ".", .. sources,
     ];
 
+    /// <summary>
+    /// What the C++ compiler has to be told for what Verilator writes: where its library is, and that time comes from its context. Without that it looks for
+    /// a function of the program, which MinGW does not allow to be missing.
+    /// </summary>
+    public static IReadOnlyList<string> CompilerArguments(string root) => ["-DVL_TIME_CONTEXT", $"-I{root}/include"];
+
     private async Task<SimulatorInstallation> TryAsync(SimulatorInstallation found, CancellationToken cancellationToken)
     {
         var key = (found.Executable, File.Exists(found.Executable) ? File.GetLastWriteTimeUtc(found.Executable) : default);

@@ -98,7 +98,7 @@ public sealed class VerilatorInstallTests : IDisposable
         }
 
         var program = Path.Combine(work, "count.exe");
-        await RunAsync(compiler!.Executable, ["-std=c++17", "-O1", "-w", "-I.", "-I" + Path.Combine(root, "include"), .. OperatingSystem.IsWindows() ? new[] { "-static" } : ["-pthread"],
+        await RunAsync(compiler!.Executable, ["-std=c++17", "-O1", "-w", "-I.", .. Verilator.CompilerArguments(root), .. OperatingSystem.IsWindows() ? new[] { "-static" } : ["-pthread"],
             .. Directory.GetFiles(work, "*.cpp").Select(f => Path.GetFileName(f)!), "-o", "count.exe"], []);
 
         Assert.Equal(["q=3"], await RunAsync(program, [], [])); // Five edges from 14, with four bits.
