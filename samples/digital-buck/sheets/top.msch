@@ -1,0 +1,493 @@
+{
+  "format": "melange.schematic",
+  "version": 4,
+  "id": "01KCPP0000A000000000000001",
+  "name": "top",
+  "parameters": [
+    {
+      "name": "kp",
+      "value": "0.26"
+    }
+  ],
+  "components": [
+    {
+      "id": "01KCPP0000A000000000000002",
+      "definition": "melange-basic:voltage",
+      "designator": "VIN",
+      "position": [
+        0,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "12"
+      }
+    },
+    {
+      "id": "01KCPP0000A000000000000003",
+      "definition": "melange-basic:pmos",
+      "designator": "M1",
+      "position": [
+        224,
+        32
+      ],
+      "orientation": "R0",
+      "properties": {
+        "model": "PSW"
+      }
+    },
+    {
+      "id": "01KCPP0000A000000000000004",
+      "definition": "melange-basic:nmos",
+      "designator": "M2",
+      "position": [
+        224,
+        160
+      ],
+      "orientation": "R0",
+      "properties": {
+        "model": "NSW"
+      }
+    },
+    {
+      "id": "01KCPP0000A000000000000005",
+      "definition": "melange-basic:diode",
+      "designator": "D1",
+      "position": [
+        352,
+        224
+      ],
+      "orientation": "R180",
+      "properties": {
+        "model": "DSW"
+      }
+    },
+    {
+      "id": "01KCPP0000A000000000000006",
+      "definition": "melange-basic:inductor",
+      "designator": "L1",
+      "position": [
+        400,
+        128
+      ],
+      "orientation": "R270",
+      "properties": {
+        "ic": "0",
+        "rser": "20m",
+        "value": "10u"
+      }
+    },
+    {
+      "id": "01KCPP0000A000000000000007",
+      "definition": "melange-basic:capacitor",
+      "designator": "C1",
+      "position": [
+        528,
+        128
+      ],
+      "orientation": "R0",
+      "properties": {
+        "ic": "0",
+        "lser": "2n",
+        "rser": "10m",
+        "value": "47u"
+      }
+    },
+    {
+      "id": "01KCPP0000A000000000000008",
+      "definition": "melange-basic:resistor",
+      "designator": "RL",
+      "position": [
+        672,
+        128
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "1.65"
+      }
+    },
+    {
+      "id": "01KCPP0000A000000000000009",
+      "definition": "melange-basic:ground",
+      "designator": "G1",
+      "position": [
+        0,
+        128
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KCPP0000A000000000000010",
+      "definition": "melange-basic:ground",
+      "designator": "G4",
+      "position": [
+        256,
+        224
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KCPP0000A000000000000011",
+      "definition": "melange-basic:ground",
+      "designator": "G5",
+      "position": [
+        352,
+        224
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KCPP0000A000000000000012",
+      "definition": "melange-basic:ground",
+      "designator": "G6",
+      "position": [
+        528,
+        192
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KCPP0000A000000000000013",
+      "definition": "melange-basic:ground",
+      "designator": "G7",
+      "position": [
+        672,
+        192
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KCPP0000A000000000000014",
+      "definition": "melange-basic:current",
+      "designator": "ILOAD",
+      "position": [
+        800,
+        128
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "PWL(0 0 1m 0 1.001m 1.5 1.5m 1.5 1.501m 0)"
+      }
+    },
+    {
+      "id": "01KCPP0000A000000000000015",
+      "definition": "melange-basic:ground",
+      "designator": "G8",
+      "position": [
+        800,
+        192
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KCPP0000A000000000000016",
+      "definition": "melange-basic:adc",
+      "designator": "A1",
+      "position": [
+        0,
+        352
+      ],
+      "orientation": "R0",
+      "properties": {
+        "bits": "12",
+        "high": "8"
+      }
+    },
+    {
+      "id": "01KCPP0000A000000000000017",
+      "definition": "code:buck_controller.cpp",
+      "designator": "A2",
+      "position": [
+        192,
+        352
+      ],
+      "orientation": "R0",
+      "properties": {
+        "kp": "{kp}",
+        "logic_supply": "12",
+        "logic_threshold": "2.5"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "01KCPP0000A000000000000018",
+      "a": [
+        0,
+        64
+      ],
+      "b": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "01KCPP0000A000000000000019",
+      "a": [
+        0,
+        0
+      ],
+      "b": [
+        256,
+        0
+      ]
+    },
+    {
+      "id": "01KCPP0000A000000000000020",
+      "a": [
+        256,
+        0
+      ],
+      "b": [
+        256,
+        32
+      ]
+    },
+    {
+      "id": "01KCPP0000A000000000000021",
+      "a": [
+        256,
+        96
+      ],
+      "b": [
+        256,
+        160
+      ]
+    },
+    {
+      "id": "01KCPP0000A000000000000022",
+      "a": [
+        176,
+        64
+      ],
+      "b": [
+        224,
+        64
+      ]
+    },
+    {
+      "id": "01KCPP0000A000000000000023",
+      "a": [
+        176,
+        192
+      ],
+      "b": [
+        224,
+        192
+      ]
+    },
+    {
+      "id": "01KCPP0000A000000000000024",
+      "a": [
+        256,
+        128
+      ],
+      "b": [
+        400,
+        128
+      ]
+    },
+    {
+      "id": "01KCPP0000A000000000000025",
+      "a": [
+        352,
+        160
+      ],
+      "b": [
+        352,
+        128
+      ]
+    },
+    {
+      "id": "01KCPP0000A000000000000026",
+      "a": [
+        464,
+        128
+      ],
+      "b": [
+        672,
+        128
+      ]
+    },
+    {
+      "id": "01KCPP0000A000000000000027",
+      "a": [
+        672,
+        128
+      ],
+      "b": [
+        800,
+        128
+      ]
+    },
+    {
+      "id": "01KCPP0000A000000000000033",
+      "a": [
+        -64,
+        352
+      ],
+      "b": [
+        0,
+        352
+      ]
+    },
+    {
+      "id": "01KCPP0000A000000000000035",
+      "a": [
+        112,
+        352
+      ],
+      "b": [
+        192,
+        352
+      ]
+    },
+    {
+      "id": "01KCPP0000A000000000000037",
+      "a": [
+        352,
+        352
+      ],
+      "b": [
+        416,
+        352
+      ]
+    },
+    {
+      "id": "01KCPP0000A000000000000039",
+      "a": [
+        352,
+        384
+      ],
+      "b": [
+        416,
+        384
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "id": "01KCPP0000A000000000000028",
+      "anchor": [
+        0,
+        0
+      ],
+      "name": "vin",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KCPP0000A000000000000029",
+      "anchor": [
+        176,
+        64
+      ],
+      "name": "gh",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KCPP0000A000000000000030",
+      "anchor": [
+        176,
+        192
+      ],
+      "name": "gl",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KCPP0000A000000000000031",
+      "anchor": [
+        304,
+        128
+      ],
+      "name": "sw",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KCPP0000A000000000000032",
+      "anchor": [
+        608,
+        128
+      ],
+      "name": "out",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KCPP0000A000000000000034",
+      "anchor": [
+        -64,
+        352
+      ],
+      "name": "out",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KCPP0000A000000000000036",
+      "anchor": [
+        128,
+        352
+      ],
+      "name": "code[11:0]",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KCPP0000A000000000000038",
+      "anchor": [
+        416,
+        352
+      ],
+      "name": "gh",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KCPP0000A000000000000040",
+      "anchor": [
+        416,
+        384
+      ],
+      "name": "gl",
+      "scope": "sheet"
+    }
+  ],
+  "ports": [],
+  "texts": [
+    {
+      "id": "01KCPP0000A000000000000041",
+      "anchor": [
+        0,
+        -144
+      ],
+      "text": "Buck converter, 12 V to 5 V at 500 kHz, regulated by a program in C++"
+    },
+    {
+      "id": "01KCPP0000A000000000000042",
+      "anchor": [
+        0,
+        -120
+      ],
+      "text": "A2 is a code block: its pins, parameters and behavior are in library/code/buck_controller.cpp. Select it, then Edit part"
+    },
+    {
+      "id": "01KCPP0000A000000000000043",
+      "anchor": [
+        0,
+        -96
+      ],
+      "text": "Every 2 us it reads the output from the ADC, works out how long to switch on, and sets the gates with a pause between them"
+    },
+    {
+      "id": "01KCPP0000A000000000000044",
+      "anchor": [
+        0,
+        -72
+      ],
+      "text": "ILOAD takes 1.5 A more from 1 ms to 1.5 ms. Needs ngspice 47 and a C++ compiler, which the settings can install"
+    }
+  ],
+  "directives": []
+}

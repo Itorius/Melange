@@ -16,7 +16,7 @@ using Melange.Core.Geometry;
 using Melange.Library.VerilogA;
 using Melange.Schematic;
 using Melange.Schematic.Editing;
-using Melange.Simulation.VerilogA;
+using Melange.Simulation;
 
 namespace Melange.App.Tests;
 
@@ -91,7 +91,7 @@ public sealed class PartEditorTests : IDisposable
         Assert.Empty(editor.Problems);
         List<VerilogAModel> trusted = [];
         editor.Trust = trusted.Add;
-        editor.Compile = (_, _) => Task.FromResult(new VerilogABuild(null, [new VerilogAError("VaResistor.va", 7, "unexpected token")]));
+        editor.Compile = (_, _) => Task.FromResult(new CompilerBuild(null, [new CompilerError("VaResistor.va", 7, "unexpected token")]));
         await editor.CheckCommand.ExecuteAsync(null);
         window.Settle();
         Assert.Equal("Line 7: unexpected token", Assert.Single(editor.Problems).Text);
@@ -125,7 +125,7 @@ public sealed class PartEditorTests : IDisposable
         editor.Compile = (_, _) =>
         {
             compiled++;
-            return Task.FromResult(new VerilogABuild("x", []));
+            return Task.FromResult(new CompilerBuild("x", []));
         };
 
         Assert.Null(editor.Edit(ComponentRef.Parse("project:VaResistor")));
@@ -139,6 +139,87 @@ public sealed class PartEditorTests : IDisposable
         await editor.CheckCommand.ExecuteAsync(null);
         Assert.Equal((2, 1), (asked, compiled));
         Assert.Equal("It compiles without errors.", editor.CheckText);
+        window.Close();
+    });
+
+    private const string Gate = "#include \"melange.h\"\n\n// An AND gate\nstruct Gate : melange::Block\n{\n    Input a, b;\n    Output q;\n    void changed() override { q = a && b; }\n};\n";
+
+    [Theory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public Task A_new_code_block_is_a_file_of_the_project(string theme) => Headless.RunAsync(async () =>
+    {
+        var window = await Window(theme == "dark" ? ThemeVariant.Dark : ThemeVariant.Light);
+        var (editor, trusted) = (window.PartEditor, 0);
+        editor.TrustCode = () => trusted++;
+        editor.SaveProject = () => Task.FromResult(window.SaveProjectAs(Path.Combine(_folder, "project", "test.mproj")));
+        editor.New();
+        window.Named<ComboBox>("KindBox").SelectedIndex = 3;
+        window.Settle();
+        Assert.Equal("Counter", editor.Name);
+        Assert.Empty(editor.Problems);
+        Assert.Equal(["clk", "reset", "count[3:0]", "full"], editor.Pins.Select(p => p.Node));
+        Assert.Equal(("limit", "10"), (Assert.Single(editor.Parameters).Name, editor.Parameters[0].Default));
+        using (var frame = window.CaptureRenderedFrame()!)
+        {
+            Screenshots.Save(frame, "part-editor-code-" + theme);
+        }
+
+        editor.Compile = (_, _) => throw new InvalidOperationException();
+        editor.AgreeToCode = _ => throw new InvalidOperationException();
+        editor.CompileCode = (_, _) => Task.FromResult(new CompilerBuild(null, [new CompilerError("Counter.cpp", 15, "expected ;")]));
+        await editor.CheckCommand.ExecuteAsync(null);
+        Assert.Equal("Line 15: expected ;", Assert.Single(editor.Problems).Text);
+
+        await editor.SaveCommand.ExecuteAsync(null);
+        window.Settle();
+        Assert.False(editor.IsOpen);
+        Assert.Equal(1, trusted);
+        Assert.True(File.Exists(Path.Combine(_folder, "project", "library", "code", "Counter.cpp")));
+        Assert.Equal("code:Counter.cpp", window.LibraryPane.Selected!.Part.Reference);
+        Assert.False(window.LibraryPane.Selected.CanRemove);
+        Assert.False(window.Editor.IsDirty);
+        Assert.True(window.LibraryPane.PlaceSelected());
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_code_block_follows_its_file_and_keeps_what_is_being_written() => Headless.RunAsync(async () =>
+    {
+        var window = await Window();
+        window.SaveProjectAs(Path.Combine(_folder, "project", "test.mproj"));
+        window.Editor.Session.WriteCode(new CodeFile("gate.cpp", Gate));
+        var placed = new ComponentInstance(ObjectId.NewId(), ComponentRef.Parse("code:gate.cpp"), "A1", GridPoint.Origin);
+        window.Editor.Apply(new AddObjects(window.Editor.Sheet!.Id, [placed, new NetLabel(ObjectId.NewId(), GridPoint.Origin, "in")]));
+        window.Editor.Selection = new HashSet<ObjectId> { placed.Id };
+        window.Settle();
+        window.Inspector.OpenPartCommand.Execute(null);
+        window.Settle();
+        var editor = window.PartEditor;
+        Assert.Equal((true, "An AND gate"), (editor.IsOpen, editor.Description));
+        Assert.True(window.Named<Button>("OpenOutside").IsVisible);
+
+        // Another program saves it.
+        var path = Path.Combine(_folder, "project", "library", "code", "gate.cpp");
+        File.WriteAllText(path, Gate.Replace("a, b", "x, a, b", StringComparison.Ordinal));
+        window.Editor.Session.RereadCode();
+        window.Settle();
+        Assert.Equal(["x", "a", "b", "q"], editor.Pins.Select(p => p.Node));
+        Assert.Contains(((MainWindowViewModel)window.DataContext!).Notifications.History, n => n.Title == "A1 has other pins now" && n.Message!.Contains("a of A1", StringComparison.Ordinal));
+
+        editor.Text += "// here";
+        File.WriteAllText(path, Gate);
+        window.Editor.Session.RereadCode();
+        Assert.EndsWith("// here", editor.Text, StringComparison.Ordinal);
+        Assert.Contains(editor.Problems, p => p.Text.Contains("Another program", StringComparison.Ordinal));
+
+        // The code may be someone else's, so compiling it is asked about.
+        editor.AgreeToCode = files => Task.FromResult(files is not ["gate.cpp"]);
+        editor.CompileCode = (_, _) => throw new InvalidOperationException();
+        await editor.CheckCommand.ExecuteAsync(null);
+
+        await editor.SaveCommand.ExecuteAsync(null);
+        Assert.EndsWith("// here", File.ReadAllText(path), StringComparison.Ordinal);
         window.Close();
     });
 

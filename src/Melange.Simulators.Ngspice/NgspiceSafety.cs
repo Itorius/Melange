@@ -5,18 +5,21 @@ namespace Melange.Simulators.Ngspice;
 /// <summary>
 /// Finds text with which a netlist would do more than describe a circuit. ngspice runs the commands of a <c>.control</c> section
 /// and of <c>*#</c> lines, a shell among them, also in batch mode, and some of its digital models start programs or load
-/// native code. A project or a model from someone else must not be able to do that by being simulated.
+/// native code. A project or a model from someone else must not be able to do that by being simulated. The code blocks of a run are
+/// the exception: the user has agreed to those, and only the lines that Melange writes for them pass.
 /// </summary>
 public static partial class NgspiceSafety
 {
     private const int MaxFiles = 200;
 
     /// <summary>What a text would run, in words that end a sentence; null when it is only a circuit.</summary>
-    public static string? Problem(string text)
+    /// <param name="text">The text.</param>
+    /// <param name="libraries">The files of the code blocks that the run has.</param>
+    public static string? Problem(string text, IReadOnlyCollection<string>? libraries = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         return Commands().IsMatch(text) ? "has ngspice commands (.control or *#), which can start programs"
-            : Programs().Match(text) is { Success: true } match ? $"uses {match.Value}, which starts a program"
+            : Programs().Match(libraries is { Count: > 0 } ? CodeBlock().Replace(text, m => libraries.Contains(m.Groups["file"].Value) ? "" : m.Value) : text) is { Success: true } match ? $"uses {match.Value}, which starts a program"
             : null;
     }
 
@@ -90,6 +93,10 @@ public static partial class NgspiceSafety
 
     [GeneratedRegex(@"^\s*(\.control\b|\*#)", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex Commands();
+
+    // The whole line as CodeBlockUses writes it.
+    [GeneratedRegex(@"^\.model melange_code_\S+ d_cosim\(simulation=""\./(?<file>melange_code_\d+\.so)"" delay=[^""\n]* irreversible=[^""\s]+( sim_args=\[(""[^""\n]*"" ?)+\])?\)\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex CodeBlock();
 
     [GeneratedRegex(@"\bd_(process|cosim)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Programs();

@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Melange.App.Services;
 using Melange.Application;
+using Melange.Application.Models;
 using Melange.Controls.Schematic;
 using Melange.Controls.Schematic.Tools;
 using Melange.Core;
@@ -97,8 +98,15 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
             }
 
             Refresh();
+            if (!ReferenceEquals(e.Before.Schematic.Code, e.After.Schematic.Code) && CodeBlockChanges.Find(e.Before.Schematic, e.After.Schematic, Library) is { Count: > 0 } moved)
+            {
+                PinsMoved?.Invoke(this, moved);
+            }
         }
     }
+
+    /// <summary>Raised when code blocks on the sheets have other pins since their source changed, and connections were lost by that.</summary>
+    public event EventHandler<IReadOnlyList<MovedPins>>? PinsMoved;
 
     /// <summary>Raised when nets or parts got other names, before anything else learns of the change.</summary>
     public event EventHandler<ProjectChangedEventArgs>? NamesChanged;
@@ -121,6 +129,10 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     /// <summary>The library parts the project has a copy of.</summary>
     [ObservableProperty]
     public partial ImmutableList<ProjectPart> Parts { get; private set; } = [];
+
+    /// <summary>The sources of the project's code blocks.</summary>
+    [ObservableProperty]
+    public partial ImmutableList<CodeFile> Code { get; private set; } = [];
 
     /// <summary>
     /// The blocks <see cref="Sheet"/> is seen through; the root for a top-level sheet. A sheet that several blocks use is
@@ -533,13 +545,14 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
 
         // The canvas indexes everything again when the catalog changes, so keep it while only the sheet it shows was
         // edited: that one is never a block on itself.
-        if (Catalog is null || !ReferenceEquals(Catalog.Document.Parts, document.Parts) || !SameSheetsExcept(Catalog.Document, document, sheet?.Id))
+        if (Catalog is null || !ReferenceEquals(Catalog.Document.Parts, document.Parts) || !ReferenceEquals(Catalog.Document.Code, document.Code) || !SameSheetsExcept(Catalog.Document, document, sheet?.Id))
         {
             Catalog = new BlockCatalog(Library, document);
         }
 
         Models = document.Models;
         Parts = document.Parts;
+        Code = document.Code;
         Sheet = sheet;
         PathText = Path.IsRoot ? "" : string.Join(" / ", Path.Blocks
             .Select(b => (document.FindSheetOf(b)?.Find(b) as ComponentInstance)?.Designator ?? "?")

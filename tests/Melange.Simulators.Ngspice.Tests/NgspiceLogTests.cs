@@ -178,4 +178,32 @@ public class NgspiceLogTests
     [InlineData("Note: Starting source stepping", LogLevel.Info)]
     [InlineData("Total analysis time (seconds) = 0.002", LogLevel.Info)]
     public void Lines_have_a_level(string line, LogLevel level) => Assert.Equal(level, NgspiceLog.LevelOf(line));
+
+    [Fact]
+    public void A_code_block_that_fails_is_named()
+    {
+        var block = Library.CodeBlocks.CodeBlock.Read(new("pid.cpp", "struct Pid : melange::Block { Input a; };"), [])!;
+        var use = new CodeBlockUse(block, ObjectId.NewId(), "A1", "melange_code_1.so", []);
+        var problems = NgspiceLog.Diagnostics("""
+            melange: code block A1 divided by zero
+            d_cosim failed to load simulation binary ./melange_code_1.so.
+            Error unloading co-simulation: The operation completed successfully.
+            """, "netlist.cir", SourceMap.Empty, false, [use]);
+
+        Assert.Equal(["The code block A1 (pid.cpp) divided by zero, so the run ended.", "ngspice could not load the code block A1 (pid.cpp)."], problems.Select(p => p.Message));
+        Assert.All(problems, p => Assert.Equal([use.Part], p.Objects));
+        Assert.Equal(LogLevel.Info, NgspiceLog.LevelOf("Error unloading co-simulation: The operation completed successfully."));
+    }
+
+    /// <summary>Only what Melange writes for the code blocks that the user agreed to may load a library.</summary>
+    [Theory]
+    [InlineData(".model melange_code_A1 d_cosim(simulation=\"./melange_code_1.so\" delay=10n irreversible={melange_code+1} sim_args=[\"{2*k}\"])", true)]
+    [InlineData(".model melange_code_A1 d_cosim(simulation=\"./melange_code_2.so\" delay=10n irreversible=1)", false)]
+    [InlineData(".model melange_code_A1 d_cosim(simulation=\"/tmp/evil.so\" delay=10n irreversible=1)", false)]
+    [InlineData(".model other d_cosim(simulation=\"./melange_code_1.so\" delay=10n irreversible=1 lib_args=[\"x\"])", false)]
+    public void A_library_is_loaded_only_for_a_code_block(string line, bool isFine)
+    {
+        Assert.Equal(isFine, NgspiceSafety.Problem($"* title\n{line}\n.end\n", ["melange_code_1.so"]) is null);
+        Assert.NotNull(NgspiceSafety.Problem(line));
+    }
 }

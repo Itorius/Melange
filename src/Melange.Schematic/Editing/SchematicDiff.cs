@@ -82,7 +82,8 @@ public static class SchematicDiff
         return new SchematicChanges(sheetChanges, changes, orderChanged)
         {
             ModelsChanged = !ReferenceEquals(before.Models, after.Models) && !before.Models.SequenceEqual(after.Models),
-            PartsChanged = !ReferenceEquals(before.Parts, after.Parts) && !before.Parts.SequenceEqual(after.Parts),
+            PartsChanged = (!ReferenceEquals(before.Parts, after.Parts) && !before.Parts.SequenceEqual(after.Parts))
+                || (!ReferenceEquals(before.Code, after.Code) && !before.Code.SequenceEqual(after.Code)),
         };
     }
 

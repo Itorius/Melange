@@ -7,7 +7,7 @@ namespace Melange.Schematic;
 /// An immutable snapshot of a project's schematic: its sheets in order, and the models and parts it has of its own. Edits produce new
 /// snapshots that share everything they did not change, so keeping old ones for undo and
 /// handing them to background work is cheap and safe. Two documents are equal when their
-/// sheets, models and parts are equal and in the same order.
+/// sheets, models, parts and code are equal and in the same order.
 /// </summary>
 public sealed record SchematicDocument
 {
@@ -21,12 +21,16 @@ public sealed record SchematicDocument
     /// <summary>The project's own copies of library parts; no two have the same reference (ignoring case).</summary>
     public ImmutableList<ProjectPart> Parts { get; init; } = [];
 
+    /// <summary>The project's source files for code blocks, as its folder has them: they are changed there, and no undo step changes them.</summary>
+    public ImmutableList<CodeFile> Code { get; init; } = [];
+
     public bool Equals(SchematicDocument? other) =>
         other is not null &&
         (ReferenceEquals(this, other) ||
          ((ReferenceEquals(Sheets, other.Sheets) || Sheets.SequenceEqual(other.Sheets)) &&
           (ReferenceEquals(Models, other.Models) || Models.SequenceEqual(other.Models)) &&
-          (ReferenceEquals(Parts, other.Parts) || Parts.SequenceEqual(other.Parts))));
+          (ReferenceEquals(Parts, other.Parts) || Parts.SequenceEqual(other.Parts)) &&
+          (ReferenceEquals(Code, other.Code) || Code.SequenceEqual(other.Code))));
 
     public override int GetHashCode() => Sheets.Count;
 

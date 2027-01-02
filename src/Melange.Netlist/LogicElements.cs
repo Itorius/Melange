@@ -7,10 +7,10 @@ using Melange.Library.Basic;
 namespace Melange.Netlist;
 
 /// <summary>
-/// Writes the logic parts (<see cref="LogicParts"/>) and the converters (<see cref="ConverterParts"/>), and checks their values. LTspice gets its A-devices, which work with voltages, and
+/// Writes the logic parts (<see cref="LogicParts"/>), the converters (<see cref="ConverterParts"/>) and the code blocks (<see cref="CodeBlockParts"/>), and checks their values. LTspice gets its A-devices, which work with voltages, and
 /// ngspice its event-driven models (XSPICE), with converters where a net is a voltage (<see cref="LogicNets"/>). In both, the delay is
 /// from the input at its threshold to the output halfway, and a pulse shorter than the delay of a gate does not get through it.
-/// The converters are for ngspice only.
+/// The converters and code blocks are for ngspice only.
 /// </summary>
 public static class LogicElements
 {
@@ -29,7 +29,7 @@ public static class LogicElements
     public static bool IsLogic(ComponentDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        return LogicParts.All.Contains(definition) || IsConverter(definition);
+        return LogicParts.All.Contains(definition) || IsConverter(definition) || definition.Code is not null;
     }
 
     /// <summary>Whether a part is an ADC or a DAC, which are among the logic parts here.</summary>
@@ -46,7 +46,8 @@ public static class LogicElements
     public static Diagnostic? LTspiceProblem(NetlistElement element)
     {
         ArgumentNullException.ThrowIfNull(element);
-        return !IsConverter(element.Definition) ? null
+        return element.Definition.Code is not null ? Diagnostic.Error(FunctionBlocks.NeedsNgspiceCode, $"{element.Designator} is a code block, which LTspice cannot run. Choose ngspice as the simulator.").For(element.Origin.Object)
+            : !IsConverter(element.Definition) ? null
             : Diagnostic.Error(FunctionBlocks.NeedsNgspiceCode, $"{element.Designator} is {(ConverterParts.IsAdc(element.Definition) ? "an ADC" : "a DAC")}, which LTspice cannot run. Choose ngspice as the simulator.").For(element.Origin.Object);
     }
 
@@ -73,6 +74,11 @@ public static class LogicElements
             foreach (var name in new[] { LogicParts.SupplyParameter, LogicParts.EdgeParameter, ConverterParts.SettlingParameter }.Where(n => Number(n) <= 0))
             {
                 yield return $"the {NameOf(name)} has to be above 0.";
+            }
+
+            foreach (var problem in definition.Code?.Problems ?? [])
+            {
+                yield return $"{definition.Code!.File}:{problem.Line}: {problem.Message}";
             }
 
             if (Number(LogicParts.DelayParameter) < 0)
@@ -110,10 +116,13 @@ public static class LogicElements
             }
         }
 
-        string NameOf(string name) => definition.FindParameter(name)!.NameInText;
-        double? Empty(string name, double? value) => definition.ValueOf(name, properties) is null ? value : null;
-        double? Number(string name) => definition.FindParameter(name) is not null && definition.ValueOf(name, properties) is { } value ? Term.Parse(definition.SpiceText(name, value)).Number : null;
+        string NameOf(string name) => definition.FindParameter(Own(definition, name))!.NameInText;
+        double? Empty(string name, double? value) => definition.ValueOf(Own(definition, name), properties) is null ? value : null;
+        double? Number(string name) => definition.FindParameter(Own(definition, name)) is { Name: var own } && definition.ValueOf(own, properties) is { } value ? Term.Parse(definition.SpiceText(own, value)).Number : null;
     }
+
+    /// <summary>What a part calls one of the parameters that the logic parts have.</summary>
+    private static string Own(ComponentDefinition definition, string name) => definition.Code is null ? name : CodeBlockParts.Prefix + name;
 
     /// <summary>
     /// The lines of a part for LTspice: <c>Amelange_lg_A1 in1 in2 in3 in4 in5 inverted output common model</c>. With that name, the
@@ -156,10 +165,11 @@ public static class LogicElements
     }
 
     /// <summary>The lines of a part for ngspice.</summary>
-    public static string ForNgspice(NetlistElement element, LogicNets nets)
+    public static string ForNgspice(NetlistElement element, LogicNets nets, CodeBlockUses code)
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(nets);
+        ArgumentNullException.ThrowIfNull(code);
         var definition = element.Definition;
         var lines = new List<string>();
         var outputs = Enumerable.Range(0, definition.Pins.Length).Where(i => definition.Pins[i].IsOutput && element.Nodes[i] is not (PinDefinition.UnusedNode or "0")).ToList();
@@ -178,6 +188,10 @@ public static class LogicElements
         if (ConverterParts.IsAdc(definition))
         {
             WriteAdc();
+        }
+        else if (definition.Code is not null)
+        {
+            WriteCode();
         }
         else if (definition == LogicParts.SchmittTrigger)
         {
@@ -225,9 +239,21 @@ public static class LogicElements
         // The voltage in the range as a number, the highest bit first. What is outside gives the lowest or highest one.
         void WriteAdc()
         {
-            var bits = Enumerable.Range(0, definition.Pins.Length).Where(i => definition.Pins[i].IsOutput).Select(i => outputs.Contains(i) ? Output(i) : Name("x" + definition.Pins[i].Name));
-            lines.Add($"{element.Name} [{element.Nodes[0]}] [{string.Join(' ', bits)}] {ConverterModel}{element.Name}");
+            lines.Add($"{element.Name} [{element.Nodes[0]}] [{string.Join(' ', AllOutputs())}] {ConverterModel}{element.Name}");
             lines.Add($".model {ConverterModel}{element.Name} adc_bridge(in_low={Value(element, ConverterParts.LowParameter)!.Spice} in_high={Value(element, ConverterParts.HighParameter)!.Spice} rise_delay={delay.Spice} fall_delay={delay.Spice})");
+        }
+
+        // A list of nets cannot have "null" for one with nothing on it.
+        IEnumerable<string> AllOutputs() => Enumerable.Range(0, definition.Pins.Length).Where(i => definition.Pins[i].IsOutput).Select(i => outputs.Contains(i) ? Output(i) : Name("x" + definition.Pins[i].Name));
+
+        void WriteCode()
+        {
+            var (inputs, converters) = ReadInputs();
+            lines.Add($"{element.Name} {List(inputs.OfType<string>())} {List(AllOutputs())} null {CodeBlockUses.ModelPrefix}{element.Name}");
+            lines.Add($".model {CodeBlockUses.ModelPrefix}{element.Name} {code.ModelOf(element, delay.Spice)}");
+            lines.AddRange(converters);
+
+            static string List(IEnumerable<string> nodes) => string.Join(' ', nodes) is { Length: > 0 } names ? $"[{names}]" : "null";
         }
 
         void WriteDac()
@@ -332,5 +358,5 @@ public static class LogicElements
     }
 
     private static Term? Value(NetlistElement element, string parameter) =>
-        element.Definition.ValueOf(parameter, element.Properties) is { } value ? Term.Parse(element.Definition.SpiceText(parameter, value)) : null;
+        Own(element.Definition, parameter) is var own && element.Definition.ValueOf(own, element.Properties) is { } value ? Term.Parse(element.Definition.SpiceText(own, value)) : null;
 }

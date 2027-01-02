@@ -223,7 +223,13 @@ public sealed partial class MainWindow
 
         try
         {
+            // The user's own code stays that in another folder.
+            var isTrusted = Editor.Session.Folder is { } before && !Editor.Session.Schematic.Code.IsEmpty && _code.IsTrusted(before);
             Editor.Session.Save(path);
+            if (isTrusted)
+            {
+                _code.Trust(Editor.Session.Folder!);
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
         {

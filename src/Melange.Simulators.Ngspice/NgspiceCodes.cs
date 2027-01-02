@@ -30,6 +30,9 @@ public static class NgspiceCodes
     /// <summary>A compiled Verilog-A model that this ngspice cannot load.</summary>
     public const string CompiledModel = "ngspice.compiled-model";
 
+    /// <summary>A code block that could not be loaded, or whose code crashed.</summary>
+    public const string CodeBlockFailed = "ngspice.code-block-failed";
+
     /// <summary>A message ngspice wrote to its log.</summary>
     public const string SimulatorMessage = "ngspice.error";
 }

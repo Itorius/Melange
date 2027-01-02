@@ -8,6 +8,7 @@
 | Schematic sheet | `.msch` | One sheet: parameters, couplings between inductors, components, wires, labels, ports, bus taps, texts, directives |
 | Models | `library/models.lib` | The project's own `.model` and `.subckt` definitions, as plain SPICE text |
 | Part | `library/parts/*.mpart` | A part made in the part editor, or the project's copy of an imported one: reference, netlist template, pins, parameters, its symbol (as in an `.msym`) and its model, one string per line of SPICE text or Verilog-A source |
+| Code | `library/code/*.cpp` | The sources of the code blocks, and the headers they include, as plain files that any editor can change. Melange writes `melange.h` beside them |
 | Symbol | `.msym` | Graphics + pins for one symbol. Used for `melange-basic` |
 | Run data | `.melange/` folder | Runs and their results. Not for version control |
 
@@ -23,6 +24,8 @@ MyFilter/
     models.lib             only when the project has models
     parts/                 only when the project keeps parts
       lm358.mpart
+    code/                  only when the project has code blocks
+      pwm.cpp
   .melange/                not for version control
     runs/...
 ```

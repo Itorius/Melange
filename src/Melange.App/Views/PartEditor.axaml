@@ -50,8 +50,10 @@
             <Button x:Name="SavePart" Classes="accent" Content="Save to project" Command="{Binding SaveCommand}" ToolTip.Tip="Saves the part in the project (Ctrl+Enter)" />
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="12">
-            <Button x:Name="CheckPart" Content="Compile" Command="{Binding CheckCommand}" IsVisible="{Binding IsVerilogA}"
-                    ToolTip.Tip="Compiles the source with OpenVAF, to find its mistakes before a run does" />
+            <Button x:Name="CheckPart" Content="Compile" Command="{Binding CheckCommand}" IsVisible="{Binding HasCompiler}"
+                    ToolTip.Tip="Compiles the source, to find its mistakes before a run does" />
+            <Button x:Name="OpenOutside" Content="Open in your editor" Command="{Binding OpenOutsideCommand}" IsVisible="{Binding CanOpenOutside}"
+                    ToolTip.Tip="Opens the file with the program you have for it. Melange takes over what you save there" />
             <TextBlock x:Name="CheckResult" Classes="muted" Text="{Binding CheckText}" VerticalAlignment="Center" />
           </StackPanel>
         </DockPanel>
@@ -67,7 +69,7 @@
           </StackPanel>
           <StackPanel Grid.Column="3" Spacing="2">
             <TextBlock Classes="muted" Text="Description" />
-            <TextBox x:Name="DescriptionBox" Text="{Binding Description}" PlaceholderText="{Binding Kind}" AutomationProperties.Name="Description" />
+            <TextBox x:Name="DescriptionBox" Text="{Binding Description}" IsEnabled="{Binding !IsCode}" PlaceholderText="{Binding Kind}" AutomationProperties.Name="Description" />
           </StackPanel>
         </Grid>
 
@@ -100,7 +102,7 @@
             <Border CornerRadius="{DynamicResource MelangeControlCornerRadius}" ClipToBounds="True" BorderThickness="1" BorderBrush="{DynamicResource MelangeBorderBrush}">
               <sch:SchematicCanvas x:Name="PreviewCanvas" Sheet="{Binding Preview}" Library="{Binding PreviewCatalog}" IsPreview="True" IsHitTestVisible="False" Focusable="False" />
             </Border>
-            <DockPanel Grid.Row="1" Margin="0,8,0,4">
+            <DockPanel Grid.Row="1" Margin="0,8,0,4" IsVisible="{Binding HasSymbolChoice}">
               <TextBlock Classes="muted" Text="Symbol" VerticalAlignment="Center" Margin="0,0,8,0" />
               <ComboBox x:Name="ShapeBox" HorizontalAlignment="Stretch" ItemsSource="{Binding Shapes}" SelectedItem="{Binding Shape}" AutomationProperties.Name="Symbol" />
             </DockPanel>
@@ -112,7 +114,7 @@
                     <DataTemplate x:DataType="vm:PartPinRow">
                       <Grid ColumnDefinitions="*,*,112,Auto,Auto" ColumnSpacing="4" Margin="0,0,0,4">
                         <TextBlock Text="{Binding Node}" FontFamily="{DynamicResource MelangeMonoFont}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="The pin in the text" />
-                        <TextBox Grid.Column="1" Classes="pinName" Text="{Binding Name}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="What the symbol calls the pin" AutomationProperties.Name="Name on the symbol" />
+                        <TextBox Grid.Column="1" Classes="pinName" Text="{Binding Name}" IsVisible="{Binding HasName}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="What the symbol calls the pin" AutomationProperties.Name="Name on the symbol" />
                         <ComboBox Grid.Column="2" Classes="pinSide" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:PartPinRow.Sides}" SelectedIndex="{Binding SideIndex}"
                                   IsVisible="{Binding HasSide}" AutomationProperties.Name="Side" />
                         <TextBlock Grid.Column="2" Text="{Binding Place}" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="4,0" IsVisible="{Binding HasPlace}" />

@@ -1,7 +1,11 @@
+using System.Security.Cryptography;
+using System.Text;
+
 namespace Melange.Application.Models;
 
 /// <summary>
-/// The models that the user has agreed to run as native code, by the SHA-256 of their content: a model that changes is another one. They are in a file
+/// The models that the user has agreed to run as native code, by the SHA-256 of their content: a model that changes is another one. Code blocks
+/// are written in the project, where asking after every change would be of no use, so there it is the folder that is trusted. All is in a file
 /// of this user and never in a project, which could bring its own permission along otherwise. Thread-safe.
 /// </summary>
 /// <param name="path">The file, with a hash on each line.</param>
@@ -12,6 +16,14 @@ public sealed class ModelTrust(string path)
 
     /// <summary>Where it is kept for this user.</summary>
     public static string DefaultPath() => Path.Combine(Settings.AppFolders.State(), "trusted-models.txt");
+
+    /// <summary>What stands for the code in a project folder.</summary>
+    public static string KeyOfFolder(string folder)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("code in " + (OperatingSystem.IsWindows() ? path.ToUpperInvariant() : path))));
+    }
 
     public bool Contains(string hash)
     {

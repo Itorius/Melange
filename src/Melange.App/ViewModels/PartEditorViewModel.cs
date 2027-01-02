@@ -7,13 +7,14 @@ using Melange.Application.Models;
 using Melange.Core;
 using Melange.Core.Geometry;
 using Melange.Library;
+using Melange.Library.CodeBlocks;
 using Melange.Library.Sources;
 using Melange.Library.Symbols;
 using Melange.Library.VerilogA;
 using Melange.Netlist;
 using Melange.Schematic;
 using Melange.Schematic.Editing;
-using Melange.Simulation.VerilogA;
+using Melange.Simulation;
 
 namespace Melange.App.ViewModels;
 
@@ -53,6 +54,7 @@ public sealed partial class PartEditorViewModel : ObservableObject
           analog I(p, n) <+ V(p, n) / (r * (1 + vc * abs(V(p, n))));
         endmodule
         """,
+        CodeBlock.Template("Counter"),
     ];
 
     private readonly SchematicEditorViewModel _editor;
@@ -82,10 +84,14 @@ public sealed partial class PartEditorViewModel : ObservableObject
             {
                 Close();
             }
+            else if (e.PropertyName == nameof(SchematicEditorViewModel.Code))
+            {
+                FollowCode();
+            }
         };
     }
 
-    public static IReadOnlyList<string> Kinds { get; } = ["SPICE subcircuit", "SPICE device model", "Verilog-A module"];
+    public static IReadOnlyList<string> Kinds { get; } = ["SPICE subcircuit", "SPICE device model", "Verilog-A module", "C++ code block"];
 
     /// <summary>Asks whether changes may be lost.</summary>
     public Func<Task<bool>>? ConfirmDiscard { get; set; }
@@ -99,7 +105,7 @@ public sealed partial class PartEditorViewModel : ObservableObject
     /// <summary>Asks whether a model that came with the project may be compiled.</summary>
     public Func<VerilogAModel, Task<bool>>? Agree { get; set; }
 
-    public Func<VerilogAModel, CancellationToken, Task<VerilogABuild>>? Compile { get; set; }
+    public Func<VerilogAModel, CancellationToken, Task<CompilerBuild>>? Compile { get; set; }
 
     /// <summary>Raised with the part that was saved.</summary>
     public event EventHandler<PartInfo>? Saved;
@@ -128,6 +134,8 @@ public sealed partial class PartEditorViewModel : ObservableObject
     public partial string Kind { get; private set; } = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanOpenOutside))]
+    [NotifyCanExecuteChangedFor(nameof(OpenOutsideCommand))]
     public partial bool IsNew { get; private set; }
 
     /// <summary>What a new part is written in, as an index of <see cref="Kinds"/>.</summary>
@@ -138,6 +146,7 @@ public sealed partial class PartEditorViewModel : ObservableObject
     public partial string Text { get; set; } = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCompiler))]
     public partial bool IsVerilogA { get; private set; }
 
     /// <summary>The files of a Verilog-A model that has several.</summary>
@@ -200,12 +209,29 @@ public sealed partial class PartEditorViewModel : ObservableObject
         Starters.CopyTo(_texts, 0);
         _isOwn = true;
         _nameFollows = true;
-        Open(KindIndex == 2 ? PartDraft.VerilogA(Starters[2]) : PartDraft.Spice(Starters[KindIndex]), null, null);
+        OpenNew();
+    }
+
+    private void OpenNew()
+    {
+        if (KindIndex == CodeKind)
+        {
+            OpenCode([new CodeFile("", _texts[CodeKind])], null);
+            return;
+        }
+
+        Open(KindIndex == 2 ? PartDraft.VerilogA(_texts[2]) : PartDraft.Spice(_texts[KindIndex]), null, null);
     }
 
     /// <summary>Opens the editor for a part; gives the reason when that can't be.</summary>
     public string? Edit(ComponentRef reference)
     {
+        _nameFollows = false;
+        if (reference.IsCode)
+        {
+            return EditCode(reference);
+        }
+
         var name = reference.ToString();
         if (_editor.Catalog.Find(name) is not { } definition)
         {
@@ -218,7 +244,6 @@ public sealed partial class PartEditorViewModel : ObservableObject
         }
 
         _isOwn = definition.VerilogA is not { IsFromProject: true } model || IsTrusted?.Invoke(model) == true;
-        _nameFollows = false;
         Open(PartDraft.Of(definition, _editor.Catalog.FindSymbol(name)), reference, definition);
         return null;
     }
@@ -226,6 +251,7 @@ public sealed partial class PartEditorViewModel : ObservableObject
     private void Open(PartDraft draft, ComponentRef? reference, ComponentDefinition? original)
     {
         Close();
+        IsCode = false;
         _draft = draft;
         _reference = reference;
         _original = original;
@@ -270,9 +296,15 @@ public sealed partial class PartEditorViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(CanSave))]
-    private void Save()
+    private async Task SaveAsync()
     {
         FinishTyping();
+        if (CanSave && IsCode)
+        {
+            await SaveCodeAsync().ConfigureAwait(true);
+            return;
+        }
+
         if (!CanSave || _build.Part is not { } part)
         {
             return;
@@ -301,6 +333,12 @@ public sealed partial class PartEditorViewModel : ObservableObject
     private async Task CheckAsync()
     {
         FinishTyping();
+        if (IsCode)
+        {
+            await CheckAsync(CompileCodeAsync).ConfigureAwait(true);
+            return;
+        }
+
         if (Compile is not { } compile || _build.Part?.Definition.VerilogA is not { } model)
         {
             return;
@@ -316,17 +354,24 @@ public sealed partial class PartEditorViewModel : ObservableObject
             _isOwn = true;
         }
 
+        await CheckAsync(async token =>
+        {
+            CheckText = "Compiling…";
+            return (true, await compile(model, token).ConfigureAwait(true));
+        }).ConfigureAwait(true);
+    }
+
+    private async Task CheckAsync(Func<CancellationToken, Task<(bool, CompilerBuild?)>> compile)
+    {
         _checking?.Cancel();
         using var checking = _checking = new CancellationTokenSource();
-        CheckText = "Compiling…";
         try
         {
-            var result = await compile(model, checking.Token).ConfigureAwait(true);
-            if (_checking == checking && !checking.IsCancellationRequested)
+            if (await compile(checking.Token).ConfigureAwait(true) is (true, { } result) && _checking == checking && !checking.IsCancellationRequested)
             {
                 CheckText = result.Errors.Count == 0 ? "It compiles without errors." : null;
                 _compiled = [.. result.Errors.Select(e => new PartProblem(e.File is { } file && HasFiles ? $"{file}: {e.Message}" : e.Message, false, e.File, e.Line))];
-                Show(_build.Problems);
+                ShowProblems();
             }
         }
         catch (OperationCanceledException)
@@ -348,8 +393,12 @@ public sealed partial class PartEditorViewModel : ObservableObject
         {
             var (wasChanged, description) = (IsChanged, Description);
             _typing?.Stop();
-            Open(value == 2 ? PartDraft.VerilogA(_texts[2]) : PartDraft.Spice(_texts[value]), null, null);
-            Description = description;
+            OpenNew();
+            if (!IsCode)
+            {
+                Description = description;
+            }
+
             IsChanged = wasChanged;
         }
     }
@@ -375,10 +424,10 @@ public sealed partial class PartEditorViewModel : ObservableObject
 
     partial void OnFileIndexChanged(int value)
     {
-        if (!_isShowing && value >= 0 && value < _draft.Files.Length)
+        if (!_isShowing && value >= 0 && value < FileNames.Count)
         {
             _isShowing = true;
-            Text = _draft.Files[value].Text;
+            Text = IsCode ? _code[value].Text : _draft.Files[value].Text;
             _isShowing = false;
         }
     }
@@ -395,6 +444,18 @@ public sealed partial class PartEditorViewModel : ObservableObject
         _compiled = [];
         CheckText = null;
         IsChanged = true;
+        if (IsCode)
+        {
+            _code = _code.SetItem(FileIndex, _code[FileIndex] with { Text = value ?? "" });
+            if (IsNew)
+            {
+                _texts[CodeKind] = value ?? "";
+            }
+
+            RefreshCode();
+            return;
+        }
+
         _draft = _draft with { Files = _draft.Files.SetItem(FileIndex, _draft.Files[FileIndex] with { Text = value ?? "" }) };
         if (IsNew)
         {
@@ -477,6 +538,12 @@ public sealed partial class PartEditorViewModel : ObservableObject
     /// <summary>Makes the part anew and shows it. With a mistake in the text, the symbol and the lists stay as they were.</summary>
     private void Refresh()
     {
+        if (IsCode)
+        {
+            RefreshCode();
+            return;
+        }
+
         var name = Name.Trim();
         _build = _draft.Build(_reference is { } known && !CanRename ? known : new ComponentRef(PartDraft.SourceId, IsName(name) ? name : "part"), _others);
         if (_nameFollows && _build.Member is { } member && member != name)
@@ -511,6 +578,18 @@ public sealed partial class PartEditorViewModel : ObservableObject
 
         _isShowing = false;
         Show(_build.Problems);
+    }
+
+    private void ShowProblems()
+    {
+        if (IsCode)
+        {
+            ShowCode();
+        }
+        else
+        {
+            Show(_build.Problems);
+        }
     }
 
     private static bool IsName(string name) => name.Length > 0 && !name.Contains('/', StringComparison.Ordinal) && !name.Any(char.IsControl);

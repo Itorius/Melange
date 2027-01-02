@@ -6,10 +6,16 @@ public static class AppFolders
     /// <summary>
     /// Where caches, logs and autosaves go: <c>%LOCALAPPDATA%\Melange</c> on Windows,
     /// <c>~/Library/Application Support/Melange/State</c> on macOS, and <c>$XDG_STATE_HOME/melange</c>
-    /// (default <c>~/.local/state/melange</c>) elsewhere. Not created here.
+    /// (default <c>~/.local/state/melange</c>) elsewhere. The environment variable
+    /// <c>MELANGE_STATE</c> gives another folder, as the tests do to leave the user's alone. Not created here.
     /// </summary>
     public static string State()
     {
+        if (Environment.GetEnvironmentVariable("MELANGE_STATE") is { Length: > 0 } given)
+        {
+            return given;
+        }
+
         if (OperatingSystem.IsWindows())
         {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Melange");

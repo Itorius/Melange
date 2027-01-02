@@ -1,0 +1,101 @@
+{
+  "format": "melange.project",
+  "version": 2,
+  "name": "digital-buck",
+  "sheets": [
+    "sheets/top.msch"
+  ],
+  "models": "library/models.lib",
+  "profiles": [
+    {
+      "name": "Load step",
+      "analysis": {
+        "type": "tran",
+        "stop": "2m",
+        "maxStep": "20n",
+        "uic": true
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "v_out",
+          "type": "avg",
+          "vector": "V(out)",
+          "from": "900u",
+          "to": "1m"
+        },
+        {
+          "name": "ripple",
+          "type": "pp",
+          "vector": "V(out)",
+          "from": "980u",
+          "to": "1m"
+        },
+        {
+          "name": "dip",
+          "type": "min",
+          "vector": "V(out)",
+          "from": "1m",
+          "to": "1.2m"
+        },
+        {
+          "name": "peak",
+          "type": "max",
+          "vector": "V(out)"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Gains",
+      "analysis": {
+        "type": "tran",
+        "stop": "1.2m",
+        "maxStep": "20n",
+        "uic": true
+      },
+      "options": {},
+      "saves": [
+        "V(out)"
+      ],
+      "sweeps": [
+        {
+          "param": "kp",
+          "spacing": "list",
+          "values": [
+            "100m",
+            "260m",
+            "500m"
+          ]
+        }
+      ],
+      "measurements": [
+        {
+          "name": "dip",
+          "type": "min",
+          "vector": "V(out)",
+          "from": "1m",
+          "to": "1.2m"
+        }
+      ],
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Load step",
+  "plotLayouts": {
+    "Gains": {
+      "vectors": [
+        "V(out)"
+      ]
+    },
+    "Load step": {
+      "vectors": [
+        "V(out)",
+        "I(L1)",
+        "I(ILOAD)"
+      ]
+    }
+  },
+  "simulator": "ngspice"
+}

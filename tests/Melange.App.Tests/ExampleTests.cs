@@ -8,6 +8,9 @@ using Melange.App.Services;
 using Melange.App.ViewModels;
 using Melange.App.Views;
 using Melange.Application;
+using Melange.Core;
+using Melange.Simulation;
+using Melange.Simulation.CodeBlocks;
 using Melange.Simulators.Ngspice;
 
 namespace Melange.App.Tests;
@@ -149,6 +152,45 @@ public sealed class ExampleTests : IDisposable
         }
     });
 
+    /// <summary>The code of an example came with Melange, so there is no question. ngspice before 47 cannot run it because of the ADC.</summary>
+    [Fact]
+    [Trait("Requires", "ngspice")]
+    public Task The_code_block_example_runs_without_a_question() => Headless.RunAsync(async () =>
+    {
+        var installed = await new NgspiceBackend().DetectAsync(TestContext.Current.CancellationToken);
+        Assert.SkipWhen(installed.Count == 0, "ngspice is not installed.");
+        Assert.SkipWhen(await new CppCompiler(HostEnvironment.Current).DetectAsync(TestContext.Current.CancellationToken) is not { Problem: null }, "There is no C++ compiler.");
+        var (window, viewModel) = Open(new ExampleProjects(Shipped, Copies));
+        await viewModel.OpenExampleCommand.ExecuteAsync(ExampleProjects.All.Single(e => e.Title == "Digital buck converter"));
+        window.Settle();
+        Assert.Empty(window.Editor.Checks!.Diagnostics);
+        window.Editor.Selection = new HashSet<ObjectId> { window.Editor.Sheet!.Components.Single(c => c.Designator == "A2").Id };
+        window.Settle();
+        Save("example-digital-buck-top");
+
+        window.Run.AgreeToCode = _ => throw new InvalidOperationException("Nobody should be asked.");
+        await window.Run.RunCommand.ExecuteAsync(null);
+        window.Settle();
+        if (IsBefore47(installed[0]))
+        {
+            Assert.Null(window.Results.SelectedPlot);
+            window.Close();
+            return;
+        }
+
+        var plot = window.Results.SelectedPlot!;
+        await plot.Loaded;
+        window.Settle();
+        Save("example-digital-buck");
+        window.Close();
+
+        void Save(string name)
+        {
+            using var frame = window.CaptureRenderedFrame()!;
+            Screenshots.Save(frame, name);
+        }
+    });
+
     /// <summary>ngspice before 47 cannot run it, and then the window says so.</summary>
     [Fact]
     [Trait("Requires", "ngspice")]
@@ -164,7 +206,7 @@ public sealed class ExampleTests : IDisposable
 
         await window.Run.RunCommand.ExecuteAsync(null);
         window.Settle();
-        if (int.Parse(installed[0].Version!.Split('.', '+', '-')[0], System.Globalization.CultureInfo.InvariantCulture) < 47)
+        if (IsBefore47(installed[0]))
         {
             Assert.Null(window.Results.SelectedPlot);
             Save("example-adc-dac-refused");
@@ -248,4 +290,6 @@ public sealed class ExampleTests : IDisposable
         await opening;
         window.Close();
     });
+
+    private static bool IsBefore47(SimulatorInstallation ngspice) => int.Parse(ngspice.Version!.Split('.', '+', '-')[0], System.Globalization.CultureInfo.InvariantCulture) < 47;
 }

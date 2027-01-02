@@ -62,7 +62,7 @@
                 <Button Classes="icon updatePart" IsVisible="{Binding CanUpdate}" Click="OnUpdatePart" ToolTip.Tip="Update from the library" AutomationProperties.Name="Update from the library">
                   <mc:Icon Data="{StaticResource Icon.RefreshCw}" />
                 </Button>
-                <Button Classes="icon removePart" IsVisible="{Binding IsKept}" Click="OnRemovePart" ToolTip.Tip="Delete from the project" AutomationProperties.Name="Delete from the project">
+                <Button Classes="icon removePart" IsVisible="{Binding CanRemove}" Click="OnRemovePart" ToolTip.Tip="Delete from the project" AutomationProperties.Name="Delete from the project">
                   <mc:Icon Data="{StaticResource Icon.Trash}" />
                 </Button>
               </StackPanel>

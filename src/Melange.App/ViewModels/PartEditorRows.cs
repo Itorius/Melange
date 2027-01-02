@@ -37,6 +37,9 @@ public sealed partial class PartPinRow : ObservableObject
 
     public string Node => Pin.Node;
 
+    /// <summary>Whether the symbol can call it something else than the text does.</summary>
+    public bool HasName { get; init; } = true;
+
     [ObservableProperty]
     public partial string Name { get; set; }
 

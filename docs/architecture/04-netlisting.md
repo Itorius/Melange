@@ -186,6 +186,25 @@ voltage is a voltage.
   `NgspiceVersions.Refusal` stops the run.
 - **LTspice** cannot run them, and the message says so. The `.asc` export leaves them out.
 
+### Code blocks
+
+A [code block](03-schematic-model.md#code-blocks) is written for ngspice as its model `d_cosim`, which loads a library and calls it when an input changes
+(`CodeBlockUses`):
+
+```text
+.model melange_code_A2 d_cosim(simulation="./melange_code_1.so" delay=7.5E-09 irreversible=1 sim_args=["{kp}"])
+```
+
+- **Each block has its own copy of the library**, as a system loads the same file only once, and two blocks would share what is `static` in the source. The name ends in `.so` on
+  Windows too.
+- **`irreversible`** is a different number for each block, as ngspice calls them in this order and allows none twice. Inside a sheet that is used as a block it is a
+  parameter of the `.subckt`.
+- **Steps back:** ngspice can repeat a time step that a block has already run. The wrapper keeps the last states of a block and goes back to the one of that time. This needs a block that
+  can be copied; one with a `std::unique_ptr`, for example, only goes on.
+- **Parameters** that are numbers are in a file beside the library (`melange_code_1.so.txt`). Expressions go through `sim_args`, so that a sweep can change them. ngspice
+  has that since version 44, and a run with an older one is refused.
+- **LTspice** cannot run them, and the message says so. The `.asc` export leaves them out.
+
 ## Dialects
 
 Each simulator package provides an `INetlistDialect`; there are `LTspiceDialect` and `NgspiceDialect`:

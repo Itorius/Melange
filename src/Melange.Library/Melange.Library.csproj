@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <!-- Symbols of melange-basic, drawn for Melange and MIT-licensed. -->
+    <EmbeddedResource Include="CodeBlocks\*.h" LogicalName="Melange.Library.CodeBlocks.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Basic\Symbols\*.msym" LogicalName="Melange.Library.Basic.Symbols.%(Filename)%(Extension)" />
   </ItemGroup>
 

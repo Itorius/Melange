@@ -28,7 +28,10 @@ public sealed record LibraryPartItem(PartInfo Part, string SourceName, bool IsKe
     public bool CanEdit => IsKept || Part.Source == ImportedModels.SourceId;
 
     /// <summary>Whether it is a copy of a part that a library may have.</summary>
-    public bool CanUpdate => IsKept && Model is null && Part.Source != PartDraft.SourceId;
+    public bool CanUpdate => IsKept && Model is null && Part.Source is not (PartDraft.SourceId or ComponentRef.CodeSource);
+
+    /// <summary>Whether it can be deleted here. A code block is a file of the user.</summary>
+    public bool CanRemove => IsKept && Part.Source != ComponentRef.CodeSource;
 
     /// <summary>Whether it goes on a sheet. A model is what a part is given.</summary>
     public bool CanPlace => Model is null;
@@ -78,6 +81,7 @@ public sealed partial class LibraryPaneViewModel : ObservableObject
             {
                 case nameof(SchematicEditorViewModel.Parts):
                 case nameof(SchematicEditorViewModel.Models):
+                case nameof(SchematicEditorViewModel.Code):
                     Refresh();
                     break;
                 case nameof(SchematicEditorViewModel.Catalog):

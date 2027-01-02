@@ -439,7 +439,7 @@ public sealed partial class InspectorViewModel : ObservableObject
     public Action<ComponentRef>? EditPart { get; set; }
 
     /// <summary>Whether the part is made of a text that the part editor can change.</summary>
-    public bool CanEditPart => Component is not null && _shownDefinition is { } definition && PartDraft.CanEdit(definition);
+    public bool CanEditPart => Component is not null && _shownDefinition is { } definition && (definition.Code is not null || PartDraft.CanEdit(definition));
 
     [RelayCommand]
     private void OpenPart()

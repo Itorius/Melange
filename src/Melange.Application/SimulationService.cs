@@ -52,7 +52,8 @@ public sealed class SimulatorRegistry(IEnumerable<ISimulatorBackend> backends)
 /// <param name="netlists">Makes the netlists.</param>
 /// <param name="time">Gives the time; the system's when null.</param>
 /// <param name="models">Compiles Verilog-A models; null where circuits with them cannot run.</param>
-public sealed class SimulationService(NetlistService netlists, TimeProvider? time = null, VerilogAModels? models = null)
+/// <param name="code">Compiles code blocks; null where circuits with them cannot run.</param>
+public sealed class SimulationService(NetlistService netlists, TimeProvider? time = null, VerilogAModels? models = null, CodeBlocks? code = null)
 {
     public const string ResultsUnreadableCode = "results.unreadable";
     public const string NoProjectFolderCode = "run.no-project-folder";
@@ -75,6 +76,7 @@ public sealed class SimulationService(NetlistService netlists, TimeProvider? tim
         ArgumentNullException.ThrowIfNull(backend);
         ArgumentNullException.ThrowIfNull(installation);
 
+        session.RereadCode();
         var (project, projectFolderOrNull) = session.Snapshot();
         var profile = project.FindProfile(profileName) ?? throw new ArgumentException($"The project has no profile named '{profileName}'.", nameof(profileName));
         return await RunAsync(project.Schematic, profile, $"{project.Name} - {profile.Name}", projectFolderOrNull, "runs", backend, installation, options, onEvent, cancellationToken).ConfigureAwait(false);
@@ -124,16 +126,27 @@ public sealed class SimulationService(NetlistService netlists, TimeProvider? tim
             var prepared = await PrepareAsync(netlist.Artifact.VerilogA).ConfigureAwait(false);
             if (prepared.Problems.Count > 0)
             {
-                diagnostics.AddRange(prepared.Problems);
-                return new RunResult(new RunOutcome(prepared.IsCancelled ? RunStatus.Cancelled : RunStatus.Failed, null, TimeSpan.Zero, prepared.Problems[0].Message), netlist, null, null, null, diagnostics);
+                return NotReady(prepared.Problems, prepared.IsCancelled);
             }
 
             compiled = prepared.Paths;
         }
 
+        IReadOnlyList<(CodeBlockUse, string)> blocks = [];
+        if (netlist.Artifact.CodeBlocks.Count > 0)
+        {
+            var prepared = await PrepareCodeAsync(netlist.Artifact.CodeBlocks).ConfigureAwait(false);
+            if (prepared.Problems.Count > 0)
+            {
+                return NotReady(prepared.Problems, prepared.IsCancelled);
+            }
+
+            blocks = prepared.Built;
+        }
+
         var folder = RunFolder.Create(projectFolder, profile.Name, backend.Id, _time.GetUtcNow(), kind);
         options = options with { SnapshotHash = options.SnapshotHash ?? Hash(netlist.Artifact.Text), Extent = options.Extent ?? ExtentOf(profile, netlist.Artifact.Tolerance) };
-        var request = new SimulationRequest(installation, netlist.Artifact, folder, profile.Name, options) { CompiledModels = compiled };
+        var request = new SimulationRequest(installation, netlist.Artifact, folder, profile.Name, options) { CompiledModels = compiled, CodeBlocks = blocks };
 
         SimulationEvent.Completed? completed = null;
         await using (var run = backend.CreateRun(request))
@@ -182,6 +195,26 @@ public sealed class SimulationService(NetlistService netlists, TimeProvider? tim
         }
 
         return new RunResult(completed.Outcome, netlist, folder, completed.Files, dataset, diagnostics);
+
+        RunResult NotReady(IReadOnlyList<Diagnostic> problems, bool isCancelled)
+        {
+            diagnostics.AddRange(problems);
+            return new RunResult(new RunOutcome(isCancelled ? RunStatus.Cancelled : RunStatus.Failed, null, TimeSpan.Zero, problems[0].Message), netlist, null, null, null, diagnostics);
+        }
+
+        async Task<PreparedCode> PrepareCodeAsync(IReadOnlyCollection<CodeBlockUse> uses)
+        {
+            try
+            {
+                return code is null
+                    ? new PreparedCode([], [Diagnostic.Error(CodeBlocks.UnusableCode, "Code blocks cannot be used here.")])
+                    : await code.PrepareAsync(uses, projectFolder, options, onEvent, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return new PreparedCode([], [Diagnostic.Info(CodeBlocks.NotBuiltCode, "The run was cancelled.")], IsCancelled: true);
+            }
+        }
 
         async Task<PreparedModels> PrepareAsync(IReadOnlyList<VerilogAUse> uses)
         {

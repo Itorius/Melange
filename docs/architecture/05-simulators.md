@@ -160,6 +160,21 @@ use a `gcc`, if there is one: [w64devkit](https://github.com/skeeto/w64devkit) i
 
 Checked with BSIM-CMG and PSP 103.7 and the parameters that come with ngspice, and by reading the parts of 38 published models from both their source and their compiled file.
 
+### Code blocks
+
+The [code blocks](03-schematic-model.md#code-blocks) of a project are native code as well, and `CodeBlocks` prepares them in the same way as `VerilogAModels` prepares models:
+
+- **Before a run** each source is compiled with the [C++ compiler](#c-compiler), together with `melange_host.h`, the wrapper between `melange::Block` and what ngspice calls. What was built
+  is kept in the user's state folder, so only what changed is built again. Without a compiler the message says so, with a button to the settings.
+- **Mistakes** are reported on the block, with the file and line.
+- **The run folder** gets a copy of the library for each block (`melange_code_1.so`) for the time of the run.
+- **A crash** in the code ends ngspice, which is a process of its own, and not Melange. The wrapper catches exceptions and signals, and the run fails with a message that names the block.
+- **Safety:** the only `d_cosim` that gets through `NgspiceSafety` is the one that Melange wrote, with the files that it put there.
+
+**Consent.** The code of a project that came from elsewhere is not compiled or run before the user agrees. Unlike for a model, the yes counts for the folder of the project and not for the
+content, because code is changed and run again many times. So it also covers what comes into that folder later, for example through version control. It is kept in `trusted-models.txt` too, never
+in the project. Code that the user writes in Melange, and the examples that come with it, need no question. The command line needs `--allow-models`, and an AI agent can't agree.
+
 ### Adding a simulator
 
 Implement `ISimulatorBackend` with a dialect and a reader for its result files, and add it to `KnownSimulators` and the services of the app, and to the CLI. A new project
@@ -169,7 +184,7 @@ QSPICE is planned.
 
 ## C++ compiler
 
-Blocks written in C and C++ will be compiled to a library that ngspice loads ([#210](https://github.com/Itorius/Melange/issues/210)). The compiler is a program of its own, as OpenVAF is.
+The [code blocks](#code-blocks) are compiled to a library that ngspice loads. The compiler is a program of its own, as OpenVAF is.
 
 - `CppLocator` looks for `g++` and `clang++`: first at the location in the settings, then in `PATH`, then in the usual folders. On macOS it leaves out `/usr/bin`, where there are
   stand-ins that open a window when nothing is installed.

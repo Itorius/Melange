@@ -4,6 +4,7 @@ using Melange.Core;
 using Melange.Core.Diagnostics;
 using Melange.IO.Json;
 using Melange.Library;
+using Melange.Library.CodeBlocks;
 using Melange.Schematic;
 using Melange.Schematic.Editing;
 using Melange.Schematic.Hierarchy;
@@ -98,6 +99,11 @@ public static class ProjectStore
         {
             document = moved.Document;
             diagnostics.Add(Diagnostic.Info(MovedDefinitionsCode, Describe(moved)));
+        }
+
+        if (ReadCode(folder) is { } code)
+        {
+            document = document with { Code = code };
         }
 
         var project = new Project(content.Name)
@@ -215,11 +221,69 @@ public static class ProjectStore
         return paths.ToImmutable();
     }
 
+    /// <summary>Where a project has the sources of its code blocks.</summary>
+    public const string CodeFolder = "library/code";
+
+    private const int MaxCodeFiles = 500;
+    private const long MaxCodeSize = 2 * 1024 * 1024;
+    private static readonly string[] CodeExtensions = [".cpp", ".cc", ".cxx", ".c", ".h", ".hpp", ".hxx"];
+
+    /// <summary>
+    /// The sources in a project folder, in the order of their names, which are relative to <see cref="CodeFolder"/>. They are files that the user edits
+    /// with other programs, so they are found here and not listed in the project file. Null when they can't be read now, such as while an editor saves.
+    /// </summary>
+    public static ImmutableList<CodeFile>? ReadCode(string folder)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        var root = CodePath(folder, "");
+        if (!Directory.Exists(root))
+        {
+            return [];
+        }
+
+        try
+        {
+            return
+            [
+                .. Directory.EnumerateFiles(root, "*", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 4 })
+                    .Where(f => CodeExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
+                    .Select(f => (File: f, Name: Path.GetRelativePath(root, f).Replace(Path.DirectorySeparatorChar, '/')))
+                    .Where(f => !f.Name.Equals(CodeBlock.HeaderName, StringComparison.OrdinalIgnoreCase) && !f.Name.Any(c => c is '"' or '\\' || char.IsControl(c)) && new FileInfo(f.File).Length <= MaxCodeSize)
+                    .OrderBy(f => f.Name, StringComparer.Ordinal)
+                    .Take(MaxCodeFiles)
+                    .Select(f => new CodeFile(f.Name, File.ReadAllText(f.File, Encoding.UTF8))),
+            ];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The path of a source in a project folder.</summary>
+    public static string CodePath(string folder, string name) => Path.Combine(Path.GetFullPath(folder), CodeFolder.Replace('/', Path.DirectorySeparatorChar), name.Replace('/', Path.DirectorySeparatorChar));
+
+    /// <summary>Writes the header that sources include beside them, as it is in this version, so that an editor knows it.</summary>
+    public static void WriteCodeHeader(string folder) => WriteAll([(CodePath(folder, CodeBlock.HeaderName), CodeBlock.Header)]);
+
+    /// <summary>Writes sources into a project folder, with the header they include beside them so that an editor knows it.</summary>
+    public static void WriteCode(string folder, IReadOnlyCollection<CodeFile> files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        if (files.Count > 0)
+        {
+            WriteAll([.. files.Prepend(new CodeFile(CodeBlock.HeaderName, CodeBlock.Header)).Select(f => (CodePath(folder, f.Name), f.Text))]);
+        }
+    }
+
     /// <summary>
     /// Writes the project file and every sheet. Sheets without a path get one under
     /// <c>sheets/</c>. Files are replaced atomically. Returns the project with its sheet paths.
     /// </summary>
-    public static Project Save(Project project, string projectFile)
+    /// <param name="project">The project.</param>
+    /// <param name="projectFile">Where to.</param>
+    /// <param name="withCode">Whether to write the sources of code blocks too. In the project's own folder they are the user's files and stay as they are.</param>
+    public static Project Save(Project project, string projectFile, bool withCode = true)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(projectFile);
@@ -284,6 +348,10 @@ public static class ProjectStore
         };
         writes.Add((projectFile, ProjectSerializer.Write(content)));
         WriteAll(writes);
+        if (withCode)
+        {
+            WriteCode(folder, project.Schematic.Code);
+        }
 
         // Forget paths of sheets and parts that no longer exist.
         return project with

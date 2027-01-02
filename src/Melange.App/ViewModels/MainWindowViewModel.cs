@@ -197,6 +197,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    /// <summary>Told the folder of an example that was just copied for the user. What is in it came with Melange.</summary>
+    public Action<string>? ExampleCopied { get; set; }
+
     /// <summary>Opens the user's copy of an example project, made the first time, or imports an LTspice one.</summary>
     [RelayCommand]
     private async Task OpenExampleAsync(Example example)
@@ -221,6 +224,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         await OpenAsync(file).ConfigureAwait(true);
         if (copied)
         {
+            ExampleCopied?.Invoke(Path.GetDirectoryName(file)!);
             Notifications.Info($"{example.Title} is now in your documents", $"Your changes and runs stay in {Path.GetDirectoryName(file)}. Delete that folder to start over with the original.");
         }
     }

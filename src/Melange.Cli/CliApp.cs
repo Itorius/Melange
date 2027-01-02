@@ -35,8 +35,8 @@ public static class CliApp
           melange netlist <project.mproj> [--profile <name>] [--dialect ltspice|ngspice]
               Print the netlist for a simulation profile.
           melange run <project.mproj> [--profile <name>] [--simulator ltspice|ngspice] [--simulator-path <exe>] [--timeout <seconds>] [--allow-models]
-              Run a profile and print a summary of the results. Verilog-A models in the project are native code:
-              --allow-models agrees to compile and load them, now and later. Only for projects you trust.
+              Run a profile and print a summary of the results. Verilog-A models and code blocks in the project run
+              as native code: --allow-models agrees to compile and load them, now and later. Only for projects you trust.
           melange optimize <project.mproj> [--profile <name>] [--save] [--simulator ltspice|ngspice] [--simulator-path <exe>] [--timeout <seconds>] [--allow-models]
               Find the values that reach the goals of a profile's optimizer. --save puts them into the project.
           melange import <schematic.asc> [--output <folder>]
@@ -171,13 +171,16 @@ public static class CliApp
 
     private static NetlistService Netlists() => new(Catalog());
 
-    private static SimulationService Simulation() => new(Netlists(), null, Models());
+    private static SimulationService Simulation() => new(Netlists(), null, Models(), Code());
 
     private static VerilogAModels Models() => VerilogAModels.ForUser(() => new SettingsStore(SettingsStore.DefaultPath()).Load().Settings.OpenVafExecutable);
+
+    private static CodeBlocks Code() => CodeBlocks.ForUser(() => new SettingsStore(SettingsStore.DefaultPath()).Load().Settings.CppCompilerExecutable);
 
     private static SimulationRunOptions Options(Arguments arguments, TimeSpan? timeout) => new(timeout)
     {
         AgreeToModels = arguments.Has("allow-models") ? (_, _) => ValueTask.FromResult(true) : null,
+        AgreeToCode = arguments.Has("allow-models") ? (_, _) => ValueTask.FromResult(true) : null,
     };
 
     /// <summary>The built-in parts, LTspice's (from its installation, or its basic parts when it is not installed) and those of the model libraries in the app's settings.</summary>
@@ -297,7 +300,7 @@ public static class CliApp
         var result = await runs.RunAsync(session, profile.Name, backend, installation, Options(arguments, timeout), cancellationToken).ConfigureAwait(false);
 
         WriteDiagnostics(result.Diagnostics, session.Schematic, error);
-        if (result.Diagnostics.Any(d => d.Code == VerilogAModels.NotAllowedCode))
+        if (result.Diagnostics.Any(d => d.Code is VerilogAModels.NotAllowedCode or CodeBlocks.NotAllowedCode))
         {
             error.WriteLine("If you trust the project, --allow-models agrees to them here.");
         }
@@ -356,7 +359,7 @@ public static class CliApp
         var result = await runs.OptimizeAsync(session, profile.Name, backend, installation, Options(arguments, timeout), cancellationToken: cancellationToken).ConfigureAwait(false);
 
         WriteDiagnostics(result.Diagnostics, session.Schematic, error);
-        if (result.Diagnostics.Any(d => d.Code == VerilogAModels.NotAllowedCode))
+        if (result.Diagnostics.Any(d => d.Code is VerilogAModels.NotAllowedCode or CodeBlocks.NotAllowedCode))
         {
             error.WriteLine("If you trust the project, --allow-models agrees to them here.");
         }
@@ -418,7 +421,7 @@ public static class CliApp
             : File.Exists(path) ? Path.GetDirectoryName(path)!
             : throw new FailureException($"{path} does not exist.");
 
-        using var host = new HeadlessHost(folder, Catalog(AppFolders.State()), Simulators(arguments.Option("simulator-path")), Models());
+        using var host = new HeadlessHost(folder, Catalog(AppFolders.State()), Simulators(arguments.Option("simulator-path")), Models(), Code());
         var project = folder != path ? Path.GetFileName(path) : host.Projects() is [var only] ? only : null;
         if (project is not null)
         {

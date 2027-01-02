@@ -176,6 +176,7 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
         var measurements = MeasurementsOf(document, directives).ToList();
         var logic = new LogicNets(document);
         var signals = new NgspiceSignals(document, logic);
+        var code = new CodeBlockUses(document);
         var saved = SavesOf(document, directives).ToList();
         var toSave = saved.Count == 0 || analysis is { HasSignals: false }
             ? null
@@ -198,7 +199,7 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
         WriteCouplings(document.Couplings);
         foreach (var subcircuit in document.Subcircuits)
         {
-            List<string> parameters = [.. subcircuit.Parameters.Select(p => $"{p.Name}={p.Default}"), .. tolerances.ParametersOf(subcircuit)];
+            List<string> parameters = [.. subcircuit.Parameters.Select(p => $"{p.Name}={p.Default}"), .. tolerances.ParametersOf(subcircuit), .. code.ParameterOf(subcircuit) is { } number ? new[] { number } : []];
             text.Line(string.Join(' ', [".subckt", subcircuit.Name, .. logic.PortNames(subcircuit)])
                 + (parameters.Count == 0 ? "" : " params: " + string.Join(' ', parameters)));
             WriteElements(subcircuit.Elements, subcircuit.Sheet);
@@ -284,6 +285,7 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
         {
             Tolerance = document.Tolerance,
             VerilogA = [.. Elements(document).Where(e => e.Definition.VerilogA is not null).Select(e => new VerilogAUse(e.Definition.VerilogA!, e.Origin.Object, e.Designator, e.Nodes.Length))],
+            CodeBlocks = code.All,
         };
 
         // The ammeters' nodes a net leads to, also inside blocks.
@@ -369,7 +371,7 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
 
             if (LogicElements.IsLogic(element.Definition))
             {
-                text.Line(LogicElements.ValueProblem(element) is { } wrong ? $"* {element.Name} not written: {wrong.Message}" : LogicElements.ForNgspice(element, logic), element.Origin);
+                text.Line(LogicElements.ValueProblem(element) is { } wrong ? $"* {element.Name} not written: {wrong.Message}" : LogicElements.ForNgspice(element, logic, code), element.Origin);
                 return;
             }
 
@@ -440,7 +442,7 @@ public sealed partial class NgspiceDialect(Func<IModelLibrary?>? library = null)
                 }
             }
 
-            var statement = string.Join(' ', words) + tolerances.PassedBy(element, sheet);
+            var statement = string.Join(' ', words) + tolerances.PassedBy(element, sheet) + code.PassedBy(element);
             if (sheet is null && sweptSources.Contains(element))
             {
                 statement = SourceLine.WithDcValue(statement, $"{{{SourceParameter(element)}}}");

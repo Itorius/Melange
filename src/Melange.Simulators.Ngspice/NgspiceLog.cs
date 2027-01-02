@@ -16,7 +16,7 @@ public static partial class NgspiceLog
     public static LogLevel LevelOf(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        return NodeValue().IsMatch(line) ? LogLevel.Info : ErrorLine().IsMatch(line) ? LogLevel.Error : WarningLine().IsMatch(line) ? LogLevel.Warning : LogLevel.Info;
+        return NodeValue().IsMatch(line) || CodeBlockUnloaded().IsMatch(line) ? LogLevel.Info : ErrorLine().IsMatch(line) || CodeBlockFailure().IsMatch(line) || CodeBlockNotLoaded().IsMatch(line) ? LogLevel.Error : WarningLine().IsMatch(line) ? LogLevel.Warning : LogLevel.Info;
     }
 
     /// <summary>The errors and warnings of a run, each once, on the objects that caused them.</summary>
@@ -24,7 +24,8 @@ public static partial class NgspiceLog
     /// <param name="netlistFileName">The netlist's file name, for locations.</param>
     /// <param name="sourceMap">What produced the netlist's lines and names.</param>
     /// <param name="succeeded">Whether the run gave results: then the attempts at finding an operating point that failed do not matter.</param>
-    public static IReadOnlyList<Diagnostic> Diagnostics(string logText, string netlistFileName, SourceMap sourceMap, bool succeeded)
+    /// <param name="code">The code blocks of the run.</param>
+    public static IReadOnlyList<Diagnostic> Diagnostics(string logText, string netlistFileName, SourceMap sourceMap, bool succeeded, IReadOnlyList<CodeBlockUse>? code = null)
     {
         ArgumentNullException.ThrowIfNull(logText);
         ArgumentNullException.ThrowIfNull(sourceMap);
@@ -32,7 +33,20 @@ public static partial class NgspiceLog
         var found = new List<Diagnostic>();
         for (var i = 0; i < lines.Count; i++)
         {
-            if (Block().Match(lines[i]) is { Success: true } block)
+            if (CodeBlockFailure().Match(lines[i]) is { Success: true } failure)
+            {
+                var use = code?.FirstOrDefault(u => u.Designator == failure.Groups["name"].Value);
+                var problem = Diagnostic.Error(NgspiceCodes.CodeBlockFailed, $"The code block {failure.Groups["name"].Value}{(use is null ? "" : $" ({use.Block.File})")} {failure.Groups["what"].Value}, so the run ended.");
+                found.Add(use is null ? problem : problem.For(use.Part));
+            }
+            else if (CodeBlockNotLoaded().Match(lines[i]) is { Success: true } notLoaded)
+            {
+                // It goes on without the block and says nothing else.
+                var use = code?.FirstOrDefault(u => lines[i].Contains(u.FileName, StringComparison.OrdinalIgnoreCase));
+                var problem = Diagnostic.Error(NgspiceCodes.CodeBlockFailed, $"ngspice could not load the code block{(use is null ? "s of the circuit" : $" {use.Designator} ({use.Block.File})")}.");
+                found.Add(use is null ? problem : problem.For(use.Part));
+            }
+            else if (Block().Match(lines[i]) is { Success: true } block)
             {
                 // The line as ngspice reads it, then what is wrong with it.
                 var message = lines.Skip(i + 1).TakeWhile(l => !EndOfBlock().IsMatch(l)).ToList();
@@ -136,6 +150,17 @@ public static partial class NgspiceLog
 
     private static int? LineNumber(Match match) =>
         int.TryParse(match.Groups["line"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
+
+    // What melange_host.h writes.
+    [GeneratedRegex(@"^melange: code block (?<name>\S+) (?<what>.+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex CodeBlockFailure();
+
+    [GeneratedRegex(@"failed to load simulation binary|no entry function in \S*melange_code", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CodeBlockNotLoaded();
+
+    // ngspice 47 says so on Windows after every run with a code block, and that the operation was successful.
+    [GeneratedRegex(@"^error unloading co-simulation", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CodeBlockUnloaded();
 
     private static string Sentence(IEnumerable<string> lines) => string.Join("; ", lines);
 

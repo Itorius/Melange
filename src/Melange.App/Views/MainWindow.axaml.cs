@@ -69,13 +69,14 @@ public sealed partial class MainWindow : Window, ICommandHost
         TitleSimulatorPicker.DataContext = Simulation;
         FindSimulator = FindSimulatorAsync;
         _verilogA = VerilogAModels.ForUser(() => _settings?.Current.OpenVafExecutable);
-        _cpp = new CppCompiler(HostEnvironment.Current, () => _settings?.Current.CppCompilerExecutable);
+        _code = CodeBlocks.ForUser(() => _settings?.Current.CppCompilerExecutable, _verilogA.Trust);
         LibraryPane.KeepingModels = models => _verilogA.Trust.Add(models.Select(m => m.Hash));
         InitializePartEditor();
         LocateSimulator = token => FindSimulator(Editor.Simulator.Id, token);
-        Run = new RunViewModel(Editor, new RunController(new SimulationService(new NetlistService(Editor.Library), null, _verilogA)), ct => LocateSimulator(ct))
+        Run = new RunViewModel(Editor, new RunController(new SimulationService(new NetlistService(Editor.Library), null, _verilogA, _code)), ct => LocateSimulator(ct))
         {
             AgreeToModels = models => AskAboutModelsAsync(models, "Allow and run"),
+            AgreeToCode = files => AskAboutCodeAsync(files, "Allow and run"),
             SaveProject = SaveProjectAsync,
         };
         Simulation.Optimizer = new OptimizerViewModel(Editor, Run);
@@ -193,6 +194,7 @@ public sealed partial class MainWindow : Window, ICommandHost
             if (ViewModel is { } viewModel)
             {
                 viewModel.ProjectOpener = OpenProjectAsync;
+                viewModel.ExampleCopied = _code.Trust;
                 viewModel.Importer = ImportAsync;
                 viewModel.ResultsOpener = Results.OpenFile;
                 UpdateResultsText();
@@ -521,14 +523,14 @@ public sealed partial class MainWindow : Window, ICommandHost
 
     private SettingsService? _settings;
     private readonly VerilogAModels _verilogA;
-    private readonly CppCompiler _cpp;
+    private readonly CodeBlocks _code;
 
     /// <summary>The installation of a simulator Run would use, or of a compiler, for the settings page.</summary>
     private async Task<Melange.Simulation.SimulatorInstallation?> FindInstallationAsync(string simulator, CancellationToken cancellationToken) =>
         simulator switch
         {
             OpenVafLocator.ToolId => (await Task.Run(() => _verilogA.Compiler.DetectAsync(cancellationToken), cancellationToken).ConfigureAwait(false)).FirstOrDefault(),
-            CppLocator.ToolId => await Task.Run(() => _cpp.DetectAsync(cancellationToken), cancellationToken).ConfigureAwait(false),
+            CppLocator.ToolId => await Task.Run(() => _code.Compiler.DetectAsync(cancellationToken), cancellationToken).ConfigureAwait(false),
             _ => (await FindSimulator(simulator, cancellationToken).ConfigureAwait(false)).Installation,
         };
 

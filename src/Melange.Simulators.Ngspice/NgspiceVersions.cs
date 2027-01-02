@@ -21,7 +21,14 @@ internal static partial class NgspiceVersions
     public static string? Refusal(string? version, string netlist) =>
         MajorOf(version) < FirstWithConverters && LogicElements.HasConverters(netlist)
             ? $"The circuit has an ADC or a DAC, which needs ngspice {FirstWithConverters} or later, and this is ngspice {version}."
+            : MajorOf(version) < FirstWithCode && netlist.Contains(".model " + CodeBlockUses.ModelPrefix, StringComparison.OrdinalIgnoreCase)
+            ? $"The circuit has code blocks, which need ngspice {FirstWithCode} or later, and this is ngspice {version}."
+            : MajorOf(version) < FirstWithArguments && CodeBlockUses.HasArguments(netlist)
+            ? $"A parameter of a code block is an expression, which needs ngspice {FirstWithArguments} or later, and this is ngspice {version}. Give it a number instead."
             : null;
+
+    private const int FirstWithCode = 42;
+    private const int FirstWithArguments = 44;
 
     /// <summary>The first version whose converters take several bits. An earlier one would take the highest bit only and say nothing.</summary>
     private const int FirstWithConverters = 47;

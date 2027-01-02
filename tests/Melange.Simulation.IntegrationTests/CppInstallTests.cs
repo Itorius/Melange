@@ -44,8 +44,25 @@ public sealed class CppInstallTests : IDisposable
 
         // Its linker takes only letters of the language Windows is set to, and no language has both of these.
         var moved = Path.Combine(_folder, "č日");
-        Directory.Move(installed, moved);
+        await MoveAsync(installed, moved, token);
         found = await new CppCompiler(HostEnvironment.Current, () => moved).DetectAsync(token);
         Assert.StartsWith("its linker cannot read the name of its folder", found?.Problem, StringComparison.Ordinal);
+    }
+
+    /// <summary>Windows refuses to move a folder while a file in it is open, and a virus scanner can still have the programs that ran just now.</summary>
+    private static async Task MoveAsync(string from, string to, CancellationToken token)
+    {
+        for (var tries = 30; ; tries--)
+        {
+            try
+            {
+                Directory.Move(from, to);
+                return;
+            }
+            catch (IOException) when (tries > 1)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), token);
+            }
+        }
     }
 }

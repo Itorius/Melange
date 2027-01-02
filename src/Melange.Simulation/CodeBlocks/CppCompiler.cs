@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Melange.Library.CodeBlocks;
 using Melange.Simulation.Process;
 
 namespace Melange.Simulation.CodeBlocks;
@@ -11,8 +13,73 @@ namespace Melange.Simulation.CodeBlocks;
 /// </summary>
 /// <param name="host">This computer.</param>
 /// <param name="configuredPath">The user's choice of a compiler; asked anew each time.</param>
-public sealed partial class CppCompiler(HostEnvironment host, Func<string?>? configuredPath = null)
+/// <param name="folder">Where the libraries of code blocks are kept; a temporary folder when null.</param>
+public sealed partial class CppCompiler(HostEnvironment host, Func<string?>? configuredPath = null, string? folder = null)
 {
+    private const int MaxErrors = 20;
+
+    private readonly BuildCache _cache = new(folder ?? Path.Combine(Path.GetTempPath(), "melange-code"), ".so");
+
+    /// <summary>The library of a code block, made now when there is none yet.</summary>
+    /// <param name="block">The block.</param>
+    /// <param name="onCompile">Told when it really has to compile, which takes a second or a few.</param>
+    /// <param name="cancellationToken">Stops the compiler.</param>
+    public async Task<CompilerBuild> CompileAsync(CodeBlock block, Func<ValueTask>? onCompile = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        if (await DetectAsync(cancellationToken).ConfigureAwait(false) is not { } compiler)
+        {
+            return CompilerBuild.Failed(MissingCompiler);
+        }
+
+        if (compiler.Problem is { } unusable)
+        {
+            return CompilerBuild.Failed($"The C++ compiler {compiler.Executable} can't be used: {unusable}");
+        }
+
+        try
+        {
+            return await _cache.GetAsync(block.FilesToCompile(), compiler.Executable, $"{compiler.Version} {string.Join(' ', BlockArguments())}", onCompile, RunAsync, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return CompilerBuild.Failed($"{block.File} could not be compiled: {e.Message}");
+        }
+
+        // Names without a folder, as the linker of MinGW cannot read every letter.
+        IReadOnlyList<string> BlockArguments() => ["-I.", "-w", .. Arguments(host.Os, [CodeBlock.EntryName], _cache.Output)];
+
+        async Task<IReadOnlyList<CompilerError>> RunAsync(string work)
+        {
+            var (result, lines) = await StartAsync(compiler.Executable, BlockArguments(), work, CompileTimeout, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return result is { ExitCode: 0, TimedOut: false } && File.Exists(Path.Combine(work, _cache.Output)) ? []
+                : result.TimedOut ? [new CompilerError(null, 0, $"The compiler did not finish {block.File} within {CompileTimeout.TotalSeconds:0} seconds.")]
+                : ErrorsIn(lines) is { Count: > 0 } errors ? errors
+                : [new CompilerError(null, 0, $"{block.File} could not be compiled: {MistakeIn(lines) ?? $"the compiler stopped with code {result.ExitCode}"}")];
+        }
+    }
+
+    /// <summary>What is said where there is no compiler.</summary>
+    public const string MissingCompiler = "Code blocks need a C++ compiler, and this computer has none. Get it in Settings under Simulators.";
+
+    /// <summary>The mistakes in what g++ and clang++ write: <c>file:line:column: error: what</c>.</summary>
+    internal static IReadOnlyList<CompilerError> ErrorsIn(IReadOnlyList<string> lines) =>
+    [
+        .. lines.Select(l => ErrorLine().Match(l)).Where(m => m.Success)
+            .Select(m => new CompilerError(FileName(m.Groups["file"].Value), int.Parse(m.Groups["line"].ValueSpan, CultureInfo.InvariantCulture), m.Groups["what"].Value))
+            .Concat(lines.Select(l => MissingFunction().Match(l)).Where(m => m.Success).Select(m => new CompilerError(null, 0, $"{m.Groups["what"].Value} is declared, but it is not in the source.")))
+            .Distinct().Take(MaxErrors),
+    ];
+
+    private static string FileName(string path) => path.Replace('\\', '/') is ['.', '/', .. var name] ? name : path.Replace('\\', '/');
+
+    [GeneratedRegex(@"\A(?<file>.+?):(?<line>\d{1,9})(?::\d+)?: (?:fatal )?error: (?<what>.+)\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ErrorLine();
+
+    [GeneratedRegex(@"undefined reference to [`'](?<what>.+)'", RegexOptions.CultureInvariant)]
+    private static partial Regex MissingFunction();
+
     // The first start after an installation is slow, as a virus scanner reads the compiler then.
     private static readonly TimeSpan CompileTimeout = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan VersionTimeout = TimeSpan.FromSeconds(20);
@@ -73,7 +140,7 @@ public sealed partial class CppCompiler(HostEnvironment host, Func<string?>? con
         {
             HostOs.Windows => new[] { "-static", "-s" },
             HostOs.MacOS => ["-fPIC", "-fvisibility=hidden"],
-            _ => ["-fPIC", "-fvisibility=hidden", "-static-libgcc", "-static-libstdc++", "-Wl,-Bsymbolic"],
+            _ => ["-fPIC", "-fvisibility=hidden", "-static-libgcc", "-static-libstdc++", "-Wl,-Bsymbolic", "-Wl,--no-undefined"],
         },
         .. sources, "-o", output,
     ];
