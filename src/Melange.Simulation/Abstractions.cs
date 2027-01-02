@@ -11,7 +11,11 @@ namespace Melange.Simulation;
 /// <param name="Version">The version, when it could be read.</param>
 /// <param name="Source">How it was found: a known location or a user setting.</param>
 /// <param name="LibraryFolder">The simulator's own component library folder, when it has one.</param>
-public sealed record SimulatorInstallation(string SimulatorId, string Executable, string? Version, string Source, string? LibraryFolder = null);
+public sealed record SimulatorInstallation(string SimulatorId, string Executable, string? Version, string Source, string? LibraryFolder = null)
+{
+    /// <summary>Why it cannot be used although it is there, in words that end a sentence; null when nothing is known to be wrong.</summary>
+    public string? Problem { get; init; }
+}
 
 /// <summary>Limits for one run.</summary>
 /// <param name="Timeout">Kill the simulator after this long; null for no limit.</param>

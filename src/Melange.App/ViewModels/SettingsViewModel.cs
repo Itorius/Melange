@@ -7,6 +7,7 @@ using Melange.App.Services;
 using Melange.Application.Commands;
 using Melange.Application.Settings;
 using Melange.Simulation;
+using Melange.Simulation.CodeBlocks;
 using Melange.Simulation.VerilogA;
 using Melange.Simulators.LTspice;
 using Melange.Simulators.Ngspice;
@@ -29,13 +30,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <param name="ltspiceSetup">Installs LTspice; none in tests that do not need it.</param>
     /// <param name="ngspiceSetup">Installs ngspice; none in tests that do not need it.</param>
     /// <param name="openVafSetup">Installs OpenVAF; none in tests that do not need it.</param>
+    /// <param name="cppSetup">Installs a C++ compiler; none in tests that do not need it.</param>
     public SettingsViewModel(
         CommandRegistry registry,
         SettingsService? settings = null,
         Func<string, CancellationToken, Task<SimulatorInstallation?>>? locate = null,
         SimulatorSetupViewModel? ltspiceSetup = null,
         SimulatorSetupViewModel? ngspiceSetup = null,
-        SimulatorSetupViewModel? openVafSetup = null)
+        SimulatorSetupViewModel? openVafSetup = null,
+        SimulatorSetupViewModel? cppSetup = null)
     {
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         _settings = settings;
@@ -48,6 +51,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         OpenVaf = new SimulatorSettingsViewModel(
             "OpenVAF", "The OpenVAF program or its folder, when Melange does not find it. It compiles models written in Verilog-A, which run on ngspice.",
             settings, s => s.OpenVafExecutable, (s, path) => s.OpenVafExecutable = path, Locate(OpenVafLocator.ToolId), openVafSetup, isOptional: true);
+        Cpp = new SimulatorSettingsViewModel(
+            "C++ compiler", "The program g++ or clang++ or its folder, when Melange does not find it. It compiles blocks written in C and C++, which run on ngspice.",
+            settings, s => s.CppCompilerExecutable, (s, path) => s.CppCompilerExecutable = path, Locate(CppLocator.ToolId), cppSetup, isOptional: true);
 
         Func<CancellationToken, Task<SimulatorInstallation?>>? Locate(string id) => locate is null ? null : token => locate(id, token);
 
@@ -131,8 +137,10 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public SimulatorSettingsViewModel OpenVaf { get; }
 
-    /// <summary>Every simulator, and the compiler for models.</summary>
-    public IReadOnlyList<SimulatorSettingsViewModel> Simulators => [LTspice, Ngspice, OpenVaf];
+    public SimulatorSettingsViewModel Cpp { get; }
+
+    /// <summary>Every simulator, and the compilers.</summary>
+    public IReadOnlyList<SimulatorSettingsViewModel> Simulators => [LTspice, Ngspice, OpenVaf, Cpp];
 
     /// <summary>Looks for the simulators again.</summary>
     internal Task RefreshSimulatorsAsync() => Task.WhenAll(Simulators.Select(s => s.RefreshAsync()));

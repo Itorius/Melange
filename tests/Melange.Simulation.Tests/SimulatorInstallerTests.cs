@@ -104,6 +104,19 @@ public sealed class SimulatorInstallerTests : IDisposable
         Assert.Equal(allowed ? 1 : 0, _runs.Count);
     }
 
+    /// <summary>GitHub answers with another host, which has the files.</summary>
+    [Theory]
+    [InlineData("https://files.example.net/x.msi", true)]
+    [InlineData("https://other.example.net/x.msi", false)]
+    public async Task The_host_of_the_vendors_files_is_allowed_too(string target, bool allowed)
+    {
+        var installer = Installer(r => r.RequestUri!.AbsolutePath == "/fake.msi" ? Redirect(target) : File());
+
+        var result = await installer.InstallAsync(Msi() with { FileDomain = "files.example.net" }, cancellationToken: Token);
+
+        Assert.Equal(allowed ? InstallStatus.Finished : InstallStatus.Failed, result.Status);
+    }
+
     [Fact]
     public async Task Endless_redirects_and_errors_of_the_server_are_told()
     {

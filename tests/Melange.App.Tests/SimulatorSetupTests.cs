@@ -8,6 +8,7 @@ using Melange.App.ViewModels;
 using Melange.App.Views;
 using Melange.Application.Settings;
 using Melange.Simulation;
+using Melange.Simulation.CodeBlocks;
 using Melange.Simulation.Provisioning;
 using Melange.Simulators.LTspice;
 using Melange.Simulators.Ngspice;
@@ -171,6 +172,27 @@ public sealed class SimulatorSetupTests : IDisposable
         await install;
         Assert.False(setup.IsOffered);
         Assert.Equal("Found ngspice 47 at:", window.SettingsPage.Ngspice.Status);
+        window.Close();
+    });
+
+    [Fact]
+    public Task The_settings_offer_a_compiler() => Headless.RunAsync(() =>
+    {
+        var setup = new SimulatorSetupViewModel(
+            "w64devkit", CppDownloads.Page(HostOs.Windows), "", CppDownloads.For(HostOs.Windows, Architecture.X64), (_, _, _) => Task.FromResult(new InstallResult(InstallStatus.Finished)));
+        var window = new MainWindow { Width = 1200, Height = 760 };
+        window.FindSimulator = (_, _) => Task.FromResult(new SimulatorChoice(new LTspiceBackend(), null));
+        window.UseSettings(Settings(), cppSetup: setup);
+        window.Show();
+        window.Commands.Execute(AppCommands.SimulatorSettings);
+        setup.IsMissing = true;
+        window.Settle();
+        var view = window.Named<SimulatorSettingsView>("CppSettings");
+        view.BringIntoView();
+        window.Settle();
+
+        Assert.True(view.Named<Button>("Install").IsEffectivelyVisible);
+        Save(window, "settings-cpp");
         window.Close();
     });
 

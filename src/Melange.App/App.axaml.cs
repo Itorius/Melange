@@ -13,6 +13,7 @@ using Melange.Application.Autosave;
 using Melange.Application.Commands;
 using Melange.Application.Settings;
 using Melange.Simulation;
+using Melange.Simulation.CodeBlocks;
 using Melange.Simulation.Provisioning;
 using Melange.Simulation.VerilogA;
 using Melange.Simulators.LTspice;
@@ -76,7 +77,9 @@ public sealed class App : Avalonia.Application
                 "OpenVAF", OpenVafDownloads.Page, host.Os == HostOs.MacOS ? "Build it from its source, and set where it is here." : "Download OpenVAF-Reloaded from its page, unpack it, and set its folder here.",
                 OpenVafDownloads.For(host.Os, RuntimeInformation.OSArchitecture),
                 installer.InstallAsync);
-            window.UseSettings(settings, setup, ngspiceSetup, openVafSetup);
+            var cppDownload = CppDownloads.For(host.Os, RuntimeInformation.OSArchitecture);
+            var cppSetup = new SimulatorSetupViewModel(cppDownload?.DisplayName ?? "a C++ compiler", CppDownloads.Page(host.Os), CppDownloads.Advice(host.Os), cppDownload, installer.InstallAsync);
+            window.UseSettings(settings, setup, ngspiceSetup, openVafSetup, cppSetup);
             WindowPlacements.Restore(window, settings.Current.Window);
             var viewModel = ActivatorUtilities.CreateInstance<MainWindowViewModel>(services, new StorageFileDialogs(window));
             window.DataContext = viewModel;

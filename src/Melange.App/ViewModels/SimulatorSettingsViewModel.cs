@@ -108,14 +108,15 @@ public sealed partial class SimulatorSettingsViewModel : ObservableObject
         Location = found?.Executable;
         if (Setup is not null)
         {
-            Setup.IsMissing = found is null;
+            Setup.IsMissing = found is null or { Problem: not null };
         }
 
-        HasProblem = isElsewhere || (found is null && (isConfigured || !_isOptional));
+        HasProblem = isElsewhere || found?.Problem is not null || (found is null && (isConfigured || !_isOptional));
         Status = found switch
         {
             null when isConfigured => $"{Name} is not at this location, and was not found elsewhere.",
             null => $"{Name} was not found. Enter where it is above.",
+            { Problem: { } problem } => $"{name} does not work with ngspice: {problem.TrimEnd('.')}. It is at:",
             _ when isElsewhere => $"{Name} is not at this location. Using {name}, found at:",
             _ when isConfigured => $"Using {name} at:",
             _ => $"Found {name} at:",

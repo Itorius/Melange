@@ -123,7 +123,7 @@ public sealed partial class OpenVafCompiler(HostEnvironment host, string folder,
         {
             if (OpenVafLocator.FindGcc(host) is not { } gcc || RuntimeInformation.ProcessArchitecture != Architecture.X64)
             {
-                return [new VerilogAError(null, 0, "OpenVAF needs a linker on Windows, and found none. Install w64devkit (github.com/skeeto/w64devkit) to C:\\w64devkit, or the C++ build tools of Visual Studio.")];
+                return [new VerilogAError(null, 0, "OpenVAF needs a linker on Windows, and found none. Install the C++ compiler in Settings under Simulators, or the C++ build tools of Visual Studio.")];
             }
 
             // MSYSTEM makes it call gcc.

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -12,6 +13,8 @@ using Melange.App.Views;
 using Melange.Application.Commands;
 using Melange.Application.Settings;
 using Melange.Simulation;
+using Melange.Simulation.CodeBlocks;
+using Melange.Simulation.Provisioning;
 using Melange.Simulators.LTspice;
 
 namespace Melange.App.Tests;
@@ -144,6 +147,42 @@ public sealed class SettingsPageTests
 
         Assert.Equal(@"D:\OpenVAF", settings.Current.OpenVafExecutable);
         Assert.True(page.OpenVaf.HasProblem);
+    }
+
+    [Fact]
+    public async Task A_compiler_that_does_not_work_is_reported_and_another_is_offered()
+    {
+        var found = new SimulatorInstallation("cpp", "/usr/bin/g++", "13.3.0", "PATH") { Problem = "it could not make a small library: no cmath" };
+        var setup = new SimulatorSetupViewModel(
+            "w64devkit", CppDownloads.Page(HostOs.Windows), "", CppDownloads.For(HostOs.Windows, Architecture.X64), (_, _, _) => Task.FromResult(new InstallResult(InstallStatus.Finished)));
+        var settings = TempSettings();
+        var page = new SettingsViewModel(AppCommands.CreateRegistry(), settings, (id, _) => Task.FromResult(id == "cpp" ? found : null), cppSetup: setup);
+
+        await page.RefreshSimulatorsAsync();
+        Assert.True(page.Cpp.HasProblem);
+        Assert.Equal("C++ compiler 13.3.0 does not work with ngspice: it could not make a small library: no cmath. It is at:", page.Cpp.Status);
+        Assert.True(setup.IsOffered);
+        Assert.Equal("Install w64devkit 2.12.1", setup.InstallText);
+        Assert.Contains("(69 MB) from github.com and unpack it to your programs, where it takes 762 MB.", setup.Explanation, StringComparison.Ordinal);
+
+        found = found with { Problem = null };
+        await page.RefreshSimulatorsAsync();
+        Assert.False(page.Cpp.HasProblem);
+        Assert.Equal("Found C++ compiler 13.3.0 at:", page.Cpp.Status);
+        Assert.False(setup.IsOffered);
+
+        page.Cpp.Executable = " /opt/gcc ";
+        Assert.Equal("/opt/gcc", settings.Current.CppCompilerExecutable);
+    }
+
+    [Fact]
+    public void Where_Melange_installs_no_compiler_it_says_how_to_get_one()
+    {
+        Assert.Null(CppDownloads.For(HostOs.Linux, Architecture.X64));
+        var setup = new SimulatorSetupViewModel("a C++ compiler", CppDownloads.Page(HostOs.Linux), CppDownloads.Advice(HostOs.Linux), null, (_, _, _) => throw new InvalidOperationException());
+
+        Assert.False(setup.HasDownload);
+        Assert.StartsWith("Melange cannot install a C++ compiler on this computer. Your package manager has one: sudo apt install g++", setup.Explanation, StringComparison.Ordinal);
     }
 
     [Fact]

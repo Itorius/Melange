@@ -167,9 +167,19 @@ Implement `ISimulatorBackend` with a dialect and a reader for its result files, 
 
 QSPICE is planned.
 
+## C++ compiler
+
+Blocks written in C and C++ will be compiled to a library that ngspice loads ([#210](https://github.com/Itorius/Melange/issues/210)). The compiler is a program of its own, as OpenVAF is.
+
+- `CppLocator` looks for `g++` and `clang++`: first at the location in the settings, then in `PATH`, then in the usual folders. On macOS it leaves out `/usr/bin`, where there are
+  stand-ins that open a window when nothing is installed.
+- `CppCompiler` tries a compiler before it is used, with a small library. On Windows it also asks what system it makes programs for: ngspice needs x86_64 and MinGW, so the compilers of
+  Cygwin and Visual Studio are of no use. The first one that works is taken. One that the user entered is always taken, and the settings say what is wrong with it.
+- `CppCompiler.Arguments` links the compiler's own libraries into the result, as ngspice would not find them. On Linux `-Bsymbolic` keeps the code of two blocks apart.
+
 ## Provisioning
 
-Melange bundles no simulator. While LTspice or ngspice is not found, *Settings > Simulators* offers to install it, and the message when
+Melange bundles no simulator. While LTspice, ngspice or a compiler is not found, *Settings > Simulators* offers to install it, and the message when
 Run does not find the simulator leads there. **This works on Windows (x64).**
 
 - `SimulatorInstaller` downloads the installer named in `LTspiceDownloads`, only over HTTPS and only from analog.com, checks its
@@ -181,6 +191,8 @@ Run does not find the simulator leads there. **This works on Windows (x64).**
   `%LOCALAPPDATA%\Programs\Spice64`, with its licences. A folder that is there already is left alone.
 - OpenVAF comes as a `.zip` from fides.fe.uni-lj.si, where its makers publish it (`OpenVafDownloads`), and is unpacked to `%LOCALAPPDATA%\Programs\OpenVAF`. It needs the
   Visual C++ Redistributable, which most computers have. Linux gets the link, and macOS too, for which there is no build.
+- A C++ compiler comes as w64devkit, one archive from its releases on GitHub (`CppDownloads`), unpacked to `%LOCALAPPDATA%\Programs\w64devkit`. GitHub sends its files
+  from another host, which is allowed by name (`FileDomain`). The archive could unpack itself when it is run, which Melange does not do. Linux and macOS get the command that installs one.
 - The version and its hash are in the code, so a newer simulator is offered after a Melange update.
 - macOS gets a link to LTspice's download page. The package is replaced under one address, so it has no
   hash to pin, and it is signed with the Developer ID of a person, not of Analog Devices (seen with

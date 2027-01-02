@@ -162,6 +162,19 @@ jobs:
             --fail-skips on \
             --report-xunit-trx
 
+      # To a folder of its own, where it also has to make a library.
+      - name: Install the C++ compiler with Melange
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          MELANGE_INSTALL_CPP: 1
+        run: |
+          dotnet test --solution Melange.slnx --no-build --configuration Release \
+            --results-directory TestResults \
+            --filter-trait "Installs=cpp" \
+            --fail-skips on \
+            --report-xunit-trx
+
       # These tests are skipped when ngspice is not found; here that is a failure.
       - name: Test
         shell: bash
