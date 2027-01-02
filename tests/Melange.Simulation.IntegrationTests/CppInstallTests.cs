@@ -29,10 +29,10 @@ public sealed class CppInstallTests : IDisposable
         using var http = SimulatorInstaller.CreateClient();
         var download = CppDownloads.For(HostOs.Windows, Architecture.X64)!;
 
-        var result = await new SimulatorInstaller(http, _folder, programs: Path.Combine(_folder, "my programs č")).InstallAsync(download, cancellationToken: token);
+        var result = await new SimulatorInstaller(http, _folder, programs: Path.Combine(_folder, "my programs")).InstallAsync(download, cancellationToken: token);
 
         Assert.Equal(new InstallResult(InstallStatus.Finished), result);
-        var installed = Path.Combine(_folder, "my programs č", CppDownloads.InstallFolder);
+        var installed = Path.Combine(_folder, "my programs", CppDownloads.InstallFolder);
         Assert.True(File.Exists(Path.Combine(installed, "bin", "g++.exe")));
         if (!OperatingSystem.IsWindows())
         {
@@ -41,5 +41,11 @@ public sealed class CppInstallTests : IDisposable
 
         var found = await new CppCompiler(HostEnvironment.Current, () => installed).DetectAsync(token);
         Assert.Equal((CppLocator.ConfiguredSource, "16.2.0", null), (found?.Source, found?.Version, found?.Problem));
+
+        // Its linker takes only letters of the language Windows is set to, and no language has both of these.
+        var moved = Path.Combine(_folder, "č日");
+        Directory.Move(installed, moved);
+        found = await new CppCompiler(HostEnvironment.Current, () => moved).DetectAsync(token);
+        Assert.StartsWith("its linker cannot read the name of its folder", found?.Problem, StringComparison.Ordinal);
     }
 }

@@ -11,7 +11,7 @@ public sealed class CppCompilerTests : IDisposable
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static HostEnvironment Host(HostOs os, IReadOnlyList<string> files, params string[] path) =>
-        new(os, files.Contains, f => files.Any(x => Path.GetDirectoryName(x) == f || Path.GetDirectoryName(Path.GetDirectoryName(x)) == f), @"C:\local", @"C:\programs", null, "/home/me", null, _ => null) { SearchPath = path };
+        new(os, files.Contains, f => files.Any(x => x.StartsWith(f + Path.DirectorySeparatorChar, StringComparison.Ordinal)), @"C:\local", @"C:\programs", null, "/home/me", null, _ => null) { SearchPath = path };
 
     /// <summary>A stand-in for g++: a shell script. It makes the file after <c>-o</c> when it is to work.</summary>
     private string Script(string name, bool works, string version = "g++ (Ubuntu 13.3.0-6ubuntu2~24.04) 13.3.0", string target = "x86_64-w64-mingw32")
@@ -49,6 +49,14 @@ public sealed class CppCompilerTests : IDisposable
     [InlineData("Microsoft (R) C/C++ Optimizing Compiler Version 19.44.35207 for x64", null)]
     [InlineData("", null)]
     public void The_version_is_read(string line, string? version) => Assert.Equal(version, CppCompiler.VersionIn([line, "Copyright 2026"]));
+
+    [Fact]
+    public void The_linkers_own_line_is_told()
+    {
+        Assert.Equal("ld: cannot find crt2.o", CppCompiler.MistakeIn(["", "ld: cannot find crt2.o", "collect2: error: ld returned 1 exit status"]));
+        Assert.Equal("a.cpp:1: error: no", CppCompiler.MistakeIn(["a.cpp: In function f", "a.cpp:1: error: no"]));
+        Assert.Null(CppCompiler.MistakeIn([]));
+    }
 
     [Theory]
     [InlineData("x86_64-w64-mingw32", null)]

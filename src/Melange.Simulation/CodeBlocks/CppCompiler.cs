@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text;
 using System.Text.RegularExpressions;
 using Melange.Simulation.Process;
 
@@ -120,7 +121,8 @@ public sealed partial class CppCompiler(HostEnvironment host, Func<string?>? con
             var (result, lines) = await StartAsync(compiler, Arguments(host.Os, [TrialSource], TrialOutput), work, CompileTimeout, cancellationToken).ConfigureAwait(false);
             return result.TimedOut ? $"it did not finish a small library within {CompileTimeout.TotalSeconds:0} seconds."
                 : result.ExitCode == 0 && File.Exists(Path.Combine(work, TrialOutput)) ? null
-                : $"it could not make a small library: {lines.FirstOrDefault(l => l.Contains("error", StringComparison.OrdinalIgnoreCase))?.Trim() ?? lines.LastOrDefault(l => l.Trim().Length > 0)?.Trim() ?? $"it stopped with code {result.ExitCode}"}";
+                : host.Os == HostOs.Windows && HasLettersWindowsLacks(compiler) ? "its linker cannot read the name of its folder, which has letters that are not in the language Windows is set to. Move it to a folder such as C:\\w64devkit."
+                : $"it could not make a small library: {MistakeIn(lines) ?? $"it stopped with code {result.ExitCode}"}";
         }
         finally
         {
@@ -132,6 +134,24 @@ public sealed partial class CppCompiler(HostEnvironment host, Func<string?>? con
             {
                 // A scanner can hold it; the system empties the folder.
             }
+        }
+    }
+
+    /// <summary>The line that says most. What collect2 writes only says that the linker, whose lines are before it, failed.</summary>
+    internal static string? MistakeIn(IReadOnlyList<string> lines) =>
+        (lines.FirstOrDefault(l => l.Contains("error", StringComparison.OrdinalIgnoreCase) && !l.StartsWith("collect2", StringComparison.Ordinal)) ?? lines.FirstOrDefault(l => l.Trim().Length > 0))?.Trim();
+
+    /// <summary>Whether a path cannot be written in the code page of Windows, which the linker of MinGW works with.</summary>
+    private static bool HasLettersWindowsLacks(string path)
+    {
+        try
+        {
+            CodePagesEncodingProvider.Instance.GetEncoding(0, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)?.GetByteCount(path);
+            return false;
+        }
+        catch (EncoderFallbackException)
+        {
+            return true;
         }
     }
 

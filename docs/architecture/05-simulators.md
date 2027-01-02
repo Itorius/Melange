@@ -175,6 +175,8 @@ Blocks written in C and C++ will be compiled to a library that ngspice loads ([#
   stand-ins that open a window when nothing is installed.
 - `CppCompiler` tries a compiler before it is used, with a small library. On Windows it also asks what system it makes programs for: ngspice needs x86_64 and MinGW, so the compilers of
   Cygwin and Visual Studio are of no use. The first one that works is taken. One that the user entered is always taken, and the settings say what is wrong with it.
+- The linker of MinGW works with the code page of Windows, so it fails in a folder with letters that are not in it, such as `č` on an English Windows (seen with w64devkit 2.12.1). The settings
+  say so. Files are given to the compiler by relative names for the same reason.
 - `CppCompiler.Arguments` links the compiler's own libraries into the result, as ngspice would not find them. On Linux `-Bsymbolic` keeps the code of two blocks apart.
 
 ## Provisioning
