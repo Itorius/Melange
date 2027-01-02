@@ -184,7 +184,7 @@ QSPICE is planned.
 
 ## C++ compiler
 
-Blocks written in C and C++ will be compiled to a library that ngspice loads ([#210](https://github.com/Itorius/Melange/issues/210)). The compiler is a program of its own, as OpenVAF is.
+The [code blocks](#code-blocks) are compiled to a library that ngspice loads. The compiler is a program of its own, as OpenVAF is.
 
 - `CppLocator` looks for `g++` and `clang++`: first at the location in the settings, then in `PATH`, then in the usual folders. On macOS it leaves out `/usr/bin`, where there are
   stand-ins that open a window when nothing is installed.

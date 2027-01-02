@@ -225,7 +225,8 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
         output.WriteLine($"ngspice {installation!.Version}: {installation.Executable}");
         if ((name is NeedsConverters or NeedsCompiler) && installation.IsBefore(47))
         {
-            var refused = await new SimulationService(new NetlistService(LibraryCatalog.CreateBasic())).RunAsync(session, session.Profiles[0].Name, backend, installation, new SimulationRunOptions(TimeSpan.FromMinutes(1)), cancellationToken: TestContext.Current.CancellationToken);
+            var refused = await new SimulationService(new NetlistService(LibraryCatalog.CreateBasic()), null, models, code)
+                .RunAsync(session, session.Profiles[0].Name, backend, installation, new SimulationRunOptions(TimeSpan.FromMinutes(1)) { AgreeToCode = (_, _) => ValueTask.FromResult(true) }, cancellationToken: TestContext.Current.CancellationToken);
             Assert.Contains("needs ngspice 47 or later", refused.Outcome.Message, StringComparison.Ordinal);
             return;
         }

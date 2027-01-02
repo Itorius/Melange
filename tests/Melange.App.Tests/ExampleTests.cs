@@ -158,7 +158,7 @@ public sealed class ExampleTests : IDisposable
     public Task The_code_block_example_runs_without_a_question() => Headless.RunAsync(async () =>
     {
         var installed = await new NgspiceBackend().DetectAsync(TestContext.Current.CancellationToken);
-        Assert.SkipWhen(installed.Count == 0 || int.Parse(installed[0].Version!.Split('.', '+', '-')[0], System.Globalization.CultureInfo.InvariantCulture) < 47, "ngspice 47 is not installed.");
+        Assert.SkipWhen(installed.Count == 0, "ngspice is not installed.");
         Assert.SkipWhen(await new CppCompiler(HostEnvironment.Current).DetectAsync(TestContext.Current.CancellationToken) is not { Problem: null }, "There is no C++ compiler.");
         var (window, viewModel) = Open(new ExampleProjects(Shipped, Copies));
         await viewModel.OpenExampleCommand.ExecuteAsync(ExampleProjects.All.Single(e => e.Title == "Digital buck converter"));
@@ -171,6 +171,13 @@ public sealed class ExampleTests : IDisposable
         window.Run.AgreeToCode = _ => throw new InvalidOperationException("Nobody should be asked.");
         await window.Run.RunCommand.ExecuteAsync(null);
         window.Settle();
+        if (IsBefore47(installed[0]))
+        {
+            Assert.Null(window.Results.SelectedPlot);
+            window.Close();
+            return;
+        }
+
         var plot = window.Results.SelectedPlot!;
         await plot.Loaded;
         window.Settle();
@@ -199,7 +206,7 @@ public sealed class ExampleTests : IDisposable
 
         await window.Run.RunCommand.ExecuteAsync(null);
         window.Settle();
-        if (int.Parse(installed[0].Version!.Split('.', '+', '-')[0], System.Globalization.CultureInfo.InvariantCulture) < 47)
+        if (IsBefore47(installed[0]))
         {
             Assert.Null(window.Results.SelectedPlot);
             Save("example-adc-dac-refused");
@@ -283,4 +290,6 @@ public sealed class ExampleTests : IDisposable
         await opening;
         window.Close();
     });
+
+    private static bool IsBefore47(SimulatorInstallation ngspice) => int.Parse(ngspice.Version!.Split('.', '+', '-')[0], System.Globalization.CultureInfo.InvariantCulture) < 47;
 }
