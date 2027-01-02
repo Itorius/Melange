@@ -48,12 +48,14 @@ public static class OpenVafLocator
     public static string? FindGcc(HostEnvironment host)
     {
         ArgumentNullException.ThrowIfNull(host);
-        return host.Os != HostOs.Windows ? null : host.SearchPath
-            .Concat(new[] { @"C:\", host.LocalAppData is { } local ? Path.Combine(local, "Programs") : null, host.ProgramFiles, host.Home }.OfType<string>().Select(f => Path.Combine(f, "w64devkit", "bin")))
-            .Concat([@"C:\msys64\ucrt64\bin", @"C:\msys64\mingw64\bin"])
-            .Concat(host.LocalAppData is { } data ? [Path.Combine(data, "Programs", "CLion", "bin", "mingw", "bin")] : [])
-            .Select(f => Path.Combine(f, "gcc.exe")).FirstOrDefault(host.FileExists);
+        return host.Os != HostOs.Windows ? null : host.SearchPath.Concat(GccFolders(host)).Select(f => Path.Combine(f, "gcc.exe")).FirstOrDefault(host.FileExists);
     }
+
+    /// <summary>The folders where the packages with a gcc for Windows usually have it.</summary>
+    internal static IEnumerable<string> GccFolders(HostEnvironment host) =>
+        new[] { @"C:\", host.LocalAppData is { } local ? Path.Combine(local, "Programs") : null, host.ProgramFiles, host.Home }.OfType<string>().Select(f => Path.Combine(f, "w64devkit", "bin"))
+            .Concat([@"C:\msys64\ucrt64\bin", @"C:\msys64\mingw64\bin"])
+            .Concat(host.LocalAppData is { } data ? [Path.Combine(data, "Programs", "CLion", "bin", "mingw", "bin")] : []);
 
     // OpenVAF-Reloaded, which is still worked on, before the original.
     private static string? InFolder(HostEnvironment host, string folder) =>

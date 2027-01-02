@@ -4,6 +4,7 @@ using System.Net;
 using System.Security.Cryptography;
 using SharpCompress.Archives.SevenZip;
 using SharpCompress.Common;
+using SharpCompress.Readers;
 
 namespace Melange.Simulation.Provisioning;
 
@@ -60,6 +61,7 @@ public sealed class SimulatorInstaller(HttpClient http, string folder, ProgramRu
 {
     private const int MaxRedirects = 5;
     private const int BufferSize = 128 * 1024;
+    private const int MaxDictionary = 256 * 1024 * 1024;
 
     // Windows Installer's exit codes.
     private const int MsiCancelled = 1602;
@@ -87,7 +89,7 @@ public sealed class SimulatorInstaller(HttpClient http, string folder, ProgramRu
     {
         ArgumentNullException.ThrowIfNull(download);
         // A name of its own, so nothing left from an earlier try is in the way.
-        var file = Path.Combine(folder, $"{download.SimulatorId}-{Guid.NewGuid():N}{(download.ArchiveFolder is null ? ".msi" : Path.GetExtension(download.Url.AbsolutePath))}");
+        var file = Path.Combine(folder, $"{download.SimulatorId}-{Guid.NewGuid():N}{ExtensionFor(download)}");
         try
         {
             Directory.CreateDirectory(folder);
@@ -131,6 +133,10 @@ public sealed class SimulatorInstaller(HttpClient http, string folder, ProgramRu
             Delete(file);
         }
     }
+
+    // An archive that could be run to unpack itself is kept as what it is used as.
+    private static string ExtensionFor(SimulatorDownload download) =>
+        download.ArchiveFolder is null ? ".msi" : Path.GetExtension(download.Url.AbsolutePath) is var extension && extension == ".exe" ? ".7z" : extension;
 
     /// <summary>Saves the installer to <paramref name="file"/> and returns its SHA-256 in hex.</summary>
     private async Task<string> DownloadAsync(SimulatorDownload download, string file, IProgress<InstallProgress>? progress, CancellationToken cancellationToken)
@@ -278,7 +284,9 @@ public sealed class SimulatorInstaller(HttpClient http, string folder, ProgramRu
 
     private static void UnpackSevenZip(string file, string root, CancellationToken cancellationToken)
     {
-        using var archive = SevenZipArchive.OpenArchive(file);
+        // w64devkit needs more memory than SharpCompress allows for files one cannot trust. This one has passed its check.
+        DictionarySizeLimits.Lzma2 = Math.Max(DictionarySizeLimits.Lzma2, MaxDictionary);
+        using var archive = SevenZipArchive.OpenArchive(file, new ReaderOptions { LookForHeader = true });
         using var reader = archive.ExtractAllEntries();
         while (reader.MoveToNextEntry())
         {

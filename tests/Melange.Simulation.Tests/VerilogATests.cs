@@ -148,7 +148,7 @@ public sealed class VerilogATests : IDisposable
         async Task<string> ProblemOn(HostOs os) => Assert.Single((await new OpenVafCompiler(Host(os, [program]), Path.Combine(_folder, "built"), () => program).CompileAsync(model, cancellationToken: TestContext.Current.CancellationToken)).Errors).ToString();
 
         Assert.Contains("needs the program ld", await ProblemOn(HostOs.Linux), StringComparison.Ordinal);
-        Assert.Contains("Install w64devkit", await ProblemOn(HostOs.Windows), StringComparison.Ordinal);
+        Assert.Contains("Install the C++ compiler in Settings", await ProblemOn(HostOs.Windows), StringComparison.Ordinal);
         Assert.Equal("OpenVAF could not link the model: error: linker not found: program not found", await ProblemOn(HostOs.MacOS));
     }
 

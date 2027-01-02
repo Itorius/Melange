@@ -60,6 +60,9 @@ public sealed class UserSettings
     /// <summary>The OpenVAF program, which compiles Verilog-A models, when it is not where Melange looks for it; null to find it.</summary>
     public string? OpenVafExecutable { get; set; }
 
+    /// <summary>The C++ compiler, for blocks written in C and C++, when it is not where Melange looks for it; null to find it.</summary>
+    public string? CppCompilerExecutable { get; set; }
+
     /// <summary>SPICE model files, and folders of them, whose parts are in the library.</summary>
     public List<string> ModelLibraries { get; set; } = [];
 

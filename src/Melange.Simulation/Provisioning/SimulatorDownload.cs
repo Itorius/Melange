@@ -30,7 +30,13 @@ public sealed record SimulatorDownload(
     /// <summary>Whether the archive has its files without a folder around them, and <see cref="ArchiveFolder"/> is only where they go.</summary>
     public bool IsArchiveWithoutFolder { get; init; }
 
-    /// <summary>Whether <paramref name="address"/> is HTTPS on the vendor's domain.</summary>
+    /// <summary>Another host that the vendor's address leads to, where the site keeps its files; null when it has none.</summary>
+    public string? FileDomain { get; init; }
+
+    /// <summary>How much room an archive takes when it is unpacked, for one where that is much more; 0 when it is not worth telling.</summary>
+    public long UnpackedBytes { get; init; }
+
+    /// <summary>Whether <paramref name="address"/> is HTTPS on the vendor's domain, or the one of its files.</summary>
     public bool Allows(Uri address)
     {
         ArgumentNullException.ThrowIfNull(address);
@@ -38,6 +44,7 @@ public sealed record SimulatorDownload(
             && address.Scheme == Uri.UriSchemeHttps
             && address.IsDefaultPort
             && (address.IdnHost.Equals(Domain, StringComparison.OrdinalIgnoreCase)
-                || address.IdnHost.EndsWith("." + Domain, StringComparison.OrdinalIgnoreCase));
+                || address.IdnHost.EndsWith("." + Domain, StringComparison.OrdinalIgnoreCase)
+                || address.IdnHost.Equals(FileDomain, StringComparison.OrdinalIgnoreCase));
     }
 }
