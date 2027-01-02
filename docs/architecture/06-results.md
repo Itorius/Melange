@@ -231,8 +231,8 @@ The decimation engine lives in `Melange.Results` (UI-free, unit-tested); the
   frequency has no counterpart here. The CSV has real and imaginary parts. The choice is saved with the layout.
 - Stepped results: one colour per step, a step selector, legend with parameter values.
 - **Cross-probing**: Alt+click in the select tool, or any click with the
-  probe tool (B; P is ground), on a wire, label or port plots `V(net)`; on a part, its
-  current (`I(R1)`, or a subcircuit's first pin current `Ix(X1:...)`). Pointing at a
+  probe tool (B; P is ground), on a wire, label or port plots `V(net)`, or the lane of a digital net; on a part, its
+  current (`I(R1)`, or a subcircuit's first pin current `Ix(X1:...)`). Logic parts have none. Pointing at a
   trace, its legend entry or its vector lights its net (or part) on the schematic. The
   run's source map links the two, and vectors are shown in the user's names (`I(load)`
   for the netlist's `I(Rload)`), also in the saved layout. When a net or part is renamed, the results that are open are shown under

@@ -297,10 +297,13 @@ public sealed partial class SchematicEditorViewModel : ObservableObject
     /// <summary>What the canvas draws highlighted: a hovered trace's net or part, else the selected net.</summary>
     public IReadOnlySet<ObjectId> Highlight => TraceHighlight ?? HighlightedNet;
 
+    /// <summary>The names of the nets and parts in results, and which of them are digital.</summary>
+    public SchematicSignals Signals => field ??= new SchematicSignals(this);
+
     /// <summary>Raised when the probe tool or Alt+click asks to plot what an object carries (cross-probing).</summary>
     public event EventHandler<ObjectId>? ProbeRequested;
 
-    /// <summary>Plots the net's voltage or the part's current of <paramref name="id"/>, if there are results to plot from.</summary>
+    /// <summary>Plots the net's voltage or digital signal, or the part's current, of <paramref name="id"/>, if there are results to plot from.</summary>
     public void Probe(ObjectId id) => ProbeRequested?.Invoke(this, id);
 
     /// <summary>The name of the highlighted net, for the status line; null for none.</summary>
