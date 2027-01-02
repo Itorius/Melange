@@ -6,6 +6,7 @@ using Melange.Library.Basic;
 using Melange.Library.Sources;
 using Melange.Netlist;
 using Melange.Results;
+using Melange.Results.Digital;
 using Melange.Results.Expressions;
 using Melange.Results.Measurements;
 using Melange.Results.Spectra;
@@ -33,13 +34,16 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
     private const string HandWritten = "rc-lowpass";
 
     /// <summary>Use an analysis or function blocks that Melange runs on ngspice only.</summary>
-    private static readonly string[] NeedsNgspice = ["rf-filter", "thermostat", NeedsConverters, NeedsOpenVaf, NeedsCompiler];
+    private static readonly string[] NeedsNgspice = ["rf-filter", "thermostat", NeedsConverters, NeedsOpenVaf, NeedsCompiler, NeedsVerilator];
 
     /// <summary>Has an ADC and a DAC, for ngspice 47 or later.</summary>
     private const string NeedsConverters = "adc-dac";
 
     /// <summary>Has a code block, and an ADC.</summary>
     private const string NeedsCompiler = "digital-buck";
+
+    /// <summary>Has code blocks in Verilog.</summary>
+    private const string NeedsVerilator = "sar-adc";
 
     /// <summary>Has a Verilog-A model.</summary>
     private const string NeedsOpenVaf = "tunnel-diode";
@@ -56,7 +60,7 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
     public static TheoryData<string> BasicProjects { get; } = [.. Names().Where(n => n != NeedsLTspiceLibrary)];
 
     /// <summary>The projects that run in an ngspice alone.</summary>
-    public static TheoryData<string> NgspiceProjects { get; } = [.. Names().Where(n => n is not (NeedsLTspiceLibrary or NeedsOpenVaf or NeedsCompiler))];
+    public static TheoryData<string> NgspiceProjects { get; } = [.. Names().Where(n => n is not (NeedsLTspiceLibrary or NeedsOpenVaf or NeedsCompiler or NeedsVerilator))];
 
     public void Dispose()
     {
@@ -213,6 +217,52 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
                 Assert.InRange(Of("peak"), 5, 5.5);
             }
         });
+    }
+
+    [Fact]
+    [Trait("Requires", "ngspice")]
+    public async Task The_Verilog_blocks_find_the_number_of_a_voltage()
+    {
+        var code = new Application.Models.CodeBlocks(new CppCompiler(HostEnvironment.Current, null, Path.Combine(_folder, "compiled")), new ModelTrust(Path.Combine(_folder, "trusted.txt")));
+        Assert.SkipWhen(await code.Compiler.DetectAsync(TestContext.Current.CancellationToken) is not { Problem: null }, "There is no C++ compiler.");
+        Assert.SkipWhen(await code.Verilator.DetectAsync(TestContext.Current.CancellationToken) is not { Problem: null }, "There is no Verilator.");
+        await RunInNgspiceAsync(NeedsVerilator, null, code, (profile, data) =>
+        {
+            // How many steps the number of each conversion is away from the voltage that was held.
+            var errors = Enumerable.Range(0, data.Plots[0].Steps.Count).Select(s => ErrorsOf(data.Plots[0], s)).ToList();
+            output.WriteLine($"  Largest error of each step: {string.Join(", ", errors.Select(e => $"{e.Max():0.0} of {e.Count} conversions"))}");
+            Assert.Equal(profile switch { "Sine" => 44, "One conversion" => 2, _ => 11 }, errors[0].Count);
+            Assert.InRange(errors[0].Max(), 0, 1.5);
+            if (profile == "Slow DAC")
+            {
+                Assert.True(errors[2].Max() > 5, "The DAC has to be too slow for the clock.");
+            }
+        });
+
+        static List<double> ErrorsOf(Plot plot, int step)
+        {
+            var (done, hold) = (Changes(plot, "D(done)", step), plot.Find("V(hold)")!);
+            var bits = Enumerable.Range(0, 8).Select(b => Changes(plot, $"D(result_{b}_)", step)).ToList();
+            var (start, count) = (plot.Steps[step].Start, plot.Steps[step].Count);
+            return
+            [
+                .. done.Where((c, i) => i > 0 && c.Value > 0.5 && done[i - 1].Value < 0.5).Select(c =>
+                {
+                    var number = bits.Select((b, i) => b.Last(x => x.Time <= c.Time + 1e-9).Value > 0.5 ? 1 << i : 0).Sum();
+
+                    // The last bit was compared one clock before, and the switch closes with this one.
+                    var held = Enumerable.Range(start, count).MinBy(p => Math.Abs(plot.Scale![p] - (c.Time - 0.2e-6)));
+                    return Math.Abs(hold[held] / (5 / 256.0) - number - 0.5);
+                }),
+            ];
+        }
+
+        static List<(double Time, double Value)> Changes(Plot plot, string name, int step)
+        {
+            var curve = DigitalCurve.Of(plot, plot.Find(name)!)!;
+            var range = curve.Steps[step];
+            return [.. Enumerable.Range(range.Start, range.Count).Select(p => (curve.Scale[p], curve.Values[p]))];
+        }
     }
 
     private async Task RunInNgspiceAsync(string name, VerilogAModels? models, Application.Models.CodeBlocks? code = null, Action<string, Dataset>? check = null)

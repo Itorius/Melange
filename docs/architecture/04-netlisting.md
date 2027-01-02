@@ -202,7 +202,7 @@ A [code block](03-schematic-model.md#code-blocks) is written for ngspice as its 
 - **Steps back:** ngspice can repeat a time step that a block has already run. The wrapper keeps the last states of a block and goes back to the one of that time. This needs a block that
   can be copied; one with a `std::unique_ptr`, for example, only goes on.
 - **Parameters** that are numbers are in a file beside the library (`melange_code_1.so.txt`). Expressions go through `sim_args`, so that a sweep can change them. ngspice
-  has that since version 44, and a run with an older one is refused.
+  has that since version 44, and a run with an older one is refused. Those of a block in Verilog are built into the library.
 - **LTspice** cannot run them, and the message says so. The `.asc` export leaves them out.
 
 ## Dialects

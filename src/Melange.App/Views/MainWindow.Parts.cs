@@ -20,7 +20,7 @@ public sealed partial class MainWindow
         PartEditor.AgreeToCode = async files => Editor.Session.Folder is { } folder
             && await _code.AgreedAsync(folder, files, async (names, _) => await AskAboutCodeAsync(names, "Allow and compile").ConfigureAwait(true)).ConfigureAwait(true);
         PartEditor.TrustCode = () => _code.Trust(Editor.Session.Folder!);
-        PartEditor.CompileCode = (block, token) => Task.Run(() => _code.Compiler.CompileAsync(block, cancellationToken: token), token);
+        PartEditor.CompileCode = (block, token) => Task.Run(() => _code.CompileAsync(block, cancellationToken: token), token);
         PartEditor.SaveProject = SaveProjectAsync;
         PartEditor.OpenFile = OpenWithSystemAsync;
         Editor.PinsMoved += (_, moved) => ViewModel?.Notifications.Warning(

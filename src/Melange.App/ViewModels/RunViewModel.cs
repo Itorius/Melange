@@ -368,7 +368,8 @@ public sealed partial class RunViewModel : ObservableObject
 
     private void TellError(string title, string? message, IReadOnlyList<Diagnostic> diagnostics) =>
         Notifications?.Post(NotificationSeverity.Error, title, message,
-            diagnostics.Any(d => d.Code == CodeBlocks.NoCompilerCode) ? new NotificationAction("Set up the C++ compiler", AppCommands.SimulatorSettings) : null);
+            diagnostics.Any(d => d.Code == CodeBlocks.NoCompilerCode) ? new NotificationAction("Set up the C++ compiler", AppCommands.SimulatorSettings)
+            : diagnostics.Any(d => d.Code == CodeBlocks.NoVerilatorCode) ? new NotificationAction("Set up Verilator", AppCommands.SimulatorSettings) : null);
 
     private void SetStarting(bool starting)
     {

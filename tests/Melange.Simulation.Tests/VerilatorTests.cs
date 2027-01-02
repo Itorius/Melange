@@ -1,3 +1,4 @@
+using Melange.Library.CodeBlocks;
 using Melange.Simulation.CodeBlocks;
 
 namespace Melange.Simulation.Tests;
@@ -57,6 +58,41 @@ public sealed class VerilatorTests : IDisposable
     [InlineData("Verilator 5.054 2026-12-01 rev v5.054", "5.054")]
     [InlineData("Icarus Verilog version 12.0", null)]
     public void The_version_is_read(string line, string? version) => Assert.Equal(version, Verilator.VersionIn([line]));
+
+    [Fact]
+    public void Its_mistakes_are_read_with_their_place() => Assert.Equal(
+        [
+            "counter.v:5: syntax error, unexpected ';'",
+            "parts/my file.sv:12: Nothing in a block can wait for a time or an event. Use an input as the clock.",
+            "x.v:3: Cannot find file containing module: 'leaf'",
+            "Parameters from the command line were not found in the design: W",
+        ],
+        Verilator.ErrorsIn(
+        [
+            "%Warning-WIDTHTRUNC: ./counter.v:4:3: Operator ASSIGN expects 2 bits",
+            "%Error: ./counter.v:5:12: syntax error, unexpected ';'",
+            "    5 |   assign q = ;",
+            "%Error-STMTDLY: ./parts/my file.sv:12:5: Unsupported: Ignoring delay on this delayed statement.",
+            "%Error-MODMISSING: ./x.v:3:3: Cannot find file containing module: 'leaf'",
+            "%Error: Parameters from the command line were not found in the design: W",
+            "%Error: Exiting due to 4 error(s)",
+        ]).Select(e => e.ToString()));
+
+    [Fact]
+    public void A_pin_is_connected_by_the_name_that_Verilator_has_for_it()
+    {
+        var block = CodeBlock.Read(new("m.v", "module m(input class, input a__b, output [3:0] q, output [8:1] w); endmodule"), [])!;
+        const string Header = "    VL_IN8(&__SYM__class,0,0);\n    VL_IN8(&a___05Fb,0,0);\n    VL_OUT8(&q,3,0);\n    VL_OUT8(&w,8,1);\n";
+
+        var (header, errors) = VerilogCompiler.Connect(block, Header, ["Vmelange.cpp"]);
+        Assert.Empty(errors);
+        Assert.Equal("#pragma once\n#include \"Vmelange.cpp\"\n#define MELANGE_PIN_0 __SYM__class\n#define MELANGE_PIN_1 a___05Fb\n#define MELANGE_PIN_2 q\n#define MELANGE_PIN_3 w\n", header);
+
+        errors = VerilogCompiler.Connect(block, Header.Replace("q,3,0", "q,4,0", StringComparison.Ordinal).Replace("&w", "&v", StringComparison.Ordinal), []).Errors;
+        Assert.Equal(2, errors.Count);
+        Assert.Contains("q has 5 bits, and Melange read 4", errors[0].Message, StringComparison.Ordinal);
+        Assert.Contains("w is not in", errors[1].Message, StringComparison.Ordinal);
+    }
 
     [Fact]
     public async Task One_that_works_is_used_and_what_is_wrong_with_others_is_told()

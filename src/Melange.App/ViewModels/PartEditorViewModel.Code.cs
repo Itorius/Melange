@@ -14,12 +14,13 @@ using Melange.Simulation;
 namespace Melange.App.ViewModels;
 
 /// <summary>
-/// The C++ source of a code block in the part editor. It is a file of the project that other programs edit too, so saving writes the file, and that is
+/// The source of a code block, in C++ or Verilog, in the part editor. It is a file of the project that other programs edit too, so saving writes the file, and that is
 /// no undo step.
 /// </summary>
 public sealed partial class PartEditorViewModel
 {
     private const int CodeKind = 3;
+    private const int VerilogKind = 4;
 
     // The source and the files it includes, as they are being edited, and as they were read.
     private ImmutableArray<CodeFile> _code = [];
@@ -98,7 +99,12 @@ public sealed partial class PartEditorViewModel
         IsOpen = true;
     }
 
-    private string CodeFileName => _reference?.Name ?? Name.Trim() + (CodeBlock.IsSourceName(Name.Trim()) ? "" : ".cpp");
+    private bool IsVerilog => _reference is { } reference ? CodeBlock.IsVerilogName(reference.Name) : KindIndex == VerilogKind;
+
+    private string CodeFileName => _reference?.Name ?? FileNameOf(Name.Trim());
+
+    /// <summary>The name with the ending of the language, unless it has one.</summary>
+    private string FileNameOf(string name) => CodeBlock.IsSourceName(name) && CodeBlock.IsVerilogName(name) == IsVerilog ? name : name + (IsVerilog ? ".v" : ".cpp");
 
     /// <summary>The source and all that it can include, with what has been changed here.</summary>
     private ImmutableList<CodeFile> AllCode()
@@ -109,7 +115,7 @@ public sealed partial class PartEditorViewModel
 
     private void RefreshCode()
     {
-        var block = CodeBlock.Read(_code[0], []);
+        var block = CodeBlock.Read(_code[0] with { Name = FileNameOf("block") }, []);
         if (_nameFollows && block is not null && block.Type != Name)
         {
             _isShowing = true;
@@ -128,7 +134,7 @@ public sealed partial class PartEditorViewModel
             Pins.Clear();
             foreach (var pin in _block.Pins)
             {
-                var name = pin.Width is { } width ? $"{pin.Name}[{width - 1}:0]" : pin.Name;
+                var name = pin.Width is { } width ? pin.Name + (pin.Range ?? $"[{width - 1}:0]") : pin.Name;
                 var row = new PartPinRow(new PlacedPin(name, name), _ => { }, (_, _) => { }) { HasName = false };
                 row.Show(row.Pin, pin.IsOutput ? "Output" : "Input", false, false);
                 Pins.Add(row);
@@ -165,7 +171,7 @@ public sealed partial class PartEditorViewModel
 
         if (_block is null)
         {
-            problems.Add(new("This is no block yet: it needs a struct that derives from melange::Block.", true));
+            problems.Add(new($"This is no block yet: it needs a {(IsVerilog ? "module" : "struct that derives from melange::Block")}.", true));
         }
         else
         {
@@ -252,7 +258,10 @@ public sealed partial class PartEditorViewModel
         Close();
         try
         {
-            ProjectStore.WriteCodeHeader(folder); // An example, or a project from a repository, may come without it.
+            if (!IsVerilog)
+            {
+                ProjectStore.WriteCodeHeader(folder); // An example, or a project from a repository, may come without it.
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

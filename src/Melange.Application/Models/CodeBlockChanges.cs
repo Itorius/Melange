@@ -21,7 +21,7 @@ public static class CodeBlockChanges
         ArgumentNullException.ThrowIfNull(after);
         var (old, now) = (BlockCatalog.For(library, before), BlockCatalog.For(library, after));
         var changed = after.Sheets.SelectMany(s => s.Components).Where(c => c.Definition.IsCode)
-            .Select(c => (Component: c, Old: old.Find(c.Definition.ToString()), Now: now.Find(c.Definition.ToString())))
+            .Select(c => (Component: c, Old: old.Find(c.Definition.ToString())?.For(c.Properties), Now: now.Find(c.Definition.ToString())?.For(c.Properties)))
             .Where(c => c.Old is not null && !ReferenceEquals(c.Old, c.Now))
             .Select(c => (c.Component, Moved: c.Old!.Pins.Index().Where(p => c.Now?.Pins.Any(n => n.Name == p.Item.Name && n.Position == p.Item.Position) != true).ToList()))
             .Where(c => c.Moved.Count > 0)

@@ -98,6 +98,38 @@ public sealed class CodeBlocksTests : IDisposable
         Assert.Equal(["a", "c", "q"], Assert.Single(CodeBlockChanges.Find(before, session.Schematic, LibraryCatalog.CreateBasic())).Pins);
     }
 
+    [Fact]
+    public void A_Verilog_block_loses_what_it_had_on_a_bus_of_its_own_width()
+    {
+        var session = New();
+        const string Counter = "module counter #(parameter W = 2) (input clk, output [W-1:0] q, output done); endmodule";
+        session.WriteCode(new CodeFile("counter.v", Counter));
+        var part = Part("counter.v") with { Properties = PropertyBag.Create(("W", "3")) };
+        var pins = BlockCatalog.For(LibraryCatalog.CreateBasic(), session.Schematic).Find("code:counter.v")!.For(part.Properties)!.Pins;
+        Assert.Equal(["clk", "q[2]", "q[1]", "q[0]", "done"], pins.Select(p => p.Name));
+        session.Execute(new AddObjects(_sheet, [part, .. pins.Where(p => p.Bus is null).Select(p => new NetLabel(ObjectId.NewId(), p.Position, "n" + p.Name))]));
+        var before = session.Schematic;
+
+        session.WriteCode(new CodeFile("counter.v", Counter.Replace("output done", "output more, done", StringComparison.Ordinal)));
+
+        Assert.Equal(["done"], Assert.Single(CodeBlockChanges.Find(before, session.Schematic, LibraryCatalog.CreateBasic())).Pins);
+    }
+
+    [Fact]
+    public async Task Without_Verilator_only_the_blocks_in_Verilog_say_so()
+    {
+        var compiler = new CppCompiler(HostEnvironment.Current, null, Folder("compiled"));
+        Assert.SkipWhen(await compiler.DetectAsync(TestContext.Current.CancellationToken) is not { Problem: null }, "There is no C++ compiler.");
+        var code = new Models.CodeBlocks(compiler, new ModelTrust(Path.Combine(_root, "trusted.txt")), new Verilator(new HostEnvironment(HostOs.Linux, _ => false, _ => false, null, null, null, null, null, _ => null)));
+        code.Trust(Folder("one"));
+        CodeBlockUse[] uses = [.. new[] { ("gate.cpp", Gate), ("m.v", "module m(input a); endmodule") }.Select(f => new CodeBlockUse(CodeBlock.Read(new(f.Item1, f.Item2), [])!, ObjectId.NewId(), "A1", "x.so", []))];
+
+        var problem = Assert.Single((await code.PrepareAsync(uses, Folder("one"), new SimulationRunOptions(), null, TestContext.Current.CancellationToken)).Problems);
+
+        Assert.Equal(Models.CodeBlocks.NoVerilatorCode, problem.Code);
+        Assert.Equal([uses[1].Part], problem.Objects);
+    }
+
     /// <summary>On a computer without a compiler, so that nothing can be built.</summary>
     private Models.CodeBlocks Code() => new(
         new CppCompiler(new HostEnvironment(HostOs.Linux, _ => false, _ => false, null, null, null, null, null, _ => null), null, Folder("compiled")), new ModelTrust(Path.Combine(_root, "trusted.txt")));

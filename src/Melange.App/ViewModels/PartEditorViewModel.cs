@@ -55,6 +55,7 @@ public sealed partial class PartEditorViewModel : ObservableObject
         endmodule
         """,
         CodeBlock.Template("Counter"),
+        CodeBlock.VerilogTemplate("Counter"),
     ];
 
     private readonly SchematicEditorViewModel _editor;
@@ -91,7 +92,7 @@ public sealed partial class PartEditorViewModel : ObservableObject
         };
     }
 
-    public static IReadOnlyList<string> Kinds { get; } = ["SPICE subcircuit", "SPICE device model", "Verilog-A module", "C++ code block"];
+    public static IReadOnlyList<string> Kinds { get; } = ["SPICE subcircuit", "SPICE device model", "Verilog-A module", "C++ code block", "Verilog code block"];
 
     /// <summary>Asks whether changes may be lost.</summary>
     public Func<Task<bool>>? ConfirmDiscard { get; set; }
@@ -214,9 +215,9 @@ public sealed partial class PartEditorViewModel : ObservableObject
 
     private void OpenNew()
     {
-        if (KindIndex == CodeKind)
+        if (KindIndex is CodeKind or VerilogKind)
         {
-            OpenCode([new CodeFile("", _texts[CodeKind])], null);
+            OpenCode([new CodeFile("", _texts[KindIndex])], null);
             return;
         }
 
@@ -449,7 +450,7 @@ public sealed partial class PartEditorViewModel : ObservableObject
             _code = _code.SetItem(FileIndex, _code[FileIndex] with { Text = value ?? "" });
             if (IsNew)
             {
-                _texts[CodeKind] = value ?? "";
+                _texts[KindIndex] = value ?? "";
             }
 
             RefreshCode();

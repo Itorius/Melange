@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using Melange.Core;
@@ -48,6 +49,24 @@ public static class CodeBlockParts
     public static CodeBlockPart Define(CodeBlock block)
     {
         ArgumentNullException.ThrowIfNull(block);
+        if (!block.IsVerilog || block.Parameters.IsEmpty)
+        {
+            return Define(block, null);
+        }
+
+        // The values are built into the block, and its pins can be as wide as they say.
+        var variants = new ConcurrentDictionary<string, ComponentDefinition>(StringComparer.Ordinal);
+        return Define(block, Variant);
+
+        ComponentDefinition Variant(IReadOnlyDictionary<string, string> properties)
+        {
+            var values = block.Parameters.Select(p => properties.FirstOrDefault(v => v.Key.Equals(p.Name, StringComparison.OrdinalIgnoreCase)).Value?.Trim() ?? "").ToList();
+            return variants.GetOrAdd(string.Join('\n', values), _ => Define(block.With(properties), Variant).Definition);
+        }
+    }
+
+    private static CodeBlockPart Define(CodeBlock block, Func<IReadOnlyDictionary<string, string>, ComponentDefinition>? variant)
+    {
         var (left, right) = (0, 0);
         ImmutableArray<(CodePin Pin, GridPoint Position)> places = [.. block.Pins.Select(p => (p, p.IsOutput
             ? new GridPoint(BlockPins.Width, BlockPins.Pitch * right++)
@@ -69,10 +88,11 @@ public static class CodeBlockParts
         {
             Description = description,
             Code = block,
+            Variant = variant,
         };
         var title = Path.GetFileNameWithoutExtension(block.File);
         return new(definition, BlockCatalog.Draw(ComponentRef.CodeSource, block.File, title, description,
-            [.. places.Select(p => new BlockPin(p.Pin.Width is { } width ? BusOf(p.Pin.Name, width).ToString() : p.Pin.Name, p.Position, p.Pin.IsOutput ? PortDirection.Output : PortDirection.Input))]));
+            [.. places.Select(p => new BlockPin(p.Pin.Range is { } range ? p.Pin.Name + range : p.Pin.Width is { } width ? BusOf(p.Pin.Name, width).ToString() : p.Pin.Name, p.Position, p.Pin.IsOutput ? PortDirection.Output : PortDirection.Input))]));
     }
 
     private static ImmutableDictionary<string, CodeBlockPart> Of(ImmutableList<CodeFile> code) => code.IsEmpty ? ImmutableDictionary<string, CodeBlockPart>.Empty : Parts.GetValue(code, static files => files

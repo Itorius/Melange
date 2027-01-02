@@ -55,10 +55,18 @@ public sealed partial class Verilator(HostEnvironment host, Func<string?>? confi
     /// <param name="sources">The files, by names without a folder.</param>
     /// <param name="module">The module that is the block.</param>
     /// <param name="className">The C++ class for it.</param>
-    public static IReadOnlyList<string> Arguments(IEnumerable<string> sources, string module, string className) =>
+    /// <param name="settings">What its parameters are, as <c>WIDTH=8</c>.</param>
+    public static IReadOnlyList<string> Arguments(IEnumerable<string> sources, string module, string className, IEnumerable<string>? settings = null) =>
     [
-        // The state of what it makes can be saved, as ngspice takes steps back. Delays have no meaning in a block.
-        "--cc", "--savable", "--no-timing", "--top-module", module, "--prefix", className, "--Mdir", ".", .. sources,
+        // The state of what it makes can be saved, as ngspice takes steps back.
+        "--cc", "--savable", "--top-module", module, "--prefix", className, "--Mdir", ".", "--output-split", "0",
+
+        // Its advice on style is not for a run. A delay has no meaning in a block: in "q <= #1 d" it is left out, as synthesis does, but one that waits is a mistake.
+        "--no-timing", "-Wno-fatal", "-Wno-lint", "-Wno-style", "-Werror-STMTDLY",
+
+        // For $time, where the source does not say it.
+        "--timescale", "1ns/1ps", "--relative-includes",
+        .. (settings ?? []).Select(s => "-G" + s), .. sources.Select(s => "./" + s),
     ];
 
     /// <summary>
@@ -66,6 +74,40 @@ public sealed partial class Verilator(HostEnvironment host, Func<string?>? confi
     /// a function of the program, which MinGW does not allow to be missing.
     /// </summary>
     public static IReadOnlyList<string> CompilerArguments(string root) => ["-DVL_TIME_CONTEXT", $"-I{root}/include"];
+
+    /// <summary>The folder with the library of a Verilator; null when it is not there, which is a <see cref="SimulatorInstallation.Problem"/>.</summary>
+    internal string? RootOf(SimulatorInstallation verilator) => VerilatorLocator.RootOf(host, verilator.Executable);
+
+    /// <summary>Turns Verilog files into C++ in the folder they are in; gives what is wrong with them.</summary>
+    /// <param name="verilator">One that <see cref="DetectAsync"/> gave.</param>
+    /// <param name="arguments">Those of <see cref="Arguments"/>.</param>
+    /// <param name="work">The folder.</param>
+    /// <param name="cancellationToken">Stops it.</param>
+    internal async Task<IReadOnlyList<CompilerError>> TranslateAsync(SimulatorInstallation verilator, IReadOnlyList<string> arguments, string work, CancellationToken cancellationToken)
+    {
+        var (result, lines) = await StartAsync(verilator.Executable, arguments, work, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        return result is { ExitCode: 0, TimedOut: false } ? []
+            : result.TimedOut ? [new CompilerError(null, 0, $"Verilator did not finish within {Timeout.TotalSeconds:0} seconds.")]
+            : ErrorsIn(lines) is { Count: > 0 } errors ? errors
+            : [new CompilerError(null, 0, $"Verilator failed: {CppCompiler.MistakeIn(lines) ?? $"it stopped with code {result.ExitCode}"}")];
+    }
+
+    /// <summary>The mistakes in what Verilator writes: <c>%Error-KIND: file:line:column: what</c>.</summary>
+    internal static IReadOnlyList<CompilerError> ErrorsIn(IReadOnlyList<string> lines) =>
+    [
+        .. lines.Select(l => ErrorLine().Match(l)).Where(m => m.Success && !m.Groups["what"].Value.StartsWith("Exiting due to", StringComparison.Ordinal))
+            .Select(m => new CompilerError(
+                m.Groups["file"].Success ? CppCompiler.FileName(m.Groups["file"].Value) : null,
+                m.Groups["line"].Success ? int.Parse(m.Groups["line"].ValueSpan, CultureInfo.InvariantCulture) : 0,
+                m.Groups["kind"].Value is "STMTDLY" or "NOTIMING" ? "Nothing in a block can wait for a time or an event. Use an input as the clock." : m.Groups["what"].Value))
+            .Distinct().Take(MaxErrors),
+    ];
+
+    private const int MaxErrors = 20;
+
+    [GeneratedRegex(@"\A%Error(?:-(?<kind>\w+))?: (?:(?<file>[^:]+(?:\.\w+)):(?<line>\d{1,9}):(?:\d+:)? )?(?<what>.+)\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ErrorLine();
 
     private async Task<SimulatorInstallation> TryAsync(SimulatorInstallation found, CancellationToken cancellationToken)
     {
