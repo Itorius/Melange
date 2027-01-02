@@ -31,6 +31,7 @@ public sealed class ExampleProjects(string source, string copies)
         Project("thermostat", "Thermostat", "Hysteresis, a slew rate and a table, on ngspice"),
         Project("gate-driver", "Gate driver", "Logic parts: an oscillator, a latch and dead time"),
         Project("decade-counter", "Decade counter", "Buses, bus taps and a bus as a number"),
+        Project("adc-dac", "ADC and DAC", "A voltage as a number on a bus and back, on ngspice 47"),
         Project("buck-converter", "Buck converter", "Live plot, saved signals and power"),
         Project("flyback-converter", "Flyback converter", "Coupled inductors and leakage"),
         Project("ring-oscillator", "Ring oscillator", "One block used five times"),

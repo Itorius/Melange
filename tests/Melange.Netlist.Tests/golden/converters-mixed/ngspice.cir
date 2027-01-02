@@ -1,0 +1,22 @@
+* Converters
+A1 [in] [melange_lgod2_A1 melange_lgod1_A1 melange_lgod0_A1] melange_lgbits_A1
+.model melange_lgbits_A1 adc_bridge(in_low=-1 in_high=5 rise_delay=7.5E-09 fall_delay=7.5E-09)
+Amelange_lgo_A1 [melange_lgod1_A1] [n_1_] melange_lgo_A1
+.model melange_lgo_A1 dac_bridge(out_low=0 out_high=5 out_undef=2.5 t_rise=5n t_fall=5n)
+Amelange_lgwd2_A1 melange_lgod2_A1 melange_d_n_2_ melange_lgw_A1
+Amelange_lgwd0_A1 melange_lgod0_A1 melange_d_n_0_ melange_lgw_A1
+.model melange_lgw_A1 d_buffer(rise_delay=2.5E-09 fall_delay=2.5E-09)
+A2 [melange_d_n_2_ melange_lgid1_A2 melange_d_n_0_] [out] melange_lgbits_A2
+.model melange_lgbits_A2 dac_bridge(out_low=0 out_high={top} t_rise=1u t_fall=1u)
+Amelange_lgi_A2 [n_1_] [melange_lgid1_A2] melange_lgi_A2
+.model melange_lgi_A2 adc_bridge(in_low=2.5 in_high=2.5 rise_delay=1p fall_delay=1p)
+R1 melange_i_R1 0 1k
+Vmelange_i_R1 out melange_i_R1 0
+R2 melange_i_R2 0 1k
+Vmelange_i_R2 n_1_ melange_i_R2 0
+V1 in 0 SINE(1 2 1k)
+.tran 1u 1m
+* digital net by Melange: n_0_ 5
+* digital net by Melange: n_2_ 5
+.param top=4
+.end

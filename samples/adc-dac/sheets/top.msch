@@ -1,0 +1,218 @@
+{
+  "format": "melange.schematic",
+  "version": 4,
+  "id": "01KFY10000A000000000000001",
+  "name": "top",
+  "components": [
+    {
+      "id": "01KFY10000A000000000000002",
+      "definition": "melange-basic:voltage",
+      "designator": "V1",
+      "position": [
+        -192,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "SINE(1.65 1.8 1k)"
+      }
+    },
+    {
+      "id": "01KFY10000A000000000000003",
+      "definition": "melange-basic:ground",
+      "designator": "G1",
+      "position": [
+        -192,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KFY10000A000000000000004",
+      "definition": "melange-basic:adc",
+      "designator": "A1",
+      "position": [
+        0,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "bits": "4",
+        "high": "3.3"
+      }
+    },
+    {
+      "id": "01KFY10000A000000000000005",
+      "definition": "melange-basic:dac",
+      "designator": "A2",
+      "position": [
+        256,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "bits": "4",
+        "high": "3.3",
+        "settling": "1u"
+      }
+    },
+    {
+      "id": "01KFY10000A000000000000006",
+      "definition": "melange-basic:resistor",
+      "designator": "R1",
+      "position": [
+        432,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "1k"
+      }
+    },
+    {
+      "id": "01KFY10000A000000000000007",
+      "definition": "melange-basic:capacitor",
+      "designator": "C1",
+      "position": [
+        432,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "22n"
+      }
+    },
+    {
+      "id": "01KFY10000A000000000000008",
+      "definition": "melange-basic:ground",
+      "designator": "G2",
+      "position": [
+        432,
+        128
+      ],
+      "orientation": "R0",
+      "properties": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "01KFY10000A000000000000009",
+      "a": [
+        -192,
+        0
+      ],
+      "b": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "01KFY10000A000000000000010",
+      "a": [
+        112,
+        0
+      ],
+      "b": [
+        256,
+        0
+      ]
+    },
+    {
+      "id": "01KFY10000A000000000000011",
+      "a": [
+        368,
+        0
+      ],
+      "b": [
+        432,
+        0
+      ]
+    },
+    {
+      "id": "01KFY10000A000000000000012",
+      "a": [
+        432,
+        64
+      ],
+      "b": [
+        512,
+        64
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "id": "01KFY10000A000000000000013",
+      "anchor": [
+        -96,
+        0
+      ],
+      "name": "in",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KFY10000A000000000000014",
+      "anchor": [
+        176,
+        0
+      ],
+      "name": "code[3:0]",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KFY10000A000000000000015",
+      "anchor": [
+        400,
+        0
+      ],
+      "name": "out",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KFY10000A000000000000016",
+      "anchor": [
+        512,
+        64
+      ],
+      "name": "smooth",
+      "scope": "sheet"
+    }
+  ],
+  "ports": [],
+  "texts": [
+    {
+      "id": "01KFY10000A000000000000017",
+      "anchor": [
+        -192,
+        -168
+      ],
+      "text": "An ADC makes a number of a voltage, and a DAC makes a voltage of the number"
+    },
+    {
+      "id": "01KFY10000A000000000000018",
+      "anchor": [
+        -192,
+        -144
+      ],
+      "text": "With 4 bits there are 16 numbers, each for a step of 3.3 V / 16 = 206 mV. Select A1 and A2 to change their bits, and the label code[3:0] with them"
+    },
+    {
+      "id": "01KFY10000A000000000000019",
+      "anchor": [
+        -192,
+        -120
+      ],
+      "text": "The sine goes a little below 0 V and above 3.3 V, where the number stays at 0 and 15"
+    },
+    {
+      "id": "01KFY10000A000000000000020",
+      "anchor": [
+        -192,
+        -96
+      ],
+      "text": "Needs ngspice 47 or later"
+    }
+  ],
+  "directives": []
+}

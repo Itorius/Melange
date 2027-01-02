@@ -81,7 +81,7 @@ internal sealed class SchematicTools(ToolContext context)
     }
 
     [McpServerTool(Name = "search_library", Title = "Search library", ReadOnly = true, OpenWorld = false)]
-    [Description("Finds parts to place: the built-in ones (melange-basic: resistor, capacitor, inductor, voltage, current, rfport, ground, diode, npn, pnp, nmos, pmos, and the function blocks gain, sum, sum3, multiplier, divider, limiter, integrator, differentiator, transfer, table, hysteresis, slewrate, and the logic parts inverter, buffer, and, or, nand, nor, xor, schmitt, dflipflop, srflipflop), those of the installed simulator and imported models. Gives each part's reference, pins and parameters.")]
+    [Description("Finds parts to place: the built-in ones (melange-basic: resistor, capacitor, inductor, voltage, current, rfport, ground, diode, npn, pnp, nmos, pmos, and the function blocks gain, sum, sum3, multiplier, divider, limiter, integrator, differentiator, transfer, table, hysteresis, slewrate, and the logic parts inverter, buffer, and, or, nand, nor, xor, schmitt, dflipflop, srflipflop, adc, dac), those of the installed simulator and imported models. Gives each part's reference, pins and parameters.")]
     public async Task<string> SearchLibrary(
         [Description("Words in the name, description or category, such as 'opamp' or 'LT1001'.")] string query,
         [Description("The most parts to give, up to 50.")] int limit = 10,
@@ -112,7 +112,7 @@ internal sealed class SchematicTools(ToolContext context)
                 {
                     Part = p.Reference,
                     Description = p.Description.Length > 0 ? p.Description : null,
-                    Pins = part.Pins.Select(pin => pin.Name),
+                    Pins = part.Pins.Where(pin => pin.Bus is null or { Place: 0 }).Select(pin => pin.Bus?.Name.ToString() ?? pin.Name),
                     Parameters = Any(part.Parameters.Select(DescribeParameter)),
                 }
                 : new { Part = p.Reference, Problem = "Its definition could not be read, so it cannot be placed." }),

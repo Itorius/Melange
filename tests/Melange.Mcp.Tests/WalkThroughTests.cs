@@ -162,4 +162,19 @@ public class WalkThroughTests
         Assert.Equal("in[1:0]", pin.GetProperty("name").GetString());
         Assert.Equal(["D[1]", "D[0]"], pin.GetProperty("nets").EnumerateArray().Select(n => n.GetString()));
     }
+    [Fact]
+    public async Task The_bus_of_an_adc_is_one_pin_as_wide_as_its_bits()
+    {
+        await using var agent = await Agent.StartAsync();
+        var main = agent.Session.Schematic.Sheets[0].Id;
+        ComponentInstance Part(string kind, int x) => new(ObjectId.NewId(), ComponentRef.Parse("melange-basic:" + kind), "A" + x, new GridPoint(x, 0)) { Properties = PropertyBag.Create([("bits", "4")]) };
+        agent.Session.Execute(new SchematicChange(new AddObjects(main, [Part("adc", 0), Part("dac", 320)])));
+
+        await agent.Call("connect_pins", new { pins = new[] { "A0.D[3:0]", "A320.D[3:0]" } });
+        await agent.Call("add_net_label", new { pin = "A0.D[3:0]", name = "n[3:0]" });
+
+        var pin = (await agent.Call("get_sheet", new { sheet = "Main" })).GetProperty("parts").EnumerateArray().Single(p => p.GetProperty("name").GetString() == "A320").GetProperty("pins")[0];
+        Assert.Equal("D[3:0]", pin.GetProperty("name").GetString());
+        Assert.Equal(["n[3]", "n[2]", "n[1]", "n[0]"], pin.GetProperty("nets").EnumerateArray().Select(n => n.GetString()));
+    }
 }

@@ -149,6 +149,45 @@ public sealed class ExampleTests : IDisposable
         }
     });
 
+    /// <summary>ngspice before 47 cannot run it, and then the window says so.</summary>
+    [Fact]
+    [Trait("Requires", "ngspice")]
+    public Task The_converters_show_a_staircase_and_its_number() => Headless.RunAsync(async () =>
+    {
+        var installed = await new NgspiceBackend().DetectAsync(TestContext.Current.CancellationToken);
+        Assert.SkipWhen(installed.Count == 0, "ngspice is not installed.");
+        var (window, viewModel) = Open(new ExampleProjects(Shipped, Copies));
+        await viewModel.OpenExampleCommand.ExecuteAsync(ExampleProjects.All.Single(e => e.Title == "ADC and DAC"));
+        window.Settle();
+        Assert.Empty(window.Editor.Checks!.Diagnostics);
+        Save("example-adc-dac-top");
+
+        await window.Run.RunCommand.ExecuteAsync(null);
+        window.Settle();
+        if (int.Parse(installed[0].Version!.Split('.', '+', '-')[0], System.Globalization.CultureInfo.InvariantCulture) < 47)
+        {
+            Assert.Null(window.Results.SelectedPlot);
+            Save("example-adc-dac-refused");
+            window.Close();
+            return;
+        }
+
+        var plot = window.Results.SelectedPlot!;
+        await plot.Loaded;
+        window.Settle();
+        Assert.Equal(["number", "bits"], plot.Lanes.Select(l => l.Name));
+        Assert.Contains("15", Enumerable.Range(0, 20).Select(plot.Lanes[0].Wave.TextAt));
+        Save("example-adc-dac");
+
+        window.Close();
+
+        void Save(string name)
+        {
+            using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
+            Screenshots.Save(frame, name);
+        }
+    });
+
     [Fact]
     public Task A_copy_that_cannot_be_made_is_reported() => Headless.RunAsync(async () =>
     {

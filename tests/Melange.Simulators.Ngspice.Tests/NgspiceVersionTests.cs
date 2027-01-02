@@ -33,6 +33,21 @@ public sealed class NgspiceVersionTests
     public void A_compiled_model_needs_a_version_that_can_load_it(string? version, string osdi, string? problem) =>
         Assert.Equal(problem, NgspiceVersions.ProblemWithOsdi(version, Version.Parse(osdi)));
 
+    [Theory]
+    [InlineData("42", true)]
+    [InlineData("45+", true)]
+    [InlineData("46", true)]
+    [InlineData("47", false)]
+    [InlineData("48.1", false)]
+    [InlineData(null, false)]
+    public void An_adc_or_a_dac_needs_ngspice_47(string? version, bool isRefused)
+    {
+        const string Converter = ".model melange_lgbits_a1 dac_bridge(out_low=0)\n";
+
+        Assert.Equal(isRefused ? $"The circuit has an ADC or a DAC, which needs ngspice 47 or later, and this is ngspice {version}." : null, NgspiceVersions.Refusal(version, $"* t\n{Converter}.end\n"));
+        Assert.Null(NgspiceVersions.Refusal(version, "* t\nR1 a 0 1k\n.end\n"));
+    }
+
     [Fact]
     public void A_log_is_read_while_someone_still_has_it_open_for_writing()
     {

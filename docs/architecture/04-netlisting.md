@@ -171,6 +171,21 @@ The parts of `LogicParts` (inverter, buffer, AND, OR, NAND, NOR, XOR, Schmitt tr
 - Two outputs on one net are an error in ngspice.
 - What Melange adds for a part is named `melange_lg...` and is not in the results.
 
+### ADC and DAC
+
+`ConverterParts` has the two parts between a voltage and a number on a bus. They count as logic parts: the bits are pins of logic, and the
+voltage is a voltage.
+
+- **The number of bits is a value of the part**, 2 to 24, and the pin `D[7:0]` is as wide as it says. So the definition depends on the part's values:
+  `ComponentDefinition.Variant`, which `ComponentDefinition.For` asks. Whoever needs the pins of a part has to go through `For`. An expression is not possible here.
+- **The range** goes from the lowest voltage to the highest. With n bits it has 2ⁿ steps, and the highest number starts one step below the end. Outside, the ADC
+  gives the lowest or highest number. The ADC rounds down, so a voltage comes back from a DAC up to one step lower.
+- **The ADC has no clock.** Its number follows the voltage, as far as the time steps go. Something that samples takes the number when it wants to.
+- **The settling time** of the DAC is for the whole range, and a smaller change takes a part of it.
+- **ngspice** has them since version 47, as `adc_bridge` and `dac_bridge` with several bits. An older one would take the highest bit and say nothing, so
+  `NgspiceVersions.Refusal` stops the run.
+- **LTspice** cannot run them, and the message says so. The `.asc` export leaves them out.
+
 ## Dialects
 
 Each simulator package provides an `INetlistDialect`; there are `LTspiceDialect` and `NgspiceDialect`:

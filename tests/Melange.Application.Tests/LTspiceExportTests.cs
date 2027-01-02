@@ -261,6 +261,15 @@ public sealed class LTspiceExportTests : IDisposable
         Assert.DoesNotContain("A1", export.Files[0].Text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void An_adc_is_left_out()
+    {
+        var export = Export(Project(new Sheet(ObjectId.NewId(), "Main").With([Part("melange-basic:adc", "A1", 0, 0), Part("melange-basic:resistor", "R1", 0, 200, ("value", "1k"))])));
+
+        Assert.StartsWith("A1 is left out: LTspice has no converter between a voltage and a number on a bus.", Assert.Single(export.Report, d => d.Code == LTspiceExport.SkippedCode).Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("A1", export.Files[0].Text, StringComparison.Ordinal);
+    }
+
     /// <summary>Buses with and without a label, tapped and through blocks: LTspice sees them only where there are labels.</summary>
     [Fact]
     public void Buses_are_the_same_circuit_in_LTspice()

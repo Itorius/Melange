@@ -141,13 +141,21 @@ public sealed partial class ComponentDefinition
     /// </summary>
     public Func<string, ComponentDefinition?>? WithPrefix { get; init; }
 
-    /// <summary>The definition for a part with these properties: this one, or the one for the part's own prefix; null when that prefix cannot be used.</summary>
+    /// <summary>
+    /// Gives the definition for a part whose pins depend on its values, such as the bits of a converter. All of them have the same
+    /// reference, parameters and symbol. It gives one also for values that are not valid. Null for other parts.
+    /// </summary>
+    public Func<IReadOnlyDictionary<string, string>, ComponentDefinition>? Variant { get; init; }
+
+    /// <summary>
+    /// The definition for a part with these properties: this one, or the one for the part's own prefix or values; null when that prefix cannot be used.
+    /// </summary>
     public ComponentDefinition? For(IReadOnlyDictionary<string, string> properties)
     {
         ArgumentNullException.ThrowIfNull(properties);
         return WithPrefix is not null && properties.TryGetValue(PrefixProperty, out var prefix) && !string.IsNullOrWhiteSpace(prefix)
             ? WithPrefix(prefix.Trim())
-            : this;
+            : Variant is not null ? Variant(properties) : this;
     }
 
     /// <summary>The value of a parameter: the one given, else the default; null when there is none.</summary>

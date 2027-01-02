@@ -5,7 +5,7 @@ documents; to work on the files here, use *File > Open* on the `.mproj` file. Ea
 simulation profiles, and the plots already chosen, so a run shows something at once. Pick a profile next to the run
 button and press F5.
 
-They run in LTspice and in ngspice, except `rf-filter` and `thermostat`, whose S-parameters, hysteresis and slew rate need ngspice, and `tunnel-diode`,
+They run in LTspice and in ngspice, except `rf-filter` and `thermostat`, whose S-parameters, hysteresis and slew rate need ngspice, `adc-dac`, whose converters need ngspice 47 or later, and `tunnel-diode`,
 whose model needs ngspice and OpenVAF. Only `current-sink` needs LTspice to be installed, also to run in ngspice, because it uses parts from its library; the
 others use Melange's own parts.
 
@@ -23,6 +23,7 @@ others use Melange's own parts.
 | [thermostat](thermostat) | An oven with a thermostat | Function blocks for what is not linear: hysteresis, a slew rate, a table, a product and a quotient. Needs ngspice |
 | [gate-driver](gate-driver) | A driver for a half bridge | Logic parts: a latch that starts and stops, an oscillator with a Schmitt trigger, a divider, and dead time from an RC delay; dead time and frequency measured against a resistor; digital signals as lanes below the voltages |
 | [decade-counter](decade-counter) | A counter from 0 to 9 and its staircase | Buses: a wire with four nets, bus taps, and ports that take a whole bus into a block; the bus as a number in a lane below the voltage |
+| [adc-dac](adc-dac) | A sine through an ADC and a DAC | Converters between a voltage and a number on a bus, with 4 bits: the staircase, the number in a lane, and what happens outside the range, over time and in a sweep of the voltage. Needs ngspice 47 or later |
 | [buck-converter](buck-converter) | 12 V to 5 V at 500 kHz | Live plot of a long run, saved signals, simulator options, compression, start from initial conditions, power as an expression, a capacitor with its own series resistance and inductance, a load step drawn with points (`PWL`) |
 | [flyback-converter](flyback-converter) | 12 V to 5 V at 100 kHz | Coupled inductors as a transformer, the coupling as a swept parameter, the voltage spike of the leakage inductance |
 | [ring-oscillator](ring-oscillator) | Five CMOS inverters | One block used five times, an `.ic` directive, a period measured from the 5th to the 15th edge, a swept supply |
@@ -62,6 +63,7 @@ others use Melange's own parts.
 | Digital signals | gate-driver, *Start, fault and stop* (`D(run)`) and *Dead time* (`D(late)`, `D(dead)`) |
 | A voltage as a digital signal, and signals as a bus | gate-driver, *Dead time*: `drive` is high while `V(pwm)` is above 2.5 V, and `switches` shows both switches, which are never `11` |
 | Buses | decade-counter, *Staircase*: `number` reads `count[3:0]` as a number. In *From 7 to 8*, the flip-flops change one after the other, so it goes through 6, 4 and 0 |
+| ADC and DAC | adc-dac, *Sine* and *Transfer curve* |
 | Parts kept in the project | imported-part, tunnel-diode |
 | Verilog-A models | tunnel-diode, *Current against voltage* and *Oscillator* |
 | Sheets as blocks | butterworth-filter, ring-oscillator, opamp-stability |
