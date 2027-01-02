@@ -1,6 +1,7 @@
 using Melange.Analysis;
 using Melange.Application;
 using Melange.Core;
+using Melange.Core.Geometry;
 using Melange.IO;
 using Melange.Library.Basic;
 using Melange.Library.Sources;
@@ -41,10 +42,21 @@ public abstract class CircuitRunTests(ISimulatorBackend backend) : IDisposable
     protected void Part(string kind, string name, string[] nets, params (string, string)[] properties)
     {
         _x += 320;
-        _objects.Add(New(ComponentRef.Parse("melange-basic:" + kind), name, _x, 0, properties));
-        foreach (var (pin, net) in BasicLibrary.Find(kind)!.Pins.Zip(nets).Where(p => p.Second.Length > 0))
+        var part = New(ComponentRef.Parse("melange-basic:" + kind), name, _x, 0, properties);
+        _objects.Add(part);
+        var taps = 0;
+        foreach (var (pin, net) in BasicLibrary.Find(kind)!.For(part.Properties)!.Pins.Zip(nets).Where(p => p.Second.Length > 0))
         {
-            Net(net, _x + pin.Position.X, pin.Position.Y);
+            if (pin.Bus is not { } bus)
+            {
+                Net(net, _x + pin.Position.X, pin.Position.Y);
+                continue;
+            }
+
+            // A pin that is a bus has a tap for each of its nets.
+            var end = new GridPoint(_x + pin.Position.X, 64 * ++taps);
+            _objects.Add(new BusTap(ObjectId.NewId(), end with { Y = 0 }, end, bus.Name.Numbers.ElementAt(bus.Place).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            Net(net, end.X, end.Y);
         }
     }
 

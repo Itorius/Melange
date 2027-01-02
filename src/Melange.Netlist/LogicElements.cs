@@ -1,14 +1,16 @@
 using Melange.Core;
 using Melange.Core.Diagnostics;
+using Melange.Core.Units;
 using Melange.Library;
 using Melange.Library.Basic;
 
 namespace Melange.Netlist;
 
 /// <summary>
-/// Writes the logic parts (<see cref="LogicParts"/>) and checks their values. LTspice gets its A-devices, which work with voltages, and
+/// Writes the logic parts (<see cref="LogicParts"/>) and the converters (<see cref="ConverterParts"/>), and checks their values. LTspice gets its A-devices, which work with voltages, and
 /// ngspice its event-driven models (XSPICE), with converters where a net is a voltage (<see cref="LogicNets"/>). In both, the delay is
 /// from the input at its threshold to the output halfway, and a pulse shorter than the delay of a gate does not get through it.
+/// The converters are for ngspice only.
 /// </summary>
 public static class LogicElements
 {
@@ -18,17 +20,39 @@ public static class LogicElements
     /// <summary>In the names of the parts, models and nodes that Melange adds, which the readers of results leave out.</summary>
     internal const string Added = Parasitics.Added + "lg";
 
+    /// <summary>Starts the names of the converters' models, see <see cref="HasConverters"/>.</summary>
+    private const string ConverterModel = Added + "bits_";
+
     /// <summary>The shortest delay and edge that ngspice's models take.</summary>
     private static readonly Term Shortest = Term.Parse("1p");
 
     public static bool IsLogic(ComponentDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        return LogicParts.All.Contains(definition);
+        return LogicParts.All.Contains(definition) || IsConverter(definition);
+    }
+
+    /// <summary>Whether a part is an ADC or a DAC, which are among the logic parts here.</summary>
+    public static bool IsConverter(ComponentDefinition definition) => ConverterParts.IsAdc(definition) || ConverterParts.IsDac(definition);
+
+    /// <summary>Whether a netlist for ngspice has an ADC or a DAC, which not every version can run.</summary>
+    public static bool HasConverters(string netlist)
+    {
+        ArgumentNullException.ThrowIfNull(netlist);
+        return netlist.Contains(".model " + ConverterModel, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Why LTspice cannot run a part; null when it can, and for other parts.</summary>
+    public static Diagnostic? LTspiceProblem(NetlistElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return !IsConverter(element.Definition) ? null
+            : Diagnostic.Error(FunctionBlocks.NeedsNgspiceCode, $"{element.Designator} is {(ConverterParts.IsAdc(element.Definition) ? "an ADC" : "a DAC")}, which LTspice cannot run. Choose ngspice as the simulator.").For(element.Origin.Object);
     }
 
     /// <summary>Whether a pin can be on a digital net. The input of a Schmitt trigger is there for voltages in between.</summary>
-    internal static bool IsDigital(ComponentDefinition definition, int pin) => IsLogic(definition) && (definition != LogicParts.SchmittTrigger || definition.Pins[pin].IsOutput);
+    internal static bool IsDigital(ComponentDefinition definition, int pin) =>
+        IsConverter(definition) ? definition.Pins[pin].Bus is not null : IsLogic(definition) && (definition != LogicParts.SchmittTrigger || definition.Pins[pin].IsOutput);
 
     /// <summary>Why a part cannot be written; null when it can, and for other parts. Elaboration reports it.</summary>
     public static Diagnostic? ValueProblem(NetlistElement element)
@@ -46,7 +70,7 @@ public static class LogicElements
 
         IEnumerable<string> Messages()
         {
-            foreach (var name in new[] { LogicParts.SupplyParameter, LogicParts.EdgeParameter }.Where(n => Number(n) <= 0))
+            foreach (var name in new[] { LogicParts.SupplyParameter, LogicParts.EdgeParameter, ConverterParts.SettlingParameter }.Where(n => Number(n) <= 0))
             {
                 yield return $"the {NameOf(name)} has to be above 0.";
             }
@@ -59,6 +83,21 @@ public static class LogicElements
             foreach (var name in new[] { LogicParts.ThresholdParameter, LogicParts.LowerParameter, LogicParts.UpperParameter }.Where(n => Number(n) <= 0 || Number(n) >= Number(LogicParts.SupplyParameter)))
             {
                 yield return $"the {NameOf(name)} has to be between 0 and the {NameOf(LogicParts.SupplyParameter)}.";
+            }
+
+            if (IsConverter(definition))
+            {
+                // What is no value at all is reported as that.
+                var bits = definition.ValueOf(ConverterParts.BitsParameter, properties);
+                if (ConverterParts.BitsOf(bits) is null && EngineeringNotation.TryParse(bits, out _, out _))
+                {
+                    yield return $"the number of bits has to be a whole number from {ConverterParts.MinBits} to {ConverterParts.MaxBits}.";
+                }
+
+                if (Number(ConverterParts.LowParameter) >= Number(ConverterParts.HighParameter))
+                {
+                    yield return $"the {NameOf(ConverterParts.LowParameter)} has to be below the {NameOf(ConverterParts.HighParameter)}.";
+                }
             }
 
             if (definition == LogicParts.SchmittTrigger)
@@ -126,10 +165,21 @@ public static class LogicElements
         var outputs = Enumerable.Range(0, definition.Pins.Length).Where(i => definition.Pins[i].IsOutput && element.Nodes[i] is not (PinDefinition.UnusedNode or "0")).ToList();
         var voltages = outputs.Where(i => !nets.IsDigital(element, i)).ToList();
 
+        // The output of a DAC is a voltage that takes its time on its own.
+        if (ConverterParts.IsDac(definition))
+        {
+            WriteDac();
+            return string.Join('\n', lines);
+        }
+
         // A voltage is halfway when half of its edge is over, so its edge starts earlier. A digital net switches at once.
         var early = Term.Max(Delay(element) - HalfEdge(element), Shortest);
         var delay = voltages.Count > 0 ? early : Term.Max(Delay(element), HalfEdge(element));
-        if (definition == LogicParts.SchmittTrigger)
+        if (ConverterParts.IsAdc(definition))
+        {
+            WriteAdc();
+        }
+        else if (definition == LogicParts.SchmittTrigger)
         {
             WriteSchmittTrigger();
         }
@@ -151,7 +201,8 @@ public static class LogicElements
 
         return string.Join('\n', lines);
 
-        void WriteLogic()
+        // The digital nodes of the inputs, and the lines that make them of voltages.
+        (string[] Inputs, IReadOnlyList<string> Converters) ReadInputs()
         {
             var inputs = new string[definition.Pins.Length];
             var converted = new List<int>();
@@ -164,6 +215,33 @@ public static class LogicElements
                 }
             }
 
+            return (inputs, converted.Count == 0 ? [] :
+            [
+                $"A{Name("i")} [{string.Join(' ', converted.Select(i => element.Nodes[i]))}] [{string.Join(' ', converted.Select(i => inputs[i]))}] {Name("i")}",
+                $".model {Name("i")} {Adc(Thresholds(element).Lower)}",
+            ]);
+        }
+
+        // The voltage in the range as a number, the highest bit first. What is outside gives the lowest or highest one.
+        void WriteAdc()
+        {
+            var bits = Enumerable.Range(0, definition.Pins.Length).Where(i => definition.Pins[i].IsOutput).Select(i => outputs.Contains(i) ? Output(i) : Name("x" + definition.Pins[i].Name));
+            lines.Add($"{element.Name} [{element.Nodes[0]}] [{string.Join(' ', bits)}] {ConverterModel}{element.Name}");
+            lines.Add($".model {ConverterModel}{element.Name} adc_bridge(in_low={Value(element, ConverterParts.LowParameter)!.Spice} in_high={Value(element, ConverterParts.HighParameter)!.Spice} rise_delay={delay.Spice} fall_delay={delay.Spice})");
+        }
+
+        void WriteDac()
+        {
+            var (inputs, converters) = ReadInputs();
+            var settling = Value(element, ConverterParts.SettlingParameter)!.Spice;
+            lines.Add($"{element.Name} [{string.Join(' ', inputs[..^1])}] [{element.Nodes[^1]}] {ConverterModel}{element.Name}");
+            lines.Add($".model {ConverterModel}{element.Name} dac_bridge(out_low={Value(element, ConverterParts.LowParameter)!.Spice} out_high={Value(element, ConverterParts.HighParameter)!.Spice} t_rise={settling} t_fall={settling})");
+            lines.AddRange(converters);
+        }
+
+        void WriteLogic()
+        {
+            var (inputs, converters) = ReadInputs();
             if (definition == LogicParts.DFlipFlop)
             {
                 // Preset and clear together change nothing, as in LTspice; ngspice's output would be unknown.
@@ -196,11 +274,7 @@ public static class LogicElements
                 lines.Add($".model {Name("m")} d_{definition.Name}(rise_delay={delay.Spice} fall_delay={delay.Spice} inertial_delay=true)");
             }
 
-            if (converted.Count > 0)
-            {
-                lines.Add($"A{Name("i")} [{string.Join(' ', converted.Select(i => element.Nodes[i]))}] [{string.Join(' ', converted.Select(i => inputs[i]))}] {Name("i")}");
-                lines.Add($".model {Name("i")} {Adc(Thresholds(element).Lower)}");
-            }
+            lines.AddRange(converters);
         }
 
         // Set above the upper threshold, and reset below the lower one.
@@ -219,7 +293,8 @@ public static class LogicElements
 
         string Output(int pin) => !outputs.Contains(pin) ? "null" : voltages.Count == 0 ? nets.NameOf(element, pin) : Name("o" + definition.Pins[pin].Name);
 
-        string Name(string what) => $"{Added}{what.ToLowerInvariant()}_{element.Name}";
+        // ngspice reads brackets, as in the pin D[3], as those of a list.
+        string Name(string what) => $"{Added}{what.ToLowerInvariant().Replace("[", "", StringComparison.Ordinal).Replace("]", "", StringComparison.Ordinal)}_{element.Name}";
     }
 
     /// <summary>The voltage of a part's high level; null when it is an expression.</summary>

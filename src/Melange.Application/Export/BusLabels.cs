@@ -94,7 +94,7 @@ internal static partial class BusLabels
             foreach (var sheet in document.Sheets)
             {
                 var place = net.Objects.Where(o => before.BusOf(o) is null).Select(o => sheet.Find(o)).OfType<Wire>().Select(w => (GridPoint?)w.A).FirstOrDefault()
-                    ?? net.Pins.Select(p => sheet.Find(p.Component) is ComponentInstance part && catalog.Find(part.Definition.ToString())?.Pins[p.Index] is { Bus: null } pin
+                    ?? net.Pins.Select(p => sheet.Find(p.Component) is ComponentInstance part && catalog.Find(part.Definition.ToString())?.For(part.Properties)?.Pins[p.Index] is { Bus: null } pin
                         ? part.Position + part.Orientation.Apply(pin.Position) : (GridPoint?)null).FirstOrDefault(p => p is not null);
                 if (place is { } at)
                 {

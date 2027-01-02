@@ -55,7 +55,7 @@ public static class DesignChecks
             {
                 var pin = net.Pins[0];
                 if (components.Find(c => c.Id == pin.Component) is { } component &&
-                    catalog.Find(component.Definition.ToString()) is { Kind: ComponentKind.Element } definition &&
+                    catalog.Find(component.Definition.ToString())?.For(component.Properties) is { Kind: ComponentKind.Element } definition &&
                     pin.Index < definition.Pins.Length &&
                     !((definition.UnconnectedNode is not null || definition.Pins[pin.Index].IsOptional) && net.Objects.IsEmpty))
                 {

@@ -315,6 +315,12 @@ public static partial class LTspiceExport
                 return null;
             }
 
+            if (definition is not null && LogicElements.IsConverter(definition))
+            {
+                _report.Add(Diagnostic.Warning(SkippedCode, $"{component.Designator} is left out: LTspice has no converter between a voltage and a number on a bus.").For(component.Id));
+                return null;
+            }
+
             if (definition is not null && LogicElements.IsLogic(definition))
             {
                 _report.Add(Diagnostic.Warning(SkippedCode, $"{component.Designator} is left out: logic parts cannot be exported yet. LTspice has gates and flip-flops of its own, under Digital.").For(component.Id));
@@ -530,7 +536,7 @@ public static partial class LTspiceExport
 
         /// <summary>The place of a pin of a part on a sheet.</summary>
         public GridPoint? PinPosition(ComponentInstance component, int pin) =>
-            catalog.Find(component.Definition.ToString()) is { } definition && pin < definition.Pins.Length
+            catalog.Find(component.Definition.ToString())?.For(component.Properties) is { } definition && pin < definition.Pins.Length
                 ? component.Orientation.Apply(definition.Pins[pin].Position) + component.Position
                 : null;
 

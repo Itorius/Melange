@@ -1090,7 +1090,8 @@ public sealed class SchematicCanvas : Control
 
     /// <summary>
     /// Pins from the symbols, for junction dots, unconnected-pin markers and tools; a component without a symbol
-    /// uses its definition's pins, so wires still connect to its placeholder. So does a block, whose definition says which pins are buses.
+    /// uses its definition's pins, so wires still connect to its placeholder. So does a part whose definition says which pins are buses: a
+    /// block, and one with a bus as wide as its values say.
     /// </summary>
     private sealed class SymbolPins(SchematicCanvas canvas) : IPinResolver
     {
@@ -1099,13 +1100,14 @@ public sealed class SchematicCanvas : Control
         public ResolvedPins? Resolve(ComponentInstance component)
         {
             var reference = component.Definition.ToString();
-            if (component.Definition.SheetId is null && canvas.Library?.FindSymbol(reference) is { } symbol)
+            var definition = canvas.Library?.Find(reference);
+            if (component.Definition.SheetId is null && definition?.Variant is null && canvas.Library?.FindSymbol(reference) is { } symbol)
             {
                 return _cache.GetValue(symbol, s => new ResolvedPins([.. s.Pins.Select(p => new ResolvedPin(p.Name, p.Position))]));
             }
 
-            return canvas.Library?.Find(reference) is { } definition
-                ? new ResolvedPins([.. definition.Pins.Select(p => new ResolvedPin(p.Name, p.Position, p.Bus))])
+            return (definition?.Variant?.Invoke(component.Properties) ?? definition) is { } own
+                ? new ResolvedPins([.. own.Pins.Select(p => new ResolvedPin(p.Name, p.Position, p.Bus))])
                 : null;
         }
     }

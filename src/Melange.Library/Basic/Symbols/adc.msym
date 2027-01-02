@@ -1,0 +1,20 @@
+{
+  "format": "melange.symbol",
+  "version": 1,
+  "name": "adc",
+  "description": "ADC",
+  "pins": [
+    {"name":"IN","position":[0,0]},
+    {"name":"D","position":[112,0]}
+  ],
+  "graphics": [
+    {"type":"line","a":[0,0],"b":[16,0]},
+    {"type":"rect","a":[16,-24],"b":[96,24]},
+    {"type":"line","a":[96,0],"b":[112,0]},
+    {"type":"line","a":[101,6],"b":[107,-6]},
+    {"type":"text","anchor":[56,-8],"text":"ADC","align":"center"},
+    {"type":"field","anchor":[54,11],"field":"bits","align":"right","size":12},
+    {"type":"text","anchor":[58,11],"text":"bit","size":12},
+    {"type":"field","anchor":[56,-34],"field":"designator","align":"center"}
+  ]
+}

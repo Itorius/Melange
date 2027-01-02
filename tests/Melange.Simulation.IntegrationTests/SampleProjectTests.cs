@@ -4,6 +4,7 @@ using Melange.Application.Models;
 using Melange.Core.Diagnostics;
 using Melange.Library.Basic;
 using Melange.Library.Sources;
+using Melange.Netlist;
 using Melange.Results;
 using Melange.Results.Expressions;
 using Melange.Results.Measurements;
@@ -31,7 +32,10 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
     private const string HandWritten = "rc-lowpass";
 
     /// <summary>Use an analysis or function blocks that Melange runs on ngspice only.</summary>
-    private static readonly string[] NeedsNgspice = ["rf-filter", "thermostat", NeedsOpenVaf];
+    private static readonly string[] NeedsNgspice = ["rf-filter", "thermostat", NeedsConverters, NeedsOpenVaf];
+
+    /// <summary>Has an ADC and a DAC, for ngspice 47 or later.</summary>
+    private const string NeedsConverters = "adc-dac";
 
     /// <summary>Has a Verilog-A model.</summary>
     private const string NeedsOpenVaf = "tunnel-diode";
@@ -86,7 +90,7 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
         Assert.NotNull(session.ActiveProfile);
         foreach (var profile in session.Profiles)
         {
-            Assert.Empty(new NetlistService(LibraryCatalog.CreateBasic()).Netlist(session.Schematic, profile, NeedsNgspice.Contains(name) ? new NgspiceDialect() : new LTspiceDialect(), name).Diagnostics);
+            Assert.DoesNotContain(new NetlistService(LibraryCatalog.CreateBasic()).Netlist(session.Schematic, profile, NeedsNgspice.Contains(name) ? new NgspiceDialect() : new LTspiceDialect(), name).Diagnostics, d => d.Code != NetlistCodes.RenamedNode); // ngspice has no brackets in the names of nets
         }
     }
 
@@ -195,6 +199,13 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
         var installation = (await backend.DetectAsync(TestContext.Current.CancellationToken)).FirstOrDefault();
         Assert.SkipWhen(installation is null, "ngspice is not installed.");
         output.WriteLine($"ngspice {installation!.Version}: {installation.Executable}");
+        if (name == NeedsConverters && installation.IsBefore(47))
+        {
+            var refused = await new SimulationService(new NetlistService(LibraryCatalog.CreateBasic())).RunAsync(session, session.Profiles[0].Name, backend, installation, new SimulationRunOptions(TimeSpan.FromMinutes(1)), cancellationToken: TestContext.Current.CancellationToken);
+            Assert.Contains("needs ngspice 47 or later", refused.Outcome.Message, StringComparison.Ordinal);
+            return;
+        }
+
         await RunAllAsync(session, name, backend, installation, LibraryCatalog.CreateBasic(), session.Profiles, models);
     }
 

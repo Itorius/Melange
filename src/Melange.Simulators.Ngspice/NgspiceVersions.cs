@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Melange.Core.Diagnostics;
+using Melange.Netlist;
 
 namespace Melange.Simulators.Ngspice;
 
@@ -15,6 +16,15 @@ internal static partial class NgspiceVersions
         SwapsFrequencies(version) && FrequencyModulation().IsMatch(netlist)
             ? Diagnostic.Warning(NgspiceCodes.VersionProblem, $"ngspice {version} swaps the two frequencies of an FM source (SFFM), so its waveform is wrong. ngspice 46 and later have this fixed.")
             : null;
+
+    /// <summary>Why <paramref name="version"/> cannot run the netlist at all; null when it can, or the version is not known.</summary>
+    public static string? Refusal(string? version, string netlist) =>
+        MajorOf(version) < FirstWithConverters && LogicElements.HasConverters(netlist)
+            ? $"The circuit has an ADC or a DAC, which needs ngspice {FirstWithConverters} or later, and this is ngspice {version}."
+            : null;
+
+    /// <summary>The first version whose converters take several bits. An earlier one would take the highest bit only and say nothing.</summary>
+    private const int FirstWithConverters = 47;
 
     private static bool SwapsFrequencies(string? version) => MajorOf(version) is >= 43 and <= 45;
 

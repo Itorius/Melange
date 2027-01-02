@@ -51,7 +51,7 @@ public sealed partial class LTspiceDialect : INetlistDialect
     {
         ArgumentNullException.ThrowIfNull(document);
         var elements = document.Elements.Concat(document.Subcircuits.SelectMany(s => s.Elements)).ToList();
-        return elements.Select(FunctionBlocks.LTspiceProblem).OfType<Diagnostic>()
+        return elements.Select(e => FunctionBlocks.LTspiceProblem(e) ?? LogicElements.LTspiceProblem(e)).OfType<Diagnostic>()
             .Concat(elements.Where(e => e.Definition.VerilogA is not null).Select(e => Diagnostic.Error(NeedsNgspiceCode, $"The model of {e.Designator} is written in Verilog-A, which LTspice cannot use. Simulate it with ngspice.").For(e.Origin.Object)));
     }
 
@@ -243,7 +243,7 @@ public sealed partial class LTspiceDialect : INetlistDialect
 
                 // Value problems were reported by elaboration; only what depends on the dialect is new here.
                 diagnostics.AddRange(line.Diagnostics.Where(d => d.Code == LibraryCodes.UnusedParameter));
-                if ((FunctionBlocks.LTspiceProblem(element) ?? FunctionBlocks.ValueProblem(element) ?? LogicElements.ValueProblem(element)) is { } problem)
+                if ((FunctionBlocks.LTspiceProblem(element) ?? LogicElements.LTspiceProblem(element) ?? FunctionBlocks.ValueProblem(element) ?? LogicElements.ValueProblem(element)) is { } problem)
                 {
                     text.Line($"* {element.Name} not written: {problem.Message}", element.Origin);
                 }

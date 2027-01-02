@@ -1,0 +1,75 @@
+{
+  "format": "melange.project",
+  "version": 1,
+  "name": "adc-dac",
+  "sheets": [
+    "sheets/top.msch"
+  ],
+  "profiles": [
+    {
+      "name": "Sine",
+      "analysis": {
+        "type": "tran",
+        "stop": "2m",
+        "maxStep": "500n"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "lowest",
+          "type": "min",
+          "vector": "V(out)"
+        },
+        {
+          "name": "highest",
+          "type": "max",
+          "vector": "V(out)"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "Transfer curve",
+      "analysis": {
+        "type": "dc",
+        "source": "V1",
+        "start": "-500m",
+        "stop": "4",
+        "increment": "10m"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Sine",
+  "plotLayouts": {
+    "Sine": {
+      "vectors": [
+        "V(in)",
+        "V(out)",
+        "V(smooth)",
+        "number",
+        "bits"
+      ]
+    },
+    "Transfer curve": {
+      "vectors": [
+        "V(in)",
+        "V(out)"
+      ]
+    }
+  },
+  "expressions": [
+    {
+      "name": "number",
+      "formula": "dec(D(code[3:0]))"
+    },
+    {
+      "name": "bits",
+      "formula": "bin(D(code[3:0]))"
+    }
+  ],
+  "simulator": "ngspice"
+}

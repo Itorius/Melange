@@ -930,7 +930,7 @@
   {
     "Name": "search_library",
     "Title": "Search library",
-    "Description": "Finds parts to place: the built-in ones (melange-basic: resistor, capacitor, inductor, voltage, current, rfport, ground, diode, npn, pnp, nmos, pmos, and the function blocks gain, sum, sum3, multiplier, divider, limiter, integrator, differentiator, transfer, table, hysteresis, slewrate, and the logic parts inverter, buffer, and, or, nand, nor, xor, schmitt, dflipflop, srflipflop), those of the installed simulator and imported models. Gives each part's reference, pins and parameters.",
+    "Description": "Finds parts to place: the built-in ones (melange-basic: resistor, capacitor, inductor, voltage, current, rfport, ground, diode, npn, pnp, nmos, pmos, and the function blocks gain, sum, sum3, multiplier, divider, limiter, integrator, differentiator, transfer, table, hysteresis, slewrate, and the logic parts inverter, buffer, and, or, nand, nor, xor, schmitt, dflipflop, srflipflop, adc, dac), those of the installed simulator and imported models. Gives each part's reference, pins and parameters.",
     "InputSchema": {
       "type": "object",
       "properties": {

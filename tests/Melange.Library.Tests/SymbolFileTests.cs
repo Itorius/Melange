@@ -163,7 +163,7 @@ public class SymbolFileTests
 
         Assert.NotNull(symbol);
         Assert.Equal(BasicLibrary.SourceId, symbol.Source);
-        Assert.Equal(definition.Pins.Select(p => (p.Name, p.Position)), symbol.Pins.Select(p => (p.Name, p.Position)));
+        Assert.Equal(definition.Pins.Where(p => p.Bus is null or { Place: 0 }).Select(p => (p.Bus?.Name.Base ?? p.Name, p.Position)), symbol.Pins.Select(p => (p.Name, p.Position)));
         Assert.False(string.IsNullOrEmpty(symbol.Description));
     }
 
@@ -197,6 +197,7 @@ public class SymbolFileTests
             string[] expected = symbol.Name switch
             {
                 "ground" => [],
+                "adc" or "dac" => ["bits", SymbolField.Designator],
                 _ when BasicLibrary.Find(symbol.Name)!.Category == PartCategories.Logic => [SymbolField.Designator],
                 "diode" or "npn" or "pnp" or "nmos" or "pmos" => [SymbolField.Designator, "model"],
                 "rfport" => [SymbolField.Designator, "number", "z0"],

@@ -227,9 +227,10 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
                 yield break;
             }
 
-            if (CopyModels() is { } unusable)
+            var tooOld = NgspiceVersions.Refusal(request.Installation.Version, request.Netlist.Text);
+            if ((tooOld ?? CopyModels()) is { } unusable)
             {
-                yield return new SimulationEvent.DiagnosticRaised(Diagnostic.Error(NgspiceCodes.CompiledModel, unusable));
+                yield return new SimulationEvent.DiagnosticRaised(Diagnostic.Error(tooOld is null ? NgspiceCodes.CompiledModel : NgspiceCodes.VersionProblem, unusable));
                 yield return Complete(new RunOutcome(RunStatus.Failed, null, TimeSpan.Zero, unusable), new ResultFiles(netlist, null, []), startedAt);
                 yield break;
             }
