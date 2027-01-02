@@ -67,7 +67,7 @@ public sealed class AscReaderTests
     [InlineData("SYMATTR InstName R1")]
     [InlineData("WINDOW 0 1 2 Left 2")]
     [InlineData("TEXT 1 2 Left")]
-    [InlineData("BUSTAP 0 0 16 16")]
+    [InlineData("BUSTAP 0 0 16")]
     [InlineData("LINE Normal 1 2 3")]
     [InlineData("SOMETHING new")]
     [InlineData("\0\u0001\ufffd")]

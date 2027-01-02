@@ -8,6 +8,7 @@ using Melange.App.Services;
 using Melange.App.ViewModels;
 using Melange.App.Views;
 using Melange.Application;
+using Melange.Simulators.Ngspice;
 
 namespace Melange.App.Tests;
 
@@ -102,6 +103,50 @@ public sealed class ExampleTests : IDisposable
         Assert.Null(window.Editor.Session.Path);
         Assert.False(Directory.Exists(Path.Combine(Copies, "ltspice-import")));
         window.Close();
+    });
+
+    /// <summary>With the installed ngspice, found as in the app.</summary>
+    [Fact]
+    [Trait("Requires", "ngspice")]
+    public Task Probing_the_bus_of_the_counter_plots_its_number() => Headless.RunAsync(async () =>
+    {
+        Assert.SkipWhen((await new NgspiceBackend().DetectAsync(TestContext.Current.CancellationToken)).Count == 0, "ngspice is not installed.");
+        var (window, viewModel) = Open(new ExampleProjects(Shipped, Copies));
+        await viewModel.OpenExampleCommand.ExecuteAsync(ExampleProjects.All.Single(e => e.Title == "Decade counter"));
+        window.Settle();
+        Save("example-decade-counter-top");
+        await window.Run.RunCommand.ExecuteAsync(null);
+        var plot = window.Results.SelectedPlot!;
+        await plot.Loaded;
+        window.Settle();
+        Assert.Equal(["number", "clearing"], plot.Lanes.Select(l => l.Name));
+        Save("example-decade-counter");
+
+        // The bus, and the same nets inside the block.
+        await ProbeAsync(window.Editor.Sheet!.Labels.Single(l => l.Name == "count[3:0]").Id);
+        Assert.Equal("hex(logic(V(count[3:0]), 2.5))", plot.Lanes[^1].Name);
+        Assert.Equal("count[3:0]", plot.Lanes[^1].Label);
+        Assert.Equal(["0", "1", "0", "2", "3", "2", "0", "4"], Enumerable.Range(0, 8).Select(plot.Lanes[^1].Wave.TextAt));
+        Assert.True(window.Editor.OpenBlock(window.Editor.Sheet!.Components.Single(c => c.Designator == "X1").Id));
+        window.Settle();
+        await ProbeAsync(window.Editor.Sheet!.Ports.Single(p => p.Name == "Q[3:0]").Id);
+        Assert.Equal(3, plot.Lanes.Count);
+        Save("example-decade-counter-block");
+        window.Close();
+
+        async Task ProbeAsync(Melange.Core.ObjectId id)
+        {
+            window.Editor.Probe(id);
+            await plot.Loaded;
+            window.Settle();
+            Assert.Null(window.Editor.Error);
+        }
+
+        void Save(string name)
+        {
+            using var frame = (WriteableBitmap)window.CaptureRenderedFrame()!;
+            Screenshots.Save(frame, name);
+        }
     });
 
     [Fact]

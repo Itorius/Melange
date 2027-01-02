@@ -344,9 +344,6 @@ public sealed class AscImporterTests
     {
         var result = Import("""
             WIRE 0 0 zero 0
-            BUSTAP 0 0 16 16
-            BUSTAP 0 16 16 32
-            FLAG 0 0 D[0:7]
             SYMBOL Opamps\\LT1001 0 0 R45
             SYMATTR InstName U1
             SYMBOL own 0 0 R0
@@ -366,8 +363,6 @@ public sealed class AscImporterTests
         var messages = result.Report.Select(d => d.Message).ToList();
         void Reported(string code, string text) => Assert.Contains(result.Report, d => d.Code == code && d.Message.Contains(text, StringComparison.Ordinal));
         Reported(AscImporter.UnreadableLineCode, "WIRE 0 0 zero 0");
-        Reported(AscImporter.BusCode, "2 bus taps");
-        Reported(AscImporter.BusCode, "D[0:7]");
         Reported(AscImporter.UnreadableLineCode, "R45");
         Reported(AscImporter.UnknownSymbolCode, @"Opamps\LT1001, which is not in the LTspice library");
         Reported(AscImporter.UnknownSymbolCode, "own.asy next to the schematic");
@@ -632,6 +627,23 @@ public sealed class AscImporterTests
         Assert.Equal(["X1", "X2"], result.Report.Where(d => d.Code == AscImporter.BlockCode).Select(d => d.Message[..2]));
         Assert.All(result.Report.Where(d => d.Code == AscImporter.BlockCode), d => Assert.Contains("its schematic divider.asc is not next to its symbol", d.Message, StringComparison.Ordinal));
         Assert.Single(result.Project.Schematic.Sheets);
+    }
+
+    [Fact]
+    public void Taps_start_on_the_bus_and_go_by_the_label_of_their_wire()
+    {
+        var result = Import("""
+            WIRE 0 0 320 0
+            WIRE 64 16 64 64
+            BUSTAP 64 16 48 0
+            BUSTAP 112 0 128 16
+            FLAG 0 0 D[0:7]
+            FLAG 64 64 D[3]
+            """);
+
+        Assert.DoesNotContain(result.Report, d => d.Code == AscImporter.BusCode);
+        Assert.Equal([new GridPoint(48, 0), new GridPoint(112, 0)], SheetOf(result).Taps.Select(t => t.BusEnd).OrderBy(p => p.X));
+        Assert.All(SheetOf(result).Taps, t => Assert.Null(t.Nets));
     }
 
     [Fact]

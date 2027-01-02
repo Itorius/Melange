@@ -8,15 +8,12 @@ namespace Melange.Formats.LTspice.Schematics;
 
 /// <summary>
 /// Reads LTspice schematics (<c>.asc</c>). The format is line based: <c>Version</c>, <c>SHEET</c>, <c>WIRE</c>,
-/// <c>FLAG</c> with an optional <c>IOPIN</c>, <c>SYMBOL</c> followed by its <c>WINDOW</c>s and <c>SYMATTR</c>s,
+/// <c>BUSTAP</c>, <c>FLAG</c> with an optional <c>IOPIN</c>, <c>SYMBOL</c> followed by its <c>WINDOW</c>s and <c>SYMATTR</c>s,
 /// <c>TEXT</c>, <c>DATAFLAG</c> and shapes. Coordinates are integers on LTspice's grid, as in symbols. Lines that
 /// cannot be read are collected in <see cref="AscSchematic.Skipped"/>; reading never throws for a bad file.
 /// </summary>
 public static class AscReader
 {
-    /// <summary>The <see cref="AsySkipped.Reason"/> of <c>BUSTAP</c> lines, which are understood but have no place in the result.</summary>
-    public const string BusTapReason = "bus taps are not supported";
-
     public static AscSchematic Read(byte[] bytes)
     {
         ArgumentNullException.ThrowIfNull(bytes);
@@ -28,6 +25,7 @@ public static class AscReader
         ArgumentNullException.ThrowIfNull(text);
 
         var wires = ImmutableArray.CreateBuilder<AscWire>();
+        var taps = ImmutableArray.CreateBuilder<AscBusTap>();
         var flags = ImmutableArray.CreateBuilder<AscFlag>();
         var symbols = new List<(int Line, string Name, GridPoint Position, string Orientation, Dictionary<string, string> Attributes, List<AsyWindow> Windows)>();
         var texts = ImmutableArray.CreateBuilder<AscText>();
@@ -57,6 +55,9 @@ public static class AscReader
                     break;
                 case "WIRE" when words.Length >= 5 && Point(words, 1) is { } a && Point(words, 3) is { } b:
                     wires.Add(new AscWire(a, b));
+                    break;
+                case "BUSTAP" when words.Length >= 5 && Point(words, 1) is { } a && Point(words, 3) is { } b:
+                    taps.Add(new AscBusTap(a, b));
                     break;
                 case "FLAG" when words.Length >= 4 && Point(words, 1) is { } at:
                     flags.Add(new AscFlag(at, Rest(line, 3).Trim()));
@@ -112,11 +113,8 @@ public static class AscReader
                 case "ARC" when Shape(AsyShapeKind.Arc, words, 4) is { } shape:
                     shapes.Add(shape);
                     break;
-                case "WIRE" or "FLAG" or "IOPIN" or "WINDOW" or "SYMATTR" or "TEXT" or "DATAFLAG" or "LINE" or "RECTANGLE" or "CIRCLE" or "ARC":
+                case "WIRE" or "BUSTAP" or "FLAG" or "IOPIN" or "WINDOW" or "SYMATTR" or "TEXT" or "DATAFLAG" or "LINE" or "RECTANGLE" or "CIRCLE" or "ARC":
                     Skip("malformed line");
-                    break;
-                case "BUSTAP":
-                    Skip(BusTapReason);
                     break;
                 default:
                     Skip("not understood");
@@ -131,7 +129,10 @@ public static class AscReader
             texts.ToImmutable(),
             shapes.ToImmutable(),
             dataFlags.ToImmutable(),
-            skipped.ToImmutable());
+            skipped.ToImmutable())
+        {
+            BusTaps = taps.ToImmutable(),
+        };
     }
 
     private static int LastFlagAt(ImmutableArray<AscFlag>.Builder flags, GridPoint at)

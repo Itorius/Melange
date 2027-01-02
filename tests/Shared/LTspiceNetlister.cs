@@ -38,7 +38,7 @@ internal sealed class LTspiceNetlister(IReadOnlyDictionary<string, string> files
         var names = asc.Flags.GroupBy(f => Root(f.Position)).ToDictionary(g => g.Key, g => g.First().Name);
         return [.. parts.Select(p =>
         {
-            var nodes = p.Symbol.Pins.OrderBy(pin => int.Parse(pin.Attributes["SpiceOrder"], System.Globalization.CultureInfo.InvariantCulture)).Select(pin => Node(At(p.Instance, pin))).ToList();
+            var nodes = p.Symbol.Pins.OrderBy(pin => int.Parse(pin.Attributes["SpiceOrder"], System.Globalization.CultureInfo.InvariantCulture)).SelectMany(pin => Pin(pin.Name, Node(At(p.Instance, pin)))).ToList();
             var prefix = Attribute(p, "Prefix");
             if (prefix is "MN" or "MP" && nodes.Count == 3)
             {
@@ -53,6 +53,10 @@ internal sealed class LTspiceNetlister(IReadOnlyDictionary<string, string> files
                 : [.. new[] { "SpiceModel", "Value", "Value2", "SpiceLine", "SpiceLine2" }.Select(a => Attribute(p, a))];
             return new Line(name.StartsWith(letter, StringComparison.OrdinalIgnoreCase) ? name : $"{letter}§{name}", nodes, string.Join(' ', rest.Where(r => r.Length > 0)));
         })];
+
+        // A bus joins by place. A wire is one only by its label; without, all nets of the pin are one node.
+        static IEnumerable<string> Pin(string? pin, string node) =>
+            Melange.Core.BusName.TryParse(pin, out var bus) ? Melange.Core.BusName.TryParse(node, out var wire) ? wire.Nets.Take(bus.Width) : Enumerable.Repeat(node, bus.Width) : [node];
 
         string Node(GridPoint point)
         {

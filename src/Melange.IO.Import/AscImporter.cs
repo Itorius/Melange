@@ -8,6 +8,7 @@ using Melange.Formats.LTspice.Schematics;
 using Melange.Formats.LTspice.Symbols;
 using Melange.Library;
 using Melange.Schematic;
+using Melange.Schematic.Connectivity;
 using Melange.Schematic.Editing;
 using Melange.Schematic.Hierarchy;
 
@@ -75,18 +76,12 @@ public static partial class AscImporter
     {
         private readonly List<SheetObject> _objects = [];
         private readonly List<(ObjectId Part, string Designator, GridPoint Position)> _pins = [];
+        private readonly List<(ObjectId Part, string Text, GridPoint Position)> _busPins = [];
         private readonly string? _folder = Path.GetDirectoryName(file);
 
         public (Sheet Sheet, ImmutableList<Analysis.SimulationProfile> Profiles) Import()
         {
-            // A bus can have dozens of taps; one line says it.
-            var taps = asc.Skipped.Count(s => s.Reason == AscReader.BusTapReason);
-            if (taps > 0)
-            {
-                Report(BusCode, null, $"{taps.ToString(CultureInfo.InvariantCulture)} bus {(taps == 1 ? "tap was" : "taps were")} left out; nets with the same label are still connected.", warning: true);
-            }
-
-            foreach (var skipped in asc.Skipped.Where(s => s.Reason != AscReader.BusTapReason))
+            foreach (var skipped in asc.Skipped)
             {
                 Report(UnreadableLineCode, skipped.Line, $"Skipped, {skipped.Reason}: {skipped.Text}", warning: true);
             }
@@ -99,6 +94,7 @@ public static partial class AscImporter
             }
 
             Symbols();
+            BusTaps();
             CutWiresAcrossParts();
             var profiles = Texts();
             Appearance();
@@ -126,10 +122,6 @@ public static partial class AscImporter
                     : new NetLabel(ObjectId.NewId(), flag.Position, flag.Name,
                         flag.Name.StartsWith("$G_", StringComparison.OrdinalIgnoreCase) ? LabelScope.Global : LabelScope.Local);
                 _objects.Add(item);
-                if (BusName().IsMatch(flag.Name))
-                {
-                    report.Add(Diagnostic.Warning(BusCode, $"{flag.Name} names a bus, which Melange does not have; it is an ordinary net here.").For(item.Id));
-                }
             }
         }
 
@@ -167,8 +159,22 @@ public static partial class AscImporter
                 }
             }
 
+            var added = 0;
             foreach (var pin in places.Keys.Where(p => !found.Contains(p)))
             {
+                // The nets of a bus are found by their names, also when the schematic has no bus written like the pin.
+                if (BusName.TryParse(pin, out var bus))
+                {
+                    var nets = _objects.Select(o => o switch { NetLabel l => l.Name, Port p => p.Name, _ => null }).OfType<string>()
+                        .SelectMany(n => BusName.TryParse(n, out var other) ? other.Nets : [n]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    if (bus.Nets.Any(nets.Contains))
+                    {
+                        var free = new GridPoint(asc.Wires.SelectMany(w => new[] { w.A.X, w.B.X }).Concat(asc.Flags.Select(f => f.Position.X)).Min() - 160, 64 * added++);
+                        _objects.Add(new Port(ObjectId.NewId(), free, pin, PortDirection.Bidirectional) { Pin = places[pin] });
+                        continue;
+                    }
+                }
+
                 Report(BlockCode, null, $"The symbol has a pin {pin}, but the schematic has no net with that name, so the block has no such pin.", warning: true);
             }
         }
@@ -230,6 +236,7 @@ public static partial class AscImporter
                 if (block?.Sheet is { } sheet)
                 {
                     AddPins(block.Symbol.Pins.Select(p => p.Position));
+                    _busPins.AddRange(block.Symbol.Pins.Where(p => BusName.TryParse(p.Name?.Trim(), out _)).Select(p => (id, $"{p.Name!.Trim()} of {designator}", symbol.Position + orientation.Apply(p.Position))));
                     _objects.Add(new ComponentInstance(id, ComponentRef.ForSheet(sheet), designator, symbol.Position, orientation, Parameters(symbol, block.Symbol, designator, id)));
                     continue;
                 }
@@ -258,6 +265,34 @@ public static partial class AscImporter
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Taps without a number, because in LTspice they are only drawn: the label of a wire says which net it is. The end on
+        /// a bus comes first.
+        /// </summary>
+        private void BusTaps()
+        {
+            var buses = SheetBuses.Compute(new Sheet(ObjectId.Empty, name).With(_objects), NoPins.Instance);
+            bool IsOnBus(GridPoint at) => _objects.OfType<Wire>().Any(w => w.Segment.Contains(at) && buses.IsBus(w.Id));
+            _objects.AddRange(asc.BusTaps.Where(t => t.A != t.B).Select(t => IsOnBus(t.B) && !IsOnBus(t.A) ? new BusTap(ObjectId.NewId(), t.B, t.A, null) : new BusTap(ObjectId.NewId(), t.A, t.B, null)).ToList());
+
+            // In LTspice a wire is a bus only by its name; any other is one node, also at a pin that is a bus.
+            foreach (var (part, text, at) in _busPins)
+            {
+                var wires = _objects.OfType<Wire>().Where(w => w.Segment.Contains(at)).ToList();
+                if (wires.Count > 0 && !wires.Exists(w => buses.IsBus(w.Id)))
+                {
+                    Report(BusCode, null, $"The wire at {text} has no label of a bus. LTspice joins all nets of the pin there; Melange keeps them apart.", warning: true, part);
+                }
+            }
+        }
+
+        private sealed class NoPins : IPinResolver
+        {
+            public static NoPins Instance { get; } = new();
+
+            public ResolvedPins? Resolve(ComponentInstance component) => null;
         }
 
         /// <summary>
@@ -592,9 +627,6 @@ public static partial class AscImporter
             report.Add(id.IsEmpty ? item : item.For(id));
         }
     }
-
-    [GeneratedRegex(@"\[\s*\d+\s*:\s*\d+\s*\]")]
-    private static partial Regex BusName();
 
     [GeneratedRegex(@"\.(lib|sub|mod|model|inc|cir)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LibraryFile();

@@ -261,6 +261,135 @@ public sealed class LTspiceExportTests : IDisposable
         Assert.DoesNotContain("A1", export.Files[0].Text, StringComparison.Ordinal);
     }
 
+    /// <summary>Buses with and without a label, tapped and through blocks: LTspice sees them only where there are labels.</summary>
+    [Fact]
+    public void Buses_are_the_same_circuit_in_LTspice()
+    {
+        static Wire W(int x1, int y1, int x2, int y2) => new(ObjectId.NewId(), new GridPoint(x1, y1), new GridPoint(x2, y2));
+        static NetLabel L(string name, int x, int y) => new(ObjectId.NewId(), new GridPoint(x, y), name);
+        static BusTap T(string nets, int x, int y) => new(ObjectId.NewId(), new GridPoint(x, y), new GridPoint(x + 16, y + 16), nets);
+        static ComponentInstance R(string name, int x, int y) => Part("melange-basic:resistor", name, x, y, ("value", "1k"));
+        var inner = new Sheet(ObjectId.NewId(), "Inner").With(
+        [
+            new Port(ObjectId.NewId(), new GridPoint(0, 0), "in[3:0]", PortDirection.Input), W(0, 0, 400, 0), T("2", 100, 0), T("0", 200, 0), R("R1", 116, 16), R("R2", 216, 16), L("x", 216, 80),
+            new Port(ObjectId.NewId(), new GridPoint(0, 400), "out[3:0]", PortDirection.Output), L("out[1]", 116, 80), L("out[3]", 500, 0), R("R3", 500, 0), L("x", 500, 64),
+        ]);
+        ComponentInstance Block(string name, int x) => new(ObjectId.NewId(), ComponentRef.ForSheet(inner.Id), name, new GridPoint(x, 0));
+        var main = new Sheet(ObjectId.NewId(), "Main").With(
+        [
+            L("D[7:0]", -400, 0), W(-400, 0, -100, 0), T("7:4", -400, 0), W(-384, 16, -384, 200), R("R9", -384, 400), L("D[6]", -384, 400), T("3:0", -100, 0), W(-84, 16, -84, 48), W(-84, 48, 0, 48), W(0, 48, 0, 0),
+            Block("X1", 0), W(160, 0, 320, 0), Block("X2", 320), // nothing names the bus between them, nor the one after X2
+            T("3", 240, 0), R("R4", 256, 16), R("R5", 1000, 0), R("R6", 1000, 64),
+        ]);
+        var project = new Project("buses") { Schematic = SchematicDocument.Empty.AddSheet(main).AddSheet(inner), Profiles = [new SimulationProfile("op", new OperatingPoint()) { Measurements = [] }] };
+
+        var export = Export(project);
+
+        Assert.DoesNotContain(export.Report, d => d.Severity > Melange.Core.Diagnostics.DiagnosticSeverity.Info);
+        AssertSameCircuit(project);
+        var asc = AscReader.Read(export.Files[0].Text);
+        Assert.Equal(3, asc.BusTaps.Length);
+        Assert.Contains(asc.Flags, f => f.Name == "D[7:4]");
+        Assert.Contains(asc.Flags, f => f.Name == "bus1[3]");
+    }
+
+    private const string BusTop = """
+        Version 4.1
+        SHEET 1 1680 680
+        WIRE 400 0 0 0
+        WIRE 160 64 160 16
+        WIRE 1000 0 800 0
+        BUSTAP 176 0 160 16
+        FLAG 0 0 D[0:3]
+        FLAG 160 64 D[1]
+        FLAG 160 144 0
+        FLAG 400 32 EN
+        FLAG 560 64 EN
+        FLAG 560 144 0
+        FLAG 800 0 Q[3:0]
+        FLAG 1000 32 EN
+        FLAG 320 64 Q[3]
+        FLAG 320 144 0
+        SYMBOL res 144 48 R0
+        SYMATTR InstName R1
+        SYMATTR Value 1k
+        SYMBOL res 304 48 R0
+        SYMATTR InstName R4
+        SYMATTR Value 1k
+        SYMBOL voltage 560 48 R0
+        SYMATTR InstName V1
+        SYMATTR Value 1
+        SYMBOL child 400 0 R0
+        SYMATTR InstName X1
+        SYMBOL child 1000 0 R0
+        SYMATTR InstName X2
+        TEXT 0 300 Left 2 !.op
+        """;
+
+    private const string BusChild = """
+        Version 4.1
+        SHEET 1 880 680
+        WIRE 0 0 -64 0
+        WIRE 64 64 32 64
+        WIRE 64 160 32 160
+        FLAG -64 0 D[0:3]
+        IOPIN -64 0 BiDir
+        FLAG 64 144 0
+        FLAG 64 64 D[0]
+        FLAG 224 64 D[3]
+        FLAG 224 144 0
+        FLAG 384 64 EN
+        IOPIN 384 64 In
+        FLAG 384 144 0
+        SYMBOL res 48 48 R0
+        SYMATTR InstName R1
+        SYMATTR Value 1k
+        SYMBOL res 208 48 R0
+        SYMATTR InstName R2
+        SYMATTR Value 2k
+        SYMBOL res 368 48 R0
+        SYMATTR InstName R3
+        SYMATTR Value 3k
+        """;
+
+    private const string BusChildSymbol = """
+        Version 4
+        SymbolType BLOCK
+        RECTANGLE Normal 96 64 0 -32
+        WINDOW 0 48 -40 Bottom 2
+        PIN 0 0 LEFT 8
+        PINATTR PinName D[0:3]
+        PINATTR SpiceOrder 1
+        PIN 0 32 LEFT 8
+        PINATTR PinName EN
+        PINATTR SpiceOrder 2
+        """;
+
+    /// <summary>LTspice 26.2.1 gives <c>X§X1 D[0] D[1] D[2] D[3] EN child</c> and <c>X§X2 Q[3] Q[2] Q[1] Q[0] EN child</c> for this schematic.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // The nets of the pin only have labels of their own.
+    public void A_bus_of_an_LTspice_schematic_comes_and_goes_back(bool hasBusLabel)
+    {
+        File.WriteAllText(Path.Combine(_folder, "top.asc"), BusTop);
+        File.WriteAllText(Path.Combine(_folder, "child.asc"), hasBusLabel ? BusChild : BusChild.Replace("FLAG -64 0 D[0:3]\n        IOPIN -64 0 BiDir\n".Replace("        ", "", StringComparison.Ordinal), "", StringComparison.Ordinal));
+        File.WriteAllText(Path.Combine(_folder, "child.asy"), BusChildSymbol);
+
+        var (session, report) = ProjectImport.FromLTspice(Path.Combine(_folder, "top.asc"), Catalog());
+
+        Assert.DoesNotContain(report, d => d.Severity > Melange.Core.Diagnostics.DiagnosticSeverity.Info);
+        var tap = Assert.Single(session.Project.Schematic.Sheets[0].Taps);
+        Assert.Equal((new GridPoint(176, 0), new GridPoint(160, 16), null), (tap.BusEnd, tap.NetEnd, tap.Nets));
+        var document = Elaborate(session.Project);
+        var ports = Assert.Single(document.Subcircuits).Ports;
+        string[] Nodes(string name) => [.. document.Elements.Single(e => e.Name.EndsWith(name, StringComparison.Ordinal)).Nodes.Zip(ports).OrderBy(n => n.Second, StringComparer.Ordinal).Select(n => n.First)];
+        Assert.Equal(["D[0]", "D[1]", "D[2]", "D[3]", "EN"], Nodes("X1"));
+        Assert.Equal(["Q[3]", "Q[2]", "Q[1]", "Q[0]", "EN"], Nodes("X2"));
+        Assert.Equal(["D[0]", "D[1]", "D[2]", "D[3]", "EN"], ports.Order(StringComparer.Ordinal));
+        AssertSameCircuit(session.Project);
+        Assert.Equal(AscReader.Read(BusTop).BusTaps, AscReader.Read(Export(session.Project).Files[0].Text).BusTaps);
+    }
+
     [Fact]
     public void Parasitics_LTspice_has_are_exported_and_those_of_a_resistor_reported()
     {
@@ -324,7 +453,7 @@ public sealed class LTspiceExportTests : IDisposable
         {
             Same(block.Elements, "export-" + block.Name);
             var symbol = ltspice.Symbol("export-" + block.Name);
-            Assert.Equal(block.Ports, symbol.Pins.Select(p => p.Attributes["PinName"]));
+            Assert.Equal(block.Ports, symbol.Pins.SelectMany(p => BusName.TryParse(p.Name, out var bus) ? bus.Nets : [p.Name!]));
         }
 
         void Same(IEnumerable<NetlistElement> elements, string schematic)
@@ -345,7 +474,7 @@ public sealed class LTspiceExportTests : IDisposable
                         Assert.Equal(nodes[node], word[0]);
                     }
 
-                    Assert.True(node[0] == '?' || node.Equals(word[0], StringComparison.OrdinalIgnoreCase), $"{element.Name}: {node} is not {word[0]}");
+                    Assert.True(node[0] == '?' || (node.StartsWith("bus", StringComparison.Ordinal) && word[0][0] == 'N') || node.Equals(word[0], StringComparison.OrdinalIgnoreCase), $"{element.Name}: {node} is not {word[0]}");
                     line = word.Length > 1 ? word[1] : "";
                 }
 

@@ -79,6 +79,7 @@ public static partial class LTspiceExport
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(dialect);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        project = project with { Schematic = BusLabels.Add(project, catalog, dialect) };
         return new Run(project, BlockCatalog.For(catalog, project.Schematic), dialect, name).Export();
     }
 
@@ -238,30 +239,56 @@ public static partial class LTspiceExport
         /// another sheet, which goes on the same one in LTspice, it could be the name of something else.
         /// </summary>
         private string NodeAtTop(NetlistDocument document, (ObjectId Id, string Name) label) =>
-            _connectivity.NetsOf(label.Id).FirstOrDefault() is { } net && document.SourceMap.NodeOf(BlockPath.Root, net.Key) is { } node
+            _connectivity.BusOf(label.Id) is { } bus ? OfBus(label, bus, net => document.SourceMap.NodeOf(BlockPath.Root, net.Key)?.Node ?? net.Name)
+            : _connectivity.NetsOf(label.Id).FirstOrDefault() is { } net && document.SourceMap.NodeOf(BlockPath.Root, net.Key) is { } node
                 ? Renamed(label, node.Node)
                 : Legal(label);
 
         /// <summary>The node of a label or port on a sheet used as a block. A port has the name of the block's pin, and so does the rest of its net.</summary>
         private string NodeInBlock(Sheet sheet, (ObjectId Id, string Name) label)
         {
+            if (_connectivity.BusOf(label.Id) is { } bus)
+            {
+                return sheet.Find(label.Id) is Port ? label.Name : OfBus(label, bus, net => Legal(PortAt(sheet, net)?.Name ?? net.Name));
+            }
+
             if (sheet.Find(label.Id) is Port || _connectivity.NetsOf(label.Id).FirstOrDefault() is not { } net)
             {
                 return Legal(label);
             }
 
-            var port = sheet.Ports.FirstOrDefault(p => net.Objects.Contains(p.Id));
+            var port = PortAt(sheet, net);
             if (port is not null && net.IsGlobal)
             {
-                _report.Add(Diagnostic.Warning(ValueCode, $"The port {port.Name} is also the global net {net.Name}. LTspice may keep only one of these connections.").For(port.Id));
+                _report.Add(Diagnostic.Warning(ValueCode, $"The port {port.Value.Name} is also the global net {net.Name}. LTspice may keep only one of these connections.").For(port.Value.Id));
                 return Legal(label);
             }
 
             return Renamed(label, Legal((label.Id, port?.Name ?? net.Name)));
         }
 
-        private string Legal((ObjectId Id, string Name) label) =>
-            Renamed(label, dialect.IsNodeName(label.Name) ? label.Name : SpiceNames.Sanitize(label.Name));
+        /// <summary>The port on a net, with the name of the net of its bus when it is one.</summary>
+        private (ObjectId Id, string Name)? PortAt(Sheet sheet, Net net) => sheet.Ports.FirstOrDefault(p => net.Objects.Contains(p.Id)) is not { } port ? null
+            : _connectivity.BusOf(port.Id) is { } bus && BusName.TryParse(port.Name, out var name) && bus.Nets.IndexOf(net) is >= 0 and var place ? (port.Id, name.Nets.ElementAt(place))
+            : (port.Id, port.Name);
+
+        /// <summary>The label of a bus whose nets have these nodes. LTspice has no way to write one whose nets are not numbered in a row.</summary>
+        private string OfBus((ObjectId Id, string Name) label, Bus bus, Func<Net, string> nodeOf)
+        {
+            var nodes = bus.Nets.Select(nodeOf).ToList();
+            if (BusName.Of(nodes) is { } whole)
+            {
+                return Renamed(label, whole.ToString());
+            }
+
+            var others = BusName.TryParse(label.Name, out var own) ? nodes.Except(own.Nets, StringComparer.OrdinalIgnoreCase).ToList() : nodes;
+            _report.Add(Diagnostic.Warning(ValueCode, $"The bus {label.Name} is joined to nets with other names ({string.Join(", ", others)}), and LTspice keeps them apart. Give them the same names.").For(label.Id));
+            return label.Name;
+        }
+
+        private string Legal(string name) => dialect.IsNodeName(name) ? name : SpiceNames.Sanitize(name);
+
+        private string Legal((ObjectId Id, string Name) label) => Renamed(label, Legal(label.Name));
 
         private string Renamed((ObjectId Id, string Name) label, string to)
         {
@@ -497,10 +524,7 @@ public static partial class LTspiceExport
             var symbol = AsyDrawing.Of(definition, catalog.FindSymbol(reference), "BLOCK", attributes);
             return symbol with
             {
-                Pins = [.. symbol.Pins.Zip(definition.Pins, (made, pin) => made with
-                {
-                    Attributes = new Dictionary<string, string>(made.Attributes) { ["PinName"] = dialect.IsNodeName(pin.Name) ? pin.Name : SpiceNames.Sanitize(pin.Name) },
-                })],
+                Pins = [.. symbol.Pins.Select(pin => pin.Name is { } net && !BusName.TryParse(net, out _) ? pin with { Attributes = new Dictionary<string, string>(pin.Attributes) { ["PinName"] = Legal(net) } } : pin)],
             };
         }
 
@@ -526,6 +550,7 @@ public static partial class LTspiceExport
         private readonly ImmutableArray<AscFlag>.Builder _flags = ImmutableArray.CreateBuilder<AscFlag>();
         private readonly ImmutableArray<AscSymbol>.Builder _parts = ImmutableArray.CreateBuilder<AscSymbol>();
         private readonly ImmutableArray<AscText>.Builder _texts = ImmutableArray.CreateBuilder<AscText>();
+        private readonly ImmutableArray<AscBusTap>.Builder _taps = ImmutableArray.CreateBuilder<AscBusTap>();
         private readonly List<Sheet> _sheets = [];
         private GridRect? _bounds;
         private int? _nextLine;
@@ -547,6 +572,7 @@ public static partial class LTspiceExport
                 offset -= new GridPoint(0, points.Min(p => p.Y) / 16 * 16);
             }
 
+            _taps.AddRange(sheet.Taps.Select(t => new AscBusTap(t.BusEnd + offset, t.NetEnd + offset)));
             foreach (var item in sheet.Objects.Values)
             {
                 _placed[item.Id] = (item, offset);
@@ -637,7 +663,7 @@ public static partial class LTspiceExport
         }
 
         public AscSchematic ToSchematic() =>
-            new(_wires.ToImmutable(), _flags.ToImmutable(), _parts.ToImmutable(), _texts.ToImmutable(), [], [], []);
+            new(_wires.ToImmutable(), _flags.ToImmutable(), _parts.ToImmutable(), _texts.ToImmutable(), [], [], []) { BusTaps = _taps.ToImmutable() };
 
         private AscFlag Flag(ObjectId id, string name, GridPoint at, string? port) =>
             NetExtractor.IsGroundName(name) ? new AscFlag(at, "0") : new AscFlag(at, nodeOf((id, name)), port);
@@ -653,6 +679,7 @@ public static partial class LTspiceExport
             ComponentInstance part => Enumerable.Range(0, int.MaxValue).Select(i => run.PinPosition(part, i)).TakeWhile(p => p is not null).Select(p => p!.Value).Prepend(part.Position),
             NetLabel label => [label.Anchor],
             Port port => [port.Anchor],
+            BusTap tap => [tap.BusEnd, tap.NetEnd],
             TextItem text => [text.Anchor, text.Anchor + new GridPoint(0, LineHeight * text.Text.Count(c => c == '\n'))],
             Directive directive => [directive.Anchor, directive.Anchor + new GridPoint(0, LineHeight * directive.Text.Count(c => c == '\n'))],
             _ => [],

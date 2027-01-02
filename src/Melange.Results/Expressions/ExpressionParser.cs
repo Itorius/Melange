@@ -1,4 +1,5 @@
 using System.Numerics;
+using Melange.Core;
 using Melange.Core.Diagnostics;
 using Melange.Core.Units;
 using Melange.Results.Digital;
@@ -31,6 +32,9 @@ internal sealed class ExpressionException(Diagnostic problem) : Exception(proble
 internal sealed class ExpressionParser(string text, Plot plot, Func<string, ResultVector?> find)
 {
     private const int MaxDepth = 100;
+
+    /// <summary>Inside <c>hex()</c> and its like: which net of a bus is read now, and how many it has once one was seen.</summary>
+    private (int Place, int? Width)? _bus;
 
     private static readonly Dictionary<string, Function> FunctionTable = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -254,7 +258,7 @@ internal sealed class ExpressionParser(string text, Plot plot, Func<string, Resu
         if (open < text.Length && text[open] == '(')
         {
             // D(clk) is a digital signal when there is one of that name, and else the derivative.
-            if (name.Equals("d", StringComparison.OrdinalIgnoreCase) && CloseOf(open) is { } close && find($"D({text[(open + 1)..close].Trim()})") is not null)
+            if (name.Equals("d", StringComparison.OrdinalIgnoreCase) && CloseOf(open) is { } close && find($"D({NetOf(text[(open + 1)..close].Trim(), start, close + 1 - start)})") is not null)
             {
                 return ParseVector("D", start, open);
             }
@@ -306,15 +310,59 @@ internal sealed class ExpressionParser(string text, Plot plot, Func<string, Resu
             : null;
     }
 
+    /// <summary>An argument of <c>hex()</c> and its like. With the name of a bus in it, <c>D(D[7:0])</c>, it stands for one signal for each net.</summary>
+    private void ParseSignals(List<ExpressionNode> signals)
+    {
+        var (start, outer) = (_at, _bus);
+        for (var (place, width) = (0, 1); place < width; place++)
+        {
+            _at = start;
+            _bus = (place, null);
+            signals.Add(ParseSum());
+            width = _bus?.Width ?? 1;
+        }
+
+        _bus = outer;
+    }
+
+    /// <summary>A net as written, or the one of a bus whose turn it is.</summary>
+    private string NetOf(string name, int start, int length)
+    {
+        if (_bus is not { } now || !BusName.TryParse(name, out var bus))
+        {
+            return name;
+        }
+
+        if (now.Width is { } other && other != bus.Width)
+        {
+            throw Problem(ExpressionCodes.Arguments, $"{name} has {bus.Width} nets, and another bus here has {other}.", start, length);
+        }
+
+        _bus = now with { Width = bus.Width };
+        return bus.Nets.ElementAt(now.Place);
+    }
+
     private ExpressionNode ParseCall(string name, int start, int open)
     {
         Advance(open + 1 - _at);
-        var arguments = new List<ExpressionNode> { ParseSum() };
-        while (Peek() == ',')
+        var arguments = new List<ExpressionNode>();
+        do
         {
-            Advance(1);
-            arguments.Add(ParseSum());
+            if (arguments.Count > 0)
+            {
+                Advance(1);
+            }
+
+            if (Buses.ContainsKey(name))
+            {
+                ParseSignals(arguments);
+            }
+            else
+            {
+                arguments.Add(ParseSum());
+            }
         }
+        while (Peek() == ',');
 
         Close(open);
         var length = _at - start;
@@ -368,8 +416,8 @@ internal sealed class ExpressionParser(string text, Plot plot, Func<string, Resu
     private ExpressionNode ParseVector(string kind, int start, int open)
     {
         var close = CloseOf(open) ?? throw Problem(ExpressionCodes.Syntax, "The '(' is not closed.", open, 1);
-        var inner = text[(open + 1)..close].Trim();
         var length = close + 1 - start;
+        var inner = NetOf(text[(open + 1)..close].Trim(), start, length);
         var whole = $"{kind}({inner})";
         ExpressionNode node;
         if (kind.Equals("V", StringComparison.OrdinalIgnoreCase) && find(whole) is null && inner.Split(',') is [var a, var b])

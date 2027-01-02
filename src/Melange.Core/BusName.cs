@@ -83,6 +83,14 @@ public readonly partial record struct BusName(string Base, int First, int Last)
         return Math.Abs(last - first) < MaxWidth;
     }
 
+    /// <summary>The bus that has exactly these nets in this order, which is how <c>D[3]</c>, <c>D[2]</c> are written as <c>D[3:2]</c>; null when there is none.</summary>
+    public static BusName? Of(IReadOnlyList<string> nets)
+    {
+        ArgumentNullException.ThrowIfNull(nets);
+        return nets.Count > 0 && TryParseNet(nets[0], out var name, out var first) && TryParseNet(nets[^1], out _, out var last)
+            && new BusName(name, first, last) is var bus && bus.Width == nets.Count && bus.Nets.SequenceEqual(nets, StringComparer.OrdinalIgnoreCase) ? bus : null;
+    }
+
     /// <summary>A range as it is written in the brackets.</summary>
     public static string RangeText(int first, int last) => string.Create(CultureInfo.InvariantCulture, $"{first}:{last}");
 

@@ -17,6 +17,20 @@ public sealed class NameChangeTests : IDisposable
     private readonly DocumentSession _session;
     private readonly ComponentInstance _r1;
 
+    [Fact]
+    public void The_name_of_a_bus_follows_when_its_nets_do()
+    {
+        ComponentInstance Resistor(string name, int x) => new(ObjectId.NewId(), ComponentRef.Parse("melange-basic:resistor"), name, new GridPoint(x, 0)) { Properties = PropertyBag.Create(("value", "1k")) };
+        _session.Execute(new AddObjects(Main.Id, [Resistor("R8", 800), Resistor("R9", 900), new Wire(ObjectId.NewId(), new GridPoint(800, 400), new GridPoint(900, 400))]));
+        Add("D[1]", 800, 0);
+        Add("D[0]", 900, 0);
+        var bus = Add("D[1:0]", 800, 400);
+        _session.SetExpressions([new NamedExpression("x", "hex(D(D[1:0]), logic(V(D[0]), 2.5), D(D[2:0]))")]);
+
+        Rename("Q[1:0]", label: bus);
+        Assert.Equal("hex(D(Q[1:0]), logic(V(Q[0]), 2.5), D(D[2:0]))", _session.Project.Expressions.Single().Formula);
+    }
+
     public NameChangeTests() => (_session, _r1) = RcProject.Create(_folder);
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);

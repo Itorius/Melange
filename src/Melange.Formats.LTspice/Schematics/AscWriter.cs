@@ -21,6 +21,11 @@ public static class AscWriter
             Line($"WIRE {wire.A.X} {wire.A.Y} {wire.B.X} {wire.B.Y}");
         }
 
+        foreach (var tap in schematic.BusTaps)
+        {
+            Line($"BUSTAP {tap.A.X} {tap.A.Y} {tap.B.X} {tap.B.Y}");
+        }
+
         foreach (var flag in schematic.Flags)
         {
             Line($"FLAG {flag.Position.X} {flag.Position.Y} {flag.Name}");
