@@ -133,6 +133,9 @@ project; the `.asc` is only read. `Melange.IO.Import.AscImporter` does the mappi
   Melange cannot run stays as a comment, so it does not get in the way of the profile's.
 - A stretch of wire that runs from one pin of a part straight to another of its pins is left out, as LTspice does; it
   would short the part.
+- A flag such as `D[7:0]` is the label of a [bus](03-schematic-model.md#buses), and `BUSTAP` a tap without a number: the label of its wire
+  says which net it is. Without a label, LTspice takes a wire at a bus pin for one net that shorts all nets of the pin; the
+  report says where.
 - `.lib`, `.include` and `file=` names next to the schematic become full paths, since runs happen in
   another folder.
 - Everything left out or changed is in a report (Problems pane, or the command's error output):
@@ -154,6 +157,8 @@ files it needs next to it. The project stays as it is. `Melange.Application.Expo
   so that importing the file gives the profiles back.
 - LTspice has one top sheet: several go below each other. Names of nets stay those of Melange's netlist, and a net
   without a label gets one when a directive mentions it.
+- Every bus gets a label, as LTspice shorts the nets of one without: a numbered bus is called `bus1[3:0]`. So do the
+  wires of bus taps.
 - The models of imported parts go into `<name>-models.lib`, which the schematic loads. Encrypted ones are copied as they are.
 - Not carried over, and reported: tolerances, [function blocks](04-netlisting.md#function-blocks), [logic parts](04-netlisting.md#logic-parts), and parts that are in no library.
 - The files are in the Windows code page, because LTspice 26 does not open UTF-16 schematics. Characters it lacks are spelled

@@ -126,6 +126,8 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
 
         Assert.Contains(sessions, s => !s.Project.Expressions.IsEmpty);
         Assert.Contains(sessions, s => s.Project.Expressions.Any(e => e.Formula.StartsWith("bin(logic(", StringComparison.Ordinal)));
+        Assert.Contains(sessions, s => s.Project.Expressions.Any(e => e.Formula.Contains(":0]", StringComparison.Ordinal)));
+        Assert.Contains(sessions.SelectMany(s => s.Schematic.Sheets), s => s.Taps.Any());
         Assert.Contains(sessions, s => !s.Schematic.Parts.IsEmpty);
         Assert.Contains(sessions.SelectMany(s => s.Schematic.Sheets), s => !s.Couplings.IsEmpty);
         Assert.Contains(sessions.SelectMany(s => s.Project.PlotLayouts.Values), l => l.Nyquist);
@@ -240,12 +242,15 @@ public sealed class SampleProjectTests(ITestOutputHelper output) : IDisposable
                 {
                     // A named expression is plotted by its name.
                     var formula = session.Project.Expressions.Find(e => e.Name == vector)?.Formula ?? (layout.Expressions.Contains(vector) ? vector : null);
-                    Assert.True(formula is null ? plot.Find(vector) is not null : TraceExpression.TryParse(formula, plot, out _, out _),
+                    Assert.True(formula is null ? plot.Find(vector) is not null : TraceExpression.TryParse(formula, plot, out _, out _, In(plot)),
                         $"{name} / {profile.Name}: {vector} cannot be plotted. There are: {string.Join(", ", plot.Vectors.Select(v => v.Name))}");
                 }
             }
         }
     }
+
+    /// <summary>A vector of the results; ngspice has no brackets in names, so there D[3] of a bus is D_3_.</summary>
+    private static Func<string, ResultVector?> In(Plot plot) => name => plot.Find(name) ?? plot.Find(name.Replace('[', '_').Replace(']', '_'));
 
     /// <summary>Writes what Melange reads off the results to the test's output, to look at after changing a sample.</summary>
     private void Describe(Plot plot, Dataset dataset, SimulationProfile profile)

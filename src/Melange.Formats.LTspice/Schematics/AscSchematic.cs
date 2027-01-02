@@ -7,6 +7,9 @@ namespace Melange.Formats.LTspice.Schematics;
 /// <summary>A wire between two points.</summary>
 public sealed record AscWire(GridPoint A, GridPoint B);
 
+/// <summary>A bus tap. It is only drawn: which net a wire at a bus is, is in the wire's own label. Either end can be the one on the bus.</summary>
+public sealed record AscBusTap(GridPoint A, GridPoint B);
+
 /// <summary>
 /// A net name at a point; <c>0</c> is ground. <see cref="PortType"/> is the <c>IOPIN</c> direction
 /// (<c>In</c>, <c>Out</c>, <c>BiDir</c>) when the flag is a port, else null.
@@ -41,4 +44,7 @@ public sealed record AscSchematic(
     ImmutableArray<AscText> Texts,
     ImmutableArray<AsyShape> Shapes,
     ImmutableArray<AscDataFlag> DataFlags,
-    ImmutableArray<AsySkipped> Skipped);
+    ImmutableArray<AsySkipped> Skipped)
+{
+    public ImmutableArray<AscBusTap> BusTaps { get; init; } = [];
+}

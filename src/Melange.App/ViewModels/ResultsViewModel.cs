@@ -11,6 +11,7 @@ using Melange.Results.Expressions;
 using Melange.Results.Measurements;
 using Melange.Results.Spectra;
 using Melange.Schematic;
+using Melange.Schematic.Connectivity;
 using Melange.Schematic.Hierarchy;
 
 namespace Melange.App.ViewModels;
@@ -515,9 +516,14 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
         switch (_editor.Sheet?.Find(id))
         {
             case Wire or NetLabel or Port or BusTap:
-                if (_editor.Checks?.NetOf(id) is not { } net)
+                if (_editor.Checks?.Connectivity.BusOf(id) is { } bus && !isNoise)
                 {
-                    return _editor.Checks?.Connectivity.BusOf(id) is { } bus ? $"{bus.Title} is a bus. Probe a wire with one of its nets." : null;
+                    return ProbeBus(bus, plot, map);
+                }
+
+                if (_editor.Checks?.Connectivity.NetsOf(id) is not [var net, ..])
+                {
+                    return null;
                 }
 
                 if (net.IsGround)
@@ -530,9 +536,7 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
                     return "Noise results are of the output and of the parts. Probe a part to see what it adds.";
                 }
 
-                // Inside a block, the net of that block: the same sheet has other voltages in another one.
-                var node = map.NodeOf(_editor.Path, net.Key);
-                vector = (plot.Find($"V({node?.Node ?? net.Name})") ?? plot.Find($"D({node?.Node ?? net.Name})"))?.Name;
+                vector = SignalOf(net, plot, map)?.Name;
                 if (vector is null)
                 {
                     return $"These results have no voltage for {net.Name}. Run again (F5) to include it.";
@@ -565,6 +569,32 @@ public sealed partial class ResultsViewModel : ObservableObject, IDisposable
 
         SelectedPlot = plot;
         plot.Find(vector)!.IsPlotted = true;
+        Probed?.Invoke(this, EventArgs.Empty);
+        return null;
+    }
+
+    /// <summary>The voltage or digital signal of a net. Inside a block, of the net of that block: the same sheet has other voltages in another one.</summary>
+    private VectorItemViewModel? SignalOf(Net net, PlotViewModel plot, SourceMap map)
+    {
+        var node = map.NodeOf(_editor.Path, net.Key)?.Node ?? net.Name;
+        return plot.Find($"V({node})") ?? plot.Find($"D({node})");
+    }
+
+    /// <summary>Plots a bus as a number, in a lane.</summary>
+    private string? ProbeBus(Bus bus, PlotViewModel plot, SourceMap map)
+    {
+        var signals = bus.Nets.Select(n => (Net: n, Signal: n.IsGround ? null : SignalOf(n, plot, map))).ToList();
+        if (signals.Find(s => !s.Net.IsGround && s.Signal is null).Net is { } missing)
+        {
+            return $"These results have no voltage for {missing.Name}. Run again (F5) to include it.";
+        }
+
+        if (plot.ShowBusOf([.. signals.Select(s => s.Signal)]) is { } problem)
+        {
+            return problem;
+        }
+
+        SelectedPlot = plot;
         Probed?.Invoke(this, EventArgs.Empty);
         return null;
     }

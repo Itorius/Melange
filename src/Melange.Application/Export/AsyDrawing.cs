@@ -64,9 +64,10 @@ internal static class AsyDrawing
             }
         }
 
-        var pins = definition.Pins.Select((p, i) => new AsyPin(p.Position, new AsyAlignment("NONE"), 0, new Dictionary<string, string>
+        // A pin that is a bus is one pin in LTspice too.
+        var pins = definition.Pins.Where(p => p.Bus is null or { Place: 0 }).Select((p, i) => new AsyPin(p.Position, new AsyAlignment("NONE"), 0, new Dictionary<string, string>
         {
-            ["PinName"] = p.Name,
+            ["PinName"] = p.Bus?.Name.ToString() ?? p.Name,
             ["SpiceOrder"] = (i + 1).ToString(CultureInfo.InvariantCulture),
         }));
         return new AsySymbol(type, shapes.ToImmutable(), texts.ToImmutable(), windows.ToImmutable(), attributes, [.. pins], []);

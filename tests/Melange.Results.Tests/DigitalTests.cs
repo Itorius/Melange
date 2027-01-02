@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text;
+using Melange.Core.Diagnostics;
 using Melange.Results.Decimation;
 using Melange.Results.Digital;
 using Melange.Results.Expressions;
@@ -291,6 +292,42 @@ public sealed class DigitalTests : IDisposable
     {
         Assert.False(TraceExpression.TryParse(text, Mixed((0, Low)), out _, out var problem));
         Assert.Contains(hint, problem!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_name_of_a_bus_stands_for_its_nets()
+    {
+        double[] time = [0, 1, 2, 3];
+        ResultVector Voltage(int bit) => Of($"V(d[{bit}])", VectorKind.Voltage, [.. time.Select(t => ((int)t >> bit & 1) * 5.0)]);
+        var plot = new Plot("tran", AnalysisKind.Transient, Of("time", VectorKind.Time, time), [Voltage(0), Voltage(1), Of("V(a)", VectorKind.Voltage, 0, 0, 5, 5)], [Step(0, 0, 4)], false)
+        {
+            Digital = [new DigitalSignal("q[0]", 5, [Wave((0, Low), (1.5, High))]), new DigitalSignal("q[1]", 5, [Wave((0, High))])],
+        };
+
+        Assert.Equal([0, 1, 2, 3], Values("hex(logic(V(d[1:0]), 2.5))"));
+        Assert.Equal([0, 2, 1, 3], Values("dec(logic(V(D[0:1]), 2.5))"));
+        Assert.Equal([2, 2, 3, 3], Values("hex(D(q[1:0]))"));
+
+        // Next to other signals, and two buses combined net by net.
+        Assert.Equal([0, 1, 6, 7], Values("hex(logic(V(a), 2.5), logic(V(d[1:0]), 2.5))"));
+        Assert.Equal([0, 1, 2, 3], Values("hex(logic(V(d[1:0]) + V(d[1:0]), 5))"));
+
+        Assert.Equal("d[2:0] has 3 nets, and another bus here has 2.", Problem("hex(logic(V(d[1:0]) - V(d[2:0]), 1))").Message);
+        Assert.Contains("V(d[2])", Problem("hex(logic(V(d[2:0]), 1))").Message, StringComparison.Ordinal);
+        Problem("V(d[1:0])");
+        Problem("hex(logic(V(d[1:0]), 2.5)");
+
+        double[] Values(string text)
+        {
+            Assert.True(TraceExpression.TryParse(text, plot, out var expression, out var problem), problem?.Message);
+            return expression!.Vector.ToArray();
+        }
+
+        Diagnostic Problem(string text)
+        {
+            Assert.False(TraceExpression.TryParse(text, plot, out _, out var problem));
+            return problem!;
+        }
     }
 
     [Fact]

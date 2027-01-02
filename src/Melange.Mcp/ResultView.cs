@@ -88,7 +88,8 @@ internal sealed class ResultView : IDisposable
 
     private ResultVector? Find(string name, int depth)
     {
-        if (Plot.Find(name) is { } vector)
+        // ngspice has no brackets in names: there, D[3] of a bus is D_3_.
+        if ((Plot.Find(name) ?? Plot.Find(name.Replace('[', '_').Replace(']', '_'))) is { } vector)
         {
             return vector;
         }

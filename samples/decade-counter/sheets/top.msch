@@ -1,0 +1,356 @@
+{
+  "format": "melange.schematic",
+  "version": 4,
+  "id": "01KFBZ0000E000000000000096",
+  "name": "top",
+  "components": [
+    {
+      "id": "01KFBZ0000E000000000000097",
+      "definition": "melange-basic:voltage",
+      "designator": "V1",
+      "position": [
+        -352,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "PULSE(0 5 500n 5n 5n 495n 1u)"
+      }
+    },
+    {
+      "id": "01KFBZ0000E000000000000098",
+      "definition": "melange-basic:ground",
+      "designator": "G1",
+      "position": [
+        -352,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KFBZ0000E000000000000099",
+      "definition": "sheet:01KFBZ0000E000000000000001",
+      "designator": "X1",
+      "position": [
+        0,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KFBZ0000E000000000000100",
+      "definition": "sheet:01KFBZ0000E000000000000059",
+      "designator": "X2",
+      "position": [
+        448,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KFBZ0000E000000000000113",
+      "definition": "melange-basic:and",
+      "designator": "A1",
+      "position": [
+        352,
+        112
+      ],
+      "orientation": "R0",
+      "properties": {}
+    },
+    {
+      "id": "01KFBZ0000E000000000000123",
+      "definition": "melange-basic:capacitor",
+      "designator": "C1",
+      "position": [
+        672,
+        0
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "10p"
+      }
+    },
+    {
+      "id": "01KFBZ0000E000000000000124",
+      "definition": "melange-basic:ground",
+      "designator": "G2",
+      "position": [
+        672,
+        64
+      ],
+      "orientation": "R0",
+      "properties": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "01KFBZ0000E000000000000101",
+      "a": [
+        -352,
+        0
+      ],
+      "b": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000103",
+      "a": [
+        160,
+        0
+      ],
+      "b": [
+        256,
+        0
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000104",
+      "a": [
+        256,
+        0
+      ],
+      "b": [
+        288,
+        0
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000105",
+      "a": [
+        288,
+        0
+      ],
+      "b": [
+        448,
+        0
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000108",
+      "a": [
+        272,
+        16
+      ],
+      "b": [
+        272,
+        144
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000109",
+      "a": [
+        272,
+        144
+      ],
+      "b": [
+        352,
+        144
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000111",
+      "a": [
+        304,
+        16
+      ],
+      "b": [
+        304,
+        112
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000112",
+      "a": [
+        304,
+        112
+      ],
+      "b": [
+        352,
+        112
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000114",
+      "a": [
+        448,
+        128
+      ],
+      "b": [
+        496,
+        128
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000115",
+      "a": [
+        496,
+        128
+      ],
+      "b": [
+        496,
+        208
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000116",
+      "a": [
+        496,
+        208
+      ],
+      "b": [
+        -48,
+        208
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000117",
+      "a": [
+        -48,
+        208
+      ],
+      "b": [
+        -48,
+        32
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000118",
+      "a": [
+        -48,
+        32
+      ],
+      "b": [
+        0,
+        32
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000120",
+      "a": [
+        608,
+        0
+      ],
+      "b": [
+        672,
+        0
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000121",
+      "a": [
+        672,
+        0
+      ],
+      "b": [
+        736,
+        0
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "id": "01KFBZ0000E000000000000102",
+      "anchor": [
+        -192,
+        0
+      ],
+      "name": "clock",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KFBZ0000E000000000000106",
+      "anchor": [
+        336,
+        0
+      ],
+      "name": "count[3:0]",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KFBZ0000E000000000000119",
+      "anchor": [
+        208,
+        208
+      ],
+      "name": "clear",
+      "scope": "sheet"
+    },
+    {
+      "id": "01KFBZ0000E000000000000122",
+      "anchor": [
+        736,
+        0
+      ],
+      "name": "out",
+      "scope": "sheet"
+    }
+  ],
+  "ports": [],
+  "taps": [
+    {
+      "id": "01KFBZ0000E000000000000107",
+      "bus": [
+        256,
+        0
+      ],
+      "net": [
+        272,
+        16
+      ],
+      "nets": "1"
+    },
+    {
+      "id": "01KFBZ0000E000000000000110",
+      "bus": [
+        288,
+        0
+      ],
+      "net": [
+        304,
+        16
+      ],
+      "nets": "3"
+    }
+  ],
+  "texts": [
+    {
+      "id": "01KFBZ0000E000000000000125",
+      "anchor": [
+        -352,
+        -168
+      ],
+      "text": "A counter from 0 to 9, and a converter that makes a staircase of its number"
+    },
+    {
+      "id": "01KFBZ0000E000000000000126",
+      "anchor": [
+        -352,
+        -144
+      ],
+      "text": "The thick wire is a bus: count[3:0] is the four nets count[3], count[2], count[1] and count[0]"
+    },
+    {
+      "id": "01KFBZ0000E000000000000127",
+      "anchor": [
+        -352,
+        -120
+      ],
+      "text": "At 10, count[3] and count[1] are both high for the first time. Two bus taps take them to A1, which clears the counter"
+    },
+    {
+      "id": "01KFBZ0000E000000000000128",
+      "anchor": [
+        -352,
+        -96
+      ],
+      "text": "Press B and click the bus after a run: its number is plotted"
+    }
+  ],
+  "directives": []
+}

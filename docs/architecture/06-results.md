@@ -74,7 +74,8 @@ The plot draws digital signals on a line each (`PlotLane`) below the traces, wit
 - **A voltage as a digital signal:** `logic(V(out), 2.5)` is high from 2.5 V on. Its changes are where the line between two points crosses the threshold. This
   works with every simulator; of a net that is digital already it takes the signal itself.
 - **Buses:** `hex(D(q1), D(q0))`, `dec(...)` and `bin(...)` read signals as a number, the most significant one first. In hexadecimal and binary only the digits that are not
-  known are `x` or `z`; in decimal the whole number is.
+  known are `x` or `z`; in decimal the whole number is. Inside them the name of a bus stands for its nets: `hex(D(D[7:0]))`, `hex(logic(V(D[7:0]), 2.5))`.
+- **Probing a bus** plots it that way, with one threshold for all its nets, halfway between the lowest and the highest value. It takes a finished transient or DC sweep.
 - These are expressions, so they are saved with the layout, can have a name, can be used in others and follow when a net is renamed. The menu of a vector makes them
   (*Show as logic*, *Show signals as a bus*) and changes the format. The threshold it starts with is halfway between the lowest and the highest value.
 - **Cursors** read every lane together with the picked trace. Moved over a lane, they are pulled to its changes.

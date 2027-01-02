@@ -1,0 +1,90 @@
+{
+  "format": "melange.project",
+  "version": 1,
+  "name": "decade-counter",
+  "sheets": [
+    "sheets/top.msch",
+    "sheets/counter.msch",
+    "sheets/dac.msch"
+  ],
+  "profiles": [
+    {
+      "name": "Staircase",
+      "analysis": {
+        "type": "tran",
+        "stop": "25u",
+        "maxStep": "10n"
+      },
+      "options": {},
+      "saves": [],
+      "measurements": [
+        {
+          "name": "period",
+          "type": "interval",
+          "trig": {
+            "vector": "V(clear)",
+            "level": "2.5",
+            "edge": "rise",
+            "occurrence": 1
+          },
+          "targ": {
+            "vector": "V(clear)",
+            "level": "2.5",
+            "edge": "rise",
+            "occurrence": 2
+          }
+        },
+        {
+          "name": "highest",
+          "type": "max",
+          "vector": "V(out)"
+        }
+      ],
+      "compressWaveforms": false
+    },
+    {
+      "name": "From 7 to 8",
+      "analysis": {
+        "type": "tran",
+        "stop": "7.7u",
+        "start": "7.4u",
+        "maxStep": "250p"
+      },
+      "options": {},
+      "saves": [],
+      "compressWaveforms": false
+    }
+  ],
+  "activeProfile": "Staircase",
+  "plotLayouts": {
+    "From 7 to 8": {
+      "vectors": [
+        "V(out)",
+        "bits",
+        "number"
+      ]
+    },
+    "Staircase": {
+      "vectors": [
+        "V(out)",
+        "number",
+        "clearing"
+      ]
+    }
+  },
+  "expressions": [
+    {
+      "name": "number",
+      "formula": "dec(logic(V(count[3:0]), 2.5))"
+    },
+    {
+      "name": "clearing",
+      "formula": "logic(V(clear), 2.5)"
+    },
+    {
+      "name": "bits",
+      "formula": "bin(logic(V(count[3:0]), 2.5))"
+    }
+  ],
+  "simulator": "ngspice"
+}

@@ -84,9 +84,13 @@ public sealed partial class NamePairs
         return IsEmpty ? text : Signal().Replace(text, m =>
         {
             var isVoltage = m.Groups["kind"].Value is "V" or "v" or "D" or "d";
-            return $"{m.Groups["kind"].Value}({NameInside().Replace(m.Groups["names"].Value, n => (isVoltage ? Nets.GetValueOrDefault(n.Value) ?? Owner(Noise, n.Value, '.') : Owner(Parts, n.Value, SourceMap.PathSeparator)) ?? n.Value)})";
+            return $"{m.Groups["kind"].Value}({NameInside().Replace(m.Groups["names"].Value, n => (isVoltage ? Nets.GetValueOrDefault(n.Value) ?? OfBus(n.Value) ?? Owner(Noise, n.Value, '.') : Owner(Parts, n.Value, SourceMap.PathSeparator)) ?? n.Value)})";
         });
     }
+
+    /// <summary>The new name of a bus, when its nets have new names that make one again.</summary>
+    private string? OfBus(string name) =>
+        BusName.TryParse(name, out var bus) && bus.Nets.All(Nets.ContainsKey) ? BusName.Of([.. bus.Nets.Select(n => Nets[n])])?.ToString() : null;
 
     /// <summary>A vector of noise results with the new names: there it is always of a part.</summary>
     internal string InNoise(string text) => new NamePairs(None, Parts).In(text);

@@ -96,6 +96,39 @@ public sealed class LaneViewTests
     }
 
     [Fact]
+    public async Task A_bus_of_the_schematic_is_plotted_as_a_number()
+    {
+        ResultVector Voltage(string name, params double[] values) => new($"V({name})", VectorKind.Voltage, new FakeBackend.Storage(values));
+        double[] time = [0, 1, 2, 3];
+        var digital = new DigitalSignal("q[1]", 5, [Wave((0, Low), (2, High))]);
+        PlotViewModel Show(AnalysisKind kind, params ResultVector[] vectors) => new(new Plot("plot", kind, new ResultVector("time", VectorKind.Time, new FakeBackend.Storage(time)), vectors,
+            [new StepRange(0, 0, 4, new Dictionary<string, double>())], false) { Digital = [digital, new DigitalSignal("q[0]", 5, [Wave((0, High))])] }, new PyramidCache());
+        var (d1, d0, flat) = (Voltage("d[1]", 0, 0, 3, 3), Voltage("d[0]", 0, 3, 0, 3), Voltage("other", 0, 0, 0, 0));
+
+        // One threshold for all of its nets, also for one that never changes.
+        Assert.Equal("hex(logic(V(d[1:0]), 1.5))", await Bus("V(d[1])", "V(d[0])"));
+        Assert.Equal("hex(D(q[1:0]))", await Bus("D(q[1])", "D(q[0])"));
+        Assert.Equal("hex(logic(V(other), 1.5), logic(0, 1), D(q[1]), logic(V(d[1]), 1.5))", await Bus("V(other)", null, "D(q[1])", "V(d[1])"));
+        Assert.Equal("hex(logic(V(other), 500m))", await Bus("V(other)"));
+
+        var point = new PlotViewModel(new Plot("Operating Point", AnalysisKind.OperatingPoint, null, [Voltage("d[1]", 3)], [new StepRange(0, 0, 1, new Dictionary<string, double>())], false), new PyramidCache());
+        Assert.StartsWith("A bus is plotted as a number", point.ShowBusOf([point.Find("V(d[1])")]), StringComparison.Ordinal);
+
+        async Task<string> Bus(params string?[] names)
+        {
+            var vm = Show(AnalysisKind.Transient, d1, d0, flat);
+            Assert.Null(vm.ShowBusOf([.. names.Select(n => n is null ? null : vm.Find(n)!)]));
+            await vm.Loaded;
+            Assert.Null(vm.Message);
+            var lane = Assert.Single(vm.Lanes);
+
+            // The name of the bus is enough beside a lane with one bus.
+            Assert.Equal(lane.Name.Contains(',', StringComparison.Ordinal) && !lane.Name.Contains(':', StringComparison.Ordinal) ? lane.Name : names[0]![2] + "[1:0]", lane.Label);
+            return lane.Name;
+        }
+    }
+
+    [Fact]
     public async Task Shown_signals_become_a_bus_in_any_format()
     {
         var vm = await ShowAsync(Counter(), "D(q1)");

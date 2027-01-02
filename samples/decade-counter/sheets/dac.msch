@@ -1,0 +1,441 @@
+{
+  "format": "melange.schematic",
+  "version": 4,
+  "id": "01KFBZ0000E000000000000059",
+  "name": "dac",
+  "parameters": [
+    {
+      "name": "R",
+      "value": "10k"
+    }
+  ],
+  "components": [
+    {
+      "id": "01KFBZ0000E000000000000068",
+      "definition": "melange-basic:resistor",
+      "designator": "R1",
+      "position": [
+        0,
+        -80
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "{2*R}"
+      }
+    },
+    {
+      "id": "01KFBZ0000E000000000000071",
+      "definition": "melange-basic:resistor",
+      "designator": "R6",
+      "position": [
+        104,
+        0
+      ],
+      "orientation": "R90",
+      "properties": {
+        "value": "{R}"
+      }
+    },
+    {
+      "id": "01KFBZ0000E000000000000075",
+      "definition": "melange-basic:resistor",
+      "designator": "R2",
+      "position": [
+        144,
+        -80
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "{2*R}"
+      }
+    },
+    {
+      "id": "01KFBZ0000E000000000000078",
+      "definition": "melange-basic:resistor",
+      "designator": "R7",
+      "position": [
+        248,
+        0
+      ],
+      "orientation": "R90",
+      "properties": {
+        "value": "{R}"
+      }
+    },
+    {
+      "id": "01KFBZ0000E000000000000082",
+      "definition": "melange-basic:resistor",
+      "designator": "R3",
+      "position": [
+        288,
+        -80
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "{2*R}"
+      }
+    },
+    {
+      "id": "01KFBZ0000E000000000000085",
+      "definition": "melange-basic:resistor",
+      "designator": "R8",
+      "position": [
+        392,
+        0
+      ],
+      "orientation": "R90",
+      "properties": {
+        "value": "{R}"
+      }
+    },
+    {
+      "id": "01KFBZ0000E000000000000089",
+      "definition": "melange-basic:resistor",
+      "designator": "R4",
+      "position": [
+        432,
+        -80
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "{2*R}"
+      }
+    },
+    {
+      "id": "01KFBZ0000E000000000000093",
+      "definition": "melange-basic:resistor",
+      "designator": "R5",
+      "position": [
+        0,
+        32
+      ],
+      "orientation": "R0",
+      "properties": {
+        "value": "{2*R}"
+      }
+    },
+    {
+      "id": "01KFBZ0000E000000000000094",
+      "definition": "melange-basic:ground",
+      "designator": "G1",
+      "position": [
+        0,
+        96
+      ],
+      "orientation": "R0",
+      "properties": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "01KFBZ0000E000000000000062",
+      "a": [
+        -96,
+        -144
+      ],
+      "b": [
+        -16,
+        -144
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000063",
+      "a": [
+        -16,
+        -144
+      ],
+      "b": [
+        128,
+        -144
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000064",
+      "a": [
+        128,
+        -144
+      ],
+      "b": [
+        272,
+        -144
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000065",
+      "a": [
+        272,
+        -144
+      ],
+      "b": [
+        416,
+        -144
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000067",
+      "a": [
+        0,
+        -128
+      ],
+      "b": [
+        0,
+        -80
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000069",
+      "a": [
+        0,
+        -16
+      ],
+      "b": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000070",
+      "a": [
+        0,
+        0
+      ],
+      "b": [
+        40,
+        0
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000072",
+      "a": [
+        104,
+        0
+      ],
+      "b": [
+        144,
+        0
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000074",
+      "a": [
+        144,
+        -128
+      ],
+      "b": [
+        144,
+        -80
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000076",
+      "a": [
+        144,
+        -16
+      ],
+      "b": [
+        144,
+        0
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000077",
+      "a": [
+        144,
+        0
+      ],
+      "b": [
+        184,
+        0
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000079",
+      "a": [
+        248,
+        0
+      ],
+      "b": [
+        288,
+        0
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000081",
+      "a": [
+        288,
+        -128
+      ],
+      "b": [
+        288,
+        -80
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000083",
+      "a": [
+        288,
+        -16
+      ],
+      "b": [
+        288,
+        0
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000084",
+      "a": [
+        288,
+        0
+      ],
+      "b": [
+        328,
+        0
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000086",
+      "a": [
+        392,
+        0
+      ],
+      "b": [
+        432,
+        0
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000088",
+      "a": [
+        432,
+        -128
+      ],
+      "b": [
+        432,
+        -80
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000090",
+      "a": [
+        432,
+        -16
+      ],
+      "b": [
+        432,
+        0
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000091",
+      "a": [
+        432,
+        0
+      ],
+      "b": [
+        576,
+        0
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000092",
+      "a": [
+        0,
+        0
+      ],
+      "b": [
+        0,
+        32
+      ]
+    }
+  ],
+  "labels": [],
+  "ports": [
+    {
+      "id": "01KFBZ0000E000000000000060",
+      "anchor": [
+        -96,
+        -144
+      ],
+      "name": "D[3:0]",
+      "direction": "input",
+      "pin": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "01KFBZ0000E000000000000061",
+      "anchor": [
+        576,
+        0
+      ],
+      "name": "out",
+      "direction": "output",
+      "pin": [
+        160,
+        0
+      ]
+    }
+  ],
+  "taps": [
+    {
+      "id": "01KFBZ0000E000000000000066",
+      "bus": [
+        -16,
+        -144
+      ],
+      "net": [
+        0,
+        -128
+      ],
+      "nets": "0"
+    },
+    {
+      "id": "01KFBZ0000E000000000000073",
+      "bus": [
+        128,
+        -144
+      ],
+      "net": [
+        144,
+        -128
+      ],
+      "nets": "1"
+    },
+    {
+      "id": "01KFBZ0000E000000000000080",
+      "bus": [
+        272,
+        -144
+      ],
+      "net": [
+        288,
+        -128
+      ],
+      "nets": "2"
+    },
+    {
+      "id": "01KFBZ0000E000000000000087",
+      "bus": [
+        416,
+        -144
+      ],
+      "net": [
+        432,
+        -128
+      ],
+      "nets": "3"
+    }
+  ],
+  "texts": [
+    {
+      "id": "01KFBZ0000E000000000000095",
+      "anchor": [
+        -96,
+        -216
+      ],
+      "text": "An R-2R ladder: each bit adds half as much to the output as the next one"
+    }
+  ],
+  "directives": []
+}
