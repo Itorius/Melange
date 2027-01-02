@@ -23,6 +23,9 @@ public sealed record NetlistArtifact(string Text, string FileExtension, SourceMa
     /// <summary>The parts with models in Verilog-A.</summary>
     public IReadOnlyList<VerilogAUse> VerilogA { get; init; } = [];
 
+    /// <summary>The code blocks.</summary>
+    public IReadOnlyCollection<CodeBlockUse> CodeBlocks { get; init; } = [];
+
     public bool HasErrors => Diagnostics.Any(d => d.IsError);
 }
 

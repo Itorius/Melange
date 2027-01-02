@@ -58,6 +58,7 @@ public sealed class RunController(SimulationService simulation, TimeProvider? ti
         ArgumentNullException.ThrowIfNull(profileName);
         ArgumentNullException.ThrowIfNull(backend);
 
+        session.RereadCode();
         var (project, _) = session.Snapshot();
         var profile = project.FindProfile(profileName) ?? throw new ArgumentException($"The project has no profile named '{profileName}'.", nameof(profileName));
 
@@ -100,6 +101,7 @@ public sealed class RunController(SimulationService simulation, TimeProvider? ti
         ArgumentNullException.ThrowIfNull(backend);
         ArgumentNullException.ThrowIfNull(installation);
 
+        session.RereadCode();
         var (project, folder) = session.Snapshot();
         var profile = project.FindProfile(profileName) ?? throw new ArgumentException($"The project has no profile named '{profileName}'.", nameof(profileName));
         var cancel = Begin(new RunProgress(profile.Name, backend.DisplayName, _time.GetUtcNow(), null, null, false) { Simulations = 0 }, null, cancellationToken);

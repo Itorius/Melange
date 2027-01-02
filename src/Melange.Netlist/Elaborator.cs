@@ -201,7 +201,8 @@ public sealed class Elaborator(IComponentCatalog catalog)
             if (definition is null)
             {
                 _diagnostics.Add(Diagnostic.Error(NetlistCodes.UnknownComponent,
-                    $"{component.Designator}: component '{component.Definition}' is not in any library.").For(component.Id));
+                    component.Definition.IsCode ? $"{component.Designator}: the project has no code block {component.Definition.Name}. Its source has to be in library/code, with a struct that derives from melange::Block."
+                        : $"{component.Designator}: component '{component.Definition}' is not in any library.").For(component.Id));
                 return null;
             }
 

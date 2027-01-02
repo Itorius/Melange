@@ -321,6 +321,12 @@ public static partial class LTspiceExport
                 return null;
             }
 
+            if (definition?.Code is not null)
+            {
+                _report.Add(Diagnostic.Warning(SkippedCode, $"{component.Designator} is left out: LTspice cannot run a code block.").For(component.Id));
+                return null;
+            }
+
             if (definition is not null && LogicElements.IsLogic(definition))
             {
                 _report.Add(Diagnostic.Warning(SkippedCode, $"{component.Designator} is left out: logic parts cannot be exported yet. LTspice has gates and flip-flops of its own, under Digital.").For(component.Id));

@@ -29,7 +29,11 @@ public sealed partial class NgspiceBackend
             Stopped,
         }
 
-        private sealed record StepResult(StepStatus Status, int? ExitCode, string? Log, string Output);
+        private sealed record StepResult(StepStatus Status, int? ExitCode, string? Log, string Output)
+        {
+            /// <summary>All that it said.</summary>
+            public string Said => Log + "\n" + Output;
+        }
 
         /// <summary>
         /// Runs every step, several at a time. The results of those that finish go into one raw file, in order; ngspice itself
@@ -289,17 +293,17 @@ public sealed partial class NgspiceBackend
 
         /// <summary>The errors and warnings of all steps, each once, with the steps it is about when those are not all.</summary>
         private List<Diagnostic> DiagnosticsOf(NgspiceSteps steps, IReadOnlyDictionary<int, StepResult> results) =>
-            [.. results.Where(r => r.Value.Log is not null).OrderBy(r => r.Key)
-                .SelectMany(r => NgspiceLog.Diagnostics(r.Value.Log!, NetlistFileName, request.Netlist.SourceMap, r.Value.Status != StepStatus.Failed).Select(d => (Step: r.Key, Diagnostic: d)))
+            [.. results.OrderBy(r => r.Key)
+                .SelectMany(r => DiagnosticsIn(r.Value.Said, r.Value.Status != StepStatus.Failed).Select(d => (Step: r.Key, Diagnostic: d)))
                 .GroupBy(d => (d.Diagnostic.Code, d.Diagnostic.Message))
                 .Select(g => g.Count() == results.Count ? g.First().Diagnostic
                     : g.First().Diagnostic with { Message = $"{g.First().Diagnostic.Message} ({Listed(steps, [.. g.Select(d => d.Step)])})" })];
 
         private string FailureOf(NgspiceSteps steps, List<int> failed, IReadOnlyDictionary<int, StepResult> results)
         {
-            var reason = failed.Select(s => results[s].Log).OfType<string>()
-                .SelectMany(l => NgspiceLog.Diagnostics(l, NetlistFileName, request.Netlist.SourceMap, succeeded: false))
-                .FirstOrDefault(d => d.IsError)?.Message ?? WithoutResults(results[failed[0]].ExitCode);
+            var reason = failed.Select(s => results[s].Said)
+                .SelectMany(l => DiagnosticsIn(l, succeeded: false))
+                .FirstOrDefault(d => d.IsError)?.Message ?? WithoutResults(results[failed[0]].ExitCode, request);
             return failed.Count == steps.Count ? reason
                 : string.Create(CultureInfo.InvariantCulture, $"{failed.Count} of {steps.Count} steps failed, {Listed(steps, failed)}. {reason}");
         }

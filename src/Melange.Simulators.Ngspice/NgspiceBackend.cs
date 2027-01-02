@@ -219,7 +219,7 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
             File.WriteAllText(netlist, request.Netlist.Text, new UTF8Encoding(false));
             File.WriteAllText(Folder.File(StartupFileName), Startup + string.Concat(request.CompiledModels.Select((_, i) => $"osdi {CompiledModelName(i)}\n")), new UTF8Encoding(false));
             var refusal = request.Netlist.HasErrors ? "The netlist has errors; it was not simulated."
-                : NgspiceSafety.Problem(request.Netlist.Text) is { } problem ? $"The netlist {problem}. Melange does not run it."
+                : NgspiceSafety.Problem(request.Netlist.Text, [.. request.CodeBlocks.Select(c => c.Use.FileName)]) is { } problem ? $"The netlist {problem}. Melange does not run it."
                 : NgspiceSafety.ProblemInFiles(request.Netlist.Text, Folder.Path);
             if (refusal is not null)
             {
@@ -235,7 +235,7 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
                 yield break;
             }
 
-            using var models = new TemporaryFiles([.. request.CompiledModels.Select((_, i) => Folder.File(CompiledModelName(i)))]);
+            using var models = new TemporaryFiles(Folder.Path, [.. request.CompiledModels.Select((_, i) => Folder.File(CompiledModelName(i)))]);
             if (NgspiceVersions.ProblemWith(request.Installation.Version, request.Netlist.Text) is { } wrong)
             {
                 yield return new SimulationEvent.DiagnosticRaised(wrong);
@@ -253,6 +253,9 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
 
             var arguments = ArgumentsFor(NetlistFileName, request.Netlist.Text, out var digital);
 
+            // What does not go to the log, such as the last words of a code block.
+            var said = new StringBuilder();
+
             // Output and the start event arrive on the runner's threads; a channel puts them in order.
             var events = Channel.CreateUnbounded<SimulationEvent>(new UnboundedChannelOptions { SingleReader = true });
             var process = Task.Run(async () =>
@@ -265,7 +268,11 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
                         request.Installation.Executable,
                         arguments,
                         Folder.Path,
-                        line => events.Writer.WriteAsync(new SimulationEvent.LogLine(line.Text, NgspiceLog.LevelOf(line.Text)), CancellationToken.None),
+                        line =>
+                        {
+                            said.Append(line.Text).Append('\n');
+                            return events.Writer.WriteAsync(new SimulationEvent.LogLine(line.Text, NgspiceLog.LevelOf(line.Text)), CancellationToken.None);
+                        },
                         request.Options.Timeout,
                         pid => events.Writer.TryWrite(new SimulationEvent.Started(DateTimeOffset.Now, pid)),
                         linked.Token).ConfigureAwait(false);
@@ -319,7 +326,7 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
 
             // A run that was stopped says nothing about the circuit.
             var isStopped = result is { TimedOut: true } or { Cancelled: true };
-            var diagnostics = logText is null ? [] : NgspiceLog.Diagnostics(logText, NetlistFileName, request.Netlist.SourceMap, finished || isStopped);
+            var diagnostics = DiagnosticsIn(logText + "\n" + said, finished || isStopped);
             foreach (var diagnostic in diagnostics)
             {
                 yield return new SimulationEvent.DiagnosticRaised(diagnostic);
@@ -331,7 +338,7 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
                 { TimedOut: true } => new RunOutcome(RunStatus.TimedOut, null, result.Duration, $"ngspice did not finish within {request.Options.Timeout}."),
                 { Cancelled: true } => new RunOutcome(RunStatus.Cancelled, null, result.Duration, "The run was cancelled."),
                 _ when finished => new RunOutcome(RunStatus.Succeeded, 0, result.Duration),
-                _ => new RunOutcome(RunStatus.Failed, result.ExitCode, result.Duration, diagnostics.FirstOrDefault(d => d.IsError)?.Message ?? WithoutResults(result.ExitCode)),
+                _ => new RunOutcome(RunStatus.Failed, result.ExitCode, result.Duration, diagnostics.FirstOrDefault(d => d.IsError)?.Message ?? WithoutResults(result.ExitCode, request)),
             };
             yield return Complete(outcome, new ResultFiles(netlist, logText is null ? null : log, File.Exists(raw) ? [raw] : []), startedAt);
         }
@@ -361,7 +368,13 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
             return File.Exists(With(RawFileName)) && !log.Any(l => NgspiceLog.LevelOf(l) == LogLevel.Error) && (!digital || (File.Exists(With(DigitalFileName)) && NgspiceCommands.HasFinished(log)));
         }
 
-        private static string WithoutResults(int? exitCode) => exitCode == 0 ? "ngspice ended before the run was complete." : $"ngspice exited with code {exitCode} and wrote no results.";
+        private static string WithoutResults(int? exitCode, SimulationRequest request) =>
+            request.CodeBlocks.Count > 0 && exitCode is (139 or 134 or 136 or AccessViolation or StackOverflow)
+                ? $"ngspice crashed, most likely in the code of a code block: {string.Join(", ", request.CodeBlocks.Select(c => $"{c.Use.Designator} ({c.Use.Block.File})"))}."
+            : exitCode == 0 ? "ngspice ended before the run was complete." : $"ngspice exited with code {exitCode} and wrote no results.";
+
+        private const int AccessViolation = unchecked((int)0xC0000005);
+        private const int StackOverflow = unchecked((int)0xC00000FD);
 
         private static string CompiledModelName(int index) => $"model{(index + 1).ToString(CultureInfo.InvariantCulture)}{OsdiFile.Extension}";
 
@@ -389,15 +402,32 @@ public sealed partial class NgspiceBackend(HostEnvironment host, string? configu
                 }
             }
 
+            // Each block gets a library of its own, as ngspice opens a file only once, and beside it what it has to know (melange_host.h).
+            foreach (var (use, path) in request.CodeBlocks)
+            {
+                try
+                {
+                    File.Copy(path, Folder.File(use.FileName), overwrite: true);
+                    File.WriteAllLines(Folder.File(use.FileName + ".txt"), [use.Designator, .. use.Values.Select(v => v ?? "")], new UTF8Encoding(false));
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    return $"The code block {use.Designator} could not be used: {e.Message}";
+                }
+            }
+
             return null;
         }
 
+        private IReadOnlyList<Diagnostic> DiagnosticsIn(string log, bool succeeded) => NgspiceLog.Diagnostics(log, NetlistFileName, request.Netlist.SourceMap, succeeded, [.. request.CodeBlocks.Select(c => c.Use)]);
+
         /// <summary>Files that are only there during the run: native code does not stay in a project.</summary>
-        private sealed class TemporaryFiles(IReadOnlyList<string> paths) : IDisposable
+        private sealed class TemporaryFiles(string folder, IReadOnlyList<string> models) : IDisposable
         {
             public void Dispose()
             {
-                foreach (var path in paths)
+                // Code blocks make copies of themselves.
+                foreach (var path in models.Concat(Directory.Exists(folder) ? Directory.EnumerateFiles(folder, CodeBlockUses.ModelPrefix + "*").ToList() : []))
                 {
                     NgspiceFiles.Delete(path);
                 }

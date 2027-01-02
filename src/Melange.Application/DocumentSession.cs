@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Melange.Analysis;
+using Melange.Core;
 using Melange.Core.Diagnostics;
 using Melange.IO;
 using Melange.Results.Expressions;
@@ -23,6 +24,9 @@ public sealed class DocumentSession
     private readonly EditHistory<ProjectState> _history;
     private Project _project;
 
+    // The state that the project has now. Its schematic has the code it was made with, and the project has that of now.
+    private ProjectState _state;
+
     // The renames that the project's expressions and layouts have followed, and the project before and after each.
     private ImmutableList<ChangedNames> _renames = [];
     private readonly Dictionary<ChangedNames, (Project Before, Project After)> _renamed = [];
@@ -31,7 +35,8 @@ public sealed class DocumentSession
     {
         _project = project;
         Path = path;
-        _history = new EditHistory<ProjectState>(new ProjectState(project.Schematic, project.Profiles));
+        _state = new ProjectState(project.Schematic, project.Profiles);
+        _history = new EditHistory<ProjectState>(_state);
     }
 
     /// <summary>Raised after every change, with the project before and after.</summary>
@@ -106,6 +111,7 @@ public sealed class DocumentSession
         }
 
         var session = new DocumentSession(result.Project, originalPath is null ? null : System.IO.Path.GetFullPath(originalPath)) { IsDirty = true };
+        session.RereadCode();
         return (session, result.Diagnostics);
     }
 
@@ -122,10 +128,31 @@ public sealed class DocumentSession
     public void Save(string? projectFile = null) => ChangeProject(project =>
     {
         var target = projectFile ?? Path ?? throw new InvalidOperationException("The project has never been saved; give a file name.");
-        var saved = ProjectStore.Save(project, target);
+        var isMoved = !PathComparer.Equals(Folder, System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(target)));
+        var saved = ProjectStore.Save(isMoved ? WithCodeOfNow(project) : project, target, withCode: isMoved);
         Path = System.IO.Path.GetFullPath(target);
         return saved;
     }, clean: true);
+
+    /// <summary>
+    /// Reads the sources of the code blocks again, which the user edits with other programs: the files are what counts, so this is no undo step and no
+    /// change to save.
+    /// </summary>
+    public void RereadCode() => ChangeProject(WithCodeOfNow, isContent: false);
+
+    /// <summary>Writes sources of code blocks, at once as the files are what counts.</summary>
+    /// <exception cref="InvalidOperationException">The project was never saved, so it has no folder.</exception>
+    /// <exception cref="IOException">A file could not be written.</exception>
+    public void WriteCode(params IReadOnlyCollection<CodeFile> files)
+    {
+        ProjectStore.WriteCode(Folder ?? throw new InvalidOperationException("The project has never been saved."), files);
+        RereadCode();
+    }
+
+    private Project WithCodeOfNow(Project project) =>
+        Folder is { } folder && ProjectStore.ReadCode(folder) is { } code && !code.SequenceEqual(project.Schematic.Code)
+            ? project with { Schematic = project.Schematic with { Code = code } }
+            : project;
 
     /// <summary>Applies a schematic edit; throws <see cref="EditException"/> and changes nothing when it does not apply.</summary>
     public void Execute(SchematicEdit edit, bool mergeWithPrevious = false)
@@ -256,12 +283,13 @@ public sealed class DocumentSession
             before = _project;
             result = action();
             var state = _history.Current;
-            if (!ReferenceEquals(state.Schematic, _project.Schematic) || !ReferenceEquals(state.Profiles, _project.Profiles))
+            if (!ReferenceEquals(state.Schematic, _state.Schematic) || !ReferenceEquals(state.Profiles, _state.Profiles))
             {
+                _state = state;
                 (_project, renamed) = FollowRenames(_project, state.Renames);
                 _project = _project with
                 {
-                    Schematic = state.Schematic,
+                    Schematic = ReferenceEquals(state.Schematic.Code, _project.Schematic.Code) ? state.Schematic : state.Schematic with { Code = _project.Schematic.Code },
                     Profiles = state.Profiles,
                     ActiveProfile = FollowActive(_project, state.Profiles),
                     PlotLayouts = FollowLayouts(_project, state.Profiles),
@@ -386,7 +414,7 @@ public sealed class DocumentSession
         return true;
     });
 
-    private void ChangeProject(Func<Project, Project> update, bool clean = false)
+    private void ChangeProject(Func<Project, Project> update, bool clean = false, bool isContent = true)
     {
         Project before, after;
         bool cleaned;
@@ -396,7 +424,7 @@ public sealed class DocumentSession
             before = _project;
             _project = update(_project);
             cleaned = clean && IsDirty;
-            IsDirty = !clean && (IsDirty || !ReferenceEquals(before, _project));
+            IsDirty = !clean && (IsDirty || (isContent && !ReferenceEquals(before, _project)));
             after = _project;
             _notify.Enter();
         }

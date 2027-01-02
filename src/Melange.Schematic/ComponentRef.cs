@@ -12,6 +12,9 @@ public readonly record struct ComponentRef
     /// <summary>The reserved source of hierarchical blocks: <c>sheet:&lt;sheet id&gt;</c> is the sheet with that id.</summary>
     public const string SheetSource = "sheet";
 
+    /// <summary>The reserved source of code blocks: <c>code:pid.cpp</c> is the block in that file, see <see cref="CodeFile"/>.</summary>
+    public const string CodeSource = "code";
+
     public ComponentRef(string source, string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
@@ -38,6 +41,9 @@ public readonly record struct ComponentRef
     /// <summary>The sheet a hierarchical block stands for, or null for a library part.</summary>
     public ObjectId? SheetId =>
         string.Equals(Source, SheetSource, StringComparison.OrdinalIgnoreCase) && ObjectId.TryParse(Name, out var id) ? id : null;
+
+    /// <summary>Whether it is a code block, whose name is its file.</summary>
+    public bool IsCode => string.Equals(Source, CodeSource, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The reference of a block that stands for the sheet <paramref name="sheetId"/>.</summary>
     public static ComponentRef ForSheet(ObjectId sheetId) => new(SheetSource, sheetId.ToString());

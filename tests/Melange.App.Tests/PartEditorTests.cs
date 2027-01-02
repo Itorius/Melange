@@ -16,7 +16,7 @@ using Melange.Core.Geometry;
 using Melange.Library.VerilogA;
 using Melange.Schematic;
 using Melange.Schematic.Editing;
-using Melange.Simulation.VerilogA;
+using Melange.Simulation;
 
 namespace Melange.App.Tests;
 
@@ -91,7 +91,7 @@ public sealed class PartEditorTests : IDisposable
         Assert.Empty(editor.Problems);
         List<VerilogAModel> trusted = [];
         editor.Trust = trusted.Add;
-        editor.Compile = (_, _) => Task.FromResult(new VerilogABuild(null, [new VerilogAError("VaResistor.va", 7, "unexpected token")]));
+        editor.Compile = (_, _) => Task.FromResult(new CompilerBuild(null, [new CompilerError("VaResistor.va", 7, "unexpected token")]));
         await editor.CheckCommand.ExecuteAsync(null);
         window.Settle();
         Assert.Equal("Line 7: unexpected token", Assert.Single(editor.Problems).Text);
@@ -125,7 +125,7 @@ public sealed class PartEditorTests : IDisposable
         editor.Compile = (_, _) =>
         {
             compiled++;
-            return Task.FromResult(new VerilogABuild("x", []));
+            return Task.FromResult(new CompilerBuild("x", []));
         };
 
         Assert.Null(editor.Edit(ComponentRef.Parse("project:VaResistor")));

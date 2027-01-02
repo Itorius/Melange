@@ -11,8 +11,8 @@ namespace Melange.Netlist;
 
 /// <summary>
 /// A catalog that also knows the sheets of one document as blocks (<c>sheet:&lt;id&gt;</c>), next to the parts of
-/// <paramref name="library"/>, and the document's own copies of parts, which count instead of those of
-/// <paramref name="library"/>. A block's pins are the ports of its sheet, its parameters are
+/// <paramref name="library"/>, the blocks of its source files (<c>code:&lt;file&gt;</c>), and the document's own copies of parts, which
+/// count instead of those of <paramref name="library"/>. A block's pins are the ports of its sheet, its parameters are
 /// <see cref="BlockParameters"/>, and its symbol is a box around the pins.
 /// </summary>
 /// <param name="library">Where all other parts come from.</param>
@@ -33,10 +33,14 @@ public sealed class BlockCatalog(IComponentCatalog library, SchematicDocument do
     public SchematicDocument Document { get; } = document;
 
     public ComponentDefinition? Find(string reference) =>
-        SheetOf(reference) is { } id ? Block(id)?.Definition : Own(reference) is { } own ? own.Definition : library.Find(reference);
+        SheetOf(reference) is { } id ? Block(id)?.Definition
+        : CodeOf(reference) is { } file ? CodeBlockParts.Find(Document.Code, file)?.Definition
+        : Own(reference) is { } own ? own.Definition : library.Find(reference);
 
     public SymbolDefinition? FindSymbol(string reference) =>
-        SheetOf(reference) is { } id ? Block(id)?.Symbol : Own(reference) is { } own ? own.Symbol : (library as ISymbolCatalog)?.FindSymbol(reference);
+        SheetOf(reference) is { } id ? Block(id)?.Symbol
+        : CodeOf(reference) is { } file ? CodeBlockParts.Find(Document.Code, file)?.Symbol
+        : Own(reference) is { } own ? own.Symbol : (library as ISymbolCatalog)?.FindSymbol(reference);
 
     /// <summary>The name of the <c>.subckt</c> a sheet becomes: its own name, made legal and unique.</summary>
     public string SubcircuitName(ObjectId sheet)
@@ -62,6 +66,9 @@ public sealed class BlockCatalog(IComponentCatalog library, SchematicDocument do
     private static ObjectId? SheetOf(string reference) =>
         ComponentRef.TryParse(reference, out var parsed) ? parsed.SheetId : null;
 
+    private static string? CodeOf(string reference) =>
+        ComponentRef.TryParse(reference, out var parsed) && parsed.IsCode ? parsed.Name : null;
+
     private (ComponentDefinition Definition, SymbolDefinition Symbol)? Block(ObjectId id)
     {
         if (Document.FindSheet(id) is not { } sheet)
@@ -74,7 +81,7 @@ public sealed class BlockCatalog(IComponentCatalog library, SchematicDocument do
             if (!_blocks.TryGetValue(id, out var block))
             {
                 var pins = BlockPins.Of(sheet);
-                _blocks[id] = block = (Define(sheet, pins), Draw(sheet, pins));
+                _blocks[id] = block = (Define(sheet, pins), Draw(ComponentRef.SheetSource, sheet.Id.ToString(), sheet.Name, sheet.Name, pins));
             }
 
             return block;
@@ -98,7 +105,8 @@ public sealed class BlockCatalog(IComponentCatalog library, SchematicDocument do
         };
     }
 
-    private static SymbolDefinition Draw(Sheet sheet, ImmutableArray<BlockPin> pins)
+    /// <summary>A box around the pins, with their names in it and a title below.</summary>
+    internal static SymbolDefinition Draw(string source, string name, string title, string description, ImmutableArray<BlockPin> pins)
     {
         const int Margin = 16;
         var body = GridRect.Bounds(pins.Select(p => p.Position)) ?? new GridRect(GridPoint.Origin, new GridPoint(BlockPins.Width, 0));
@@ -128,10 +136,10 @@ public sealed class BlockCatalog(IComponentCatalog library, SchematicDocument do
         }
 
         graphics.Add(new SymbolField(new GridPoint(body.Min.X, body.Min.Y - 12), SymbolField.Designator));
-        graphics.Add(new SymbolText(new GridPoint(body.Min.X, body.Max.Y + 12), sheet.Name));
-        return new SymbolDefinition(ComponentRef.SheetSource, sheet.Id.ToString(), [.. pins.Select(p => new SymbolPin(p.Name, p.Position))], graphics.ToImmutable())
+        graphics.Add(new SymbolText(new GridPoint(body.Min.X, body.Max.Y + 12), title));
+        return new SymbolDefinition(source, name, [.. pins.Select(p => new SymbolPin(p.Name, p.Position))], graphics.ToImmutable())
         {
-            Description = sheet.Name,
+            Description = description,
         };
     }
 }

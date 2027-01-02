@@ -13,7 +13,7 @@ using Melange.Library.VerilogA;
 using Melange.Netlist;
 using Melange.Schematic;
 using Melange.Schematic.Editing;
-using Melange.Simulation.VerilogA;
+using Melange.Simulation;
 
 namespace Melange.App.ViewModels;
 
@@ -99,7 +99,7 @@ public sealed partial class PartEditorViewModel : ObservableObject
     /// <summary>Asks whether a model that came with the project may be compiled.</summary>
     public Func<VerilogAModel, Task<bool>>? Agree { get; set; }
 
-    public Func<VerilogAModel, CancellationToken, Task<VerilogABuild>>? Compile { get; set; }
+    public Func<VerilogAModel, CancellationToken, Task<CompilerBuild>>? Compile { get; set; }
 
     /// <summary>Raised with the part that was saved.</summary>
     public event EventHandler<PartInfo>? Saved;

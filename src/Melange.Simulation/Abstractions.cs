@@ -39,6 +39,12 @@ public sealed record SimulationRunOptions(TimeSpan? Timeout = null, string? Snap
     /// asked, and then such a project does not run. Asked once for each model, as the answer yes is kept.
     /// </summary>
     public Func<IReadOnlyList<VerilogAModel>, CancellationToken, ValueTask<bool>>? AgreeToModels { get; init; }
+
+    /// <summary>
+    /// Asks the user whether the code of a project that was not made here may be built and run; given the names of the source files. Null where
+    /// nobody can be asked. Asked once for each project folder.
+    /// </summary>
+    public Func<IReadOnlyList<string>, CancellationToken, ValueTask<bool>>? AgreeToCode { get; init; }
 }
 
 /// <summary>Everything needed to run one simulation.</summary>
@@ -51,6 +57,9 @@ public sealed record SimulationRequest(
 {
     /// <summary>The full paths of the compiled models (<c>.osdi</c>) to load. The user has agreed to them.</summary>
     public IReadOnlyList<string> CompiledModels { get; init; } = [];
+
+    /// <summary>The code blocks, each with the full path of its built library. The user has agreed to them.</summary>
+    public IReadOnlyList<(CodeBlockUse Use, string Path)> CodeBlocks { get; init; } = [];
 }
 
 public enum RunStatus
