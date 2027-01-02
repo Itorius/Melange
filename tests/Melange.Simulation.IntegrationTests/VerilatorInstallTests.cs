@@ -48,8 +48,9 @@ public sealed class VerilatorInstallTests : IDisposable
         }
 
         var found = await new Verilator(HostEnvironment.Current, () => installed).DetectAsync(token);
-        Assert.Equal((CppLocator.ConfiguredSource, download.Version, null), (found?.Source, found?.Version, found?.Problem));
-        await CountAsync(found!.Executable, installed, token);
+        Assert.Equal((CppLocator.ConfiguredSource, download.Version), (found?.Source, found?.Version));
+        Assert.True(found!.Problem is null, found.Problem);
+        await CountAsync(found.Executable, VerilatorLocator.RootOf(HostEnvironment.Current, found.Executable)!, token);
     }
 
     [Fact]

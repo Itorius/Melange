@@ -49,14 +49,18 @@ public static class VerilatorLocator
 
     /// <summary>
     /// The folder with the library of a Verilator (<c>VERILATOR_ROOT</c>): around the one of the program, or where packages put it. Null when it is in
-    /// neither, and only the program knows.
+    /// neither, and only the program knows. Without backslashes: of a path that has only those, Verilator cannot read one with a space.
     /// </summary>
     public static string? RootOf(HostEnvironment host, string executable)
     {
         ArgumentNullException.ThrowIfNull(host);
-        return Path.GetDirectoryName(Path.GetDirectoryName(executable)) is { } around
-            ? new[] { around, Path.Combine(around, "share", "verilator") }.FirstOrDefault(f => host.FileExists(Path.Combine(f, Library)))
-            : null;
+        if (Path.GetDirectoryName(Path.GetDirectoryName(executable)) is not { } around)
+        {
+            return null;
+        }
+
+        var root = new[] { around, Path.Combine(around, "share", "verilator") }.FirstOrDefault(f => host.FileExists(Path.Combine(f, Library)));
+        return host.Os == HostOs.Windows ? root?.Replace('\\', '/') : root;
     }
 
     private static string? InFolder(HostEnvironment host, string folder)

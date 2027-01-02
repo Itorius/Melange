@@ -48,6 +48,8 @@ public sealed class VerilatorTests : IDisposable
         Assert.Equal(Path.Combine("/usr", "share", "verilator"), VerilatorLocator.RootOf(host, "/usr/bin/verilator_bin")?.Replace(Path.GetFullPath("/usr"), "/usr", StringComparison.Ordinal));
         Assert.NotNull(VerilatorLocator.RootOf(host, "/opt/v/bin/verilator_bin"));
         Assert.Null(VerilatorLocator.RootOf(host, "/other/bin/verilator_bin"));
+        var windows = VerilatorLocator.RootOf(new(HostOs.Windows, _ => true, _ => true, null, null, null, null, null, _ => null), Path.Combine("my programs", "v\\w", "bin", "verilator_bin.exe"));
+        Assert.Equal("my programs/v/w", windows);
     }
 
     [Theory]

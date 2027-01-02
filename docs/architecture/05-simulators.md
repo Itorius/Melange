@@ -201,7 +201,8 @@ The [code blocks](#code-blocks) are compiled to a library that ngspice loads. Th
 
 - `VerilatorLocator` looks for `verilator_bin`, the program itself: at the location in the settings, in `PATH` and in the usual folders. What is called `verilator` is a Perl script, which Windows
   cannot start.
-- The script also says where Verilator's library is (`VERILATOR_ROOT`), so Melange looks for it around the program and tells it.
+- The script also says where Verilator's library is (`VERILATOR_ROOT`), so Melange looks for it around the program and tells it. On Windows it does so with `/`: of a path with
+  backslashes only, Verilator cannot read one with a space (seen with 5.054).
 - `Verilator` tries it with a small module before it is used. It has to be version 5 or later; Ubuntu 24.04 has 5.020.
 
 ## Provisioning
