@@ -87,7 +87,7 @@ public sealed partial class SimulatorSetupViewModel : ObservableObject
     public string Explanation => Download switch
     {
         null => $"Melange cannot install {Name} on this computer. {_elsewhere}",
-        { ArchiveFolder: not null } d => $"Melange can download {Name} {d.Version} ({InMegabytes(d.SizeInBytes)} MB) from {d.Url.Host} and unpack it to your programs{(d.UnpackedBytes > 0 ? $", where it takes {InMegabytes(d.UnpackedBytes)} MB" : "")}. It is free, open-source software of {d.Vendor}; its licences come with it.",
+        { ArchiveFolder: not null } d => $"Melange can download {Name} {d.Version} ({InMegabytes(d.SizeInBytes)} MB) from {d.Url.Host} and unpack it to your programs{(d.UnpackedBytes > 0 ? $", where it takes {InMegabytes(d.UnpackedBytes)} MB" : "")}. It is free, open-source software of {d.Vendor}{(d.BuiltBy is { } builder ? $", in a build by {builder}, which is not part of it." : "; its licences come with it.")}",
         var d => $"Melange can download {Name} {d.Version} ({InMegabytes(d.SizeInBytes)} MB) from {d.Url.Host} and open {d.Vendor}' installer. The installer asks you to accept its licence.",
     };
 

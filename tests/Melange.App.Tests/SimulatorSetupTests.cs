@@ -176,7 +176,7 @@ public sealed class SimulatorSetupTests : IDisposable
     });
 
     [Fact]
-    public Task The_settings_offer_a_compiler() => Headless.RunAsync(() =>
+    public Task The_settings_offer_a_compiler() => Headless.RunAsync(async () =>
     {
         var setup = new SimulatorSetupViewModel(
             "w64devkit", CppDownloads.Page(HostOs.Windows), "", CppDownloads.For(HostOs.Windows, Architecture.X64), (_, _, _) => Task.FromResult(new InstallResult(InstallStatus.Finished)));
@@ -185,6 +185,7 @@ public sealed class SimulatorSetupTests : IDisposable
         window.UseSettings(Settings(), cppSetup: setup);
         window.Show();
         window.Commands.Execute(AppCommands.SimulatorSettings);
+        await window.SettingsPage!.RefreshSimulatorsAsync(); // This computer can have one.
         setup.IsMissing = true;
         window.Settle();
         var view = window.Named<SimulatorSettingsView>("CppSettings");
@@ -193,6 +194,28 @@ public sealed class SimulatorSetupTests : IDisposable
 
         Assert.True(view.Named<Button>("Install").IsEffectivelyVisible);
         Save(window, "settings-cpp");
+        window.Close();
+    });
+
+    [Fact]
+    public Task Verilator_is_beside_the_compiler_with_how_to_get_it() => Headless.RunAsync(async () =>
+    {
+        var setup = new SimulatorSetupViewModel(
+            "Verilator", VerilatorDownloads.Page, VerilatorDownloads.Advice(HostOs.Linux), VerilatorDownloads.For(HostOs.Linux, Architecture.X64), (_, _, _) => throw new InvalidOperationException());
+        var window = new MainWindow { Width = 1100, Height = 1000 };
+        window.Show();
+        window.UseSettings(Settings(), verilatorSetup: setup);
+        window.Commands.Execute(AppCommands.SimulatorSettings);
+        await window.SettingsPage!.RefreshSimulatorsAsync(); // This computer can have one.
+        setup.IsMissing = true;
+        window.Settle();
+
+        var view = window.Named<SimulatorSettingsView>("VerilatorSettings");
+        view.BringIntoView();
+        window.Settle();
+        Assert.True(view.IsEffectivelyVisible);
+        Assert.StartsWith("Melange cannot install Verilator on this computer. Your package manager has it", setup.Explanation, StringComparison.Ordinal);
+        Save(window, "settings-verilator");
         window.Close();
     });
 

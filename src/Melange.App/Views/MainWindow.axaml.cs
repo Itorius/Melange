@@ -69,7 +69,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         TitleSimulatorPicker.DataContext = Simulation;
         FindSimulator = FindSimulatorAsync;
         _verilogA = VerilogAModels.ForUser(() => _settings?.Current.OpenVafExecutable);
-        _code = CodeBlocks.ForUser(() => _settings?.Current.CppCompilerExecutable, _verilogA.Trust);
+        _code = CodeBlocks.ForUser(() => _settings?.Current.CppCompilerExecutable, _verilogA.Trust, () => _settings?.Current.VerilatorExecutable);
         LibraryPane.KeepingModels = models => _verilogA.Trust.Add(models.Select(m => m.Hash));
         InitializePartEditor();
         LocateSimulator = token => FindSimulator(Editor.Simulator.Id, token);
@@ -495,9 +495,9 @@ public sealed partial class MainWindow : Window, ICommandHost
     /// <summary>
     /// Saves the settings page's choices to <paramref name="settings"/> and applies its interface size. The page offers
     /// to install LTspice with <paramref name="ltspiceSetup"/>, ngspice with <paramref name="ngspiceSetup"/>, OpenVAF with
-    /// <paramref name="openVafSetup"/> and a C++ compiler with <paramref name="cppSetup"/>.
+    /// <paramref name="openVafSetup"/>, a C++ compiler with <paramref name="cppSetup"/> and Verilator with <paramref name="verilatorSetup"/>.
     /// </summary>
-    public void UseSettings(SettingsService settings, SimulatorSetupViewModel? ltspiceSetup = null, SimulatorSetupViewModel? ngspiceSetup = null, SimulatorSetupViewModel? openVafSetup = null, SimulatorSetupViewModel? cppSetup = null)
+    public void UseSettings(SettingsService settings, SimulatorSetupViewModel? ltspiceSetup = null, SimulatorSetupViewModel? ngspiceSetup = null, SimulatorSetupViewModel? openVafSetup = null, SimulatorSetupViewModel? cppSetup = null, SimulatorSetupViewModel? verilatorSetup = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         _settings = settings;
@@ -507,13 +507,13 @@ public sealed partial class MainWindow : Window, ICommandHost
             LiveInterval = TimeSpan.FromMilliseconds(settings.Current.PlotInterval),
             LiveMaxBytes = (long)settings.Current.PlotLimit << 20,
         };
-        SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings, FindInstallationAsync, ltspiceSetup, ngspiceSetup, openVafSetup, cppSetup));
+        SettingsOverlay.DataContext = SettingsPage = WatchScale(new SettingsViewModel(Commands.Registry, settings, FindInstallationAsync, ltspiceSetup, ngspiceSetup, openVafSetup, cppSetup, verilatorSetup));
         SettingsPage.Updates = Updates;
         SettingsPage.Agents = Agents;
         SettingsPage.Models.AddFiles = PickModelsAsync;
         SettingsPage.Models.AddFolder = PickModelFolderAsync;
         SettingsPage.Models.RemoveLibrary = RemoveModelsAsync;
-        foreach (var setup in new[] { ltspiceSetup, ngspiceSetup, openVafSetup, cppSetup }.OfType<SimulatorSetupViewModel>())
+        foreach (var setup in new[] { ltspiceSetup, ngspiceSetup, openVafSetup, cppSetup, verilatorSetup }.OfType<SimulatorSetupViewModel>())
         {
             setup.OpenPage = page => Launcher.LaunchUriAsync(page);
         }
@@ -531,6 +531,7 @@ public sealed partial class MainWindow : Window, ICommandHost
         {
             OpenVafLocator.ToolId => (await Task.Run(() => _verilogA.Compiler.DetectAsync(cancellationToken), cancellationToken).ConfigureAwait(false)).FirstOrDefault(),
             CppLocator.ToolId => await Task.Run(() => _code.Compiler.DetectAsync(cancellationToken), cancellationToken).ConfigureAwait(false),
+            VerilatorLocator.ToolId => await Task.Run(() => _code.Verilator.DetectAsync(cancellationToken), cancellationToken).ConfigureAwait(false),
             _ => (await FindSimulator(simulator, cancellationToken).ConfigureAwait(false)).Installation,
         };
 

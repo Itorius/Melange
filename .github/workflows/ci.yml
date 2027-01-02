@@ -175,6 +175,18 @@ jobs:
             --fail-skips on \
             --report-xunit-trx
 
+      - name: Install Verilator with Melange
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          MELANGE_INSTALL_VERILATOR: 1
+        run: |
+          dotnet test --solution Melange.slnx --no-build --configuration Release \
+            --results-directory TestResults \
+            --filter-trait "Installs=verilator" \
+            --fail-skips on \
+            --report-xunit-trx
+
       # These tests are skipped when ngspice is not found; here that is a failure.
       - name: Test
         shell: bash

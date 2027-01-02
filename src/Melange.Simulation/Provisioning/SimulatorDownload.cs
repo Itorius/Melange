@@ -30,6 +30,9 @@ public sealed record SimulatorDownload(
     /// <summary>Whether the archive has its files without a folder around them, and <see cref="ArchiveFolder"/> is only where they go.</summary>
     public bool IsArchiveWithoutFolder { get; init; }
 
+    /// <summary>Who made the files, when that is not the vendor; null when it is.</summary>
+    public string? BuiltBy { get; init; }
+
     /// <summary>Another host that the vendor's address leads to, where the site keeps its files; null when it has none.</summary>
     public string? FileDomain { get; init; }
 

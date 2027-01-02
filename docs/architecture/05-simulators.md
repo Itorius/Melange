@@ -194,6 +194,17 @@ The [code blocks](#code-blocks) are compiled to a library that ngspice loads. Th
   say so. Files are given to the compiler by relative names for the same reason.
 - `CppCompiler.Arguments` links the compiler's own libraries into the result, as ngspice would not find them. On Linux `-Bsymbolic` keeps the code of two blocks apart.
 
+## Verilator
+
+[Verilator](https://verilator.org) turns Verilog into C++, which the C++ compiler then builds. It is a program of its own as well, and blocks in Verilog are not there yet
+([#208](https://github.com/Itorius/Melange/issues/208)).
+
+- `VerilatorLocator` looks for `verilator_bin`, the program itself: at the location in the settings, in `PATH` and in the usual folders. What is called `verilator` is a Perl script, which Windows
+  cannot start.
+- The script also says where Verilator's library is (`VERILATOR_ROOT`), so Melange looks for it around the program and tells it. On Windows it does so with `/`: of a path with
+  backslashes only, Verilator cannot read one with a space (seen with 5.054).
+- `Verilator` tries it with a small module before it is used. It has to be version 5 or later; Ubuntu 24.04 has 5.020.
+
 ## Provisioning
 
 Melange bundles no simulator. While LTspice, ngspice or a compiler is not found, *Settings > Simulators* offers to install it, and the message when
@@ -210,6 +221,8 @@ Run does not find the simulator leads there. **This works on Windows (x64).**
   Visual C++ Redistributable, which most computers have. Linux gets the link, and macOS too, for which there is no build.
 - A C++ compiler comes as w64devkit, one archive from its releases on GitHub (`CppDownloads`), unpacked to `%LOCALAPPDATA%\Programs\w64devkit`. GitHub sends its files
   from another host, which is allowed by name (`FileDomain`). The archive could unpack itself when it is run, which Melange does not do. Linux and macOS get the command that installs one.
+- Verilator for Windows is from the Python package [`verilator`](https://pypi.org/project/verilator/) (`VerilatorDownloads`), a zip archive of 6 MB, whose folder `verilator` goes to
+  `%LOCALAPPDATA%\Programs\verilator`. Python is not needed. Verilator's authors publish no program for Windows; this build is by dau-dev, who are not part of them, and the settings say so.
 - The version and its hash are in the code, so a newer simulator is offered after a Melange update.
 - macOS gets a link to LTspice's download page. The package is replaced under one address, so it has no
   hash to pin, and it is signed with the Developer ID of a person, not of Analog Devices (seen with
